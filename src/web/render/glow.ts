@@ -24,6 +24,7 @@ precision highp float;
 precision highp int;
 layout(location = 0) in vec2 a_corner;   // -0.5..0.5
 layout(location = 1) in vec3 a_pos;
+layout(location = 2) in float a_size;    // the model's xLights PixelSize
 layout(location = 3) in uint a_node;
 layout(location = 5) in float a_radius;  // world units
 uniform mat4 u_view;
@@ -34,6 +35,7 @@ uniform int u_texWidth;
 uniform int u_pass;          // 0 bulb, 1 halo
 uniform float u_haloScale;
 uniform float u_minCorePx;
+uniform float u_floorPx;     // smallest core radius per unit of PixelSize, drawing-buffer px (0: none)
 uniform float u_minEnergy;
 uniform float u_haloMaxK;    // no halo once the core is enlarged this many times
 out vec2 v_p;               // -1..1 over the sprite
@@ -55,7 +57,10 @@ void main() {
   }
   float pxPerUnit = u_proj[1][1] * 0.5 * u_viewport.y / dist;
   float corePx = a_radius * pxPerUnit;
-  float k = max(1.0, u_minCorePx / max(corePx, 1e-6));
+  // Enlarged to the smallest drawable size, and to the floor set from the
+  // model's PixelSize, so dense props (snowflakes, a tree) seen from afar stay
+  // readable the way xLights draws every node at its pixel size.
+  float k = max(1.0, max(u_minCorePx, u_floorPx * a_size) / max(corePx, 1e-6));
   // A halo only for bulbs big enough on screen to have one; for smaller ones
   // the bloom is the glow. Skipping them keeps a 300k-light show from filling
   // tens of millions of blended fragments with halos a few pixels wide.
@@ -65,7 +70,10 @@ void main() {
     return;
   }
   float area = 1.0 / (k * k);
-  v_color = lin * max(area, u_minEnergy) * (u_pass == 1 ? haloFade : 1.0);
+  // With a floor, an enlarged bulb keeps its brightness (it stands for the
+  // node, as in xLights); with none, it spreads its light over the larger disc.
+  float energy = u_floorPx > 0.0 ? 1.0 : max(area, u_minEnergy);
+  v_color = lin * energy * (u_pass == 1 ? haloFade : 1.0);
   v_cover = area;
   float r = a_radius * k * (u_pass == 1 ? u_haloScale : 1.0);
   float pull = min(r, dist * 0.5);
@@ -110,7 +118,7 @@ void main() {
 }`;
 
 const UNIFORMS = [
-  'u_view', 'u_proj', 'u_viewport', 'u_colors', 'u_texWidth', 'u_pass', 'u_haloScale', 'u_minCorePx', 'u_minEnergy',
+  'u_view', 'u_proj', 'u_viewport', 'u_colors', 'u_texWidth', 'u_pass', 'u_haloScale', 'u_minCorePx', 'u_floorPx', 'u_minEnergy',
   'u_coreGain', 'u_haloGain', 'u_glass', 'u_haloMaxK',
 ];
 
@@ -119,6 +127,7 @@ export interface GlowOptions {
   haloGain: number; // peak of the halo relative to the bulb colour
   haloScale: number; // halo radius in bulb radii
   minCorePx: number; // smallest core radius drawn, drawing-buffer pixels
+  bulbFloor: number; // smallest core diameter as a share of the model's PixelSize, CSS pixels; 0 keeps physical sizes
   minEnergy: number; // floor of the energy scale for enlarged distant bulbs
   haloMaxK: number; // halos fade out as a bulb is enlarged from 1x to this many times its size
   glass: [number, number, number]; // off bulb colour, linear
@@ -167,6 +176,11 @@ export class GlowPass {
     gl.uniform1i(u.u_colors, 0);
     gl.uniform1f(u.u_haloScale, o.haloScale);
     gl.uniform1f(u.u_minCorePx, o.minCorePx);
+    // PixelSize is a diameter in CSS pixels; the shader works in drawing-buffer
+    // pixels and radii.
+    const cssH = (gl.canvas as HTMLCanvasElement).clientHeight;
+    const ratio = cssH > 0 ? h / cssH : 1;
+    gl.uniform1f(u.u_floorPx, Math.max(0, o.bulbFloor) * 0.5 * ratio);
     gl.uniform1f(u.u_minEnergy, o.minEnergy);
     gl.uniform1f(u.u_haloMaxK, Math.max(1.001, o.haloMaxK));
     gl.uniform1f(u.u_coreGain, o.coreGain);

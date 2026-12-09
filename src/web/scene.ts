@@ -5,7 +5,7 @@
 import { DEFAULT_CINEMATIC } from './render/cinematic.ts';
 import type { CinematicOptions } from './render/cinematic.ts';
 
-export type SceneKey = 'bloomStrength' | 'haloGain' | 'haloScale' | 'coreGain' | 'exposure' | 'ambient' | 'lightGain' | 'vignette';
+export type SceneKey = 'bloomStrength' | 'haloGain' | 'haloScale' | 'coreGain' | 'bulbFloor' | 'exposure' | 'ambient' | 'lightGain' | 'vignette';
 
 export type SceneSettings = Pick<CinematicOptions, SceneKey>;
 
@@ -28,6 +28,7 @@ export const SCENE_CONTROLS: readonly SceneControl[] = [
   { key: 'haloGain', label: 'Bulb halo', hint: 'Glow drawn around each lit bulb', min: 0, max: 1.5, step: 0.05, format: percent },
   { key: 'haloScale', label: 'Halo size', hint: 'How far each halo reaches, in bulb widths', min: 1, max: 10, step: 0.5, format: times },
   { key: 'coreGain', label: 'Bulb brightness', hint: 'How hot a full-on bulb is drawn', min: 1, max: 20, step: 0.5, format: (v) => v.toFixed(1) },
+  { key: 'bulbFloor', label: 'Smallest bulb', hint: "Small or far-off bulbs are drawn at least this big, as a share of the prop's xLights pixel size", min: 0, max: 1, step: 0.05, format: percent },
   { key: 'exposure', label: 'Exposure', hint: 'Brightness of the whole picture', min: 0.25, max: 3, step: 0.05, format: times },
   { key: 'ambient', label: 'House light', hint: 'Moonlight on the house and yard', min: 0, max: 0.5, step: 0.01, format: percent },
   { key: 'lightGain', label: 'Light spill', hint: 'How much the show lights up the house', min: 0, max: 3, step: 0.1, format: times },

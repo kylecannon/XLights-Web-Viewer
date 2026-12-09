@@ -102,7 +102,11 @@ models whose channels the sequence does not store, notes) and, for a folder,
 the sequence list.
 
 The Scene drawer tunes the cinematic look: glow, bulb halo, halo size, bulb
-brightness, exposure, house light, light spill and vignette. The settings apply
+brightness, smallest bulb, exposure, house light, light spill and vignette.
+Smallest bulb keeps small or far-off bulbs at least that share of the prop's
+xLights pixel size across, at full brightness, so dense props such as
+snowflakes stay readable from a distance; at 0 bulbs keep their physical size
+and spread their light when enlarged to one pixel. The settings apply
 to every sequence and are kept in this browser's local storage
 (`xlwv.scene.v1`), shared by its open tabs; Reset, or every slider back at its
 default, removes the saved copy. Double-click a slider to reset it alone. The

@@ -32,6 +32,7 @@ export const DEFAULT_CINEMATIC: CinematicOptions = {
   haloGain: 0.35,
   haloScale: 4,
   minCorePx: 1.1,
+  bulbFloor: 0.4,
   minEnergy: 0.3,
   haloMaxK: 6,
   glass: [0.012, 0.012, 0.014],
