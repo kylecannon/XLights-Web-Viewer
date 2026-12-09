@@ -1,0 +1,84 @@
+// Contracts shared by the player (src/web/player.ts), the page (src/web/app.tsx),
+// the interface (src/web/ui) and the show sources (src/web/sources).
+
+import type { FseqFile } from '../core/fseq.ts';
+
+// Returns the file at a path relative to the show folder root ('/' separators),
+// or undefined when there is none. A resolver should fall back to a
+// case-insensitive match, as show folders move between macOS, Windows and Linux.
+export type FileResolver = (relativePath: string) => Promise<Blob | undefined>;
+
+// What one load needs. Only the sequence is required: the layout and networks
+// fall back to the copies embedded in the .fseq, the house mesh and the song are
+// looked up through resolve when it is given.
+export interface ShowInputs {
+  // The sequence's name and size. When fseq is absent it must also be a Blob
+  // (a File), which the player opens itself.
+  sequence: { name: string; size: number };
+  fseq?: FseqFile; // already opened (src/web/sources openSequence): frames are read through it
+  rgbeffects?: Blob; // xlights_rgbeffects.xml
+  networks?: Blob; // xlights_networks.xml
+  xsq?: Blob; // the sequence's .xsq (timing tracks); else the copy embedded in the .fseq
+  audio?: Blob;
+  resolve?: FileResolver;
+  label: string; // what the page calls this show (a sequence name)
+  // Load notes from the source layer (song or mesh not found). When given, the
+  // player does not add its own notes about a missing song or mesh.
+  notes?: string[];
+}
+
+// 'faithful' draws what xLights' 3D house preview draws; 'cinematic' is the
+// look renderer's own, added later.
+export type Look = 'cinematic' | 'faithful';
+
+// One status-panel line about a model.
+export interface ModelNote {
+  name: string;
+  reason: string;
+}
+
+// Everything the status panel shows for a loaded show beyond PlayerState's
+// required fields.
+export interface ShowReport {
+  summary: string[]; // sequence format and counts, one line each
+  notStored: ModelNote[]; // drawn models none of whose channels the sequence stores (drawn dark)
+  partlyStored: ModelNote[]; // drawn models some of whose channels are not stored
+  inactive: string[]; // Active="0" models (not drawn)
+  notes: string[]; // load notes and builder / dimming-curve warnings
+}
+
+export interface PlayerState {
+  status: 'empty' | 'loading' | 'ready' | 'error';
+  message?: string; // the error, or what is loading
+  label: string; // ShowInputs.label of the show loaded or loading, '' when empty
+  time: number; // clock seconds
+  duration: number; // seek range: max(audio duration, sequenceDuration)
+  sequenceDuration: number; // frameCount * stepMs / 1000
+  frame: number; // the frame whose colours are on screen, -1 before the first
+  frameCount: number;
+  stepMs: number;
+  playing: boolean;
+  look: Look;
+  cameraName: string; // the saved camera last chosen
+  cameraMoved: boolean; // the view is not that camera (mouse, touch or a fly-to moved it)
+  cameras: string[]; // saved cameras in layout order, then xLights' default
+  selectedModel?: string;
+  skipped: { name: string; reason: string }[]; // models no builder could draw
+  notStored: string[]; // names of drawn models with no stored channels
+  hasAudio: boolean;
+  report?: ShowReport; // set when status is 'ready'
+}
+
+export interface ModelInfo {
+  name: string;
+  displayAs: string;
+  nodeCount: number;
+  bboxMin: [number, number, number]; // world space, over the model's lights
+  bboxMax: [number, number, number];
+}
+
+// Implemented by the renderer once it has more than one look. The player calls
+// it only when the renderer has it.
+export interface LookRenderer {
+  setLook(look: Look): void;
+}

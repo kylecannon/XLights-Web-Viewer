@@ -1,0 +1,27 @@
+/* The page under the interface (src/web/ui/app.css): the full-window canvas. */
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+}
+
+#view {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100vw;
+  height: 100vh;
+}
+
+/* Only when the browser cannot draw (no WebGL2). */
+#ui.fatal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: #f0b44c;
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}

@@ -1,0 +1,29 @@
+{
+  "name": "xlights-web-viewer",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "dev": "vite --config vite.config.ts",
+    "build": "tsc -p . && vite build --config vite.config.ts",
+    "preview": "vite preview --config vite.config.ts",
+    "typecheck": "tsc -p .",
+    "test": "node --test test/",
+    "prepare-sequence": "node scripts/prepare.ts"
+  },
+  "packageManager": "pnpm@10.30.3",
+  "dependencies": {
+    "fzstd": "^0.1.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.0.0",
+    "typescript": "^7.0.0",
+    "vite": "^8.0.0"
+  }
+}

@@ -1,0 +1,790 @@
+// WebGL2 drawing of the house preview the way xLights' Metal 3D preview draws it.
+//
+// Sources (xLights / xLights-macOS):
+// - src-apple-core/Shaders/MetalShaders.metal: indexedColorVertexShader,
+//   colorFragmentShader, pointSmoothFragmentShader, meshVertexShader,
+//   meshSolidFragmentShader, meshWireframeVertexShader.
+// - src-core/graphics/metal/xlMetalGraphicsContext.mm: setPointSize (smooth
+//   falloff), drawMeshSolids (depth LESS), the frame setup (depth LESS_EQUAL,
+//   black clear) and drawMeshWireframe.
+// - src-apple-core/osxUtils/MetalDeviceManager.mm: getPipelineState blend factors.
+// - src-core/models/Model.cpp:3137 DisplayModelOnWindow: point size and the
+//   circle styles; src-ui-wx/layout/ModelPreview.cpp:1637 calcPixelSize and
+//   :1905 EndDrawing (draw order).
+//
+// Lights are instanced quads expanded in the vertex shader. Colours come from an
+// RGBA8 texture indexed by node with texelFetch.
+//
+// Two looks (setLook): 'faithful' is the xLights preview, drawn straight to the
+// canvas; 'cinematic' is the night photograph of src/web/render/cinematic.ts,
+// drawn through an HDR target from the same light instances, colour texture
+// and meshes. The faithful light path is untouched by the cinematic one; the
+// dev gate (src/web/dev/gate.html) checks it byte for byte.
+
+import type { Mat4 } from '../core/math.ts';
+import type { Look, LookRenderer } from './types.ts';
+import { link } from './render/gl.ts';
+import { FaithfulMeshProgram, meshWorldBox, releaseMesh, uploadMesh } from './render/meshgpu.ts';
+import type { MeshBatch, MeshGpu } from './render/meshgpu.ts';
+import { Cinematic, DEFAULT_CINEMATIC } from './render/cinematic.ts';
+import type { CinematicOptions } from './render/cinematic.ts';
+import { bulbRadii, buildClusters, clusterColours } from './render/bulbs.ts';
+import type { LightClusters } from './render/bulbs.ts';
+import { MAX_SHADING_LIGHTS } from './render/meshgpu.ts';
+import type { CinematicShading } from './render/meshgpu.ts';
+
+export type { MeshBatch, MeshGroup, MeshMaterial, MeshTexture } from './render/meshgpu.ts';
+export type { CinematicOptions } from './render/cinematic.ts';
+
+export interface PixelBatch {
+  positions: Float32Array; // xyz per light, world space
+  nodeIndex: Uint32Array; // per light, index into the colour texture
+  sizePx: Float32Array; // per light, xLights PixelSize
+  style: Uint8Array; // per light, pixel style 0 square, 1 smooth, 2 solid circle, 3 blended circle
+  nodeCount: number;
+  // Optional: index of the first light of each model, ascending. xLights sorts
+  // the lights of each non-square model back to front (Model.cpp:3180); with no
+  // modelStart the whole batch is sorted as one model.
+  modelStart?: Uint32Array;
+}
+
+export interface RendererOptions {
+  look?: Look; // default 'faithful'
+}
+
+// What the renderer is drawing with, for status lines and checks.
+export interface LookInfo {
+  look: Look;
+  hdrFormat: 'RGBA16F' | 'RGBA8' | 'none'; // 'none' until the cinematic look has been set up
+  samples: number; // MSAA samples of the cinematic target
+  notes: string[];
+}
+
+// ------------------------------------------------------------------ shaders
+
+// port of src-apple-core/Shaders/MetalShaders.metal:51 indexedColorVertexShader
+// with src-core/graphics/metal/xlMetalGraphicsContext.mm:1915 xlMetalGraphicsContext::setPointSize
+// (point size and smooth falloff limits) and the circle styles of
+// src-core/models/Model.cpp:3137 Model::DisplayModelOnWindow.
+const PIXEL_VS = `#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 0) in vec2 a_corner;   // -0.5..0.5
+layout(location = 1) in vec3 a_pos;
+layout(location = 2) in float a_size;
+layout(location = 3) in uint a_node;
+layout(location = 4) in uint a_style;
+uniform mat4 u_view;
+uniform mat4 u_proj;
+uniform vec2 u_viewport;                 // drawing-buffer pixels
+uniform sampler2D u_colors;
+uniform int u_texWidth;
+out vec4 v_color;
+out vec2 v_uv;
+flat out int v_style;
+flat out vec2 v_smooth;
+void main() {
+  int idx = int(a_node);
+  v_color = texelFetch(u_colors, ivec2(idx % u_texWidth, idx / u_texWidth), 0);
+  v_style = int(a_style);
+  v_uv = a_corner + 0.5;
+  v_smooth = vec2(0.0, 1.0);
+  // calcPixelSize: max(PixelSize, 1) (ModelPreview draws 3D at logical scale 1).
+  float size = max(a_size, 1.0);
+  vec4 eye = u_view * vec4(a_pos, 1.0);
+  if (v_style >= 2) {
+    // Circle styles: a disc of diameter calcPixelSize(PixelSize) world units.
+    // xLights lays the disc in the model's local XY plane; it faces the camera here.
+    eye.xy += a_corner * size;
+    gl_Position = u_proj * eye;
+    return;
+  }
+  vec4 clip = u_proj * eye;
+  if (clip.w <= 0.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  // xlMetalGraphicsContext::setPointSize: ps = pointSize + 1 drawable pixels.
+  float ps = size + 1.0;
+  float delta = 1.0 / ps;
+  float mid = min(0.35 + 0.15 * ((ps - 2.0) / 25.0), 0.5);
+  v_smooth = vec2(max(0.0, mid - delta), min(1.0, mid + delta));
+  clip.xy += a_corner * ps * 2.0 / u_viewport * clip.w;
+  gl_Position = clip;
+}`;
+
+// port of src-apple-core/Shaders/MetalShaders.metal:67 pointSmoothFragmentShader
+// (style 1) and :63 colorFragmentShader (styles 0, 2, 3).
+const PIXEL_FS = `#version 300 es
+precision highp float;
+in vec4 v_color;
+in vec2 v_uv;
+flat in int v_style;
+flat in vec2 v_smooth;
+out vec4 o_color;
+void main() {
+  vec4 c = v_color;
+  if (v_style == 1) {
+    // pointSmoothFragmentShader
+    float dist = length(v_uv - vec2(0.5));
+    c.a *= 1.0 - smoothstep(v_smooth.x, v_smooth.y, dist);
+    if (c.a == 0.0) discard;
+  } else if (v_style >= 2) {
+    float r = length(v_uv - vec2(0.5)) * 2.0;
+    if (r > 1.0) discard;
+    // Blended circle: centre vertex carries the node colour, rim vertices the
+    // same colour with alpha 0 (Model.cpp SetColor(n + NodeCount, alpha 0)).
+    if (v_style == 3) c.a *= 1.0 - r;
+  }
+  o_color = c;
+}`;
+
+// ------------------------------------------------------------------ helpers
+
+// Copies a Mat4 into a reused Float32Array, so a render allocates nothing.
+function f32Into(out: Float32Array, m: Mat4): Float32Array {
+  out.set(m);
+  return out;
+}
+
+interface PixelRange {
+  vao: WebGLVertexArrayObject;
+  first: number;
+  count: number;
+}
+
+const COLOR_TEX_MAX_WIDTH = 4096;
+
+export class Renderer implements LookRenderer {
+  private readonly canvas: HTMLCanvasElement;
+  private gl: WebGL2RenderingContext;
+  private lost = false;
+  private disposed = false;
+  private currentLook: Look;
+
+  // CPU copies, kept so a lost context can be rebuilt.
+  private pixels: PixelBatch | null = null;
+  private order: Uint32Array = new Uint32Array(0); // instance -> light, opaque styles first
+  private baseOrder: Uint32Array = new Uint32Array(0); // order before depth sorting
+  private segments: { from: number; to: number; sort: boolean }[] = [];
+  private sortAxis: [number, number, number] | null = null;
+  private opaqueCount = 0;
+  private meshes: MeshBatch[] = [];
+  private colourBytes: Uint8Array = new Uint8Array(4);
+  private paddedColours: Uint8Array = new Uint8Array(0); // reused when the last texture row is partial
+  private hasSortable = false;
+  // Cinematic CPU state: bulb radius per light, light clusters, scene extent.
+  private radii: Float32Array = new Float32Array(0);
+  private clusters: LightClusters | null = null;
+  private clusterSums: Float32Array = new Float32Array(MAX_SHADING_LIGHTS * 4);
+  private clustersDirty = true;
+  private spacing = 4;
+  private lightBox: { min: [number, number, number]; max: [number, number, number] } | null = null;
+  private meshBoxes: ({ min: [number, number, number]; max: [number, number, number] } | null)[] = [];
+  private cinematicOptions: CinematicOptions = { ...DEFAULT_CINEMATIC };
+  private readonly shading: CinematicShading = {
+    ambient: [0, 0, 0],
+    lightCount: 0,
+    lightPos: new Float32Array(MAX_SHADING_LIGHTS * 4),
+    lightCol: new Float32Array(MAX_SHADING_LIGHTS * 4),
+    lightGain: 0,
+    fogColor: [0, 0, 0],
+    fog: [0, 0, 0, 0],
+  };
+  readonly meshWarnings: string[] = [];
+  // Scratch matrices, so render() allocates nothing.
+  private readonly scratchF1 = new Float32Array(16);
+  private readonly scratchF2 = new Float32Array(16);
+
+  // GPU resources.
+  private pixelProg: WebGLProgram | null = null;
+  private faithfulMesh: FaithfulMeshProgram | null = null;
+  private faithfulSampler: WebGLSampler | null = null;
+  private cinematic: Cinematic | null = null;
+  private cornerBuf: WebGLBuffer | null = null;
+  private instBufs: WebGLBuffer[] = [];
+  private ranges: PixelRange[] = [];
+  private colourTex: WebGLTexture | null = null;
+  private texWidth = 1;
+  private texHeight = 1;
+  private meshGpu: MeshGpu[] = [];
+  private meshHasTransparent = false;
+  private cinematicError: string | null = null;
+  private uPix: Record<string, WebGLUniformLocation | null> = {};
+
+  private readonly onLost = (e: Event): void => {
+    e.preventDefault();
+    this.lost = true;
+  };
+  private readonly onRestored = (): void => {
+    this.lost = false;
+    this.initGl();
+  };
+
+  constructor(canvas: HTMLCanvasElement, options: RendererOptions = {}) {
+    this.canvas = canvas;
+    this.currentLook = options.look ?? 'faithful';
+    // xLights' 3D preview uses MSAA (MetalDeviceManager picks the first supported
+    // of 2/4/8 samples) and a BGRA8 non-sRGB target with an opaque black clear.
+    const gl = canvas.getContext('webgl2', {
+      antialias: true,
+      alpha: false,
+      depth: true,
+      stencil: false,
+      premultipliedAlpha: false,
+      preserveDrawingBuffer: false,
+      powerPreference: 'high-performance',
+    });
+    if (!gl) throw new Error('WebGL2 is not available');
+    this.gl = gl;
+    canvas.addEventListener('webglcontextlost', this.onLost);
+    canvas.addEventListener('webglcontextrestored', this.onRestored);
+    this.resize();
+    this.initGl();
+  }
+
+  // (Re)creates every GPU resource from the CPU copies.
+  private initGl(): void {
+    const gl = this.gl;
+    if (gl.isContextLost()) return;
+    // After a context loss every old GPU object is gone: drop the references
+    // and build again from the CPU copies.
+    this.pixelProg = link(gl, PIXEL_VS, PIXEL_FS);
+    this.faithfulMesh = new FaithfulMeshProgram(gl);
+    for (const n of ['u_view', 'u_proj', 'u_viewport', 'u_colors', 'u_texWidth']) {
+      this.uPix[n] = gl.getUniformLocation(this.pixelProg, n);
+    }
+    // The faithful mesh texture sampler: linear, repeat, no mipmaps (an
+    // xlMetalTexture has none; MetalShaders.metal:203 defaultSampler).
+    this.faithfulSampler = gl.createSampler();
+    if (this.faithfulSampler) {
+      gl.samplerParameteri(this.faithfulSampler, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.samplerParameteri(this.faithfulSampler, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.samplerParameteri(this.faithfulSampler, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.samplerParameteri(this.faithfulSampler, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    }
+    this.cinematic = null; // built on the first cinematic frame
+    this.cinematicError = null;
+    this.cornerBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.cornerBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5]), gl.STATIC_DRAW);
+    this.instBufs = [];
+    this.ranges = [];
+    this.colourTex = null;
+    this.meshGpu = [];
+    if (this.pixels) this.uploadPixels();
+    this.uploadMeshes();
+  }
+
+  // ---------------------------------------------------------------- looks
+
+  setLook(look: Look): void {
+    this.currentLook = look;
+  }
+
+  get look(): Look {
+    return this.currentLook;
+  }
+
+  // Tuning for the cinematic look; unspecified fields keep their values.
+  setCinematicOptions(o: Partial<CinematicOptions>): void {
+    this.cinematicOptions = { ...this.cinematicOptions, ...o };
+  }
+
+  getCinematicOptions(): CinematicOptions {
+    return { ...this.cinematicOptions };
+  }
+
+  lookInfo(): LookInfo {
+    const c = this.cinematic;
+    const notes = c ? c.notes.slice() : [];
+    if (this.cinematicError !== null) notes.push(`The cinematic look could not be set up (${this.cinematicError}); the faithful look is drawn instead.`);
+    return {
+      look: this.currentLook,
+      hdrFormat: c ? c.hdrFormat : 'none',
+      samples: c ? c.samples : 0,
+      notes,
+    };
+  }
+
+  private releasePixels(): void {
+    const gl = this.gl;
+    for (const r of this.ranges) gl.deleteVertexArray(r.vao);
+    for (const b of this.instBufs) gl.deleteBuffer(b);
+    if (this.colourTex) gl.deleteTexture(this.colourTex);
+    this.ranges = [];
+    this.instBufs = [];
+    this.colourTex = null;
+  }
+
+  private releaseMeshes(): void {
+    const gl = this.gl;
+    for (const m of this.meshGpu) releaseMesh(gl, m);
+    this.meshGpu = [];
+  }
+
+  setPixels(b: PixelBatch): void {
+    const n = b.nodeIndex.length;
+    if (b.positions.length < n * 3 || b.sizePx.length < n || b.style.length < n) {
+      throw new Error('PixelBatch arrays disagree on the light count');
+    }
+    this.pixels = b;
+    // Draw order: xLights runs the solid program (square, smooth, solid circle)
+    // before the transparent one (blended circle); models keep batch order within
+    // each, and each non-square model is a segment that gets depth sorted.
+    const starts: number[] = [];
+    if (b.modelStart && b.modelStart.length) {
+      for (const s of b.modelStart) if (s < n && (starts.length === 0 || s > starts[starts.length - 1])) starts.push(s);
+      if (starts[0] !== 0) starts.unshift(0);
+    } else {
+      starts.push(0);
+    }
+    const order = new Uint32Array(n);
+    const segments: { from: number; to: number; sort: boolean }[] = [];
+    let k = 0;
+    for (const transparent of [false, true]) {
+      for (let m = 0; m < starts.length; m++) {
+        const from = k;
+        const end = m + 1 < starts.length ? starts[m + 1] : n;
+        let sortable = false;
+        for (let i = starts[m]; i < end; i++) {
+          if ((b.style[i] === 3) !== transparent) continue;
+          order[k++] = i;
+          if (b.style[i] !== 0) sortable = true;
+        }
+        if (k > from) segments.push({ from, to: k, sort: sortable });
+      }
+      if (!transparent) this.opaqueCount = k;
+    }
+    this.order = order;
+    this.baseOrder = order.slice();
+    this.segments = segments;
+    this.hasSortable = segments.some((s) => s.sort);
+    this.sortAxis = null;
+    // Cinematic: bulb sizes, light clusters and the extent of the lights.
+    const bulbs = bulbRadii(b);
+    this.radii = bulbs.radii;
+    this.spacing = bulbs.spacing;
+    this.clusters = n > 0 ? buildClusters(b.positions, n, b.modelStart, bulbs.spacing) : null;
+    this.clustersDirty = true;
+    let box: { min: [number, number, number]; max: [number, number, number] } | null = null;
+    for (let i = 0; i < n; i++) {
+      const x = b.positions[i * 3];
+      const y = b.positions[i * 3 + 1];
+      const z = b.positions[i * 3 + 2];
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+      if (!box) box = { min: [x, y, z], max: [x, y, z] };
+      else {
+        if (x < box.min[0]) box.min[0] = x;
+        if (y < box.min[1]) box.min[1] = y;
+        if (z < box.min[2]) box.min[2] = z;
+        if (x > box.max[0]) box.max[0] = x;
+        if (y > box.max[1]) box.max[1] = y;
+        if (z > box.max[2]) box.max[2] = z;
+      }
+    }
+    this.lightBox = box;
+    const need = Math.max(1, b.nodeCount) * 4;
+    if (this.colourBytes.length !== need) {
+      const old = this.colourBytes;
+      this.colourBytes = new Uint8Array(need);
+      this.colourBytes.set(old.subarray(0, Math.min(old.length, need)));
+    }
+    if (!this.lost && !this.gl.isContextLost()) this.uploadPixels();
+  }
+
+  private uploadPixels(): void {
+    const gl = this.gl;
+    const b = this.pixels;
+    if (!b || !this.pixelProg) return;
+    this.releasePixels();
+    const n = this.order.length;
+    const mk = (): WebGLBuffer => {
+      const buf = gl.createBuffer();
+      if (!buf) throw new Error('createBuffer failed');
+      return buf;
+    };
+    const posBuf = mk();
+    const sizeBuf = mk();
+    const nodeBuf = mk();
+    const styleBuf = mk();
+    const radiusBuf = mk(); // cinematic bulb radius; the faithful program does not read it
+    this.instBufs = [posBuf, sizeBuf, nodeBuf, styleBuf, radiusBuf];
+    this.writeInstances();
+
+    // WebGL2 has no base instance, so each range gets a VAO whose instance
+    // attributes start at that range's first light.
+    const makeRange = (first: number, count: number): PixelRange => {
+      const vao = gl.createVertexArray();
+      if (!vao) throw new Error('createVertexArray failed');
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.cornerBuf);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, first * 12);
+      gl.vertexAttribDivisor(1, 1);
+      gl.bindBuffer(gl.ARRAY_BUFFER, sizeBuf);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, first * 4);
+      gl.vertexAttribDivisor(2, 1);
+      gl.bindBuffer(gl.ARRAY_BUFFER, nodeBuf);
+      gl.enableVertexAttribArray(3);
+      gl.vertexAttribIPointer(3, 1, gl.UNSIGNED_INT, 0, first * 4);
+      gl.vertexAttribDivisor(3, 1);
+      gl.bindBuffer(gl.ARRAY_BUFFER, styleBuf);
+      gl.enableVertexAttribArray(4);
+      gl.vertexAttribIPointer(4, 1, gl.UNSIGNED_BYTE, 0, first);
+      gl.vertexAttribDivisor(4, 1);
+      gl.bindBuffer(gl.ARRAY_BUFFER, radiusBuf);
+      gl.enableVertexAttribArray(5);
+      gl.vertexAttribPointer(5, 1, gl.FLOAT, false, 0, first * 4);
+      gl.vertexAttribDivisor(5, 1);
+      gl.bindVertexArray(null);
+      return { vao, first, count };
+    };
+    if (this.opaqueCount > 0) this.ranges.push(makeRange(0, this.opaqueCount));
+    if (n - this.opaqueCount > 0) this.ranges.push(makeRange(this.opaqueCount, n - this.opaqueCount));
+
+    // Colour texture: one texel per node, rows of up to texWidth.
+    const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+    const nodes = Math.max(1, b.nodeCount);
+    this.texWidth = Math.min(COLOR_TEX_MAX_WIDTH, maxTex, nodes);
+    this.texHeight = Math.ceil(nodes / this.texWidth);
+    if (this.texHeight > maxTex) throw new Error(`${nodes} nodes exceed the colour texture limit`);
+    const tex = gl.createTexture();
+    if (!tex) throw new Error('createTexture failed');
+    this.colourTex = tex;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.texWidth, this.texHeight);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.uploadColours();
+  }
+
+  // Fills the instance buffers in the current draw order.
+  private writeInstances(): void {
+    const gl = this.gl;
+    const b = this.pixels;
+    if (!b || this.instBufs.length !== 5) return;
+    const n = this.order.length;
+    const pos = new Float32Array(n * 3);
+    const size = new Float32Array(n);
+    const node = new Uint32Array(n);
+    const style = new Uint8Array(n);
+    const radius = new Float32Array(n);
+    const radii = this.radii.length === b.nodeIndex.length ? this.radii : null;
+    for (let i = 0; i < n; i++) {
+      const s = this.order[i];
+      pos[i * 3] = b.positions[s * 3];
+      pos[i * 3 + 1] = b.positions[s * 3 + 1];
+      pos[i * 3 + 2] = b.positions[s * 3 + 2];
+      size[i] = b.sizePx[s];
+      node[i] = b.nodeIndex[s];
+      style[i] = b.style[s];
+      radius[i] = radii ? radii[s] : 1;
+    }
+    const data: ArrayBufferView[] = [pos, size, node, style, radius];
+    for (let i = 0; i < 5; i++) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.instBufs[i]);
+      gl.bufferData(gl.ARRAY_BUFFER, data[i], gl.DYNAMIC_DRAW);
+    }
+  }
+
+  // port of src-core/models/Model.cpp:3137 Model::DisplayModelOnWindow (depth sort, from :3176)
+  // Non-square models are drawn back to front: lights sorted ascending on the
+  // camera-space z of their node's first coordinate, the third row of the view
+  // matrix dotted with the position (positions here are already world space, so
+  // the model matrix is folded in). The order is rebuilt only when the sort axis
+  // has turned by more than about 14 degrees (normalised dot < 0.97).
+  private depthSort(view: Float64Array): boolean {
+    const b = this.pixels;
+    if (!b || !this.hasSortable) return false;
+    const ax = view[2];
+    const ay = view[6];
+    const az = view[10];
+    const prev = this.sortAxis;
+    if (prev) {
+      const la = Math.hypot(ax, ay, az);
+      const lp = Math.hypot(prev[0], prev[1], prev[2]);
+      const d = (ax * prev[0] + ay * prev[1] + az * prev[2]) / (la * lp);
+      if (d >= 0.97) return false;
+    }
+    // Allocates only when the order is rebuilt (the camera turned by ~14 degrees).
+    const axis: [number, number, number] = [ax, ay, az];
+    this.sortAxis = axis;
+    const base = this.baseOrder;
+    const order = this.order;
+    const keyOf = (i: number): number => {
+      const z = axis[0] * b.positions[i * 3] + axis[1] * b.positions[i * 3 + 1] + axis[2] * b.positions[i * 3 + 2];
+      return Number.isFinite(z) ? z : 0;
+    };
+    for (const seg of this.segments) {
+      if (!seg.sort) {
+        order.set(base.subarray(seg.from, seg.to), seg.from);
+        continue;
+      }
+      // Key per node from its first light, so the lights of one node stay together.
+      const nodeKey = new Map<number, number>();
+      const nodeRank = new Map<number, number>();
+      for (let k = seg.from; k < seg.to; k++) {
+        const i = base[k];
+        const nd = b.nodeIndex[i];
+        if (!nodeKey.has(nd)) {
+          nodeKey.set(nd, keyOf(i));
+          nodeRank.set(nd, nodeRank.size);
+        }
+      }
+      const items = Array.from(base.subarray(seg.from, seg.to));
+      items.sort((x, y) => {
+        const nx = b.nodeIndex[x];
+        const ny = b.nodeIndex[y];
+        const kx = nodeKey.get(nx) as number;
+        const ky = nodeKey.get(ny) as number;
+        if (kx !== ky) return kx - ky;
+        const rx = nodeRank.get(nx) as number;
+        const ry = nodeRank.get(ny) as number;
+        if (rx !== ry) return rx - ry;
+        return x - y;
+      });
+      order.set(items, seg.from);
+    }
+    return true;
+  }
+
+  // The meshes, with their materials and decoded textures. The renderer keeps
+  // the batches (and so the textures' images) to rebuild after a context loss.
+  setMeshes(m: MeshBatch[]): void {
+    this.meshes = m.slice();
+    this.meshBoxes = this.meshes.map((mb) => meshWorldBox(mb));
+    if (!this.lost && !this.gl.isContextLost()) this.uploadMeshes();
+  }
+
+  private uploadMeshes(): void {
+    const gl = this.gl;
+    this.releaseMeshes();
+    this.meshWarnings.length = 0;
+    for (const mb of this.meshes) this.meshGpu.push(uploadMesh(gl, mb, this.meshWarnings));
+    this.meshHasTransparent = this.meshGpu.some((m) => m.hasTransparent);
+  }
+
+  setColours(rgba: Uint8Array): void {
+    const n = Math.min(rgba.length, this.colourBytes.length);
+    this.colourBytes.set(n === rgba.length ? rgba : rgba.subarray(0, n));
+    this.clustersDirty = true;
+    if (!this.lost && !this.gl.isContextLost()) this.uploadColours();
+  }
+
+  private uploadColours(): void {
+    const gl = this.gl;
+    if (!this.colourTex) return;
+    const full = this.texWidth * this.texHeight * 4;
+    let data = this.colourBytes;
+    if (data.length !== full) {
+      // The last row is partial; upload from a padded copy, reused between uploads.
+      if (this.paddedColours.length !== full) this.paddedColours = new Uint8Array(full);
+      this.paddedColours.set(data.subarray(0, Math.min(data.length, full)));
+      data = this.paddedColours;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.colourTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.texWidth, this.texHeight, gl.RGBA, gl.UNSIGNED_BYTE, data);
+  }
+
+  // Matches the drawing buffer to the canvas's CSS size in device pixels, as
+  // xLights' MTKView drawable is the view size times the backing scale.
+  resize(): void {
+    const dpr = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
+    const w = Math.max(1, Math.round(this.canvas.clientWidth * dpr));
+    const h = Math.max(1, Math.round(this.canvas.clientHeight * dpr));
+    if (this.canvas.width !== w) this.canvas.width = w;
+    if (this.canvas.height !== h) this.canvas.height = h;
+  }
+
+  render(view: Float64Array, proj: Float64Array): void {
+    const gl = this.gl;
+    if (this.disposed || this.lost || gl.isContextLost()) return;
+    if (this.currentLook === 'cinematic' && this.cinematicError === null) {
+      try {
+        this.renderCinematic(view, proj);
+        return;
+      } catch (err) {
+        // A GPU that cannot build the night look draws the faithful one instead,
+        // and lookInfo() says why.
+        this.cinematicError = err instanceof Error ? err.message : String(err);
+        this.cinematic = null;
+      }
+    }
+    const w = gl.drawingBufferWidth;
+    const h = gl.drawingBufferHeight;
+    // The cinematic look draws into its own framebuffers and binds a sampler
+    // object on unit 1: back to the canvas and plain texture state.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindSampler(0, null);
+    gl.bindSampler(1, null);
+    gl.colorMask(true, true, true, true);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.viewport(0, 0, w, h);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clearDepth(1);
+    gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    // ModelPreview::StartDrawing enables blending for every draw.
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+    // ModelPreview::EndDrawing in 3D (src-ui-wx/layout/ModelPreview.cpp:1920):
+    // solidViewObjectProgram, solidProgram, transparentViewObjectProgram,
+    // transparentProgram.
+    // 1. The mesh's opaque submeshes (drawMeshSolids) or its wireframe.
+    if (this.faithfulMesh && this.meshGpu.length) {
+      this.faithfulMesh.draw(gl, this.meshGpu, view, proj, 'solid', this.faithfulSampler);
+    }
+
+    // 2. Lights of the solid program, 4. those of the transparent program
+    //    (blended circles); depth LESS_EQUAL with writes (the frame's default state).
+    const lights = this.pixelProg && this.colourTex && this.ranges.length;
+    if (lights) {
+      if (this.depthSort(view)) this.writeInstances();
+      this.drawFaithfulLights(view, proj, w, h, false);
+    }
+    // 3. The mesh's translucent submeshes (drawMeshTransparents).
+    if (this.faithfulMesh && this.meshHasTransparent) {
+      this.faithfulMesh.draw(gl, this.meshGpu, view, proj, 'transparent', this.faithfulSampler);
+    }
+    if (lights) this.drawFaithfulLights(view, proj, w, h, true);
+  }
+
+  private drawFaithfulLights(view: Float64Array, proj: Float64Array, w: number, h: number, transparent: boolean): void {
+    const gl = this.gl;
+    if (!this.pixelProg || !this.colourTex) return;
+    let any = false;
+    for (const r of this.ranges) if (r.first >= this.opaqueCount === transparent) any = true;
+    if (!any) return;
+    gl.depthFunc(gl.LEQUAL);
+    gl.useProgram(this.pixelProg);
+    gl.uniformMatrix4fv(this.uPix.u_view, false, f32Into(this.scratchF1, view));
+    gl.uniformMatrix4fv(this.uPix.u_proj, false, f32Into(this.scratchF2, proj));
+    gl.uniform2f(this.uPix.u_viewport, w, h);
+    gl.uniform1i(this.uPix.u_texWidth, this.texWidth);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.colourTex);
+    gl.uniform1i(this.uPix.u_colors, 0);
+    for (const r of this.ranges) {
+      if (r.first >= this.opaqueCount !== transparent) continue;
+      gl.bindVertexArray(r.vao);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, r.count);
+    }
+    gl.bindVertexArray(null);
+  }
+
+  // ---------------------------------------------------------------- cinematic
+
+  // The scene extent: lights and meshes together.
+  private sceneBox(): { min: [number, number, number]; max: [number, number, number] } | null {
+    let box: { min: [number, number, number]; max: [number, number, number] } | null = this.lightBox
+      ? { min: [...this.lightBox.min], max: [...this.lightBox.max] }
+      : null;
+    for (const mb of this.meshBoxes) {
+      if (!mb) continue;
+      if (!box) box = { min: [...mb.min], max: [...mb.max] };
+      else
+        for (let k = 0; k < 3; k++) {
+          box.min[k] = Math.min(box.min[k], mb.min[k]);
+          box.max[k] = Math.max(box.max[k], mb.max[k]);
+        }
+    }
+    return box;
+  }
+
+  private updateShading(): void {
+    const o = this.cinematicOptions;
+    const s = this.shading;
+    s.ambient = [o.ambient * o.ambientTint[0], o.ambient * o.ambientTint[1], o.ambient * o.ambientTint[2]];
+    const cl = this.clusters;
+    if (cl && this.clustersDirty) {
+      clusterColours(cl, this.pixels ? this.pixels.nodeIndex : new Uint32Array(0), this.colourBytes, this.clusterSums);
+      for (let c = 0; c < cl.count; c++) {
+        s.lightPos[c * 4] = cl.centre[c * 4];
+        s.lightPos[c * 4 + 1] = cl.centre[c * 4 + 1];
+        s.lightPos[c * 4 + 2] = cl.centre[c * 4 + 2];
+        s.lightPos[c * 4 + 3] = cl.centre[c * 4 + 3];
+        s.lightCol[c * 4] = this.clusterSums[c * 4];
+        s.lightCol[c * 4 + 1] = this.clusterSums[c * 4 + 1];
+        s.lightCol[c * 4 + 2] = this.clusterSums[c * 4 + 2];
+        s.lightCol[c * 4 + 3] = 0;
+      }
+      this.clustersDirty = false;
+    }
+    s.lightCount = cl ? cl.count : 0;
+    s.lightGain = o.lightGain * this.spacing * this.spacing;
+    s.fogColor = [o.horizon[0], o.horizon[1], o.horizon[2]];
+  }
+
+  private renderCinematic(view: Float64Array, proj: Float64Array): void {
+    const gl = this.gl;
+    if (!this.cinematic) this.cinematic = new Cinematic(gl);
+    const w = gl.drawingBufferWidth;
+    const h = gl.drawingBufferHeight;
+    this.updateShading();
+    const box = this.sceneBox();
+    let ground: { y: number; cx: number; cz: number; radius: number } | null = null;
+    if (box) {
+      const cx = (box.min[0] + box.max[0]) / 2;
+      const cz = (box.min[2] + box.max[2]) / 2;
+      const radius = Math.max(Math.hypot(box.max[0] - box.min[0], box.max[2] - box.min[2]) / 2, this.spacing * 10);
+      // Just under everything, so a mesh's own terrain draws over it.
+      ground = { y: box.min[1] - Math.max(0.5, radius * 0.002), cx, cz, radius };
+      this.shading.fog = [cx, cz, radius * 3, radius * 14];
+    } else {
+      this.shading.fog = [0, 0, 1e9, 2e9];
+    }
+    this.cinematic.render(
+      gl,
+      view,
+      proj,
+      w,
+      h,
+      {
+        ranges: this.ranges,
+        colourTex: this.colourTex,
+        texWidth: this.texWidth,
+        meshes: this.meshGpu,
+        shading: this.shading,
+        ground,
+      },
+      this.cinematicOptions,
+    );
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.canvas.removeEventListener('webglcontextlost', this.onLost);
+    this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
+    const gl = this.gl;
+    if (!gl.isContextLost()) {
+      this.releasePixels();
+      this.releaseMeshes();
+      if (this.cornerBuf) gl.deleteBuffer(this.cornerBuf);
+      if (this.pixelProg) gl.deleteProgram(this.pixelProg);
+      if (this.faithfulMesh) this.faithfulMesh.dispose(gl);
+      if (this.faithfulSampler) gl.deleteSampler(this.faithfulSampler);
+      if (this.cinematic) this.cinematic.dispose(gl);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    this.cornerBuf = null;
+    this.pixelProg = null;
+    this.faithfulMesh = null;
+    this.faithfulSampler = null;
+    this.cinematic = null;
+    this.pixels = null;
+    this.meshes = [];
+  }
+}

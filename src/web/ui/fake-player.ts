@@ -1,0 +1,304 @@
+// A stand-in for Player with no WebGL, no files and no audio: a clock over a
+// synthetic song, synthetic sections, beats, cameras and models. The dev page
+// (src/web/dev/ui.tsx) runs the app on it; nothing in it comes from a real show.
+//
+// It keeps Player's notification contract: getState() returns the same object
+// until something changes; play, pause, seek, camera, look and selection
+// notify at once, time at most every 100 ms.
+
+import type { TimingMark, TimingTrack } from '../../core/timing.ts';
+import { msOf } from '../../core/timing.ts';
+import type { Look, ModelInfo, PlayerState, ShowInputs } from '../types.ts';
+import type { PlayerLike } from './player-like.ts';
+
+const TIME_NOTIFY_MS = 100;
+
+const SECTION_NAMES = ['Intro', 'Verse', 'Pre-chorus', 'Chorus', 'Verse', 'Pre-chorus', 'Chorus', 'Bridge', 'Solo', 'Breakdown', 'Chorus', 'Outro'];
+const TYPES = ['Arches', 'Tree', 'Single Line', 'Poly Line', 'Custom', 'Window Frame', 'Matrix'];
+
+export interface FakePlayerOptions {
+  duration?: number; // seconds, default 400
+  sections?: number; // default 24
+  bpm?: number; // default 120
+  cameras?: string[];
+  models?: number; // default 18
+  loaded?: boolean; // start ready (default true) or empty
+  label?: string;
+}
+
+// Section boundaries at uneven, repeatable lengths that sum to the duration.
+function syntheticSections(count: number, durationMs: number): TimingMark[] {
+  const weights: number[] = [];
+  for (let i = 0; i < count; i++) weights.push(0.6 + ((i * 7919) % 11) / 10);
+  const total = weights.reduce((a, b) => a + b, 0);
+  const marks: TimingMark[] = [];
+  let t = 0;
+  for (let i = 0; i < count; i++) {
+    const end = i === count - 1 ? durationMs : Math.round(t + (weights[i] / total) * durationMs);
+    const base = SECTION_NAMES[i % SECTION_NAMES.length];
+    const round = Math.floor(i / SECTION_NAMES.length) + 1;
+    marks.push({ label: round > 1 ? `${base} ${round}` : base, startMs: t, endMs: end });
+    t = end;
+  }
+  return marks;
+}
+
+function syntheticBeats(bpm: number, durationMs: number): TimingMark[] {
+  const step = Math.round(60000 / bpm);
+  const marks: TimingMark[] = [];
+  for (let t = 0; t + step <= durationMs; t += step) marks.push({ label: '', startMs: t, endMs: t + step });
+  return marks;
+}
+
+function syntheticModels(count: number): ModelInfo[] {
+  const out: ModelInfo[] = [];
+  for (let i = 0; i < count; i++) {
+    const x = (i % 6) * 300 - 750;
+    const y = Math.floor(i / 6) * 250;
+    out.push({
+      name: `Demo model ${String(i + 1).padStart(2, '0')}`,
+      displayAs: TYPES[i % TYPES.length],
+      nodeCount: 50 + ((i * 37) % 400),
+      bboxMin: [x, y, 0],
+      bboxMax: [x + 200, y + 150, 20],
+    });
+  }
+  return out;
+}
+
+export class FakePlayer implements PlayerLike {
+  private snapshot: PlayerState;
+  private readonly listeners = new Set<(s: PlayerState) => void>();
+  private readonly opts: Required<FakePlayerOptions>;
+  private tracks: TimingTrack[] = [];
+  private modelList: ModelInfo[] = [];
+  // Clock: time = base + (now - startedAt) while playing.
+  private base = 0;
+  private startedAt = 0;
+  private playingNow = false;
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private lastNotify = 0;
+  readonly calls: string[] = []; // every command, for checks: "seek 12.5", "flyTo Demo model 03"
+
+  constructor(options: FakePlayerOptions = {}) {
+    this.opts = {
+      duration: options.duration ?? 400,
+      sections: options.sections ?? 24,
+      bpm: options.bpm ?? 120,
+      cameras: options.cameras ?? ['Wide', 'Close', 'Overhead', 'Default'],
+      models: options.models ?? 18,
+      loaded: options.loaded ?? true,
+      label: options.label ?? 'Demo sequence',
+    };
+    this.snapshot = {
+      status: 'empty',
+      label: '',
+      time: 0,
+      duration: 0,
+      sequenceDuration: 0,
+      frame: -1,
+      frameCount: 0,
+      stepMs: 0,
+      playing: false,
+      look: 'cinematic',
+      cameraName: 'Default',
+      cameraMoved: false,
+      cameras: ['Default'],
+      skipped: [],
+      notStored: [],
+      hasAudio: false,
+    };
+    if (this.opts.loaded) this.ready(this.opts.label);
+  }
+
+  // ------------------------------------------------------------ state
+
+  getState(): PlayerState {
+    return this.snapshot;
+  }
+
+  subscribe(fn: (s: PlayerState) => void): () => void {
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  }
+
+  // The clock time right now, between notifications (the dev canvas uses it).
+  liveTime(): number {
+    if (!this.playingNow) return this.base;
+    return Math.min(this.snapshot.duration, this.base + (performance.now() - this.startedAt) / 1000);
+  }
+
+  private update(changes: Partial<PlayerState>): void {
+    const t = this.liveTime();
+    const step = this.snapshot.stepMs || 25;
+    this.snapshot = {
+      ...this.snapshot,
+      time: t,
+      frame: this.snapshot.frameCount ? Math.min(this.snapshot.frameCount - 1, Math.floor(msOf(t) / step)) : -1,
+      playing: this.playingNow,
+      ...changes,
+    };
+    this.lastNotify = performance.now();
+    for (const fn of this.listeners) fn(this.snapshot);
+  }
+
+  private readonly tick = (): void => {
+    if (!this.playingNow) return;
+    if (this.liveTime() >= this.snapshot.duration) {
+      this.base = this.snapshot.duration;
+      this.playingNow = false;
+      this.stopTimer();
+      this.update({});
+      return;
+    }
+    if (performance.now() - this.lastNotify >= TIME_NOTIFY_MS - 5) this.update({});
+  };
+
+  private stopTimer(): void {
+    if (this.timer !== undefined) clearInterval(this.timer);
+    this.timer = undefined;
+  }
+
+  private ready(label: string): void {
+    const durationMs = this.opts.duration * 1000;
+    const sections = syntheticSections(this.opts.sections, durationMs);
+    this.tracks = [
+      { name: 'Song parts', layers: [sections], active: true, visible: true },
+      { name: 'Beats', layers: [syntheticBeats(this.opts.bpm, durationMs)], active: false, visible: true },
+      { name: 'Empty', layers: [[]], active: false, visible: false },
+    ];
+    this.modelList = syntheticModels(this.opts.models);
+    const stepMs = 25;
+    const frameCount = Math.round(durationMs / stepMs);
+    const nodes = this.modelList.reduce((n, m) => n + m.nodeCount, 0);
+    const channels = nodes * 3;
+    this.base = 0;
+    this.playingNow = false;
+    this.update({
+      status: 'ready',
+      message: undefined,
+      label,
+      time: 0,
+      duration: this.opts.duration,
+      sequenceDuration: this.opts.duration,
+      frameCount,
+      stepMs,
+      frame: 0,
+      playing: false,
+      cameras: this.opts.cameras.slice(),
+      cameraName: this.opts.cameras[0],
+      cameraMoved: false,
+      selectedModel: undefined,
+      skipped: [
+        { name: 'Demo spinner', reason: 'Spinner: no builder for this type yet' },
+        { name: 'Demo star', reason: 'Star: no builder for this type yet' },
+      ],
+      notStored: ['Demo model 07'],
+      hasAudio: true,
+      report: {
+        summary: [
+          `fseq 2.0, ${frameCount} frames of ${stepMs} ms, ${channels} channels stored (0+${channels})`,
+          `${this.modelList.length} models drawn, ${nodes} nodes`,
+        ],
+        notStored: [{ name: 'Demo model 07 (Custom)', reason: 'channels 301–600' }],
+        partlyStored: [],
+        inactive: ['Demo spare'],
+        notes: ['This is a stand-in player: no lights are drawn.'],
+      },
+    });
+  }
+
+  // ------------------------------------------------------------ transport
+
+  play(): void {
+    this.calls.push('play');
+    if (this.snapshot.frameCount === 0 || this.playingNow) return;
+    if (this.base >= this.snapshot.duration) this.base = 0;
+    this.playingNow = true;
+    this.startedAt = performance.now();
+    this.stopTimer();
+    this.timer = setInterval(this.tick, 20);
+    this.update({});
+  }
+
+  pause(): void {
+    this.calls.push('pause');
+    if (!this.playingNow) return;
+    this.base = this.liveTime();
+    this.playingNow = false;
+    this.stopTimer();
+    this.update({});
+  }
+
+  toggle(): void {
+    if (this.playingNow) this.pause();
+    else this.play();
+  }
+
+  seek(seconds: number): void {
+    this.calls.push(`seek ${seconds.toFixed(3)}`);
+    if (this.snapshot.frameCount === 0) return;
+    this.base = Math.max(0, Math.min(this.snapshot.duration, seconds));
+    this.startedAt = performance.now();
+    this.update({});
+  }
+
+  // ------------------------------------------------------------ view
+
+  setCamera(name: string): void {
+    this.calls.push(`setCamera ${name}`);
+    if (!this.snapshot.cameras.includes(name)) return;
+    this.update({ cameraName: name, cameraMoved: false });
+  }
+
+  setLook(look: Look): void {
+    this.calls.push(`setLook ${look}`);
+    if (look === this.snapshot.look) return;
+    this.update({ look });
+  }
+
+  models(): ModelInfo[] {
+    return this.modelList.slice();
+  }
+
+  select(name?: string): void {
+    this.calls.push(`select ${name ?? ''}`);
+    const m = name === undefined ? undefined : this.modelList.find((x) => x.name === name)?.name;
+    if (m === this.snapshot.selectedModel) return;
+    this.update({ selectedModel: m });
+  }
+
+  flyTo(modelName: string): void {
+    this.calls.push(`flyTo ${modelName}`);
+    if (!this.snapshot.cameraMoved) this.update({ cameraMoved: true });
+  }
+
+  resetView(): void {
+    this.calls.push('resetView');
+    if (this.snapshot.cameraMoved) this.update({ cameraMoved: false });
+  }
+
+  timing(): TimingTrack[] {
+    return this.tracks;
+  }
+
+  async load(inputs: ShowInputs): Promise<void> {
+    this.calls.push(`load ${inputs.label}`);
+    this.pause();
+    this.update({ status: 'loading', message: `Loading ${inputs.label}…`, label: inputs.label });
+    await new Promise((r) => setTimeout(r, 400));
+    this.ready(inputs.label);
+  }
+
+  // Loads by label only, for the dev page's catalogue.
+  async loadLabel(label: string): Promise<void> {
+    await this.load({ sequence: Object.assign(new Blob([]), { name: `${label}.fseq` }), label });
+  }
+
+  dispose(): void {
+    this.stopTimer();
+    this.listeners.clear();
+  }
+}

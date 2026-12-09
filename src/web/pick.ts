@@ -1,0 +1,536 @@
+// Which model is under a point of the canvas.
+//
+// Two passes, the first that finds something wins:
+// 1. Lights. Lights are projected to drawing-buffer pixels in chunks of up to
+//    1024 consecutive lights of one model, and only for chunks whose screen
+//    rectangle (their light bounds projected, grown by the pick reach) contains
+//    the point; a chunk's projection is kept until the camera or the viewport
+//    changes. A light whose drawn disc covers the
+//    point is a hit, and of those the nearest to the camera wins, because it is
+//    the one drawn on top. Failing that, the light whose centre is nearest the
+//    point within max(12 CSS px, its drawn radius) wins; distances within half
+//    a pixel count as a tie, and the nearer light breaks it.
+// 2. Boxes. A ray through the point against each model's world bounding box,
+//    padded so thin props are easy to hit; the nearest entry wins, as xLights'
+//    3D selection does (LayoutPanel::FindNearestModel3D).
+//
+// xLights tests oriented model boxes in model space (ModelScreenLocation::HitTest3D
+// with the model's ModelMatrix). The show keeps no model matrices, only world
+// light positions, so the boxes here are world-axis-aligned boxes around the
+// lights.
+//
+// Units: x, y and every radius are drawing-buffer pixels with y down from the
+// top of the canvas, the units of canvas.width/height and of the projection the
+// player draws with.
+//
+// Cost: nothing runs per animation frame. A pick projects 8 box corners per
+// chunk, then projects (first pick after a camera change) and scans only the
+// lights of the chunks near the point, in preallocated typed arrays.
+// test/pick.test.ts times a million lights in 1000 models, in one model, and
+// scattered at random (the worst case: every chunk spans the screen, so every
+// light is projected and scanned).
+
+import type { Mat4 } from '../core/math.ts';
+import { mat4Inverse, mat4Multiply } from '../core/math.ts';
+
+// The lights the renderer draws (src/web/renderer.ts PixelBatch, src/core/show.ts ShowPixels).
+export interface PickLights {
+  positions: Float32Array; // xyz per light, world space
+  sizePx: Float32Array; // per light, xLights PixelSize
+  style: Uint8Array; // per light: 0 square, 1 smooth, 2 solid circle, 3 blended circle
+  modelStart?: Uint32Array; // index of the first light of each model, ascending
+}
+
+export interface PickViewport {
+  width: number; // drawing-buffer pixels (canvas.width)
+  height: number; // drawing-buffer pixels (canvas.height)
+  pixelRatio: number; // drawing-buffer pixels per CSS pixel
+}
+
+// The pick radius floor, in CSS pixels.
+export const PICK_MIN_RADIUS_CSS = 12;
+// Two lights whose centres are this close in distance from the point are a tie.
+const TIE_PX = 0.5;
+
+// port of src-core/models/ModelScreenLocation.cpp:31 BOUNDING_RECT_OFFSET
+const BOUNDING_RECT_OFFSET = 8;
+// Extra padding on every side of a model box, as a fraction of its largest extent.
+const BOX_PAD_FRACTION = 0.03;
+// The most lights culled and projected together.
+const CHUNK_LIGHTS = 1024;
+
+// The radius, in drawing-buffer pixels, of a light as src/web/renderer.ts draws
+// it. Styles 0 and 1 are points of PixelSize + 1 pixels (calcPixelSize, then
+// xlMetalGraphicsContext::setPointSize); styles 2 and 3 are discs PixelSize
+// world units across, so their radius shrinks with depth (clipW) and grows with
+// the projection's y scale (proj[5]).
+export function drawnRadiusPx(sizePx: number, style: number, clipW: number, projYScale: number, heightPx: number): number {
+  const size = sizePx > 1 ? sizePx : 1;
+  if (style >= 2) return ((size / 2) * projYScale * heightPx) / (2 * clipW);
+  return (size + 1) / 2;
+}
+
+// port of src-core/models/ModelScreenLocation.cpp:825 ModelScreenLocation::UpdateBoundingBox
+// (the minimum bounding box: an extent under 4 grows by BOUNDING_RECT_OFFSET on
+// each side), plus `fraction` of the largest extent on every side (picking
+// uses BOX_PAD_FRACTION; framing a model uses 0). Writes into outMin/outMax
+// (which may be min/max themselves).
+export function padBox(
+  min: ArrayLike<number>,
+  max: ArrayLike<number>,
+  outMin: { [k: number]: number },
+  outMax: { [k: number]: number },
+  fraction = BOX_PAD_FRACTION,
+): void {
+  const ex = max[0] - min[0];
+  const ey = max[1] - min[1];
+  const ez = max[2] - min[2];
+  const pad = fraction * Math.max(ex, ey, ez);
+  const e = [ex, ey, ez];
+  for (let k = 0; k < 3; k++) {
+    const extra = e[k] < 4 ? BOUNDING_RECT_OFFSET : 0;
+    const lo = min[k] - extra - pad;
+    const hi = max[k] + extra + pad;
+    outMin[k] = lo;
+    outMax[k] = hi;
+  }
+}
+
+// port of src-core/utils/VectorMath.cpp:19 VectorMath::ScreenPosToWorldRay
+// x, y in drawing-buffer pixels from the top left (xLights takes y from the
+// bottom; LayoutPanel::GetMouseLocation flips it). Returns origin (on the near
+// plane) and the unit direction in out[0..5].
+export function screenRay(x: number, y: number, width: number, height: number, view: Mat4, proj: Mat4, out: Float64Array): void {
+  const inv = mat4Inverse(mat4Multiply(proj, view));
+  const nx = (x / width - 0.5) * 2;
+  const ny = ((height - y) / height - 0.5) * 2;
+  const s = unproject(inv, nx, ny, -1);
+  const e = unproject(inv, nx, ny, 0);
+  let dx = e[0] - s[0];
+  let dy = e[1] - s[1];
+  let dz = e[2] - s[2];
+  const len = Math.hypot(dx, dy, dz) || 1;
+  dx /= len;
+  dy /= len;
+  dz /= len;
+  out[0] = s[0];
+  out[1] = s[1];
+  out[2] = s[2];
+  out[3] = dx;
+  out[4] = dy;
+  out[5] = dz;
+}
+
+function unproject(inv: Mat4, x: number, y: number, z: number): [number, number, number] {
+  const w = inv[3] * x + inv[7] * y + inv[11] * z + inv[15];
+  return [
+    (inv[0] * x + inv[4] * y + inv[8] * z + inv[12]) / w,
+    (inv[1] * x + inv[5] * y + inv[9] * z + inv[13]) / w,
+    (inv[2] * x + inv[6] * y + inv[10] * z + inv[14]) / w,
+  ];
+}
+
+// port of src-core/utils/VectorMath.cpp:52 VectorMath::TestRayOBBIntersection
+// with an identity ModelMatrix (a world-aligned box). Returns the distance along
+// the ray to the entry point (0 when the origin is inside), or -1 for a miss.
+// xLights caps tMax at 100000; the cap is dropped here, as the projection's far
+// plane is 200000.
+export function rayBoxDistance(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  min: ArrayLike<number>,
+  max: ArrayLike<number>,
+  at = 0,
+): number {
+  let tMin = 0;
+  let tMax = Infinity;
+  for (let k = 0; k < 3; k++) {
+    const e = -(k === 0 ? ox : k === 1 ? oy : oz);
+    const f = k === 0 ? dx : k === 1 ? dy : dz;
+    const lo = min[at + k];
+    const hi = max[at + k];
+    if (Math.abs(f) > 0.001) {
+      let t1 = (e + lo) / f;
+      let t2 = (e + hi) / f;
+      if (t1 > t2) {
+        const w = t1;
+        t1 = t2;
+        t2 = w;
+      }
+      if (t2 < tMax) tMax = t2;
+      if (t1 > tMin) tMin = t1;
+      if (tMax < tMin) return -1;
+    } else if (e + lo > 0 || e + hi < 0) {
+      return -1;
+    }
+  }
+  return tMin;
+}
+
+// How the last pick found its model.
+export type PickVia = 'none' | 'cover' | 'near' | 'box';
+
+export class Picker {
+  readonly lightCount: number;
+  readonly modelCount: number;
+  // Per light, the index of its model (into modelStart / Show.models).
+  readonly modelOfLight: Uint32Array;
+  // Per model, the padded world box for the ray pass (xyz min, xyz max);
+  // models with no lights have min > max.
+  readonly boxMin: Float64Array;
+  readonly boxMax: Float64Array;
+
+  // Details of the last pick() for callers that want them; no object is made.
+  lastLight = -1;
+  lastVia: PickVia = 'none';
+  lastDistancePx = 0;
+  lastDepth = 0;
+  // Lights projected since construction (to check the projection is lazy).
+  projectedLights = 0;
+
+  private readonly positions: Float32Array;
+  // Lights are culled and projected in chunks: runs of at most CHUNK_LIGHTS
+  // consecutive lights of one model (consecutive lights are neighbours on the
+  // string, so a chunk's bounds are tight even inside a very large model).
+  // Per chunk: first light (chunkCount + 1 entries), the lights' own bounds,
+  // and the largest point radius (px) and disc radius (world) among its lights.
+  readonly chunkCount: number;
+  // Int32, not Uint32: V8 keeps int32 loop indices in registers, while a
+  // uint32 start pushes the projection loop onto float64 indices (about 2x slower).
+  private readonly start: Int32Array;
+  private readonly end: Int32Array;
+  private readonly lightMin: Float64Array;
+  private readonly lightMax: Float64Array;
+  private readonly maxPointR: Float32Array;
+  private readonly maxDiscR: Float32Array;
+  // Per light, drawnRadiusPx split so the projection has no branch: a point's
+  // radius in pixels (0 for discs) and a disc's world radius (0 for points).
+  private readonly pointR: Float32Array;
+  private readonly discR: Float32Array;
+  // Projected lights: x, y (drawing-buffer px), clip w (depth), drawn radius (px).
+  private readonly sx: Float32Array;
+  private readonly sy: Float32Array;
+  private readonly sw: Float32Array;
+  private readonly sr: Float32Array;
+  // Per chunk, the camera version its lights were projected for (0 = never).
+  private readonly stamp: Uint32Array;
+  private version = 0;
+  private readonly pv = new Float64Array(16);
+  private discScale = 0;
+  private halfW = 0;
+  private halfH = 0;
+  private readonly cacheView = new Float64Array(16);
+  private readonly cacheProj = new Float64Array(16);
+  private cacheW = -1;
+  private cacheH = -1;
+  private readonly ray = new Float64Array(6);
+
+  constructor(lights: PickLights) {
+    const n = Math.floor(lights.positions.length / 3);
+    this.lightCount = n;
+    this.positions = lights.positions;
+    const starts = lights.modelStart && lights.modelStart.length ? lights.modelStart : Uint32Array.of(0);
+    const models = starts.length;
+    this.modelCount = models;
+    const modelBegin = (m: number): number => Math.min(starts[m], n);
+    const modelEnd = (m: number): number => Math.max(modelBegin(m), m + 1 < models ? Math.min(starts[m + 1], n) : n);
+
+    this.pointR = new Float32Array(n);
+    this.discR = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const s = lights.sizePx[i] > 1 ? lights.sizePx[i] : 1;
+      // drawnRadiusPx: styles 2 and 3 are discs s world units across.
+      if (lights.style[i] >= 2) this.discR[i] = s / 2;
+      else this.pointR[i] = (s + 1) / 2;
+    }
+
+    // Chunks.
+    let chunks = 0;
+    for (let m = 0; m < models; m++) chunks += Math.ceil((modelEnd(m) - modelBegin(m)) / CHUNK_LIGHTS);
+    this.chunkCount = chunks;
+    this.start = new Int32Array(chunks + 1);
+    const chunkEnd = new Int32Array(chunks);
+    for (let m = 0, c = 0; m < models; m++) {
+      for (let b = modelBegin(m), e = modelEnd(m); b < e; b += CHUNK_LIGHTS, c++) {
+        this.start[c] = b;
+        chunkEnd[c] = Math.min(e, b + CHUNK_LIGHTS);
+      }
+    }
+    this.start[chunks] = n;
+    this.end = chunkEnd;
+    this.lightMin = new Float64Array(chunks * 3);
+    this.lightMax = new Float64Array(chunks * 3);
+    this.maxPointR = new Float32Array(chunks);
+    this.maxDiscR = new Float32Array(chunks);
+    const p = lights.positions;
+    const b6 = new Float64Array(6);
+    for (let c = 0; c < chunks; c++) {
+      bounds(p, this.start[c], chunkEnd[c], b6);
+      this.lightMin.set(b6.subarray(0, 3), c * 3);
+      this.lightMax.set(b6.subarray(3, 6), c * 3);
+      let pr = 0;
+      let dr = 0;
+      for (let i = this.start[c]; i < chunkEnd[c]; i++) {
+        if (this.pointR[i] > pr) pr = this.pointR[i];
+        if (this.discR[i] > dr) dr = this.discR[i];
+      }
+      this.maxPointR[c] = pr;
+      this.maxDiscR[c] = dr;
+    }
+
+    // Per model: the light-to-model table and the padded box of the ray pass.
+    this.modelOfLight = new Uint32Array(n);
+    this.boxMin = new Float64Array(models * 3).fill(Infinity);
+    this.boxMax = new Float64Array(models * 3).fill(-Infinity);
+    const lo = [0, 0, 0];
+    const hi = [0, 0, 0];
+    for (let m = 0; m < models; m++) {
+      const begin = modelBegin(m);
+      const end = modelEnd(m);
+      this.modelOfLight.fill(m, begin, end);
+      if (end <= begin) continue;
+      bounds(p, begin, end, b6);
+      for (let k = 0; k < 3; k++) {
+        lo[k] = b6[k];
+        hi[k] = b6[3 + k];
+      }
+      padBox(lo, hi, lo, hi);
+      for (let k = 0; k < 3; k++) {
+        this.boxMin[m * 3 + k] = lo[k];
+        this.boxMax[m * 3 + k] = hi[k];
+      }
+    }
+    this.sx = new Float32Array(n);
+    this.sy = new Float32Array(n);
+    this.sw = new Float32Array(n);
+    this.sr = new Float32Array(n);
+    this.stamp = new Uint32Array(chunks);
+  }
+
+  // Drops every model's projection (the matrices are also compared on every
+  // pick, so this is only needed if a caller mutates them in place).
+  invalidate(): void {
+    this.cacheW = -1;
+  }
+
+  // Makes (view, proj, viewport size) the camera the projections are for.
+  // Returns true when it differs from the last one, which drops every model's
+  // projection; nothing is projected here.
+  useCamera(view: Mat4, proj: Mat4, width: number, height: number): boolean {
+    if (width === this.cacheW && height === this.cacheH && same(view, this.cacheView) && same(proj, this.cacheProj)) return false;
+    this.cacheView.set(view);
+    this.cacheProj.set(proj);
+    this.cacheW = width;
+    this.cacheH = height;
+    this.pv.set(mat4Multiply(proj, view));
+    this.halfW = width / 2;
+    this.halfH = height / 2;
+    this.discScale = proj[5] * this.halfH;
+    if (this.version === 0xffffffff) {
+      this.stamp.fill(0);
+      this.version = 0;
+    }
+    this.version++;
+    return true;
+  }
+
+  // Projects every light for the current camera (useCamera first).
+  projectAll(): void {
+    for (let c = 0; c < this.chunkCount; c++) if (this.stamp[c] !== this.version) this.projectChunk(c);
+  }
+
+  private projectChunk(chunk: number): void {
+    const m = this.pv;
+    const m0 = m[0], m4 = m[4], m8 = m[8], m12 = m[12];
+    const m1 = m[1], m5 = m[5], m9 = m[9], m13 = m[13];
+    const m3 = m[3], m7 = m[7], m11 = m[11], m15 = m[15];
+    const halfW = this.halfW;
+    const halfH = this.halfH;
+    const ds = this.discScale;
+    const p = this.positions;
+    const pr = this.pointR;
+    const dr = this.discR;
+    const sx = this.sx;
+    const sy = this.sy;
+    const sw = this.sw;
+    const sr = this.sr;
+    const begin = this.start[chunk];
+    const end = this.end[chunk];
+    for (let i = begin, j = i * 3; i < end; i++, j += 3) {
+      const x = p[j];
+      const y = p[j + 1];
+      const z = p[j + 2];
+      const w = m3 * x + m7 * y + m11 * z + m15;
+      // w <= 0 (behind the camera) leaves junk in x, y, r; the scan skips it by w.
+      const inv = 1 / w;
+      sx[i] = ((m0 * x + m4 * y + m8 * z + m12) * inv + 1) * halfW;
+      sy[i] = (1 - (m1 * x + m5 * y + m9 * z + m13) * inv) * halfH;
+      sw[i] = w;
+      sr[i] = pr[i] + dr[i] * ds * inv;
+    }
+    this.projectedLights += end - begin;
+    this.stamp[chunk] = this.version;
+  }
+
+  // Can any light of the chunk be within reach of (x, y)? Projects the 8
+  // corners of its light bounds: the lights project inside their rectangle, and
+  // their depth is at least the corners' smallest. Returns the largest reach of
+  // any of its lights (px), or -1 when none can reach. A box reaching behind
+  // the camera is always a candidate, with no bound on the reach.
+  private chunkReach(chunk: number, x: number, y: number, minR: number): number {
+    const m = this.pv;
+    const at = chunk * 3;
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    let minW = Infinity;
+    for (let c = 0; c < 8; c++) {
+      const px = c & 1 ? this.lightMax[at] : this.lightMin[at];
+      const py = c & 2 ? this.lightMax[at + 1] : this.lightMin[at + 1];
+      const pz = c & 4 ? this.lightMax[at + 2] : this.lightMin[at + 2];
+      const w = m[3] * px + m[7] * py + m[11] * pz + m[15];
+      if (!(w > 1e-6)) return Infinity;
+      const sxc = ((m[0] * px + m[4] * py + m[8] * pz + m[12]) / w + 1) * this.halfW;
+      const syc = (1 - (m[1] * px + m[5] * py + m[9] * pz + m[13]) / w) * this.halfH;
+      if (sxc < x0) x0 = sxc;
+      if (sxc > x1) x1 = sxc;
+      if (syc < y0) y0 = syc;
+      if (syc > y1) y1 = syc;
+      if (w < minW) minW = w;
+    }
+    let reach = minR;
+    if (this.maxPointR[chunk] > reach) reach = this.maxPointR[chunk];
+    const disc = (this.maxDiscR[chunk] * this.discScale) / minW;
+    if (disc > reach) reach = disc;
+    return x >= x0 - reach && x <= x1 + reach && y >= y0 - reach && y <= y1 + reach ? reach : -1;
+  }
+
+  // The index of the model under (x, y), or -1. x, y in drawing-buffer pixels
+  // from the canvas's top left.
+  pick(x: number, y: number, view: Mat4, proj: Mat4, vp: PickViewport): number {
+    this.useCamera(view, proj, vp.width, vp.height);
+    const minR = PICK_MIN_RADIUS_CSS * (vp.pixelRatio > 0 ? vp.pixelRatio : 1);
+    const sx = this.sx;
+    const sy = this.sy;
+    const sw = this.sw;
+    const sr = this.sr;
+    // Lights whose drawn disc covers the point: the front-most is drawn on top.
+    let cover = -1;
+    let coverDepth = Infinity;
+    let coverDist = 0;
+    // Otherwise the nearest centre within reach.
+    let near = -1;
+    let nearDist = Infinity;
+    let nearDepth = Infinity;
+    for (let chunk = 0; chunk < this.chunkCount; chunk++) {
+      const most = this.chunkReach(chunk, x, y, minR);
+      if (most < 0) continue;
+      if (this.stamp[chunk] !== this.version) this.projectChunk(chunk);
+      const begin = this.start[chunk];
+      const end = this.end[chunk];
+      for (let i = begin; i < end; i++) {
+        // Cheap rejects against the chunk's largest reach first (also passes NaN on).
+        const dx = sx[i] - x;
+        if (dx > most || dx < -most) continue;
+        const dy = sy[i] - y;
+        if (dy > most || dy < -most) continue;
+        const r = sr[i];
+        const reach = r > minR ? r : minR;
+        const depth = sw[i];
+        if (!(depth > 0)) continue; // behind the camera
+        const d2 = dx * dx + dy * dy;
+        if (!(d2 <= reach * reach)) continue;
+        if (d2 <= r * r) {
+          if (depth < coverDepth) {
+            cover = i;
+            coverDepth = depth;
+            coverDist = Math.sqrt(d2);
+          }
+          continue;
+        }
+        const d = Math.sqrt(d2);
+        if (d < nearDist - TIE_PX || (d <= nearDist + TIE_PX && depth < nearDepth)) {
+          near = i;
+          nearDist = d;
+          nearDepth = depth;
+        }
+      }
+    }
+    if (cover >= 0) return this.found(cover, 'cover', coverDist, coverDepth);
+    if (near >= 0) return this.found(near, 'near', nearDist, nearDepth);
+    return this.pickBox(x, y, view, proj, vp);
+  }
+
+  private found(light: number, via: PickVia, dist: number, depth: number): number {
+    this.lastLight = light;
+    this.lastVia = via;
+    this.lastDistancePx = dist;
+    this.lastDepth = depth;
+    return this.modelOfLight[light];
+  }
+
+  // port of src-ui-wx/layout/LayoutPanel.cpp:5283 LayoutPanel::FindNearestModel3D
+  // (nearest HitTest3D entry wins). Equal entries (the ray starts inside both
+  // boxes) go to the smaller box.
+  private pickBox(x: number, y: number, view: Mat4, proj: Mat4, vp: PickViewport): number {
+    const r = this.ray;
+    screenRay(x, y, vp.width, vp.height, view, proj, r);
+    let best = -1;
+    let bestT = Infinity;
+    let bestVol = Infinity;
+    for (let m = 0; m < this.modelCount; m++) {
+      const at = m * 3;
+      if (!(this.boxMin[at] <= this.boxMax[at])) continue; // a model with no lights
+      const t = rayBoxDistance(r[0], r[1], r[2], r[3], r[4], r[5], this.boxMin, this.boxMax, at);
+      if (t < 0) continue;
+      const vol = (this.boxMax[at] - this.boxMin[at]) * (this.boxMax[at + 1] - this.boxMin[at + 1]) * (this.boxMax[at + 2] - this.boxMin[at + 2]);
+      if (t < bestT - 1e-6 || (Math.abs(t - bestT) <= 1e-6 && vol < bestVol)) {
+        best = m;
+        bestT = t;
+        bestVol = vol;
+      }
+    }
+    this.lastLight = -1;
+    this.lastVia = best >= 0 ? 'box' : 'none';
+    this.lastDistancePx = 0;
+    this.lastDepth = best >= 0 ? bestT : 0;
+    return best;
+  }
+}
+
+// The bounds of lights [begin, end) into out (xyz min, xyz max).
+function bounds(p: Float32Array, begin: number, end: number, out: Float64Array): void {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let z0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  let z1 = -Infinity;
+  for (let i = begin; i < end; i++) {
+    const x = p[i * 3];
+    const y = p[i * 3 + 1];
+    const z = p[i * 3 + 2];
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+    if (z < z0) z0 = z;
+    if (z > z1) z1 = z;
+  }
+  out[0] = x0;
+  out[1] = y0;
+  out[2] = z0;
+  out[3] = x1;
+  out[4] = y1;
+  out[5] = z1;
+}
+
+function same(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
+  for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false;
+  return true;
+}

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic start-channel forms, read with test/fixtures/layout-networks.xml.
+     TestNodes is read only by the fake builder in test/layout.test.ts. -->
+<xrgb>
+  <models type="rgb_effects">
+    <model name="Plain" DisplayAs="Single Line" LayoutGroup="Default" StartChannel="100" TestNodes="10"/>
+    <model name="Ctl" DisplayAs="Single Line" LayoutGroup="Default" StartChannel="!DDP Ctl:5" TestNodes="1"/>
+    <model name="Univ" DisplayAs="Single Line" LayoutGroup="Default" StartChannel="#2:3" TestNodes="1"/>
+    <model name="IpUniv" DisplayAs="Single Line" LayoutGroup="Default" StartChannel="#10.0.0.1:1:10" TestNodes="1"/>
+    <model name="DdpUniv" DisplayAs="Single Line" LayoutGroup="Default" StartChannel="#10.0.0.2:1:1" TestNodes="1"/>
+    <model name="NullUniv" DisplayAs="Single Line" LayoutGroup="Default" StartChannel="#7:1" TestNodes="1"/>
+    <model name="SerialUniv" DisplayAs="Single Line" LayoutGroup="Default" StartChannel="#9:4" TestNodes="1"/>
+    <model name="After" DisplayAs="Single Line" LayoutGroup="Default" StartChannel=">Plain:1" TestNodes="1"/>
+    <model name="AfterGap" DisplayAs="Single Line" LayoutGroup="Default" StartChannel=">Plain:3" TestNodes="1"/>
+    <model name="FromStart" DisplayAs="Single Line" LayoutGroup="Default" StartChannel="@Plain:4" TestNodes="1"/>
+    <model name="Q Lt" DisplayAs="Single Line" LayoutGroup="Default" StartChannel="&lt;Plain:1" TestNodes="1"/>
+    <model name="Player" DisplayAs="Single Line" LayoutGroup="Default" StartChannel="!Player:1" TestNodes="1"/>
+    <model name="NoSuchCtl" DisplayAs="Single Line" LayoutGroup="Default" StartChannel="!Nope:1" TestNodes="1"/>
+    <model name="Padded" DisplayAs="Single Line" LayoutGroup="Default" StartChannel="  !  E131 Ctl :20  " TestNodes="1"/>
+  </models>
+</xrgb>

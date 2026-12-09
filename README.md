@@ -1,0 +1,184 @@
+# xLights Web Viewer
+
+A browser player for sequences xLights has already rendered. Open your show
+folder, pick a sequence, and it plays the `.fseq` xLights wrote in your own 3D
+layout, with the song, the house mesh and its textures, and your saved
+cameras. Nothing is uploaded: the files are read in the browser.
+
+Status: slice 2. It reads xLights' own files as they are, zstd-compressed
+sequences included. Supported model types: Arches, Custom, Matrix
+(Horiz/Vert), Poly Line, Single Line, Tree (all variants), Window Frame. Other
+types are listed in the Status drawer as skipped, with the reason.
+
+## Running it
+
+Node 26 and pnpm. Install from the lockfile, without install scripts:
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+```
+
+Then start the dev server and open http://127.0.0.1:5180/:
+
+```sh
+pnpm dev
+```
+
+To have the page offer your own show folder (a button on the open screen),
+start it with `XLWV_SHOW` naming the folder:
+
+```sh
+XLWV_SHOW="/path/to/show folder" pnpm dev
+```
+
+| command | what it does |
+| --- | --- |
+| `pnpm dev` | Vite dev server on http://127.0.0.1:5180/ (`--port <n>` for another) |
+| `pnpm build` | type-check, then the production build into `dist/` |
+| `pnpm preview` | serves `dist/` on http://127.0.0.1:5181/ |
+| `pnpm typecheck` | `tsc -p .` (TypeScript 7, native) |
+| `pnpm test` | `node --test test/` |
+
+Vite is the only build. The page is React (`src/web/app.tsx`, `src/web/ui/`)
+and decodes zstd with `fzstd`, so the old type-strip-only path
+(`scripts/build.ts`, `scripts/serve.ts`) no longer makes a working viewer;
+those scripts remain only for their own tests.
+
+Vite's root is `src/web`. Every page is an entry: `index.html` (the viewer)
+and each `src/web/dev/*.html` (test pages, at `/dev/<name>.html`). Both servers
+bind to 127.0.0.1 only, fail rather than move to another port when theirs is
+taken, and send COOP `same-origin` and COEP `require-corp`.
+
+`tsc -p .` checks `src/core` and `src/web` only, strict, with no Node types.
+`src/node`, `scripts`, `tools`, `test` and `vite.config.ts` use Node built-ins,
+and there is no `@types/node`, so nothing type-checks them; Node strips their
+types when it runs them.
+
+### The show folder on the dev server
+
+With `XLWV_SHOW` set, either server serves that folder, read only, under
+`/__show/` (`tools/show-route.ts`):
+
+| path | answer |
+| --- | --- |
+| `/__show/__info.json` | `{"available":true}`, or `{"available":false}` when `XLWV_SHOW` is unset |
+| `/__show/__index.json` | `{"files":[{"path","size","mtime"}]}`: every file at most 4 folders below the root, leaving out `Backup/`, `RenderCache/` and names starting with `.`; `mtime` in ms |
+| `/__show/<path>` | the file, with single byte ranges (206) |
+
+GET and HEAD only. A path that leaves the folder, directly or through a
+symlink, is 403; a directory is 404. With `XLWV_SHOW` unset everything under
+`/__show/` except `__info.json` is 404. Sequences are read over byte ranges:
+opening one and showing 3 frames of a 15 MB sequence fetched about 650 KB.
+
+## Using the page
+
+The open screen offers four ways in:
+
+- **Choose show folder**: the folder holding `xlights_rgbeffects.xml`. Chrome
+  and Edge use the folder picker; other browsers get a folder input.
+- **Drop** the show folder, or files, anywhere on the page.
+- **Choose files**: a `.fseq` alone plays from the layout embedded in it, with
+  no song and no house; add the song, the layout XMLs, the `.obj`, its `.mtl`
+  and textures if you have them, at once or in several goes.
+- **Open the show this server was started with**, when the dev server has
+  `XLWV_SHOW`.
+
+A folder lists every `.fseq` up to 4 folders deep (skipping `Backup`,
+`RenderCache` and dot-names), with its size and whether its song was found.
+Picking one opens it as it is: the layout and networks come from the folder's
+XMLs (else the copies embedded in the `.fseq`), the timing tracks from the
+`.xsq` beside it (else the embedded one), the song from the name the sequence
+saves, and the house from the layout's Mesh object, matched by file name the
+way xLights' FixFile does. What cannot be found is said in a notice over the
+player, and the sequence plays without it.
+
+A sequence starts in the cinematic look on the layout's first saved 3D camera;
+a layout with none gets a camera framing every drawn model. The bar has
+play/pause, previous/next section, the timeline (sections as labelled bands,
+beat ticks; click or drag to seek), the look toggle (Cinematic, or xLights for
+what xLights' 3D preview draws), the camera menu, the Models drawer (pick a
+model to fly to it), the Status drawer (skipped models, models whose channels
+the sequence does not store, notes) and, for a folder, the sequence list.
+
+Mouse: left drag rotates, right or middle drag pans, the wheel zooms, as in the
+xLights preview. A press becomes a drag after 4 px. Double-click a model to
+select it and fly to it; double-click empty space to fly back to the chosen
+camera. Any press, wheel or touch stops a flight. Touch: one finger rotates,
+two fingers pinch to zoom and move together to pan, a double tap works like a
+double-click.
+
+Keys: Space play/pause, Left/Right 5 s, Shift+Left/Right previous/next
+section, Home/End, C next camera, L look, F fly to the selected model, Esc
+closes a menu or drawer, else flies back to the camera.
+
+The frame shown is `floor(time * 1000 / stepMs)`, clamped to the sequence.
+`window.__xlwv` exposes the player, its state, the clock time and frame on
+screen (`live()`), how the last sequence was opened (`opened()`) and the
+catalogue counts, for browser checks.
+
+## What works, what does not
+
+Checked in a real tab (Chromium, Apple M1 Max) on a real show of 54
+sequences:
+
+- zstd sequences as xLights 2026 writes them, read over byte ranges or
+  `File.slice`; frames, the embedded layout and the embedded `.xsq`.
+- Song and house mesh found by themselves; the mesh with its `.mtl` materials
+  and textures.
+- Picture and sound in sync: on every sample the frame on screen equalled
+  `floor(time * 1000 / stepMs)`.
+- The exact-colour gate (`/dev/gate.html`) passes in the xLights look: every
+  light's byte on screen equals the node colour.
+
+Not done or not checked:
+
+- Light positions follow xLights' geometry code and are tested against channel
+  tiling (every model's nodes cover its channels once, with no gap). They have
+  not been compared pixel for pixel with an xLights screenshot.
+- The cinematic look is this viewer's own night rendering, not xLights'.
+- Not yet run in a browser, only against test doubles or type-checked: the
+  folder picker (`showDirectoryPicker`), the folder-input fallback, a real
+  folder or file drop, touch, the keys other than Space, the Models drawer and
+  F, the Status drawer, drag scrubbing on the timeline and the auto-hide of the
+  controls.
+- A fly-to frames the model in the whole canvas, so the bottom of a low prop
+  can sit under the control bar.
+- Remaining model types: Candy Canes, Circle, Cube, Icicles, Matrix in low
+  definition, MultiPoint, Sphere, Spinner, Star, Wreath, DMX and others; the
+  Gridlines view object.
+- Picking ignores the house mesh: a light behind a wall can be picked through
+  it.
+- No GPU timing in the viewer itself; `/dev/look.html` measures ms/frame per
+  look.
+
+## Preparing an uncompressed copy
+
+Not needed to play anything; useful for tests that compare frames:
+
+```sh
+node scripts/prepare.ts <sequence.fseq> local/<name>/
+```
+
+writes `local/<name>/sequence.fseq` uncompressed, plus the layout files
+embedded in it.
+
+## Tests
+
+```sh
+node --test test/
+XLWV_SHOW="/path/to/show folder" node --test test/
+```
+
+Tests that read a real show folder run only when `XLWV_SHOW` names it.
+`test/real-show.test.ts` is the channel check; `test/sources.test.ts` opens
+the real folder through a directory-handle stand-in and through the dev
+route; `test/privacy.test.ts` fails if any name, path or camera value from the
+show folder appears in a file git would commit.
+
+`local/` holds show data and screenshots and is gitignored, as are `.fseq`,
+`.xsq`, audio and mesh files. Real show data never enters git.
+
+## Licence
+
+GPL-3.0-only, because the model geometry, colour handling and timing rules are
+ported from xLights, which is GPL-3.0. See `LICENSE`.

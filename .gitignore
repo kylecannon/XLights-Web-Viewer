@@ -1,0 +1,13 @@
+# Real show data and build output never enter git.
+local/
+dist/
+node_modules/
+.DS_Store
+*.fseq
+*.xsq
+*.mp3
+*.m4a
+*.wav
+*.ogg
+*.obj
+*.mtl

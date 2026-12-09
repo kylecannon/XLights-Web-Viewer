@@ -1,0 +1,40 @@
+// The part of Player (src/web/player.ts) the React app drives. The real
+// Player satisfies it once timing() returns TimingTrack[]; FakePlayer
+// (fake-player.ts) implements it for the dev page.
+//
+// What the app relies on beyond the signatures:
+// - getState() returns the same object until something changes (it feeds
+//   useSyncExternalStore).
+// - timing() returns the tracks of the loaded show, the same array until the
+//   next load, and is filled before the load's 'ready' notification.
+// - models() is complete when status first turns 'ready' for a load.
+
+import type { TimingTrack } from '../../core/timing.ts';
+import type { Look, ModelInfo, PlayerState, ShowInputs } from '../types.ts';
+
+export interface PlayerLike {
+  getState(): PlayerState;
+  subscribe(fn: (s: PlayerState) => void): () => void;
+  play(): void;
+  pause(): void;
+  toggle(): void;
+  seek(seconds: number): void;
+  setCamera(name: string): void;
+  setLook(look: Look): void;
+  models(): ModelInfo[];
+  select(name?: string): void;
+  flyTo(modelName: string): void;
+  resetView(): void;
+  timing(): TimingTrack[];
+  load(inputs: ShowInputs): Promise<void>;
+}
+
+// One sequence the page can open, as the integration lists them.
+export interface CatalogueEntry {
+  id: string; // unique within the catalogue
+  name: string; // the sequence name, shown large
+  folder: string; // where it lives, relative to the show folder ('' at the root)
+  size: number; // bytes of the .fseq
+  hasAudio: boolean; // its song was found
+  noSong?: boolean; // the sequence names no song (an animation), so none is missing
+}

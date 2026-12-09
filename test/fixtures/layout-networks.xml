@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic controllers. Absolute 1-based channels after OutputManager::SomethingChanged:
+     E131 Ctl   universe 1 (510 ch)       1 ..  510
+                universe 2 (600 -> 512)   511 .. 1022
+     DDP Ctl    universe 1 (1000 ch)      1023 .. 2022
+     Player     no outputs                start channel 0
+     Bogus      Type="Bogus", ignored
+     Null Ctl   NULL Id 7 (100 ch)        2023 .. 2122
+     Serial Ctl DMX, controller Id 9      2123 .. 2634 -->
+<Networks computer="test">
+	<Controller Id="1" Name=" E131 Ctl " Type="Ethernet" IP="010.000.000.001" Protocol="E131" ActiveState="Active">
+		<network NetworkType="E131" ComPort="ignored" BaudRate="1" MaxChannels="510"/>
+		<network NetworkType="E131" ComPort="ignored" BaudRate="2" MaxChannels="600"/>
+	</Controller>
+	<Controller Id="2" Name="DDP Ctl" Type="Ethernet" IP="10.0.0.2" Protocol="DDP" ActiveState="Inactive">
+		<network NetworkType="DDP" ComPort="10.0.0.2" MaxChannels="1000"/>
+	</Controller>
+	<Controller Id="3" Name="Player" Type="Ethernet" IP="10.0.0.3" Protocol="Player Only"/>
+	<Controller Id="4" Name="Bogus" Type="Bogus">
+		<network NetworkType="E131" BaudRate="5" MaxChannels="999"/>
+	</Controller>
+	<Controller Id="5" Name="Null Ctl" Type="Null">
+		<network NetworkType="NULL" Id="7" MaxChannels="100"/>
+		<network NetworkType="Mystery" MaxChannels="50"/>
+	</Controller>
+	<Controller Id="9" Name="Serial Ctl" Type="Serial" Protocol="DMX">
+		<network NetworkType="DMX" ComPort="COM1" BaudRate="250000" MaxChannels="512"/>
+	</Controller>
+</Networks>

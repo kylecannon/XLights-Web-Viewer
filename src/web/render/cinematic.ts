@@ -1,0 +1,303 @@
+// Cinematic look: a night photograph of the show. The scene is drawn into an
+// HDR target (RGBA16F, 4x MSAA where the GPU allows; RGBA8 when
+// EXT_color_buffer_float is missing), then bloomed, tonemapped and written to
+// the canvas.
+//
+// Order: night sky -> ground and house (dim ambient plus the show's own light)
+// -> translucent house materials -> bulbs -> glow halos -> MSAA resolve ->
+// bloom -> ACES tonemap, vignette, sRGB.
+
+import { Bloom } from './bloom.ts';
+import { FULLSCREEN_VS, framebufferFor, makeTexture2D, program } from './gl.ts';
+import type { Program } from './gl.ts';
+import { GlowPass } from './glow.ts';
+import type { GlowOptions, GlowRange } from './glow.ts';
+import { CinematicMeshProgram } from './meshgpu.ts';
+import type { CinematicShading, MeshGpu } from './meshgpu.ts';
+import { Tonemap } from './tonemap.ts';
+import type { ToneOptions } from './tonemap.ts';
+
+export interface CinematicOptions extends GlowOptions, ToneOptions {
+  ambient: number; // house light as a fraction of the faithful look's light (linear)
+  ambientTint: [number, number, number]; // moonlight tint
+  lightGain: number; // how strongly the show lights the house, per spacing^2
+  bloomRadius: number; // upsample tent radius, texels of each mip
+  zenith: [number, number, number]; // sky, linear
+  horizon: [number, number, number];
+  groundAlbedo: [number, number, number]; // sRGB 0..1
+}
+
+export const DEFAULT_CINEMATIC: CinematicOptions = {
+  coreGain: 10,
+  haloGain: 1.0,
+  haloScale: 6,
+  minCorePx: 1.1,
+  minEnergy: 0.3,
+  haloMaxK: 6,
+  glass: [0.012, 0.012, 0.014],
+  exposure: 1.0,
+  bloomStrength: 0.18,
+  vignette: 0.25,
+  ambient: 0.12,
+  ambientTint: [0.75, 0.85, 1.0],
+  lightGain: 1.0,
+  bloomRadius: 1.0,
+  zenith: [0.0008, 0.0012, 0.0035],
+  horizon: [0.006, 0.008, 0.016],
+  groundAlbedo: [0.25, 0.25, 0.23],
+};
+
+const SKY_FS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform mat4 u_view;
+uniform vec2 u_projScale;    // proj[0][0], proj[1][1]
+uniform vec3 u_zenith;
+uniform vec3 u_horizon;
+out vec4 o_color;
+void main() {
+  vec2 ndc = v_uv * 2.0 - 1.0;
+  vec3 dv = normalize(vec3(ndc.x / u_projScale.x, ndc.y / u_projScale.y, -1.0));
+  vec3 dw = transpose(mat3(u_view)) * dv;
+  float y = clamp(dw.y, 0.0, 1.0);
+  vec3 c = mix(u_horizon, u_zenith, pow(y, 0.4));
+  o_color = vec4(c, 1.0);
+}`;
+
+export interface CinematicScene {
+  ranges: GlowRange[];
+  colourTex: WebGLTexture | null;
+  texWidth: number;
+  meshes: MeshGpu[];
+  shading: CinematicShading;
+  ground: { y: number; cx: number; cz: number; radius: number } | null;
+}
+
+export class Cinematic {
+  readonly hdrFormat: 'RGBA16F' | 'RGBA8';
+  readonly notes: string[] = [];
+  private readonly internal: number;
+  samples = 0;
+  private readonly sky: Program;
+  private readonly skyVao: WebGLVertexArrayObject;
+  private readonly mesh: CinematicMeshProgram;
+  private readonly glow: GlowPass;
+  private readonly bloom: Bloom;
+  private readonly tone: Tonemap;
+  private readonly sampler: WebGLSampler | null;
+  private w = 0;
+  private h = 0;
+  private msaaFb: WebGLFramebuffer | null = null;
+  private msaaColor: WebGLRenderbuffer | null = null;
+  private depth: WebGLRenderbuffer | null = null;
+  private resolveTex: WebGLTexture | null = null;
+  private resolveFb: WebGLFramebuffer | null = null;
+  private groundVao: WebGLVertexArrayObject | null = null;
+  private groundBufs: WebGLBuffer[] = [];
+  private groundKey = '';
+  private readonly f1 = new Float32Array(16);
+
+  constructor(gl: WebGL2RenderingContext) {
+    const float = gl.getExtension('EXT_color_buffer_float') !== null;
+    if (float) {
+      this.hdrFormat = 'RGBA16F';
+      this.internal = gl.RGBA16F;
+    } else {
+      this.hdrFormat = 'RGBA8';
+      this.internal = gl.RGBA8;
+      this.notes.push('EXT_color_buffer_float is not available: the night look renders to RGBA8, so bright lights clip before bloom and tonemapping.');
+    }
+    this.sky = program(gl, FULLSCREEN_VS, SKY_FS, ['u_view', 'u_projScale', 'u_zenith', 'u_horizon']);
+    const vao = gl.createVertexArray();
+    if (!vao) throw new Error('createVertexArray failed');
+    this.skyVao = vao;
+    this.mesh = new CinematicMeshProgram(gl);
+    this.glow = new GlowPass(gl);
+    this.bloom = new Bloom(gl, this.internal);
+    this.tone = new Tonemap(gl);
+    this.sampler = gl.createSampler();
+    if (this.sampler) {
+      gl.samplerParameteri(this.sampler, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.samplerParameteri(this.sampler, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.samplerParameteri(this.sampler, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.samplerParameteri(this.sampler, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+      if (aniso) {
+        const max = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number;
+        gl.samplerParameterf(this.sampler, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, max));
+      }
+    }
+  }
+
+  private releaseTargets(gl: WebGL2RenderingContext): void {
+    if (this.msaaFb && this.msaaFb !== this.resolveFb) gl.deleteFramebuffer(this.msaaFb);
+    if (this.resolveFb) gl.deleteFramebuffer(this.resolveFb);
+    if (this.msaaColor) gl.deleteRenderbuffer(this.msaaColor);
+    if (this.depth) gl.deleteRenderbuffer(this.depth);
+    if (this.resolveTex) gl.deleteTexture(this.resolveTex);
+    this.msaaFb = this.resolveFb = null;
+    this.msaaColor = this.depth = null;
+    this.resolveTex = null;
+    this.w = this.h = 0;
+  }
+
+  private ensureTargets(gl: WebGL2RenderingContext, w: number, h: number): void {
+    if (w === this.w && h === this.h && this.msaaFb) return;
+    this.releaseTargets(gl);
+    this.resolveTex = makeTexture2D(gl, this.internal, w, h, gl.LINEAR);
+    this.resolveFb = framebufferFor(gl, this.resolveTex);
+    let samples = 0;
+    const supported = gl.getInternalformatParameter(gl.RENDERBUFFER, this.internal, gl.SAMPLES) as Int32Array | null;
+    if (supported && supported.length) samples = Math.min(4, Math.max(...Array.from(supported)));
+    const build = (n: number): boolean => {
+      if (n > 1) {
+        const fb = gl.createFramebuffer();
+        const col = gl.createRenderbuffer();
+        const dep = gl.createRenderbuffer();
+        if (!fb || !col || !dep) return false;
+        gl.bindRenderbuffer(gl.RENDERBUFFER, col);
+        gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, this.internal, w, h);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, dep);
+        gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT24, w, h);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, col);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, dep);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+          gl.deleteFramebuffer(fb);
+          gl.deleteRenderbuffer(col);
+          gl.deleteRenderbuffer(dep);
+          return false;
+        }
+        this.msaaFb = fb;
+        this.msaaColor = col;
+        this.depth = dep;
+        this.samples = n;
+        return true;
+      }
+      const dep = gl.createRenderbuffer();
+      if (!dep || !this.resolveFb) return false;
+      gl.bindRenderbuffer(gl.RENDERBUFFER, dep);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.resolveFb);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, dep);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        gl.deleteRenderbuffer(dep);
+        return false;
+      }
+      this.msaaFb = this.resolveFb;
+      this.depth = dep;
+      this.samples = 0;
+      return true;
+    };
+    if (!build(samples) && !build(0)) throw new Error(`the ${this.hdrFormat} render target is not complete on this GPU`);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.bloom.resize(gl, w, h);
+    this.w = w;
+    this.h = h;
+  }
+
+  private ensureGround(gl: WebGL2RenderingContext, g: { y: number; cx: number; cz: number; radius: number }): void {
+    const key = `${g.y}|${g.cx}|${g.cz}|${g.radius}`;
+    if (key === this.groundKey && this.groundVao) return;
+    this.releaseGround(gl);
+    const R = g.radius * 40;
+    const x0 = g.cx - R;
+    const x1 = g.cx + R;
+    const z0 = g.cz - R;
+    const z1 = g.cz + R;
+    const y = g.y;
+    const pos = new Float32Array([x0, y, z0, x1, y, z1, x1, y, z0, x0, y, z0, x0, y, z1, x1, y, z1]);
+    const nrm = new Float32Array(18);
+    for (let i = 0; i < 6; i++) nrm[i * 3 + 1] = 1;
+    const uv = new Float32Array(12);
+    const vao = gl.createVertexArray();
+    if (!vao) return;
+    gl.bindVertexArray(vao);
+    const bufs: WebGLBuffer[] = [];
+    ([[0, 3, pos], [1, 3, nrm], [2, 2, uv]] as [number, number, Float32Array][]).forEach(([loc, size, data]) => {
+      const b = gl.createBuffer();
+      if (!b) return;
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+      bufs.push(b);
+    });
+    gl.bindVertexArray(null);
+    this.groundVao = vao;
+    this.groundBufs = bufs;
+    this.groundKey = key;
+  }
+
+  private releaseGround(gl: WebGL2RenderingContext): void {
+    if (this.groundVao) gl.deleteVertexArray(this.groundVao);
+    for (const b of this.groundBufs) gl.deleteBuffer(b);
+    this.groundVao = null;
+    this.groundBufs = [];
+    this.groundKey = '';
+  }
+
+  render(gl: WebGL2RenderingContext, view: Float64Array, proj: Float64Array, w: number, h: number, s: CinematicScene, o: CinematicOptions): void {
+    this.ensureTargets(gl, w, h);
+    if (!this.msaaFb || !this.resolveFb || !this.resolveTex) return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.msaaFb);
+    gl.viewport(0, 0, w, h);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.colorMask(true, true, true, true);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clearDepth(1);
+    gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    // Sky
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.sky.prog);
+    this.f1.set(view);
+    gl.uniformMatrix4fv(this.sky.u.u_view, false, this.f1);
+    gl.uniform2f(this.sky.u.u_projScale, proj[0], proj[5]);
+    gl.uniform3f(this.sky.u.u_zenith, o.zenith[0], o.zenith[1], o.zenith[2]);
+    gl.uniform3f(this.sky.u.u_horizon, o.horizon[0], o.horizon[1], o.horizon[2]);
+    gl.bindVertexArray(this.skyVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+
+    // Ground and house
+    gl.enable(gl.DEPTH_TEST);
+    let extra: { vao: WebGLVertexArrayObject; count: number; color: [number, number, number, number] } | undefined;
+    if (s.ground) {
+      this.ensureGround(gl, s.ground);
+      if (this.groundVao) extra = { vao: this.groundVao, count: 6, color: [o.groundAlbedo[0], o.groundAlbedo[1], o.groundAlbedo[2], 1] };
+    }
+    this.mesh.draw(gl, s.meshes, view, proj, 'solid', this.sampler, s.shading, extra);
+    if (s.meshes.some((m) => m.hasTransparent)) this.mesh.draw(gl, s.meshes, view, proj, 'transparent', this.sampler, s.shading);
+
+    // Lights
+    if (s.colourTex && s.ranges.length) this.glow.draw(gl, s.ranges, s.colourTex, s.texWidth, view, proj, w, h, o);
+
+    // Resolve, bloom, tonemap
+    if (this.msaaFb !== this.resolveFb) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msaaFb);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.resolveFb);
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    }
+    const bloom = o.bloomStrength > 0 ? this.bloom.run(gl, this.resolveTex, w, h, o.bloomRadius) : null;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    this.tone.draw(gl, this.resolveTex, bloom, w, h, o);
+  }
+
+  dispose(gl: WebGL2RenderingContext): void {
+    this.releaseTargets(gl);
+    this.releaseGround(gl);
+    this.bloom.dispose(gl);
+    this.tone.dispose(gl);
+    this.glow.dispose(gl);
+    this.mesh.dispose(gl);
+    gl.deleteProgram(this.sky.prog);
+    gl.deleteVertexArray(this.skyVao);
+    if (this.sampler) gl.deleteSampler(this.sampler);
+  }
+}

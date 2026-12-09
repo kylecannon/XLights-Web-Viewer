@@ -1,0 +1,203 @@
+// The /__show/ middleware (tools/show-route.ts) on a plain node:http server
+// over a temporary folder: info, the index and what it leaves out, byte
+// ranges, path escapes, methods, and the XLWV_SHOW-unset case.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import type { AddressInfo } from 'node:net';
+import { createShowMiddleware } from '../tools/show-route.ts';
+import type { IndexEntry } from '../tools/show-route.ts';
+
+interface Reply {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  body: Buffer;
+}
+
+// Raw request: the path goes out exactly as written, so ".." is not normalised away.
+function request(port: number, rawPath: string, method = 'GET', headers: Record<string, string> = {}): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: rawPath, method, headers }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+      res.on('error', reject);
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+function serve(showDir: string | undefined): Promise<http.Server> {
+  const mw = createShowMiddleware(showDir);
+  const server = http.createServer((req, res) => {
+    mw(req, res, () => {
+      res.writeHead(418, { 'Content-Type': 'text/plain' });
+      res.end('next\n');
+    });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+function portOf(s: http.Server): number {
+  return (s.address() as AddressInfo).port;
+}
+
+function close(s: http.Server): Promise<void> {
+  return new Promise((resolve) => s.close(() => resolve()));
+}
+
+let tmp: string;
+let root: string;
+let server: http.Server;
+let port: number;
+const BIG = Buffer.alloc(100_000);
+for (let i = 0; i < BIG.length; i++) BIG[i] = (i * 7 + 3) & 0xff;
+
+function write(rel: string, data: string | Buffer): void {
+  const p = path.join(root, rel);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, data);
+}
+
+before(async () => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xlwv-show-route-'));
+  root = path.join(tmp, 'show');
+  fs.mkdirSync(root);
+  write('layout.xml', '<xrgb/>\n');
+  write('Sequences/a.fseq', BIG);
+  write('Sequences/Backup/old.fseq', 'old');
+  write('Backup/b.xml', 'b');
+  write('RenderCache/c.bin', 'c');
+  write('.hidden/h.txt', 'h');
+  write('.DS_Store', 'x');
+  write('d1/d2/d3/d4/deep.txt', 'four folders down');
+  write('d1/d2/d3/d4/d5/deeper.txt', 'five folders down');
+  write('empty.bin', '');
+  fs.writeFileSync(path.join(tmp, 'secret.txt'), 'outside the show');
+  fs.symlinkSync(path.join(tmp, 'secret.txt'), path.join(root, 'link-out.txt'));
+  fs.symlinkSync(path.join(root, 'layout.xml'), path.join(root, 'link-in.xml'));
+  fs.symlinkSync(tmp, path.join(root, 'dir-out'));
+  server = await serve(root);
+  port = portOf(server);
+});
+
+after(async () => {
+  await close(server);
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('info says the show is available', async () => {
+  const r = await request(port, '/__show/__info.json');
+  assert.equal(r.status, 200);
+  assert.match(String(r.headers['content-type']), /^application\/json/);
+  assert.deepEqual(JSON.parse(r.body.toString()), { available: true });
+});
+
+test('the index lists files four folders deep, without Backup, RenderCache or dot names', async () => {
+  const r = await request(port, '/__show/__index.json');
+  assert.equal(r.status, 200);
+  const files = (JSON.parse(r.body.toString()) as { files: IndexEntry[] }).files;
+  assert.deepEqual(
+    files.map((f) => f.path),
+    ['Sequences/a.fseq', 'd1/d2/d3/d4/deep.txt', 'empty.bin', 'layout.xml', 'link-in.xml'],
+  );
+  const a = files.find((f) => f.path === 'Sequences/a.fseq');
+  assert.ok(a);
+  assert.equal(a.size, BIG.length);
+  const mtime = Math.floor(fs.statSync(path.join(root, 'Sequences/a.fseq')).mtimeMs);
+  assert.equal(a.mtime, mtime);
+});
+
+test('a file is served whole, and HEAD sends its headers only', async () => {
+  const r = await request(port, '/__show/Sequences/a.fseq');
+  assert.equal(r.status, 200);
+  assert.equal(r.headers['accept-ranges'], 'bytes');
+  assert.equal(Number(r.headers['content-length']), BIG.length);
+  assert.ok(r.body.equals(BIG));
+  const h = await request(port, '/__show/Sequences/a.fseq', 'HEAD');
+  assert.equal(h.status, 200);
+  assert.equal(Number(h.headers['content-length']), BIG.length);
+  assert.equal(h.body.length, 0);
+  const x = await request(port, '/__show/layout.xml?v=1');
+  assert.equal(x.status, 200);
+  assert.match(String(x.headers['content-type']), /^application\/xml/);
+  assert.equal(x.body.toString(), '<xrgb/>\n');
+  const e = await request(port, '/__show/empty.bin');
+  assert.equal(e.status, 200);
+  assert.equal(e.body.length, 0);
+});
+
+test('byte ranges answer 206 with the slice, and 416 past the end', async () => {
+  const r = await request(port, '/__show/Sequences/a.fseq', 'GET', { Range: 'bytes=1000-1999' });
+  assert.equal(r.status, 206);
+  assert.equal(r.headers['content-range'], `bytes 1000-1999/${BIG.length}`);
+  assert.ok(r.body.equals(BIG.subarray(1000, 2000)));
+  const open = await request(port, '/__show/Sequences/a.fseq', 'GET', { Range: 'bytes=99990-' });
+  assert.equal(open.status, 206);
+  assert.ok(open.body.equals(BIG.subarray(99_990)));
+  const suffix = await request(port, '/__show/Sequences/a.fseq', 'GET', { Range: 'bytes=-16' });
+  assert.equal(suffix.status, 206);
+  assert.ok(suffix.body.equals(BIG.subarray(BIG.length - 16)));
+  const past = await request(port, '/__show/Sequences/a.fseq', 'GET', { Range: `bytes=${BIG.length}-` });
+  assert.equal(past.status, 416);
+  assert.equal(past.headers['content-range'], `bytes */${BIG.length}`);
+});
+
+test('paths and symlinks that leave the folder are 403', async () => {
+  for (const p of [
+    '/__show/../secret.txt',
+    '/__show/Sequences/../../secret.txt',
+    '/__show/%2e%2e/secret.txt',
+    '/__show/..%2fsecret.txt',
+    '/__show//etc/hosts',
+    '/__show/link-out.txt',
+    '/__show/dir-out/secret.txt',
+  ]) {
+    const r = await request(port, p);
+    assert.equal(r.status, 403, p);
+    assert.ok(!r.body.toString().includes('outside the show'), p);
+  }
+  const inside = await request(port, '/__show/link-in.xml');
+  assert.equal(inside.status, 200);
+  assert.equal(inside.body.toString(), '<xrgb/>\n');
+});
+
+test('excluded folders are still served; directories, missing files and bad escapes are not', async () => {
+  assert.equal((await request(port, '/__show/Backup/b.xml')).status, 200);
+  assert.equal((await request(port, '/__show/Sequences')).status, 404);
+  assert.equal((await request(port, '/__show/')).status, 404);
+  assert.equal((await request(port, '/__show/nope.bin')).status, 404);
+  assert.equal((await request(port, '/__show/%E0%A4%A')).status, 400);
+  assert.equal((await request(port, '/__show/a%00b')).status, 400);
+});
+
+test('only GET and HEAD; other paths pass through', async () => {
+  for (const m of ['POST', 'PUT', 'DELETE']) {
+    const r = await request(port, '/__show/layout.xml', m);
+    assert.equal(r.status, 405, m);
+    assert.equal(r.headers.allow, 'GET, HEAD');
+  }
+  assert.equal((await request(port, '/index.html')).status, 418);
+  assert.equal((await request(port, '/__showcase')).status, 418);
+});
+
+test('with XLWV_SHOW unset, info says unavailable and everything else is 404', async () => {
+  const s = await serve(undefined);
+  try {
+    const p = portOf(s);
+    const info = await request(p, '/__show/__info.json');
+    assert.equal(info.status, 200);
+    assert.deepEqual(JSON.parse(info.body.toString()), { available: false });
+    for (const q of ['/__show/__index.json', '/__show/layout.xml', '/__show/../secret.txt', '/__show/']) {
+      assert.equal((await request(p, q)).status, 404, q);
+    }
+    assert.equal((await request(p, '/index.html')).status, 418);
+  } finally {
+    await close(s);
+  }
+  assert.throws(() => createShowMiddleware(path.join(tmp, 'no-such-folder')), /does not exist/);
+});

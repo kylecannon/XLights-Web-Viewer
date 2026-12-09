@@ -1,0 +1,1078 @@
+// Loads an xLights layout (xlights_rgbeffects.xml + xlights_networks.xml) into
+// the models the house preview shows, each built by its geometry builder and
+// placed at the absolute channel xLights resolves for it.
+//
+// Order of work, as in xLights:
+//   1. settings, cameras, view objects (xLightsFrame::LoadEffectsFile)
+//   2. controllers and their output start channels (OutputManager::LoadImpl,
+//      OutputManager::SomethingChanged)
+//   3. every <model>: common attributes, then the builder (ModelManager::LoadModels).
+//      A builder never needs the start channel, so all models are built first.
+//   4. start channels (ModelManager::RecalcStartChannels, Model::UpdateChannels,
+//      Model::GetNumberFromChannelString)
+//   5. the house preview's model list (xLightsFrame::LoadModels, PreviewModels)
+//
+// Where this differs from xLights:
+//   - xLights never drops a model whose start channel cannot be computed; it
+//     parks it at a fallback channel and warns once. Here a model whose start
+//     channel depends on a model that is missing, was skipped, or sits in a
+//     chain cycle is skipped with the reason. Any other unresolvable start
+//     channel keeps xLights' fallback channel and gets a warning in
+//     built.warnings.
+//   - Inactive models (Active="0") stay in `models` with active: false, as they
+//     stay in xLights' PreviewModels; Model::DisplayModelOnWindow is what hides
+//     them, so the renderer must skip them.
+//   - Host names in controller IPs are not DNS-resolved; the resolved IP is
+//     taken to be the IP as written.
+
+import type { XmlElement } from './xml.ts';
+import { child, children } from './xml.ts';
+import type { BuiltModel, ModelBuilder, BuildContext } from './geometry/types.ts';
+import { UnsupportedModelError } from './geometry/types.ts';
+import { nodeChannelCount } from './strings.ts';
+
+export interface LayoutModel {
+  name: string;
+  displayAs: string;
+  layoutGroup: string;
+  active: boolean;
+  stringType: string;
+  rgbwHandling: string;
+  customColor: string;
+  superStringColours: string[];
+  startChannel: number; // 0-based absolute
+  channelsPerNode: number;
+  pixelSize: number;
+  pixelStyle: number; // Antialias attr: 0 square, 1 smooth, 2 solid circle, 3 blended circle
+  transparency: number;
+  blackTransparency: number;
+  // The model's dimming curve is the last <dimmingCurve> child when there is
+  // one (with at least one child element). Otherwise, when ModelBrightness is
+  // set and non-zero, xLights builds a curve of {all: brightness=ModelBrightness,
+  // gamma=1.0}; modelBrightness carries that value. At most one of the two is set.
+  dimmingCurve?: XmlElement;
+  modelBrightness?: number;
+  built: BuiltModel;
+  element: XmlElement;
+}
+
+export interface LayoutCamera {
+  name: string;
+  is3d: boolean;
+  posX: number;
+  posY: number;
+  posZ: number;
+  angleX: number;
+  angleY: number;
+  angleZ: number;
+  distance: number;
+  zoom: number;
+  panX: number;
+  panY: number;
+  panZ: number;
+  zoomCorrX: number;
+  zoomCorrY: number;
+}
+
+export interface ViewObject {
+  name: string;
+  displayAs: string;
+  layoutGroup: string;
+  element: XmlElement;
+}
+
+export interface Layout {
+  models: LayoutModel[];
+  skipped: { name: string; displayAs: string; reason: string }[];
+  cameras: LayoutCamera[];
+  viewObjects: ViewObject[];
+  settings: Record<string, string>;
+  is3d: boolean;
+  xlightsVersion: string;
+}
+
+const NO_CONTROLLER = 'No Controller'; // Model.h:59
+const USE_START_CHANNEL = 'Use Start Channel'; // Model.h:60
+const OUTPUT_PLAYER_ONLY = 'Player Only'; // Output.h:49
+const XLIGHTS_RGBEFFECTS_VERSION = '0007'; // include/globals.h:33
+
+// ---------------------------------------------------------------------------
+// String and number helpers with the C/C++ semantics xLights relies on.
+
+// port of src-core/utils/string_utils.h:223 Trim
+// Only spaces and tabs are trimmed.
+function xlTrim(input: string): string {
+  if (input === '') return '';
+  let first = 0;
+  while (first < input.length && (input[first] === ' ' || input[first] === '\t')) first++;
+  if (first === input.length) return '';
+  let last = input.length - 1;
+  while (last > 0 && (input[last] === ' ' || input[last] === '\t')) --last;
+  return input.substring(first, last + 1);
+}
+
+// port of src-core/utils/string_utils.h:236 Split
+function xlSplit(frag: string, splitBy: string, trim: boolean): string[] {
+  if (frag === '') return [''];
+  const tokens: string[] = [];
+  let lastIdx = 0;
+  for (;;) {
+    const splitAt = frag.indexOf(splitBy, lastIdx);
+    if (splitAt === -1) {
+      const f = frag.substring(lastIdx);
+      tokens.push(trim ? xlTrim(f) : f);
+      break;
+    }
+    const f = frag.substring(lastIdx, splitAt);
+    tokens.push(trim ? xlTrim(f) : f);
+    lastIdx = splitAt + 1;
+  }
+  return tokens;
+}
+
+// std::strtol(s, nullptr, 10) cast to int: leading whitespace, optional sign,
+// decimal digits; no digits gives 0.
+function strtol(s: string): number {
+  const m = /^[ \t\n\v\f\r]*([+-]?\d+)/.exec(s);
+  if (m === null) return 0;
+  return Math.trunc(Number(m[1]));
+}
+
+// pugi::xml_attribute::as_int(def): the default only when the attribute is
+// absent; otherwise leading whitespace, optional sign, 0x hex or decimal digits,
+// and 0 when there are none. Saturates to the int range.
+function pugiInt(el: XmlElement, name: string, def: number): number {
+  if (!Object.hasOwn(el.attrs, name)) return def;
+  const m = /^[ \t\n\r]*([+-]?)(0[xX][0-9a-fA-F]+|\d+)?/.exec(el.attrs[name]);
+  if (m === null || m[2] === undefined) return 0;
+  const digits = m[2];
+  let v = /^0[xX]/.test(digits) ? parseInt(digits.substring(2), 16) : Number(digits);
+  if (m[1] === '-') v = -v;
+  return Math.max(-2147483648, Math.min(2147483647, v));
+}
+
+// pugi::xml_attribute::as_float(def)
+function pugiFloat(el: XmlElement, name: string, def: number): number {
+  if (!Object.hasOwn(el.attrs, name)) return def;
+  const v = parseFloat(el.attrs[name]);
+  return Number.isNaN(v) ? 0 : v;
+}
+
+// pugi::xml_attribute::as_string(def)
+function pugiStr(el: XmlElement, name: string, def: string): string {
+  return Object.hasOwn(el.attrs, name) ? el.attrs[name] : def;
+}
+
+// std::map<std::string, ...> order: byte order of the UTF-8 encoding, which is
+// code point order.
+function compareNames(a: string, b: string): number {
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    const ca = a.codePointAt(i) as number;
+    const cb = b.codePointAt(j) as number;
+    if (ca !== cb) return ca < cb ? -1 : 1;
+    i += ca > 0xffff ? 2 : 1;
+    j += cb > 0xffff ? 2 : 1;
+  }
+  if (i < a.length) return 1;
+  if (j < b.length) return -1;
+  return 0;
+}
+
+// port of src-core/utils/UtilFunctions.cpp:144 UnXmlSafe
+function unXmlSafe(res: string): string {
+  if (!res.includes('&')) return res;
+  let out = '';
+  for (let i = 0; i < res.length; ) {
+    if (res[i] === '&' && i + 2 < res.length && res[i + 1] === '#' && /[0-9]/.test(res[i + 2])) {
+      let j = i + 2;
+      let v = 0;
+      while (j < res.length && /[0-9]/.test(res[j]) && v < 1000) {
+        v = v * 10 + (res.charCodeAt(j) - 48);
+        ++j;
+      }
+      if (v < 32) {
+        out += String.fromCharCode(v);
+        if (j < res.length && res[j] === ';') ++j;
+        i = j;
+        continue;
+      }
+    }
+    out += res[i++];
+  }
+  return out
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&apos;', "'")
+    .replaceAll('&quot;', '"')
+    .replaceAll('&amp;', '&');
+}
+
+// port of src-core/utils/ip_utils.cpp:139 CleanupIP
+function cleanupIP(ip: string): string {
+  let hasChar = false;
+  let hasDot = false;
+  for (const x of ip) {
+    if ((x >= 'a' && x <= 'z') || (x >= 'A' && x <= 'Z') || x === '-') hasChar = true;
+    if (x === '.') hasDot = true;
+  }
+  if (hasChar || !hasDot) return ip;
+  const parts = xlSplit(ip, '.', false);
+  if (parts.length !== 4) return ip;
+  const out: string[] = [];
+  for (const p of parts) {
+    const part = strtol(p);
+    if (part < 0 || part > 255) return ip;
+    out.push(String(part));
+  }
+  return out.join('.');
+}
+
+// ---------------------------------------------------------------------------
+// Controllers and outputs (xlights_networks.xml)
+
+interface OutputInfo {
+  type: string;
+  isIp: boolean;
+  ip: string;
+  universe: number;
+  channels: number;
+  start1: number; // 1-based absolute start channel (Output::_startChannel)
+}
+
+interface ControllerInfo {
+  name: string;
+  protocol: string;
+  outputs: OutputInfo[];
+}
+
+const IP_OUTPUT_TYPES = new Set(['E131', 'ZCPP', 'ArtNet', 'KINET', 'DDP', 'OPC', 'xxx Ethernet', 'Twinkly']);
+const SERIAL_OUTPUT_TYPES = new Set([
+  'DMX',
+  'xxx Serial',
+  'Pixelnet',
+  'LOR',
+  'LOR Optimised',
+  'D-Light',
+  'Renard',
+  'OpenDMX',
+  'Pixelnet-Open',
+  'Generic Serial',
+]);
+
+// port of src-core/outputs/Output.cpp:113 Output::Create
+// with the XML constructors it dispatches to: Output.cpp:78 Output::Output,
+// IPOutput.cpp:39 IPOutput::IPOutput, NullOutput.cpp:19, SerialOutput.cpp:94,
+// xxxEthernetOutput.cpp:96, and the channel clamps in E131Output.cpp:89,
+// ArtNetOutput.cpp:59, KinetOutput.cpp:110, OPCOutput.cpp:55.
+// Only what start-channel resolution needs is kept.
+function createOutput(node: XmlElement): OutputInfo | undefined {
+  let type = pugiStr(node, 'NetworkType', '');
+  if (type.endsWith(' Ethernet') && type[0] === 'S' && type[1] === 'y') type = 'xxx Ethernet';
+  const isIp = IP_OUTPUT_TYPES.has(type);
+  if (!isIp && !SERIAL_OUTPUT_TYPES.has(type) && type !== 'NULL') return undefined;
+
+  // Output::Output: MaxChannels as_llong clamped to [0, INT32_MAX]
+  let channels = 0;
+  if (Object.hasOwn(node.attrs, 'MaxChannels')) {
+    const m = /^[ \t\n\r]*([+-]?\d+)/.exec(node.attrs.MaxChannels);
+    channels = m === null ? 0 : Number(m[1]);
+  }
+  channels = Math.max(0, Math.min(2147483647, channels));
+  if ((type === 'E131' || type === 'ArtNet' || type === 'KINET') && channels > 512) channels = 512;
+  if (type === 'OPC' && channels > 65535) channels = 65535;
+
+  let universe = 0;
+  let ip = '';
+  if (isIp) {
+    ip = pugiStr(node, 'ComPort', '');
+    universe = pugiInt(node, 'BaudRate', 1);
+    if (type === 'xxx Ethernet') {
+      universe = pugiInt(node, 'Id', 0);
+      if (pugiInt(node, 'Port', -1) !== -1) universe = pugiInt(node, 'Port', 0);
+    }
+  } else if (type === 'NULL') {
+    universe = pugiInt(node, 'Id', 64001);
+  } else {
+    universe = pugiInt(node, 'Id', 0);
+  }
+  return { type, isIp, ip, universe, channels, start1: 0 };
+}
+
+// port of src-core/outputs/OutputManager.cpp:200 OutputManager::LoadImpl (the
+// <Controller> branch) with src-core/outputs/Controller.cpp:371 Controller::Create,
+// Controller.cpp:86 Controller::Controller, ControllerEthernet.cpp:63,
+// ControllerSerial.cpp:113 and ControllerEthernet.cpp:180 SetIP (the controller's
+// IP replaces each output's ComPort when it is non-empty).
+function loadControllers(networks: XmlElement | undefined): { controllers: ControllerInfo[]; legacy: boolean } {
+  const controllers: ControllerInfo[] = [];
+  let legacy = false;
+  if (networks === undefined) return { controllers, legacy };
+  for (const e of networks.children) {
+    if (e.name === 'network') {
+      legacy = true;
+      continue;
+    }
+    if (e.name !== 'Controller') continue;
+    const type = pugiStr(e, 'Type', '');
+    if (type !== 'Null' && type !== 'Ethernet' && type !== 'Serial') continue;
+    const outputs: OutputInfo[] = [];
+    for (const n of e.children) {
+      if (n.name !== 'network') continue;
+      const o = createOutput(n);
+      if (o !== undefined) outputs.push(o);
+    }
+    const name = xlTrim(pugiStr(e, 'Name', ''));
+    const protocol = type === 'Null' ? '' : pugiStr(e, 'Protocol', '');
+    if (type === 'Ethernet') {
+      const cip = cleanupIP(pugiStr(e, 'IP', ''));
+      if (cip !== '') {
+        for (const o of outputs) o.ip = cip;
+      }
+    } else if (type === 'Serial' && outputs.length > 0) {
+      outputs[0].universe = pugiInt(e, 'Id', 64001);
+    }
+    controllers.push({ name, protocol, outputs });
+  }
+  somethingChanged(controllers);
+  return { controllers, legacy };
+}
+
+// port of src-core/outputs/OutputManager.cpp:1290 OutputManager::SomethingChanged
+// with Controller.cpp:620 Controller::SetTransientData and Output.cpp:217
+// Output::SetTransientData: outputs take consecutive 1-based start channels in
+// file order.
+function somethingChanged(controllers: ControllerInfo[]): void {
+  let start = 1;
+  for (const c of controllers) {
+    for (const o of c.outputs) {
+      o.start1 = start;
+      start += o.channels;
+    }
+  }
+}
+
+// port of src-core/outputs/Controller.cpp:478 Controller::GetStartChannel
+function controllerStartChannel(c: ControllerInfo): number {
+  return c.outputs.length === 0 ? 0 : c.outputs[0].start1;
+}
+
+// port of src-core/outputs/OutputManager.cpp:816 OutputManager::GetController
+function getController(controllers: ControllerInfo[], name: string): ControllerInfo | undefined {
+  const n = xlTrim(name);
+  return controllers.find((c) => c.name === n);
+}
+
+// port of src-core/outputs/OutputManager.cpp:1046 OutputManager::GetAbsoluteChannel
+// with OutputManager.cpp:927 GetAllOutputs(ip). universe and startChannel are
+// 0-based; the result is a 1-based channel, or -1 when no output matches.
+function getAbsoluteChannel(controllers: ControllerInfo[], ip: string, universe: number, startChannel: number): number {
+  for (const c of controllers) {
+    for (const o of c.outputs) {
+      if (ip !== '' && !(o.isIp && (o.ip === ip || o.ip === ''))) continue;
+      if (universe + 1 === o.universe && (ip === '' || ip === o.ip)) {
+        return o.start1 + startChannel;
+      }
+    }
+  }
+  return -1;
+}
+
+// ---------------------------------------------------------------------------
+// Models
+
+interface ModelRec {
+  name: string;
+  el: XmlElement;
+  displayAs: string;
+  layoutGroup: string;
+  controllerName: string;
+  modelStartChannel: string;
+  subModels: Set<string>;
+  built?: BuiltModel;
+  failure?: string;
+  // Model::CouldComputeStartChannel and the 1-based result of
+  // Model::GetNumberFromChannelString for the model's start channel.
+  couldCompute: boolean;
+  start1: number;
+}
+
+// The LayoutModel fields read straight from the <model> element.
+type ModelProps = Omit<LayoutModel, 'startChannel' | 'built' | 'name' | 'displayAs' | 'layoutGroup' | 'element'>;
+
+interface GroupRec {
+  name: string;
+  layoutGroup: string;
+  members: string[];
+}
+
+// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:200
+// XmlDeserializingModelFactory::Deserialize (the DisplayAs dispatch only).
+// Returns the XmlNodeKeys type the factory would build, or undefined for an
+// unknown type. Builders are looked up by the DisplayAs as written first, then
+// by this key (so "Tree 360" finds a "Tree" builder).
+function factoryType(type: string): string | undefined {
+  const exact = [
+    'Arches',
+    'Candy Canes',
+    'Channel Block',
+    'Circle',
+    'Cube',
+    'Custom',
+    'DmxMovingHead',
+    'DmxMovingHeadAdv',
+    'DmxFloodArea',
+    'DmxFloodlight',
+    'DmxGeneral',
+    'DmxServo',
+  ];
+  if (exact.includes(type)) return type;
+  if (type === 'DmxServo3d' || type === 'DmxServo3Axis') return 'DmxServo3d';
+  if (type === 'DmxSkull' || type === 'Icicles' || type === 'Image' || type === 'Label') return type;
+  if (type.includes('Matrix')) return 'Matrix';
+  if (type === 'ModelGroup') return 'ModelGroup';
+  if (type.includes('MultiPoint')) return 'MultiPoint';
+  if (['Single Line', 'Poly Line', 'Sphere', 'Spinner', 'Star'].includes(type)) return type;
+  if (type.includes('Tree')) return 'Tree';
+  if (type === 'Window Frame' || type === 'Wreath') return type;
+  return undefined;
+}
+
+function builderFor(builders: Record<string, ModelBuilder>, displayAs: string, key: string): ModelBuilder | undefined {
+  if (Object.hasOwn(builders, displayAs)) return builders[displayAs];
+  if (Object.hasOwn(builders, key)) return builders[key];
+  return undefined;
+}
+
+// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:601
+// XmlDeserializingModelFactory::DeserializeSuperStrings
+function readSuperStrings(el: XmlElement): string[] {
+  const out: string[] = [];
+  for (let index = 0; Object.hasOwn(el.attrs, `SuperStringColour${index}`); index++) {
+    out.push(el.attrs[`SuperStringColour${index}`]);
+  }
+  return out;
+}
+
+// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:354
+// DeserializeCommonModelAttributes (the ModelBrightness block) with
+// XmlDeserializingModelFactory.cpp:430 DeserializeCommonModelChildElements and
+// XmlDeserializingModelFactory.cpp:514 DeserializeDimmingCurve.
+// ModelBrightness is applied first, while the model has no curve; every
+// <dimmingCurve> child then replaces the curve, and one with no entries clears it.
+function readDimming(el: XmlElement): { dimmingCurve?: XmlElement; modelBrightness?: number } {
+  let hasChild = false;
+  let curve: XmlElement | undefined;
+  for (const c of el.children) {
+    if (c.name === 'dimmingCurve') {
+      hasChild = true;
+      curve = c.children.length > 0 ? c : undefined;
+    }
+  }
+  if (hasChild) return curve === undefined ? {} : { dimmingCurve: curve };
+  if (Object.hasOwn(el.attrs, 'ModelBrightness')) {
+    let mb = el.attrs.ModelBrightness;
+    if (mb === '') mb = '0';
+    const b = strtol(mb);
+    if (b !== 0) return { modelBrightness: b };
+  }
+  return {};
+}
+
+// port of src-core/models/Model.cpp:1650 Model::GetFirstChannel, as an int:
+// no nodes gives 0xFFFFFFFF, which is -1 where GetNumberFromChannelString reads it.
+function firstChannel0(m: ModelRec): number {
+  const nodes = m.built?.nodes ?? [];
+  if (nodes.length === 0) return -1;
+  let min = Infinity;
+  for (const n of nodes) min = Math.min(min, n.offset);
+  return m.start1 - 1 + min;
+}
+
+// port of src-core/models/Model.cpp:1633 Model::GetLastChannel, from the
+// builder's channelCount: no nodes gives 0.
+function lastChannel0(m: ModelRec): number {
+  const built = m.built;
+  if (built === undefined || built.nodes.length === 0) return 0;
+  return m.start1 - 1 + built.channelCount - 1;
+}
+
+type Lookup = { kind: 'model'; rec: ModelRec } | { kind: 'submodel'; parent: ModelRec } | undefined;
+
+// port of src-core/models/ModelManager.cpp:257 ModelManager::GetModel
+// (models only; groups are looked up separately).
+function getModel(models: Map<string, ModelRec>, name: string): Lookup {
+  const rec = models.get(name) ?? models.get(xlTrim(name));
+  if (rec !== undefined) return { kind: 'model', rec };
+  const pos = name.indexOf('/');
+  if (pos !== -1) {
+    const parent = getModel(models, xlTrim(name.substring(0, pos)));
+    if (parent !== undefined && parent.kind === 'model' && parent.rec.subModels.has(xlTrim(name.substring(pos + 1)))) {
+      return { kind: 'submodel', parent: parent.rec };
+    }
+  }
+  return undefined;
+}
+
+interface Resolver {
+  models: Map<string, ModelRec>;
+  controllers: ControllerInfo[];
+}
+
+// The model a chained start channel ("@M:n", ">M:n", "<M:n") refers to, parsed
+// the way GetNumberFromChannelString parses it.
+function chainTarget(str: string): string | undefined {
+  const sc = xlTrim(str);
+  const colon = sc.indexOf(':');
+  if (colon === -1) return undefined;
+  const start = sc.substring(0, colon);
+  const c0 = start.charAt(0);
+  if (c0 !== '@' && c0 !== '<' && c0 !== '>') return undefined;
+  return xlTrim(start.substring(1));
+}
+
+// port of src-core/models/Model.cpp:910 Model::GetNumberFromChannelString
+// Returns the 1-based channel and whether it could be computed.
+function getNumberFromChannelString(r: Resolver, self: ModelRec, str: string): { value: number; valid: boolean } {
+  let sc = xlTrim(str);
+  let valid = true;
+  const colon = sc.indexOf(':');
+  if (colon !== -1) {
+    let start = sc.substring(0, colon);
+    sc = sc.substring(colon + 1);
+    const c0 = start.charAt(0);
+    if (c0 === '@' || c0 === '<' || c0 === '>') {
+      const returnChannel = strtol(sc);
+      const chain = c0 === '>';
+      const fromStart = c0 === '@';
+      start = xlTrim(start.substring(1));
+      if (start === self.name && !self.couldCompute) {
+        valid = false;
+      } else {
+        const found = getModel(r.models, start);
+        const m = found !== undefined && found.kind === 'model' ? found.rec : undefined;
+        if (m !== undefined && m.couldCompute && (!chain || m.controllerName !== NO_CONTROLLER)) {
+          if (fromStart) {
+            const i = firstChannel0(m);
+            let res = i + returnChannel;
+            if (res < 1) {
+              valid = false;
+              res = 1;
+            }
+            return { value: res, valid };
+          }
+          let res = lastChannel0(m) + returnChannel + 1;
+          if (res < 1) {
+            valid = false;
+            res = 1;
+          }
+          return { value: res, valid };
+        }
+        valid = false;
+      }
+    } else if (c0 === '!') {
+      if (sc.indexOf(':') === -1) {
+        const c = getController(r.controllers, xlTrim(start.substring(1)));
+        if (c !== undefined && c.protocol !== OUTPUT_PLAYER_ONLY) {
+          let res = controllerStartChannel(c) - 1 + strtol(sc);
+          if (res < 1) {
+            valid = false;
+            res = 1;
+          }
+          return { value: res, valid };
+        }
+      }
+      return { value: 1, valid: false };
+    } else if (c0 === '#') {
+      // split the untrimmed string from its second character, as xLights does
+      const cs = xlSplit(str.substring(1), ':', false);
+      if (cs.length === 3) {
+        const returnUniverse = strtol(cs[1]);
+        const returnChannel = strtol(cs[2]);
+        let res = getAbsoluteChannel(r.controllers, xlTrim(cs[0]), returnUniverse - 1, returnChannel - 1);
+        if (res < 1) {
+          res = 1;
+          valid = false;
+        }
+        return { value: res, valid };
+      } else if (cs.length === 2) {
+        const returnChannel = strtol(sc);
+        const returnUniverse = strtol(cs[0]);
+        let res = getAbsoluteChannel(r.controllers, '', returnUniverse - 1, returnChannel - 1);
+        if (res < 1) {
+          res = 1;
+          valid = false;
+        }
+        return { value: res, valid };
+      }
+      return { value: 1, valid: false };
+    }
+  }
+  let returnChannel = strtol(sc);
+  if (returnChannel < 1) {
+    valid = false;
+    returnChannel = 1;
+  }
+  return { value: returnChannel, valid };
+}
+
+// port of src-core/models/Model.cpp:1085 Model::UpdateChannels (the start
+// channel part; the builder already laid the nodes out from channel 0).
+function updateChannels(r: Resolver, m: ModelRec): void {
+  m.couldCompute = false;
+  const { value, valid } = getNumberFromChannelString(r, m, m.modelStartChannel);
+  m.couldCompute = valid;
+  m.start1 = value;
+}
+
+function startChar(m: ModelRec): string {
+  const t = xlTrim(m.modelStartChannel);
+  return t === '' ? '0' : t[0];
+}
+
+// port of src-core/models/ModelManager.cpp:894 ModelManager::RecalcStartChannels
+// Models a builder could not build do not exist, as in xLights where a model
+// that throws while loading is left out of the ModelManager; they are never
+// computed.
+function recalcStartChannels(r: Resolver, ordered: ModelRec[]): void {
+  const live = ordered.filter((m) => m.failure === undefined);
+  const modelsDone = new Set<string>();
+  const modelsOnNoController = new Set<string>();
+  for (const m of ordered) m.couldCompute = false;
+
+  // first go through all models whose start channels are not dependent on other models
+  for (const m of live) {
+    const first = startChar(m);
+    if (first !== '>' && first !== '@') {
+      modelsDone.add(m.name);
+      updateChannels(r, m);
+    }
+    if (m.controllerName === NO_CONTROLLER) modelsOnNoController.add(m.name);
+  }
+
+  // now go through all undone models that depend on something
+  let workDone: boolean;
+  do {
+    workDone = false;
+    for (const m of live) {
+      const first = startChar(m);
+      if ((first === '>' || first === '@') && !m.couldCompute) {
+        const t = xlTrim(m.modelStartChannel);
+        const colon = t.indexOf(':');
+        const dependsOn = xlTrim(colon === -1 ? t.substring(1) : t.substring(1, colon));
+        if (first === '>' && modelsOnNoController.has(dependsOn)) modelsOnNoController.add(m.name);
+        if (modelsDone.has(dependsOn) && !modelsOnNoController.has(dependsOn)) {
+          modelsDone.add(m.name);
+          updateChannels(r, m);
+          if (m.couldCompute) workDone = true;
+        }
+      }
+    }
+  } while (workDone);
+
+  // now process anything unprocessed
+  for (const m of live) {
+    const first = startChar(m);
+    if ((first === '>' || first === '@') && !m.couldCompute) {
+      modelsDone.add(m.name);
+      updateChannels(r, m);
+    }
+  }
+}
+
+// Decides what happens to each model whose start channel could not be
+// computed: skipped when it sits in a chain cycle or depends on a model that is
+// missing, is a submodel, or is itself skipped; otherwise it keeps xLights'
+// fallback channel and a warning.
+function settleStartChannels(ordered: ModelRec[], models: Map<string, ModelRec>): void {
+  const target = new Map<string, string>();
+  for (const m of ordered) {
+    const t = chainTarget(m.modelStartChannel);
+    if (t !== undefined) target.set(m.name, t);
+  }
+
+  // cycles: follow the chain from each unresolved model
+  for (const m of ordered) {
+    if (m.failure !== undefined || m.couldCompute || !target.has(m.name)) continue;
+    const path: string[] = [m.name];
+    let cur = target.get(m.name) as string;
+    for (;;) {
+      const at = path.indexOf(cur);
+      if (at !== -1) {
+        if (at === 0) {
+          const cycle = [...path, cur].join(' -> ');
+          m.failure = `start channel "${m.modelStartChannel}" is in a chain cycle: ${cycle}`;
+        }
+        break;
+      }
+      const next = models.get(cur);
+      if (next === undefined || !target.has(next.name)) break;
+      path.push(cur);
+      cur = target.get(cur) as string;
+    }
+  }
+
+  // dependencies that are missing, submodels or skipped; repeat until settled
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const m of ordered) {
+      if (m.failure !== undefined || m.couldCompute || !target.has(m.name)) continue;
+      const dep = target.get(m.name) as string;
+      const found = getModel(models, dep);
+      if (found === undefined) {
+        m.failure = `start channel "${m.modelStartChannel}" depends on model "${dep}", which does not exist`;
+      } else if (found.kind === 'submodel') {
+        m.failure = `start channel "${m.modelStartChannel}" depends on submodel "${dep}", which is not supported`;
+      } else if (found.rec.failure !== undefined) {
+        m.failure = `start channel "${m.modelStartChannel}" depends on skipped model "${found.rec.name}" (${found.rec.failure})`;
+      }
+      if (m.failure !== undefined) changed = true;
+    }
+  }
+
+  for (const m of ordered) {
+    if (m.failure !== undefined || m.couldCompute || m.built === undefined) continue;
+    m.built = {
+      ...m.built,
+      warnings: [
+        ...m.built.warnings,
+        `start channel "${m.modelStartChannel}" could not be computed; using xLights' fallback channel ${m.start1}`,
+      ],
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Cameras, view objects, settings
+
+// port of src-core/render/ViewpointMgr.cpp:292 ViewpointMgr::CreateCameraFromNode
+function createCamera(c: XmlElement): LayoutCamera {
+  let name = unXmlSafe(pugiStr(c, 'name', ''));
+  if (name === '') name = c.name;
+  return {
+    name,
+    is3d: pugiInt(c, 'is_3d', 0) !== 0,
+    posX: pugiFloat(c, 'posX', 0),
+    posY: pugiFloat(c, 'posY', 0),
+    posZ: pugiFloat(c, 'posZ', 0),
+    angleX: pugiFloat(c, 'angleX', 0),
+    angleY: pugiFloat(c, 'angleY', 0),
+    // PreviewCamera's constructor default when angleZ is absent
+    angleZ: pugiFloat(c, 'angleZ', 0),
+    distance: pugiFloat(c, 'distance', 0),
+    zoom: pugiFloat(c, 'zoom', 0),
+    panX: pugiFloat(c, 'panx', 0),
+    panY: pugiFloat(c, 'pany', 0),
+    panZ: pugiFloat(c, 'panz', 0),
+    zoomCorrX: pugiFloat(c, 'zoom_corrx', 0),
+    zoomCorrY: pugiFloat(c, 'zoom_corry', 0),
+  };
+}
+
+// port of src-core/render/ViewpointMgr.cpp:321 ViewpointMgr::Load
+// Only the named <Camera> entries; DefaultCamera2D/DefaultCamera3D are not part
+// of this contract.
+function loadCameras(vp: XmlElement | undefined): LayoutCamera[] {
+  if (vp === undefined) return [];
+  return children(vp, 'Camera').map(createCamera);
+}
+
+const VIEW_OBJECT_TYPES = new Set(['Gridlines', 'Image', 'Mesh', 'Terrain', 'Terrian', 'Ruler', 'Controller']);
+
+// port of src-core/models/ViewObjectManager.cpp:158 ViewObjectManager::LoadViewObjects
+// with ViewObjectManager.cpp:106 AddViewObject (a later object of the same name
+// replaces an earlier one; the map keeps name order),
+// XmlDeserializingObjectFactory.cpp:30 Deserialize (unknown types are not
+// created) and XmlDeserializingObjectFactory.cpp:58 DeserializeBaseObjectAttributes,
+// which puts every view object in layout group "Default" whatever the file says.
+function loadViewObjects(node: XmlElement | undefined): ViewObject[] {
+  if (node === undefined) return [];
+  const byName = new Map<string, ViewObject>();
+  for (const e of children(node, 'view_object')) {
+    if (pugiStr(e, 'name', '') === '') continue;
+    const displayAs = pugiStr(e, 'DisplayAs', 'DisplayAs Missing');
+    if (!VIEW_OBJECT_TYPES.has(displayAs)) continue;
+    const raw = e.attrs.name;
+    const m = /^[ \t\r\n]*([\s\S]*?)[ \t\r\n]*$/.exec(raw);
+    const name = m === null ? '' : m[1];
+    byName.set(name, { name, displayAs, layoutGroup: 'Default', element: e });
+  }
+  return [...byName.values()].sort((a, b) => compareNames(a.name, b.name));
+}
+
+// ---------------------------------------------------------------------------
+// Legacy layout-group migration
+
+// port of src-ui-wx/app-shell/TabSequence.cpp:379 (xLightsFrame::LoadEffectsFile,
+// effectsVersion < "0006"): MyDisplay becomes LayoutGroup, and model groups
+// marked selected decide which models stay in Default.
+function migrateMyDisplay(modelEls: XmlElement[], groupEls: XmlElement[]): {
+  model: Map<XmlElement, string>;
+  group: Map<XmlElement, string>;
+} {
+  const model = new Map<XmlElement, string>();
+  const group = new Map<XmlElement, string>();
+  for (const m of modelEls) model.set(m, pugiStr(m, 'MyDisplay', '') === '1' ? 'Default' : 'Unassigned');
+  const anySelected = groupEls.some((g) => pugiStr(g, 'selected', '') === '1');
+  if (!anySelected) {
+    for (const g of groupEls) group.set(g, 'Default');
+  } else {
+    const added = new Set<string>();
+    for (const g of groupEls) {
+      if (pugiStr(g, 'selected', '') === '1') {
+        for (const n of pugiStr(g, 'models', '').split(',')) added.add(n.trim());
+        group.set(g, 'Default');
+      } else {
+        group.set(g, 'Unassigned');
+      }
+    }
+    for (const m of modelEls) {
+      if (!added.has(pugiStr(m, 'name', ''))) model.set(m, 'Unassigned');
+    }
+  }
+  return { model, group };
+}
+
+// ---------------------------------------------------------------------------
+// House preview membership
+
+// port of src-ui-wx/app-shell/TabSequence.cpp:1755 AddModelsToPreview
+// A submodel member adds its parent. visiting guards group loops, which
+// xLights removes while loading groups.
+function addModelsToPreview(
+  grp: GroupRec,
+  groups: Map<string, GroupRec>,
+  models: Map<string, ModelRec>,
+  preview: ModelRec[],
+  visiting: Set<string>,
+): void {
+  visiting.add(grp.name);
+  for (const memberName of grp.members) {
+    const found = getModel(models, memberName);
+    if (found !== undefined) {
+      const m = found.kind === 'model' ? found.rec : found.parent;
+      if (!preview.includes(m)) preview.push(m);
+      continue;
+    }
+    const g2 = groups.get(memberName) ?? groups.get(xlTrim(memberName));
+    if (g2 !== undefined && g2 !== grp && !visiting.has(g2.name)) {
+      addModelsToPreview(g2, groups, models, preview, visiting);
+    }
+  }
+  visiting.delete(grp.name);
+}
+
+// port of src-ui-wx/app-shell/TabSequence.cpp:1888-1907 (xLightsFrame::LoadModels,
+// PreviewModels): non-group models in "Default" or "All Previews" in name order,
+// then the members of groups in those layout groups, groups in name order.
+function previewModels(ordered: ModelRec[], groups: Map<string, GroupRec>, models: Map<string, ModelRec>): ModelRec[] {
+  const preview: ModelRec[] = [];
+  for (const m of ordered) {
+    if (m.layoutGroup === 'Default' || m.layoutGroup === 'All Previews') preview.push(m);
+  }
+  const groupList = [...groups.values()].sort((a, b) => compareNames(a.name, b.name));
+  for (const g of groupList) {
+    if (g.layoutGroup === 'All Previews' || g.layoutGroup === 'Default') {
+      addModelsToPreview(g, groups, models, preview, new Set());
+    }
+  }
+  return preview;
+}
+
+// ---------------------------------------------------------------------------
+
+// port of src-ui-wx/app-shell/TabSequence.cpp:218 xLightsFrame::LoadEffectsFile
+// (settings, legacy migrations, viewpoints, 3D mode) and
+// src-core/models/ModelManager.cpp:491 ModelManager::LoadModels.
+//
+// builders is keyed by DisplayAs; a model is built by builders[DisplayAs] or,
+// failing that, by the factory key for it ("Matrix", "Tree", "MultiPoint",
+// "DmxServo3d" for the variants xLights folds together). Each builder gets
+// ctx.xlightsVersion = the model's own SourceVersion attribute ('' when absent),
+// which is what IsPre2026Serializer compares with "2026.04".
+export function loadLayout(
+  rgbeffects: XmlElement,
+  networks: XmlElement | undefined,
+  builders: Record<string, ModelBuilder>,
+): Layout {
+  if (rgbeffects.name !== 'xrgb') {
+    throw new Error(`not an xLights layout: the root element is <${rgbeffects.name}>, not <xrgb>`);
+  }
+
+  // fromEntries defines own properties, so a setting named __proto__ is kept as data
+  const settingsNode = child(rgbeffects, 'settings');
+  const settings: Record<string, string> = Object.fromEntries(
+    (settingsNode?.children ?? []).map((s) => [s.name, pugiStr(s, 'value', '')]),
+  );
+  // xLights falls back to the app preference when the file has no LayoutMode3D.
+  const is3d = (settings.LayoutMode3D ?? '0') === '1';
+  const xlightsVersion = settings.xlightsVersion ?? '';
+
+  const effectsNode = child(rgbeffects, 'effects');
+  const effectsVersion = effectsNode === undefined ? XLIGHTS_RGBEFFECTS_VERSION : pugiStr(effectsNode, 'version', '0000');
+
+  const modelsNode = child(rgbeffects, 'models');
+  const groupsNode = child(rgbeffects, 'modelGroups');
+  const modelEls = modelsNode === undefined ? [] : children(modelsNode, 'model');
+  const groupEls = groupsNode === undefined ? [] : children(groupsNode, 'modelGroup');
+  const legacyGroups = effectsVersion < '0006' ? migrateMyDisplay(modelEls, groupEls) : undefined;
+
+  const { controllers, legacy: legacyNetworks } = loadControllers(networks);
+  const skipped: { name: string; displayAs: string; reason: string }[] = [];
+
+  // groups: <modelGroups>/<modelGroup>, plus any <model DisplayAs="ModelGroup">
+  const groups = new Map<string, GroupRec>();
+  const addGroup = (e: XmlElement): void => {
+    const name = xlTrim(pugiStr(e, 'name', ''));
+    if (pugiStr(e, 'name', '') === '') return;
+    const members: string[] = [];
+    const modelsStr = pugiStr(e, 'models', '');
+    if (modelsStr !== '') {
+      for (const n of xlSplit(modelsStr, ',', true)) {
+        if (n !== '' && !members.includes(n)) members.push(n);
+      }
+    }
+    const layoutGroup = legacyGroups?.group.get(e) ?? pugiStr(e, 'LayoutGroup', 'Unassigned');
+    groups.set(name, { name, layoutGroup, members });
+  };
+
+  // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:338
+  // DeserializeBaseObjectAttributes and XmlDeserializingModelFactory.cpp:354
+  // DeserializeCommonModelAttributes (the fields this layout carries)
+  const models = new Map<string, ModelRec>();
+  const extra = new Map<ModelRec, ModelProps>();
+  for (const el of modelEls) {
+    const name = xlTrim(pugiStr(el, 'name', ''));
+    if (name === '') continue;
+    const displayAs = pugiStr(el, 'DisplayAs', 'DisplayAs Missing');
+    if (displayAs === 'ModelGroup') {
+      addGroup(el);
+      continue;
+    }
+    let controllerName = xlTrim(pugiStr(el, 'Controller', ''));
+    if (controllerName === USE_START_CHANNEL) controllerName = '';
+    const subModels = new Set<string>();
+    for (const sm of children(el, 'subModel')) subModels.add(xlTrim(pugiStr(sm, 'name', '')));
+    const rec: ModelRec = {
+      name,
+      el,
+      displayAs,
+      layoutGroup: legacyGroups?.model.get(el) ?? pugiStr(el, 'LayoutGroup', 'Unassigned'),
+      controllerName,
+      modelStartChannel: pugiStr(el, 'StartChannel', '1'),
+      subModels,
+      couldCompute: false,
+      start1: 1,
+    };
+    const earlier = models.get(name);
+    if (earlier !== undefined) {
+      skipped.push({
+        name,
+        displayAs: earlier.displayAs,
+        reason: 'duplicate model name; a later <model> with the same name replaces it',
+      });
+    }
+    models.set(name, rec);
+
+    const stringType = pugiStr(el, 'StringType', 'RGB Nodes');
+    const superStringColours = readSuperStrings(el);
+    let pixelStyle = pugiInt(el, 'Antialias', 1);
+    // TabSequence.cpp:369: before rgbeffects version 0005, Antialias="0" became "1"
+    if (effectsVersion < '0005' && pugiStr(el, 'Antialias', '1') === '0') pixelStyle = 1;
+    extra.set(rec, {
+      active: pugiInt(el, 'Active', 1) !== 0,
+      stringType,
+      rgbwHandling: pugiStr(el, 'RGBWHandling', ''),
+      customColor: pugiStr(el, 'CustomColor', '#000000'),
+      superStringColours,
+      channelsPerNode: nodeChannelCount(stringType, superStringColours.length),
+      pixelSize: pugiInt(el, 'PixelSize', 2),
+      pixelStyle,
+      transparency: pugiInt(el, 'Transparency', 0),
+      blackTransparency: pugiInt(el, 'BlackTransparency', 0),
+      ...readDimming(el),
+    });
+  }
+  for (const e of groupEls) addGroup(e);
+  // A group that shares a model's name is dropped; xLights asks the user which to rename.
+  for (const name of [...groups.keys()]) {
+    if (models.has(name)) groups.delete(name);
+  }
+
+  const ordered = [...models.values()].sort((a, b) => compareNames(a.name, b.name));
+
+  // build every model; a failure leaves the model out, as ModelManager::LoadModels does
+  for (const m of ordered) {
+    const info = extra.get(m) as ModelProps;
+    if (m.displayAs === '') {
+      m.failure = 'Model has an empty DisplayAs attribute';
+      continue;
+    }
+    if (m.displayAs === 'DMX' || m.displayAs === 'DmxMovingHead3D') {
+      m.failure = `legacy DisplayAs "${m.displayAs}" needs XmlDeserializingModelFactory::MigrateLegacyModelNode, which is not ported`;
+      continue;
+    }
+    // Model chains (>, @, <) need no controller; every other form with a colon
+    // names an output or controller the legacy conversion would have created.
+    if (legacyNetworks && m.modelStartChannel.includes(':') && chainTarget(m.modelStartChannel) === undefined) {
+      m.failure = `start channel "${m.modelStartChannel}" needs the legacy networks conversion (OutputManager::ConvertModelStartChannels), which is not ported`;
+      continue;
+    }
+    const key = factoryType(m.displayAs);
+    if (key === undefined) {
+      m.failure = `Unknown model type: ${m.displayAs}`;
+      continue;
+    }
+    const builder = builderFor(builders, m.displayAs, key);
+    if (builder === undefined) {
+      m.failure = `no builder for DisplayAs "${m.displayAs}"`;
+      continue;
+    }
+    const ctx: BuildContext = {
+      channelsPerNode: info.channelsPerNode,
+      is3d,
+      xlightsVersion: pugiStr(m.el, 'SourceVersion', ''),
+    };
+    try {
+      m.built = builder(m.el, ctx);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      m.failure = e instanceof UnsupportedModelError ? `unsupported: ${msg}` : `builder error: ${msg}`;
+    }
+  }
+
+  const resolver: Resolver = { models, controllers };
+  recalcStartChannels(resolver, ordered);
+  settleStartChannels(ordered, models);
+
+  const layoutModels: LayoutModel[] = [];
+  const visibleSkipped: { name: string; displayAs: string; reason: string }[] = [];
+  for (const m of previewModels(ordered, groups, models)) {
+    if (m.failure !== undefined || m.built === undefined) {
+      visibleSkipped.push({ name: m.name, displayAs: m.displayAs, reason: m.failure ?? 'not built' });
+      continue;
+    }
+    const info = extra.get(m) as ModelProps;
+    layoutModels.push({
+      name: m.name,
+      displayAs: m.displayAs,
+      layoutGroup: m.layoutGroup,
+      ...info,
+      startChannel: m.start1 - 1,
+      built: m.built,
+      element: m.el,
+    });
+  }
+
+  return {
+    models: layoutModels,
+    skipped: [...visibleSkipped, ...skipped],
+    cameras: loadCameras(child(rgbeffects, 'Viewpoints')),
+    viewObjects: loadViewObjects(child(rgbeffects, 'view_objects')),
+    settings,
+    is3d,
+    xlightsVersion,
+  };
+}

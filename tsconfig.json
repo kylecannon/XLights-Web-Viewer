@@ -1,0 +1,18 @@
+{
+  // Type-checks the browser and shared code only. src/node, scripts, tools and
+  // test use Node built-ins and there is no @types/node, so they are not checked.
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "target": "es2024",
+    "lib": ["es2024", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": []
+  },
+  "include": ["src/core/**/*.ts", "src/web/**/*.ts", "src/web/**/*.tsx"]
+}

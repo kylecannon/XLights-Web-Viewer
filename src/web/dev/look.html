@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>xLights web viewer: looks</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: #b8b8b8; font: 12px/1.4 ui-monospace, Menlo, monospace; }
+  #view { display: block; width: 100vw; height: 100vh; }
+  #panel { position: fixed; left: 8px; top: 8px; background: rgba(0, 0, 0, 0.6); padding: 6px 8px; border-radius: 4px; max-width: 46vw; }
+  #panel[hidden] { display: none; }
+  #panel label, #panel button, #panel select, #panel input { font: inherit; margin: 2px 4px 2px 0; }
+  #panel .row { display: flex; flex-wrap: wrap; align-items: center; }
+  #panel .row[hidden] { display: none; }
+  #status { white-space: pre-wrap; margin-top: 4px; color: #8f8f8f; }
+  a { color: #9ab; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="panel">
+  <div class="row">
+    <a href="?mode=synthetic">synthetic</a>&nbsp;|&nbsp;<a href="?mode=show">show files</a>&nbsp;|&nbsp;<a href="?mode=perf">300k perf</a>
+  </div>
+  <div class="row">
+    <button id="look" type="button">look: cinematic</button>
+    <button id="hide" type="button" title="hide this panel (h)">hide</button>
+  </div>
+  <div class="row" id="show-row" hidden>
+    <input id="files" type="file" multiple>
+    <select id="camera"></select>
+    <label>t <input id="time" type="number" step="0.1" value="180" style="width: 6em"></label>
+    <button id="seek" type="button">seek</button>
+    <button id="play" type="button">play</button>
+  </div>
+  <div class="row">
+    <button id="measure" type="button">measure ms/frame</button>
+    <button id="leak" type="button">faithful state check</button>
+  </div>
+  <div id="status">loading</div>
+</div>
+<script type="module" src="./look.js"></script>
+</body>
+</html>

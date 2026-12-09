@@ -1,0 +1,274 @@
+// From a rendered sequence (.fseq) and the layout it was rendered for to what
+// the page draws: the Layout, one PixelBatch for the renderer, and a per-frame
+// function that turns a stored frame into one RGBA colour per node.
+//
+// The colour of a node follows the per-node loop of
+// src-core/models/Model.cpp:3137 Model::DisplayModelOnWindow (colour loop at
+// :3389): the node's channels are read from the frame, decoded by its node
+// class, reversed through the model's dimming curve, blacked out when a strobe
+// is unlit, and given the model's transparency (src/core/color.ts
+// makeNodeColourPipeline does those steps). xLights reads the node's channels
+// from the full channel buffer of the open sequence. That buffer is calloc'd
+// (src-core/render/SequenceData.cpp:301) and src-core/render/FSEQFile.cpp:782
+// UncompressedFrameData::readFrame memcpys only the stored ranges into it, so a
+// channel the .fseq does not store stays 0 unless xLights renders it again.
+// Here such a channel reads as 0, and a model with no stored channels shows
+// black, with its black transparency.
+//
+// Browser-safe: no node: imports.
+
+import type { XmlElement } from './xml.ts';
+import { parseXml } from './xml.ts';
+import type { Layout, LayoutModel } from './layout.ts';
+import { loadLayout } from './layout.ts';
+import { BUILDERS } from './geometry/index.ts';
+import type { NodeColourPipeline } from './color.ts';
+import { buildReverseCurve, makeNodeColourPipeline, makeNodeDecoder, strobeLitStandIn } from './color.ts';
+import type { FseqFile } from './fseq.ts';
+import { msOf } from './timing.ts';
+
+// The renderer's light batch (src/web/renderer.ts PixelBatch). Repeated here so
+// that src/core does not import from src/web; the shapes are identical.
+export interface ShowPixels {
+  positions: Float32Array; // xyz per light, world space
+  nodeIndex: Uint32Array; // per light, index into the node colour buffer
+  sizePx: Float32Array; // per light, the model's PixelSize
+  style: Uint8Array; // per light, the model's pixel style (Antialias)
+  nodeCount: number;
+  modelStart: Uint32Array; // index of the first light of each drawn model
+}
+
+// The part of an FseqFile a show needs to map channels to stored bytes.
+export interface StoredChannels {
+  storedOffset(absChannel: number): number; // index into a stored frame, -1 when not stored
+}
+
+export interface ShowModel {
+  name: string;
+  displayAs: string;
+  startChannel: number; // 0-based absolute
+  channels: number; // distinct channels the model's nodes cover
+  unstoredChannels: number; // of those, how many this sequence does not store
+  firstNode: number;
+  nodeCount: number;
+  firstLight: number;
+  lightCount: number;
+}
+
+export interface Show {
+  layout: Layout;
+  pixels: ShowPixels;
+  nodeCount: number;
+  // Drawn models, in draw order (the house preview's model order).
+  models: ShowModel[];
+  // Models with Active="0": xLights keeps them in the preview list but does not draw them.
+  inactive: string[];
+  // Drawn models none of whose channels are stored in this sequence (drawn black).
+  notStored: ShowModel[];
+  // Drawn models some, but not all, of whose channels are stored.
+  partlyStored: ShowModel[];
+  // Builder and dimming-curve warnings, prefixed with the model name.
+  warnings: string[];
+  // Fills out[node * 4 .. +3] with r, g, b, alpha for every node from one stored
+  // frame. frameIndex drives the strobe stand-in. Synchronous and allocation-free.
+  fillColours(frame: Uint8Array, frameIndex: number, out: Uint8Array): void;
+}
+
+// Parses the two layout files and loads them through the registered builders.
+export function loadShowLayout(rgbeffectsXml: string, networksXml?: string): Layout {
+  const rgb = parseXml(rgbeffectsXml);
+  const net: XmlElement | undefined = networksXml === undefined ? undefined : parseXml(networksXml);
+  return loadLayout(rgb, net, BUILDERS);
+}
+
+function clampStyle(s: number): number {
+  return s >= 0 && s <= 3 ? s | 0 : 1;
+}
+
+// Builds the light batch and the colour function for a layout against the
+// channels a sequence stores.
+export function buildShow(layout: Layout, stored: StoredChannels): Show {
+  const drawn: LayoutModel[] = [];
+  const inactive: string[] = [];
+  for (const m of layout.models) {
+    // Model::DisplayModelOnWindow returns at once for an inactive model.
+    if (m.active) drawn.push(m);
+    else inactive.push(m.name);
+  }
+
+  let nodeCount = 0;
+  let lightCount = 0;
+  for (const m of drawn) {
+    nodeCount += m.built.nodes.length;
+    for (const n of m.built.nodes) lightCount += n.coords.length;
+  }
+
+  const positions = new Float32Array(lightCount * 3);
+  const nodeIndex = new Uint32Array(lightCount);
+  const sizePx = new Float32Array(lightCount);
+  const style = new Uint8Array(lightCount);
+  const modelStart = new Uint32Array(drawn.length);
+
+  // Per node: where its bytes start in a stored frame, or -(1 + slow index)
+  // when the bytes the decoder reads are not one contiguous stored run.
+  const srcOffset = new Int32Array(nodeCount);
+  const slowChannels: number[] = []; // per slow node, readSpan stored offsets (-1 = not stored)
+  const slowStart: number[] = [];
+  let maxSpan = 1;
+
+  const pipelines: NodeColourPipeline[] = [];
+  const spans: number[] = [];
+  const modelNodeStart = new Uint32Array(drawn.length + 1);
+  const models: ShowModel[] = [];
+  const warnings: string[] = [];
+
+  let node = 0;
+  let light = 0;
+  for (let mi = 0; mi < drawn.length; mi++) {
+    const m = drawn[mi];
+    for (const w of m.built.warnings) warnings.push(`${m.name}: ${w}`);
+    const curveWarnings: string[] = [];
+    const curve = buildReverseCurve(m.dimmingCurve, m.modelBrightness, undefined, curveWarnings);
+    for (const w of curveWarnings) warnings.push(`${m.name}: ${w}`);
+    const spec = {
+      stringType: m.stringType,
+      rgbwHandling: m.rgbwHandling,
+      customColor: m.customColor,
+      superStringColours: m.superStringColours,
+    };
+    const span = makeNodeDecoder(spec).readSpan;
+    if (span > maxSpan) maxSpan = span;
+    pipelines.push(makeNodeColourPipeline(spec, curve, m.transparency, m.blackTransparency));
+    spans.push(span);
+    modelNodeStart[mi] = node;
+    modelStart[mi] = light;
+
+    const covered = new Set<number>();
+    const firstNode = node;
+    const firstLight = light;
+    const ps = m.pixelSize;
+    const st = clampStyle(m.pixelStyle);
+    for (const n of m.built.nodes) {
+      const abs = m.startChannel + n.offset;
+      for (let k = 0; k < m.channelsPerNode; k++) covered.add(abs + k);
+
+      const base = stored.storedOffset(abs);
+      let contiguous = base >= 0;
+      for (let k = 1; contiguous && k < span; k++) {
+        if (stored.storedOffset(abs + k) !== base + k) contiguous = false;
+      }
+      if (contiguous) {
+        srcOffset[node] = base;
+      } else {
+        srcOffset[node] = -1 - slowStart.length;
+        slowStart.push(slowChannels.length);
+        for (let k = 0; k < span; k++) slowChannels.push(stored.storedOffset(abs + k));
+      }
+
+      for (const c of n.coords) {
+        positions[light * 3] = c[0];
+        positions[light * 3 + 1] = c[1];
+        positions[light * 3 + 2] = c[2];
+        nodeIndex[light] = node;
+        sizePx[light] = ps;
+        style[light] = st;
+        light++;
+      }
+      node++;
+    }
+    let unstored = 0;
+    for (const c of covered) if (stored.storedOffset(c) < 0) unstored++;
+    models.push({
+      name: m.name,
+      displayAs: m.displayAs,
+      startChannel: m.startChannel,
+      channels: covered.size,
+      unstoredChannels: unstored,
+      firstNode,
+      nodeCount: node - firstNode,
+      firstLight,
+      lightCount: light - firstLight,
+    });
+  }
+  modelNodeStart[drawn.length] = node;
+
+  const slowTable = Int32Array.from(slowChannels);
+  const slowAt = Int32Array.from(slowStart);
+  const scratch = new Uint8Array(maxSpan);
+
+  function fillColours(frame: Uint8Array, frameIndex: number, out: Uint8Array): void {
+    for (let mi = 0; mi < pipelines.length; mi++) {
+      const p = pipelines[mi];
+      const span = spans[mi];
+      const end = modelNodeStart[mi + 1];
+      for (let n = modelNodeStart[mi]; n < end; n++) {
+        const lit = p.strobe ? strobeLitStandIn(frameIndex, n) : true;
+        const src = srcOffset[n];
+        if (src >= 0) {
+          p.colour(frame, src, out, n * 4, lit);
+        } else {
+          const at = slowAt[-1 - src];
+          for (let k = 0; k < span; k++) {
+            const o = slowTable[at + k];
+            scratch[k] = o >= 0 && o < frame.length ? frame[o] : 0;
+          }
+          p.colour(scratch, 0, out, n * 4, lit);
+        }
+      }
+    }
+  }
+
+  return {
+    layout,
+    pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart },
+    nodeCount,
+    models,
+    inactive,
+    notStored: models.filter((s) => s.channels > 0 && s.unstoredChannels === s.channels),
+    partlyStored: models.filter((s) => s.unstoredChannels > 0 && s.unstoredChannels < s.channels),
+    warnings,
+    fillColours,
+  };
+}
+
+// The sequence frame shown at a clock time: floor(time in ms / stepMs),
+// clamped to the sequence. msOf keeps a time made from integer ms on its frame.
+export function frameAt(timeSeconds: number, stepMs: number, frameCount: number): number {
+  if (frameCount <= 0) return 0;
+  const f = Math.floor(msOf(timeSeconds) / stepMs);
+  if (!(f > 0)) return 0;
+  return f >= frameCount ? frameCount - 1 : f;
+}
+
+export type EmbeddedText =
+  | { kind: 'absent' }
+  | { kind: 'text'; text: string }
+  | { kind: 'compressed' }; // zstd and no decompressor was given
+
+const ZSTD_MAGIC = [0x28, 0xb5, 0x2f, 0xfd];
+
+function isZstd(b: Uint8Array): boolean {
+  return b.length >= 4 && b[0] === ZSTD_MAGIC[0] && b[1] === ZSTD_MAGIC[1] && b[2] === ZSTD_MAGIC[2] && b[3] === ZSTD_MAGIC[3];
+}
+
+// Reads an embedded file (XR = xlights_rgbeffects.xml, XN = xlights_networks.xml,
+// XS = the .xsq) from the .fseq. xLights writes these zstd-compressed
+// (FSEQFileIO zstdCompress); the browser has no zstd, so without a
+// decompressor (Node passes src/node/decoder.ts decompressEmbedded) a
+// compressed blob reports 'compressed'.
+export async function embeddedText(
+  fseq: FseqFile,
+  code: string,
+  decompress?: (blob: Uint8Array) => Uint8Array,
+): Promise<EmbeddedText> {
+  const blob = await fseq.readEmbedded(code);
+  if (blob === undefined || blob.length === 0) return { kind: 'absent' };
+  let bytes = blob;
+  if (isZstd(blob)) {
+    if (decompress === undefined) return { kind: 'compressed' };
+    bytes = decompress(blob);
+  }
+  let end = bytes.indexOf(0);
+  if (end < 0) end = bytes.length;
+  return { kind: 'text', text: new TextDecoder().decode(bytes.subarray(0, end)) };
+}

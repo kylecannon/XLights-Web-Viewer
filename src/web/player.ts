@@ -1,0 +1,695 @@
+// The player: loads one show into a canvas and plays it. It owns the renderer,
+// the camera controller, the clock, the frame cache and the render loop, and
+// touches no DOM besides the canvas it is given. Pages drive it through its
+// methods and read it through getState() / subscribe().
+//
+// Contract notes for code built on it:
+// - getState() returns the same object until something changes, then a new
+//   one (React's useSyncExternalStore needs exactly that). Status, play,
+//   camera, look and selection changes notify at once; time and frame at most
+//   every 100 ms.
+// - dispose() leaves the canvas reusable: a new Player on the same canvas works
+//   (no context loss, every listener, the animation frame and the
+//   ResizeObserver removed). The AudioContext is the page's (audio.ts).
+// - The per-frame path (tick) allocates nothing of its own: colours are written
+//   into one buffer, matrices change only when the camera does, and a state
+//   object is made only when subscribers are told.
+
+import { openFseq, browserFileAccess } from '../core/fseq.ts';
+import type { BlockDecoder, FseqFile } from '../core/fseq.ts';
+import type { LayoutCamera } from '../core/layout.ts';
+import type { Mat4 } from '../core/math.ts';
+import type { Show } from '../core/show.ts';
+import { buildShow, embeddedText, frameAt, loadShowLayout } from '../core/show.ts';
+import { boxedWorldMatrix, pugiFloat, pugiInt, pugiStr } from '../core/geometry/boxed.ts';
+import { parseTimingTracks } from '../core/timing.ts';
+import type { TimingTrack } from '../core/timing.ts';
+import { parseXml } from '../core/xml.ts';
+import type { MeshBatch } from './renderer.ts';
+import { Renderer } from './renderer.ts';
+import { cameraChoices, OrbitController, projectionMatrix, viewMatrix } from './camera.ts';
+import { loadObjMaterials, meshBatch, parseObj } from './mesh.ts';
+import type { ObjMaterials } from './mesh.ts';
+import { Picker } from './pick.ts';
+import { CameraFlight, frameBox } from './flyto.ts';
+import { decompressEmbedded, zstdBlockDecoder } from './zstd.ts';
+import type { Clock } from './audio.ts';
+import { AudioClock, TailClock, TimerClock } from './audio.ts';
+import { FrameCache } from './frames.ts';
+import type { FileResolver, Look, LookRenderer, ModelInfo, PlayerState, ShowInputs, ShowReport } from './types.ts';
+
+// Time and frame reach subscribers at most this often.
+const TIME_NOTIFY_MS = 100;
+
+// The look a player starts in.
+const DEFAULT_LOOK: Look = 'cinematic';
+
+// The name of the camera made when a layout saves no 3D camera.
+const ALL_MODELS_CAMERA = 'All models';
+
+const CAMERA_FIELDS = ['posX', 'posY', 'posZ', 'angleX', 'angleY', 'angleZ', 'distance', 'zoom', 'panX', 'panY', 'panZ'] as const;
+
+function sameCamera(a: LayoutCamera, b: LayoutCamera): boolean {
+  for (const k of CAMERA_FIELDS) if (a[k] !== b[k]) return false;
+  return true;
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function baseName(p: string): string {
+  const parts = p.split(/[\\/]/);
+  return parts[parts.length - 1];
+}
+
+// Paths relative to the show folder at which a file the layout or sequence
+// names may be found, most specific first. xLights stores the absolute path of
+// the machine that saved it and FixFile looks for it under the show folder
+// (src-core/utils/FileUtils.cpp:308 FixFileImpl: a relative path against the
+// show folder, then the file name in the show folder, its subfolders, and the
+// path after the show folder's own name). Here: a relative path as it is, then
+// each trailing part of the path, longest first (at most 5 parts), ending with
+// the bare file name. The resolver decides what exists.
+export function showPathCandidates(p: string): string[] {
+  const parts = p
+    .replace(/\\/g, '/')
+    .split('/')
+    .filter((s) => s !== '' && s !== '.');
+  if (parts.length === 0) return [];
+  const rooted = /^([A-Za-z]:)?[\\/]/.test(p) || /^[A-Za-z]:$/.test(parts[0]);
+  if (/^[A-Za-z]:$/.test(parts[0])) parts.shift();
+  const out: string[] = [];
+  if (!rooted) out.push(parts.join('/'));
+  for (let k = Math.min(parts.length, 5); k >= 1; k--) {
+    const c = parts.slice(parts.length - k).join('/');
+    if (!out.includes(c)) out.push(c);
+  }
+  return out;
+}
+
+// The cameras a show offers and the one it starts on: the saved cameras in
+// layout order, then xLights' default. It starts on the first saved 3D camera;
+// a layout with none gets a camera framing every model with lights, named
+// ALL_MODELS_CAMERA and put before the default. vp is the drawing buffer.
+export function startCameras(saved: LayoutCamera[], models: ModelInfo[], vp: { width: number; height: number }): { list: LayoutCamera[]; index: number } {
+  const list = cameraChoices(saved);
+  const first3d = saved.findIndex((c) => c.is3d);
+  if (first3d >= 0) return { list, index: first3d };
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (const m of models) {
+    if (m.nodeCount === 0) continue;
+    for (let k = 0; k < 3; k++) {
+      min[k] = Math.min(min[k], m.bboxMin[k]);
+      max[k] = Math.max(max[k], m.bboxMax[k]);
+    }
+  }
+  if (!(min[0] <= max[0])) return { list, index: list.length - 1 };
+  const all = { ...frameBox(list[list.length - 1], min, max, vp), name: ALL_MODELS_CAMERA };
+  list.splice(list.length - 1, 0, all);
+  return { list, index: list.length - 2 };
+}
+
+async function resolveFirst(resolve: FileResolver | undefined, p: string): Promise<Blob | undefined> {
+  if (!resolve || p === '') return undefined;
+  for (const c of showPathCandidates(p)) {
+    const b = await resolve(c);
+    if (b) return b;
+  }
+  return undefined;
+}
+
+function formatChannels(start: number, count: number): string {
+  return `channels ${start + 1}–${start + count}`;
+}
+
+export class Player {
+  private readonly canvas: HTMLCanvasElement;
+  private readonly rendererImpl: Renderer;
+  private readonly controller: OrbitController;
+  private readonly resizeObserver: ResizeObserver;
+
+  // The loaded show; all null when empty.
+  private clock: Clock | null = null;
+  private songClock: AudioClock | null = null;
+  private frames: FrameCache | null = null;
+  private loadedShow: Show | null = null;
+  private fseq: FseqFile | null = null;
+  private colours = new Uint8Array(4);
+  private cameraList: LayoutCamera[] = cameraChoices([]);
+  private cameraIndex = 0;
+  private modelInfos: ModelInfo[] = [];
+  private tracks: TimingTrack[] = [];
+  private picker: Picker | null = null;
+  private readonly flight: CameraFlight;
+  // Whether the look's own notes (lookInfo) have been added to the report since
+  // the last load or look change.
+  private lookNotesRead = false;
+
+  private view: Mat4;
+  private proj: Mat4;
+  private dirty = true;
+  private loadToken = 0;
+  private rafId = 0;
+  private disposed = false;
+
+  // Live values, read every animation frame; the snapshot copies them.
+  private liveTime = 0;
+  private liveFrame = -1;
+  private liveWant = 0;
+  private renders = 0;
+  private lastTimeNotify = -Infinity;
+  private notifyNow = false;
+
+  private snapshot: PlayerState;
+  private readonly listeners = new Set<(s: PlayerState) => void>();
+
+  // Decodes compressed frame blocks (zstd through fzstd, zlib through the browser).
+  private readonly blockDecoder: BlockDecoder = zstdBlockDecoder;
+
+  private readonly onRestored = (): void => {
+    // The renderer's own handler (registered first) has rebuilt the GPU
+    // resources from its CPU copies; this draws them even when paused.
+    this.dirty = true;
+  };
+
+  private readonly onResize = (): void => {
+    this.resize();
+  };
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    this.rendererImpl = new Renderer(canvas, { look: DEFAULT_LOOK });
+    canvas.addEventListener('webglcontextrestored', this.onRestored);
+    this.controller = new OrbitController(this.cameraList[this.cameraIndex]);
+    this.controller.attach(canvas);
+    this.controller.onChange = (): void => this.cameraChanged();
+    // Double-clicks come from the controller (mouse and touch alike); there is
+    // no native dblclick listener, which would fire a second time.
+    this.flight = new CameraFlight(this.controller);
+    this.controller.onDoubleClick = (x, y): void => this.doubleClick(x, y);
+    this.view = viewMatrix(this.controller.current());
+    this.proj = projectionMatrix(canvas.width, canvas.height);
+    this.resizeObserver = new ResizeObserver(this.onResize);
+    this.resizeObserver.observe(canvas);
+    this.snapshot = {
+      status: 'empty',
+      label: '',
+      time: 0,
+      duration: 0,
+      sequenceDuration: 0,
+      frame: -1,
+      frameCount: 0,
+      stepMs: 0,
+      playing: false,
+      look: DEFAULT_LOOK,
+      cameraName: this.cameraList[this.cameraIndex].name,
+      cameraMoved: false,
+      cameras: this.cameraList.map((c) => c.name),
+      skipped: [],
+      notStored: [],
+      hasAudio: false,
+    };
+    this.resize();
+    this.rafId = requestAnimationFrame(this.tick);
+  }
+
+  // ---------------------------------------------------------------- extension points
+
+  // The renderer, for the look work (it will implement LookRenderer).
+  get renderer(): Renderer {
+    return this.rendererImpl;
+  }
+
+  // The mouse camera, for the navigation work.
+  get camera(): OrbitController {
+    return this.controller;
+  }
+
+  // The loaded show (lights, models, layout), or null.
+  get show(): Show | null {
+    return this.loadedShow;
+  }
+
+  // The matrices of the last view change and resize. Read only: they are the
+  // ones the renderer is drawn with.
+  matrices(): { view: Mat4; proj: Mat4 } {
+    return { view: this.view, proj: this.proj };
+  }
+
+  // Draws on the next animation frame.
+  requestRender(): void {
+    this.dirty = true;
+  }
+
+  // Values for browser checks: the clock time and the frame on screen sampled
+  // in the same animation frame, the frame wanted (they differ while a read is
+  // in flight) and the number of draws.
+  debug(): { time: number; frame: number; want: number; renders: number } {
+    return { time: this.liveTime, frame: this.liveFrame, want: this.liveWant, renders: this.renders };
+  }
+
+  // ---------------------------------------------------------------- state
+
+  getState(): PlayerState {
+    return this.snapshot;
+  }
+
+  subscribe(fn: (s: PlayerState) => void): () => void {
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  }
+
+  private update(changes: Partial<PlayerState>): void {
+    if (this.disposed) return;
+    const clock = this.clock;
+    this.snapshot = {
+      ...this.snapshot,
+      time: this.liveTime,
+      frame: this.liveFrame,
+      playing: clock ? clock.playing : false,
+      ...changes,
+    };
+    this.lastTimeNotify = performance.now();
+    this.notifyNow = false;
+    for (const fn of this.listeners) fn(this.snapshot);
+  }
+
+  // ---------------------------------------------------------------- loading
+
+  async load(inputs: ShowInputs): Promise<void> {
+    if (this.disposed) return;
+    const token = ++this.loadToken;
+    const stale = (): boolean => token !== this.loadToken || this.disposed;
+    this.update({ status: 'loading', message: `Loading ${inputs.label}…`, label: inputs.label });
+    let song: AudioClock | null = null;
+    try {
+      let f = inputs.fseq;
+      if (!f) {
+        if (!(inputs.sequence instanceof Blob)) throw new Error(`${inputs.sequence.name}: nothing to read the sequence from.`);
+        f = await openFseq(browserFileAccess(inputs.sequence), this.blockDecoder);
+      }
+      if (stale()) return;
+      // The source layer has already said what it could not find.
+      const sourced = inputs.notes !== undefined;
+      const notes: string[] = [...(inputs.notes ?? [])];
+      const rgb = inputs.rgbeffects ? await inputs.rgbeffects.text() : await this.embedded(f, 'XR', notes);
+      const net = inputs.networks ? await inputs.networks.text() : await this.embedded(f, 'XN', notes);
+      if (stale()) return;
+      if (rgb === undefined) throw new Error(notes.join('\n'));
+      if (net === undefined) {
+        notes.push('No xlights_networks.xml: start channels that name a controller fall back as xLights does without one.');
+      }
+      const layout = loadShowLayout(rgb, net);
+      const s = buildShow(layout, f);
+      const meshes = await this.meshBatches(s, inputs.resolve, notes, sourced);
+      if (stale()) return;
+      const tracks = await this.timingTracks(f, inputs.xsq, notes);
+      if (stale()) return;
+
+      const seqSeconds = (f.info.frameCount * f.info.stepMs) / 1000;
+      let clock: Clock;
+      let audio = inputs.audio;
+      if (!audio && f.info.mediaFile) audio = await resolveFirst(inputs.resolve, f.info.mediaFile);
+      if (stale()) return;
+      if (audio) {
+        song = new AudioClock();
+        try {
+          await song.load(audio);
+          clock = new TailClock(song, seqSeconds);
+        } catch (err) {
+          notes.push(`Could not decode the song (${errorText(err)}); playing without audio.`);
+          song.dispose();
+          song = null;
+          clock = new TimerClock(seqSeconds);
+        }
+      } else {
+        if (f.info.mediaFile && !sourced) notes.push(`No audio; the sequence's song is ${baseName(f.info.mediaFile)}.`);
+        clock = new TimerClock(seqSeconds);
+      }
+      if (stale()) {
+        if (song) song.dispose();
+        return;
+      }
+      this.start(inputs.label, f, s, meshes, tracks, clock, song, notes);
+    } catch (err) {
+      if (song) song.dispose();
+      if (stale()) return;
+      // A show that was playing keeps playing; the error is reported.
+      this.update({ status: 'error', message: errorText(err) });
+    }
+  }
+
+  private async embedded(f: FseqFile, code: 'XR' | 'XN', notes: string[]): Promise<string | undefined> {
+    const e = await embeddedText(f, code, decompressEmbedded);
+    if (e.kind === 'text') return e.text;
+    if (code === 'XR') {
+      if (e.kind === 'compressed') notes.push('The layout embedded in this .fseq could not be decompressed: pick xlights_rgbeffects.xml.');
+      else notes.push('This .fseq carries no layout: pick xlights_rgbeffects.xml.');
+    }
+    return undefined;
+  }
+
+  // The sequence's timing tracks, from the .xsq given or the copy embedded in
+  // the .fseq ('XS'). A sequence without one, or one that does not parse, has
+  // no tracks; the second is noted.
+  private async timingTracks(f: FseqFile, xsq: Blob | undefined, notes: string[]): Promise<TimingTrack[]> {
+    let text: string | undefined;
+    try {
+      if (xsq) text = await xsq.text();
+      else {
+        const e = await embeddedText(f, 'XS', decompressEmbedded);
+        if (e.kind === 'text') text = e.text;
+      }
+      return text === undefined ? [] : parseTimingTracks(parseXml(text));
+    } catch (err) {
+      notes.push(`The sequence's timing tracks could not be read (${errorText(err)}); the timeline shows no sections.`);
+      return [];
+    }
+  }
+
+  // The Mesh view objects of the layout, with their .obj files and the
+  // materials and textures those name.
+  // port of src-core/XmlSerializer/XmlDeserializingObjectFactory.cpp:58 DeserializeBaseObjectAttributes (Active)
+  // and src-core/XmlSerializer/XmlDeserializingObjectFactory.cpp:147 (Mesh: ObjFile, MeshOnly, Brightness)
+  private async meshBatches(s: Show, resolve: FileResolver | undefined, notes: string[], sourced: boolean): Promise<MeshBatch[]> {
+    const out: MeshBatch[] = [];
+    for (const vo of s.layout.viewObjects) {
+      if (vo.displayAs !== 'Mesh') continue;
+      if (pugiInt(vo.element, 'Active', 1) === 0) continue;
+      const objPath = pugiStr(vo.element, 'ObjFile', '');
+      const file = await resolveFirst(resolve, objPath);
+      if (!file) {
+        if (!sourced) notes.push(`Mesh "${vo.name}" needs ${baseName(objPath) || 'its .obj file'}; it is not drawn.`);
+        continue;
+      }
+      const obj = parseObj(await file.text());
+      for (const w of obj.warnings) notes.push(`Mesh "${vo.name}": ${w}`);
+      let materials: ObjMaterials | undefined;
+      if (resolve && obj.mtllibs.length > 0) {
+        materials = await loadObjMaterials(obj, objPath, (p) => resolveFirst(resolve, p));
+        for (const w of materials.warnings) notes.push(`Mesh "${vo.name}": ${w}`);
+      }
+      const model = boxedWorldMatrix(vo.element, s.layout.is3d);
+      const brightness = pugiFloat(vo.element, 'Brightness', 100);
+      const meshOnly = pugiStr(vo.element, 'MeshOnly', '0') === '1';
+      out.push(meshBatch(obj, model, brightness, meshOnly, materials));
+    }
+    return out;
+  }
+
+  private start(label: string, f: FseqFile, s: Show, meshes: MeshBatch[], tracks: TimingTrack[], clock: Clock, song: AudioClock | null, notes: string[]): void {
+    this.unloadClock();
+    this.fseq = f;
+    this.loadedShow = s;
+    this.clock = clock;
+    this.songClock = song;
+    this.tracks = tracks;
+    const cache = new FrameCache(f);
+    this.frames = cache;
+    cache.onArrive = (n): void => {
+      if (this.frames === cache && n === this.liveWant) this.dirty = true;
+    };
+    cache.onError = (err): void => {
+      if (this.frames !== cache) return; // a later load replaced this sequence
+      if (this.clock) this.clock.pause();
+      this.update({ status: 'error', message: `Reading the sequence failed: ${err.message}\nLoad the sequence again.` });
+    };
+    this.colours = new Uint8Array(Math.max(1, s.nodeCount) * 4);
+    this.rendererImpl.setPixels(s.pixels);
+    this.rendererImpl.setMeshes(meshes);
+    for (const w of this.rendererImpl.meshWarnings) notes.push(`Mesh: ${w}`);
+    this.rendererImpl.setColours(this.colours);
+    this.lookNotesRead = false;
+
+    this.modelInfos = modelInfo(s);
+    this.picker = new Picker(s.pixels);
+    this.resize();
+    const cams = startCameras(s.layout.cameras, this.modelInfos, { width: Math.max(1, this.canvas.width), height: Math.max(1, this.canvas.height) });
+    this.cameraList = cams.list;
+    this.cameraIndex = cams.index;
+    this.controller.set(this.cameraList[this.cameraIndex]);
+    this.liveTime = 0;
+    this.liveFrame = -1;
+    this.liveWant = 0;
+    this.resize();
+
+    const seqSeconds = (f.info.frameCount * f.info.stepMs) / 1000;
+    this.update({
+      status: 'ready',
+      message: undefined,
+      label,
+      duration: clock.duration,
+      sequenceDuration: seqSeconds,
+      frameCount: f.info.frameCount,
+      stepMs: f.info.stepMs,
+      cameraName: this.cameraList[this.cameraIndex].name,
+      cameraMoved: false,
+      cameras: this.cameraList.map((c) => c.name),
+      selectedModel: undefined,
+      skipped: s.layout.skipped.map((m) => ({ name: m.name, reason: `${m.displayAs}: ${m.reason}` })),
+      notStored: s.notStored.map((m) => m.name),
+      hasAudio: song !== null,
+      report: report(f, s, meshes, notes),
+    });
+  }
+
+  private unloadClock(): void {
+    if (this.clock) this.clock.pause();
+    if (this.songClock) this.songClock.dispose();
+    this.clock = null;
+    this.songClock = null;
+  }
+
+  // ---------------------------------------------------------------- transport
+
+  // The first play must come from a user gesture (the browser's autoplay rule).
+  play(): void {
+    if (!this.clock) return;
+    this.clock.play();
+    this.update({});
+  }
+
+  pause(): void {
+    if (!this.clock) return;
+    this.clock.pause();
+    this.liveTime = this.clock.time;
+    this.update({});
+  }
+
+  toggle(): void {
+    if (!this.clock) return;
+    if (this.clock.playing) this.pause();
+    else this.play();
+  }
+
+  seek(seconds: number): void {
+    if (!this.clock) return;
+    this.clock.seek(seconds);
+    this.liveTime = this.clock.time;
+    this.notifyNow = true;
+  }
+
+  // ---------------------------------------------------------------- view
+
+  setCamera(name: string): void {
+    const i = this.cameraList.findIndex((c) => c.name === name);
+    if (i < 0) return;
+    this.cameraIndex = i;
+    this.controller.set(this.cameraList[i]);
+    this.update({ cameraName: this.cameraList[i].name, cameraMoved: false });
+  }
+
+  // Flies back to the camera last chosen, undoing mouse moves and fly-tos. It
+  // lands on that camera field for field.
+  resetView(): void {
+    this.flight.resetTo(this.cameraList[this.cameraIndex]);
+  }
+
+  setLook(look: Look): void {
+    if (look === this.snapshot.look) return;
+    const r = this.rendererImpl as Renderer & Partial<LookRenderer>;
+    if (typeof r.setLook === 'function') r.setLook(look);
+    this.lookNotesRead = false;
+    this.dirty = true;
+    this.update({ look });
+  }
+
+  models(): ModelInfo[] {
+    return this.modelInfos.slice();
+  }
+
+  select(name?: string): void {
+    const m = name === undefined ? undefined : this.modelInfos.find((x) => x.name === name)?.name;
+    if (m === this.snapshot.selectedModel) return;
+    this.update({ selectedModel: m });
+  }
+
+  // The model drawn at a point of the canvas (client coordinates), or undefined.
+  // The Picker works in drawing-buffer pixels, the units of canvas.width and
+  // this.proj; its index is the index into show.models (and modelInfos).
+  pick(clientX: number, clientY: number): string | undefined {
+    const s = this.loadedShow;
+    const pk = this.picker;
+    if (!s || !pk) return undefined;
+    const r = this.canvas.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return undefined;
+    const kx = this.canvas.width / r.width;
+    const ky = this.canvas.height / r.height;
+    const i = pk.pick((clientX - r.left) * kx, (clientY - r.top) * ky, this.view, this.proj, {
+      width: this.canvas.width,
+      height: this.canvas.height,
+      pixelRatio: kx,
+    });
+    return i >= 0 ? s.models[i].name : undefined;
+  }
+
+  // Flies the camera to frame a model. A model with no lights has no box and
+  // is skipped.
+  flyTo(modelName: string): void {
+    const m = this.modelInfos.find((x) => x.name === modelName);
+    if (!m || m.nodeCount === 0) return;
+    this.flight.flyToBox(m.bboxMin, m.bboxMax, { width: this.canvas.width, height: this.canvas.height });
+  }
+
+  // The loaded sequence's timing tracks (src/core/timing.ts), in the .xsq's
+  // display order. The same array until the next successful load.
+  timing(): TimingTrack[] {
+    return this.tracks;
+  }
+
+  // A double-click on a model selects it and flies to it; on empty space it
+  // flies back to the chosen camera.
+  private doubleClick(clientX: number, clientY: number): void {
+    const name = this.pick(clientX, clientY);
+    if (name !== undefined) {
+      this.select(name);
+      this.flyTo(name);
+    } else {
+      this.resetView();
+    }
+  }
+
+  private cameraChanged(): void {
+    this.updateView();
+    // While a flight is under way the view is off the saved camera; the
+    // comparison runs when it lands or for any other change.
+    if (this.snapshot.cameraMoved && this.flight.active) return;
+    const moved = !sameCamera(this.controller.current(), this.cameraList[this.cameraIndex]);
+    if (moved !== this.snapshot.cameraMoved) this.update({ cameraMoved: moved });
+  }
+
+  private updateView(): void {
+    this.view = viewMatrix(this.controller.current());
+    this.dirty = true;
+  }
+
+  private resize(): void {
+    this.rendererImpl.resize();
+    this.proj = projectionMatrix(this.canvas.width, this.canvas.height);
+    this.dirty = true;
+  }
+
+  // ---------------------------------------------------------------- loop
+
+  private readonly tick = (now: number): void => {
+    if (this.disposed) return;
+    this.rafId = requestAnimationFrame(this.tick);
+    const clock = this.clock;
+    const show = this.loadedShow;
+    const fseq = this.fseq;
+    const frames = this.frames;
+    if (clock && show && fseq && frames) {
+      const t = clock.time;
+      const want = frameAt(t, fseq.info.stepMs, fseq.info.frameCount);
+      const data = frames.get(want);
+      if (data && want !== this.liveFrame) {
+        show.fillColours(data, want, this.colours);
+        this.rendererImpl.setColours(this.colours);
+        this.liveFrame = want;
+        this.dirty = true;
+      }
+      this.liveTime = t;
+      this.liveWant = want;
+      const s = this.snapshot;
+      if (clock.playing !== s.playing || this.notifyNow) {
+        this.update({});
+      } else if ((t !== s.time || this.liveFrame !== s.frame) && now - this.lastTimeNotify >= TIME_NOTIFY_MS) {
+        this.update({});
+      }
+    }
+    this.flight.step(now);
+    if (this.dirty) {
+      this.rendererImpl.render(this.view, this.proj);
+      this.renders++;
+      this.dirty = false;
+      if (!this.lookNotesRead && show) this.addLookNotes();
+    }
+  };
+
+  // The look's own notes (a fallback format, no MSAA, a setup failure), known
+  // only after its first frame, go into the report once per load and look.
+  private addLookNotes(): void {
+    this.lookNotesRead = true;
+    const r = this.snapshot.report;
+    const extra = this.rendererImpl.lookInfo().notes.filter((n) => !r?.notes.includes(n));
+    if (r && extra.length > 0) this.update({ report: { ...r, notes: [...r.notes, ...extra] } });
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.loadToken++;
+    cancelAnimationFrame(this.rafId);
+    this.resizeObserver.disconnect();
+    this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
+    this.flight.dispose();
+    this.controller.onDoubleClick = null;
+    this.picker = null;
+    this.controller.onChange = null;
+    this.controller.detach();
+    this.unloadClock();
+    this.frames = null;
+    this.loadedShow = null;
+    this.fseq = null;
+    this.rendererImpl.dispose();
+    this.listeners.clear();
+  }
+}
+
+// Per drawn model: name, type, node count and the world bounding box of its lights.
+function modelInfo(s: Show): ModelInfo[] {
+  const p = s.pixels.positions;
+  return s.models.map((m) => {
+    const min: [number, number, number] = [0, 0, 0];
+    const max: [number, number, number] = [0, 0, 0];
+    for (let i = 0; i < m.lightCount; i++) {
+      const at = (m.firstLight + i) * 3;
+      for (let k = 0; k < 3; k++) {
+        const v = p[at + k];
+        if (i === 0 || v < min[k]) min[k] = v;
+        if (i === 0 || v > max[k]) max[k] = v;
+      }
+    }
+    return { name: m.name, displayAs: m.displayAs, nodeCount: m.nodeCount, bboxMin: min, bboxMax: max };
+  });
+}
+
+function report(f: FseqFile, s: Show, meshes: MeshBatch[], notes: string[]): ShowReport {
+  const i = f.info;
+  const stored = i.sparseRanges.length ? i.sparseRanges.map((r) => `${r.start}+${r.count}`).join(', ') : `0+${i.channelCount}`;
+  const lights = s.pixels.positions.length / 3;
+  return {
+    summary: [
+      `fseq ${i.version}, ${i.frameCount} frames of ${i.stepMs} ms, ${i.channelCount} channels stored (${stored})`,
+      `${s.models.length} models drawn, ${s.nodeCount} nodes, ${lights} lights, ${meshes.length} mesh${meshes.length === 1 ? '' : 'es'}`,
+    ],
+    notStored: s.notStored.map((m) => ({ name: `${m.name} (${m.displayAs})`, reason: formatChannels(m.startChannel, m.channels) })),
+    partlyStored: s.partlyStored.map((m) => ({ name: `${m.name} (${m.displayAs})`, reason: `${m.unstoredChannels} of ${m.channels} channels not stored` })),
+    inactive: s.inactive.slice(),
+    notes: [...notes, ...s.warnings],
+  };
+}
