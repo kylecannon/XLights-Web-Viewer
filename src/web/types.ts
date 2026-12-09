@@ -69,6 +69,22 @@ export interface PlayerState {
   notStored: string[]; // names of drawn models with no stored channels
   hasAudio: boolean;
   report?: ShowReport; // set when status is 'ready'
+  recording: RecordingState;
+}
+
+// The Record button's state (src/web/recorder.ts records).
+export interface RecordingState {
+  unavailable?: string; // why this browser cannot record; absent when it can
+  active: boolean; // a recording is running, perhaps paused
+  paused: boolean; // paused with playback; resumes when playback does
+  elapsed: number; // seconds recorded, the paused stretches left out
+  mimeType: string; // the type MediaRecorder writes, '' when not recording
+  // Why the last recording stopped or did not start, and whether a file was
+  // saved, unless the person stopped it and it saved. Set once the browser has
+  // handed over the file, which can be after active turns false. A new object
+  // each time, so the interface can tell a new notice from one it was told to
+  // dismiss.
+  notice?: { text: string };
 }
 
 export interface ModelInfo {

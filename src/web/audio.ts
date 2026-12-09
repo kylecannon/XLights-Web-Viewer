@@ -10,6 +10,11 @@
 // The page has one AudioContext for its lifetime (sharedAudioContext); each
 // AudioClock adds a gain node to it and removes it in dispose().
 //
+// Every AudioClock's gain feeds one song bus (songBus), and the bus feeds the
+// speakers. A recording taps the bus (openSongTap), not a clock's own nodes, so
+// the tap outlives the sources a pause or seek replaces and the gain a new
+// clock brings. The tap's delay follows the output lag the clock takes off.
+//
 // TailClock runs a sequence that is longer than its song: the song's clock up to
 // the song's end, then a timer to the end of the sequence.
 
@@ -37,6 +42,135 @@ export function sharedAudioContext(): AudioContext {
   // depend on it: time is latency-corrected either way.
   if (!sharedContext || sharedContext.state === 'closed') sharedContext = new AudioContext({ latencyHint: 'interactive' });
   return sharedContext;
+}
+
+let sharedBus: GainNode | null = null;
+
+// The node every song plays into, connected to the speakers; one per context.
+function songBus(ctx: AudioContext): GainNode {
+  if (!sharedBus || sharedBus.context !== ctx) {
+    sharedBus = ctx.createGain();
+    sharedBus.connect(ctx.destination);
+  }
+  return sharedBus;
+}
+
+// Seconds between the context rendering a sample and the speakers playing it,
+// from getOutputTimestamp(): the lag AudioClock.time takes off once it has a
+// reading. Undefined until the context runs and the reading is real.
+function measuredLag(ctx: AudioContext, now: number): number | undefined {
+  if (ctx.state !== 'running') return undefined;
+  const ts = ctx.getOutputTimestamp();
+  if (ts.contextTime === undefined || ts.performanceTime === undefined || !(ts.performanceTime > 0)) return undefined;
+  const audible = ts.contextTime + (now - ts.performanceTime) / 1000;
+  return Math.max(0, ctx.currentTime - audible);
+}
+
+// The reported latencies: AudioClock's estimate before it has a reading.
+function reportedLag(ctx: AudioContext): number {
+  return Math.max(0, (ctx.outputLatency || 0) + (ctx.baseLatency || 0));
+}
+
+// The song as a MediaStream for a recording, beside the speakers. update()
+// keeps its delay with the output lag; call it each animation frame.
+export interface SongTap {
+  readonly stream: MediaStream;
+  update(now?: number): void;
+  close(): void;
+}
+
+// The tap's longest delay; a larger output lag is cut to it.
+export const TAP_MAX_DELAY_S = 1;
+// A measured lag this close to the delay set leaves it alone. A reading jitters
+// by about one audio callback (currentTime moves in steps), and a delay that
+// keeps moving resamples the sound. 20 ms is under one sequence frame.
+export const TAP_RETUNE_S = 0.02;
+// The time constant a later change glides with (AudioParam.setTargetAtTime):
+// a short pitch bend rather than a click.
+const TAP_GLIDE_S = 0.5;
+// How often update() measures: getOutputTimestamp() makes an object per call.
+export const TAP_CHECK_MS = 250;
+
+// What the tap's delay becomes for a measured lag, or undefined to keep it.
+// applied is the value last set from a measurement, undefined while the delay
+// is still the estimate it opened with. The first measurement replaces the
+// estimate at once (it comes within moments of the context starting); a later
+// one glides, and only when it is TAP_RETUNE_S or more off, as when the output
+// device changes; openSongTap glides only once two checks in a row say so.
+export function nextTapDelay(applied: number | undefined, lag: number): { value: number; glide: boolean } | undefined {
+  const value = Math.min(TAP_MAX_DELAY_S, Math.max(0, Number.isFinite(lag) ? lag : 0));
+  if (applied === undefined) return { value, glide: false };
+  if (Math.abs(value - applied) < TAP_RETUNE_S) return undefined;
+  return { value, glide: true };
+}
+
+// Taps the song bus into a MediaStream. The picture follows the audible time,
+// which trails the context by the output lag, so the tap is delayed by that lag
+// to keep the recorded sound with the recorded picture. Until the context runs
+// and getOutputTimestamp() has a reading the lag is only the reported estimate
+// (the context may still be suspended here when recording is the first
+// gesture), so update() measures it again a few times a second and moves the
+// delay when it differs (nextTapDelay). A constant zero source keeps the track
+// producing silence when no song plays (paused, or the tail after the song
+// ends). Resumes the context. close() removes the tap and ends its track; the
+// speakers are not touched.
+export function openSongTap(): SongTap {
+  const ctx = sharedAudioContext();
+  if (ctx.state !== 'running') void ctx.resume();
+  const bus = songBus(ctx);
+  const dest = ctx.createMediaStreamDestination();
+  const delay = ctx.createDelay(TAP_MAX_DELAY_S);
+  const initial = measuredLag(ctx, performance.now());
+  // The delay last set from a measurement; delayTime.value reads mid-glide.
+  let applied = initial === undefined ? undefined : Math.min(TAP_MAX_DELAY_S, initial);
+  delay.delayTime.value = applied ?? Math.min(TAP_MAX_DELAY_S, reportedLag(ctx));
+  const silence = ctx.createConstantSource();
+  silence.offset.value = 0;
+  silence.connect(dest);
+  silence.start();
+  bus.connect(delay);
+  delay.connect(dest);
+  let open = true;
+  let checkedAt = -Infinity;
+  // The last check's off value, when it asked for a glide. A glide waits for a
+  // second check off the same way, so one stray reading never bends the sound.
+  let offBefore: number | undefined;
+  return {
+    stream: dest.stream,
+    update(now = performance.now()): void {
+      if (!open || now - checkedAt < TAP_CHECK_MS) return;
+      checkedAt = now;
+      const lag = measuredLag(ctx, now);
+      if (lag === undefined) return;
+      const next = nextTapDelay(applied, lag);
+      if (!next) {
+        offBefore = undefined;
+        return;
+      }
+      if (next.glide && applied !== undefined) {
+        const confirmed = offBefore !== undefined && offBefore > applied === next.value > applied;
+        offBefore = next.value;
+        if (!confirmed) return;
+      }
+      offBefore = undefined;
+      applied = next.value;
+      if (next.glide) delay.delayTime.setTargetAtTime(next.value, ctx.currentTime, TAP_GLIDE_S);
+      else delay.delayTime.setValueAtTime(next.value, ctx.currentTime);
+    },
+    close(): void {
+      if (!open) return;
+      open = false;
+      try {
+        bus.disconnect(delay);
+      } catch {
+        // the bus was replaced with its context
+      }
+      delay.disconnect();
+      silence.stop();
+      silence.disconnect();
+      for (const t of dest.stream.getTracks()) t.stop();
+    },
+  };
 }
 
 // How long a getOutputTimestamp() reading is reused. The reading maps context
@@ -160,7 +294,7 @@ export class AudioClock implements Clock {
     if (!buffer) return;
     if (!this.gain) {
       this.gain = ctx.createGain();
-      this.gain.connect(ctx.destination);
+      this.gain.connect(songBus(ctx));
     }
     const src = ctx.createBufferSource();
     src.buffer = buffer;

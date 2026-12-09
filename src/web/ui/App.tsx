@@ -10,7 +10,8 @@
 //
 // Keys (not while typing in a field): Space play/pause, Left/Right 5 s,
 // Shift+Left/Right previous/next section, Home/End, C next camera, L look,
-// F fly to the picked model, Esc closes a menu or drawer, else resets the view.
+// F fly to the picked model, R record / stop recording, Esc closes a menu or
+// drawer, else resets the view.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { msOf, nextSectionStart, prevSectionStart } from '../../core/timing.ts';
@@ -71,6 +72,7 @@ export function App(deps: AppDeps) {
   const [dragging, setDragging] = useState(false);
   const [dismissed, setDismissed] = useState<string | undefined>(undefined);
   const [noticesDismissed, setNoticesDismissed] = useState<string[] | undefined>(undefined);
+  const [recordNoticeDismissed, setRecordNoticeDismissed] = useState<{ text: string } | undefined>(undefined);
   const idle = useIdle(IDLE_MS);
   // "Free" is either chosen in the menu or the player's report that the view
   // has moved off the saved camera.
@@ -117,6 +119,10 @@ export function App(deps: AppDeps) {
   const resetView = (): void => {
     player.resetView();
     setFree(false);
+  };
+  const toggleRecording = (): void => {
+    if (s.recording.active) player.stopRecording();
+    else if (s.recording.unavailable === undefined) player.startRecording();
   };
 
   // ------------------------------------------------------------ keyboard
@@ -193,6 +199,9 @@ export function App(deps: AppDeps) {
       case 'f':
         if (s.selectedModel) player.flyTo(s.selectedModel);
         return;
+      case 'r':
+        toggleRecording();
+        return;
     }
   };
   const onKeyRef = useRef(onKey);
@@ -265,6 +274,10 @@ export function App(deps: AppDeps) {
   const busyText = deps.sourceBusy ?? (s.status === 'loading' ? s.message ?? 'Loading…' : undefined);
   const notices = deps.notices ?? [];
   const showNotices = notices.length > 0 && noticesDismissed !== deps.notices && s.status === 'ready';
+  // Why a recording stopped by itself shares the notice toast, first.
+  const recordNotice = s.recording.notice;
+  const showRecordNotice = recordNotice !== undefined && recordNotice !== recordNoticeDismissed;
+  const noticeLines = [...(showRecordNotice ? [recordNotice.text] : []), ...(showNotices ? notices : [])];
   let screen: 'open' | 'list' | 'player' = 'player';
   if (!hasShow) screen = catalogue.length > 0 ? 'list' : 'open';
 
@@ -305,6 +318,7 @@ export function App(deps: AppDeps) {
           hasCatalogue={catalogue.length > 0}
           onPanel={setPanel}
           onToggle={() => player.toggle()}
+          onRecord={toggleRecording}
           onSeek={seek}
           onPrevSection={prevSection}
           onNextSection={nextSection}
@@ -336,10 +350,17 @@ export function App(deps: AppDeps) {
           {busyText}
         </div>
       )}
-      {screen === 'player' && showNotices && !busyText && !(errorText && errorText !== dismissed) && (
+      {screen === 'player' && noticeLines.length > 0 && !busyText && !(errorText && errorText !== dismissed) && (
         <div className="toast is-notice" role="status">
-          <span className="toast-text">{notices.join('\n')}</span>
-          <button type="button" className="btn btn-quiet" onClick={() => setNoticesDismissed(deps.notices)}>
+          <span className="toast-text">{noticeLines.join('\n')}</span>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={() => {
+              if (showNotices) setNoticesDismissed(deps.notices);
+              if (showRecordNotice) setRecordNoticeDismissed(recordNotice);
+            }}
+          >
             Dismiss
           </button>
         </div>

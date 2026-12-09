@@ -1,7 +1,16 @@
 // The player: loads one show into a canvas and plays it. It owns the renderer,
 // the camera controller, the clock, the frame cache and the render loop, and
-// touches no DOM besides the canvas it is given. Pages drive it through its
-// methods and read it through getState() / subscribe().
+// touches no DOM besides the canvas it is given (and, while recording, the
+// recorder's own detached canvas, download link and visibilitychange
+// listener: recorder.ts). Pages drive it through its methods and read it
+// through getState() / subscribe().
+//
+// Recording: startRecording() starts playback if paused and copies every
+// render into the recording. The recording pauses and resumes with playback
+// and ends on stopRecording(), at the end of the sequence, on load(), when the
+// tab is hidden, or when MediaRecorder fails. Once the file is handed over, all
+// but the first leave a notice in state.recording, and so does a Stop that
+// saved nothing.
 //
 // Contract notes for code built on it:
 // - getState() returns the same object until something changes, then a new
@@ -33,10 +42,12 @@ import type { ObjMaterials } from './mesh.ts';
 import { Picker } from './pick.ts';
 import { CameraFlight, frameBox } from './flyto.ts';
 import { decompressEmbedded, zstdBlockDecoder } from './zstd.ts';
-import type { Clock } from './audio.ts';
-import { AudioClock, TailClock, TimerClock } from './audio.ts';
+import type { Clock, SongTap } from './audio.ts';
+import { AudioClock, openSongTap, TailClock, TimerClock } from './audio.ts';
 import { FrameCache } from './frames.ts';
-import type { FileResolver, Look, LookRenderer, ModelInfo, PlayerState, ShowInputs, ShowReport } from './types.ts';
+import { browserRecordUnavailable, CanvasRecording, stopNotice } from './recorder.ts';
+import type { StopReason } from './recorder.ts';
+import type { FileResolver, Look, LookRenderer, ModelInfo, PlayerState, RecordingState, ShowInputs, ShowReport } from './types.ts';
 import { cleanScene, DEFAULT_SCENE, sameScene } from './scene.ts';
 import type { SceneSettings } from './scene.ts';
 
@@ -148,6 +159,10 @@ export class Player {
   // Whether the look's own notes (lookInfo) have been added to the report since
   // the last load or look change.
   private lookNotesRead = false;
+  // The label of the show on screen (snapshot.label is the one loading), and
+  // the recording under way.
+  private shownLabel = '';
+  private rec: CanvasRecording | null = null;
 
   private view: Mat4;
   private proj: Mat4;
@@ -213,6 +228,7 @@ export class Player {
       skipped: [],
       notStored: [],
       hasAudio: false,
+      recording: idleRecording(browserRecordUnavailable()),
     };
     this.resize();
     this.rafId = requestAnimationFrame(this.tick);
@@ -269,11 +285,13 @@ export class Player {
   private update(changes: Partial<PlayerState>): void {
     if (this.disposed) return;
     const clock = this.clock;
+    const rec = this.rec;
     this.snapshot = {
       ...this.snapshot,
       time: this.liveTime,
       frame: this.liveFrame,
       playing: clock ? clock.playing : false,
+      recording: rec ? { ...this.snapshot.recording, elapsed: rec.elapsed(), paused: rec.paused } : this.snapshot.recording,
       ...changes,
     };
     this.lastTimeNotify = performance.now();
@@ -287,6 +305,7 @@ export class Player {
     if (this.disposed) return;
     const token = ++this.loadToken;
     const stale = (): boolean => token !== this.loadToken || this.disposed;
+    this.endRecording('load');
     this.update({ status: 'loading', message: `Loading ${inputs.label}…`, label: inputs.label });
     let song: AudioClock | null = null;
     try {
@@ -405,7 +424,10 @@ export class Player {
   }
 
   private start(label: string, f: FseqFile, s: Show, meshes: MeshBatch[], tracks: TimingTrack[], clock: Clock, song: AudioClock | null, notes: string[]): void {
+    // A recording started while this load ran ends with the show it shows.
+    this.endRecording('load');
     this.unloadClock();
+    this.shownLabel = label;
     this.fseq = f;
     this.loadedShow = s;
     this.clock = clock;
@@ -473,6 +495,7 @@ export class Player {
   play(): void {
     if (!this.clock) return;
     this.clock.play();
+    this.syncRecording();
     this.update({});
   }
 
@@ -480,6 +503,7 @@ export class Player {
     if (!this.clock) return;
     this.clock.pause();
     this.liveTime = this.clock.time;
+    this.syncRecording();
     this.update({});
   }
 
@@ -494,6 +518,88 @@ export class Player {
     this.clock.seek(seconds);
     this.liveTime = this.clock.time;
     this.notifyNow = true;
+  }
+
+  // ---------------------------------------------------------------- recording
+
+  // Records what the canvas shows, with the song, to a downloaded file. Starts
+  // playback from the current position if paused. Must run from a user gesture
+  // (the song's first play and the AudioContext need one). Does nothing with no
+  // show, while a load runs, when already recording or when this browser
+  // cannot record (state.recording.unavailable says why).
+  startRecording(): void {
+    const clock = this.clock;
+    const r = this.snapshot.recording;
+    if (!clock || this.rec || r.unavailable !== undefined || this.snapshot.status === 'loading') return;
+    let tap: SongTap | null = null;
+    let rec: CanvasRecording;
+    try {
+      if (this.songClock) tap = openSongTap();
+      rec = CanvasRecording.start({
+        source: this.canvas,
+        label: this.shownLabel,
+        audio: tap,
+        onEnd: () => this.recordingEnded(rec),
+        onSaved: (reason, fileName, detail) => this.recordingSaved(reason, fileName, detail),
+      });
+    } catch (err) {
+      // CanvasRecording.start closes the tap it was given; a tap that failed
+      // to open is null.
+      this.update({ recording: { ...idleRecording(r.unavailable), notice: { text: `Could not start recording: ${errorText(err)}` } } });
+      return;
+    }
+    this.rec = rec;
+    this.dirty = true; // the first frame, also when paused until now
+    if (!clock.playing) clock.play();
+    this.update({ recording: { unavailable: undefined, active: true, paused: false, elapsed: 0, mimeType: rec.mimeType } });
+  }
+
+  // Ends the recording; the file downloads when the browser has written it.
+  stopRecording(): void {
+    this.endRecording('user');
+  }
+
+  private endRecording(reason: StopReason): void {
+    if (this.rec) this.rec.stop(reason);
+  }
+
+  // From CanvasRecording, once per recording, whatever ended it: Record is
+  // available again at once.
+  private recordingEnded(rec: CanvasRecording): void {
+    if (this.rec !== rec) return;
+    this.rec = null;
+    this.update({ recording: idleRecording(this.snapshot.recording.unavailable) });
+  }
+
+  // From CanvasRecording, after recordingEnded, once the browser has handed
+  // over the file. Only the notice changes: another recording may be running
+  // by now. update() does nothing once the player is disposed.
+  private recordingSaved(reason: StopReason, fileName: string | undefined, detail?: string): void {
+    const text = stopNotice(reason, fileName, detail);
+    if (text === undefined) return;
+    const rec = this.rec;
+    const r = this.snapshot.recording;
+    this.update({ recording: { ...r, ...(rec ? { elapsed: rec.elapsed(), paused: rec.paused } : {}), notice: { text } } });
+  }
+
+  // Keeps the recording with playback: paused while playback is, resumed with
+  // it, ended at the end of the sequence. Runs every animation frame (which
+  // also catches the clock pausing itself on a read error) and from play/pause.
+  private syncRecording(): void {
+    const rec = this.rec;
+    const clock = this.clock;
+    if (!rec || !clock) return;
+    if (clock.playing) {
+      if (!rec.paused) return;
+      rec.setPaused(false);
+      this.dirty = true; // a fresh frame for the resumed recording
+      this.notifyNow = true;
+    } else if (clock.time >= clock.duration) {
+      rec.stop('end');
+    } else if (!rec.paused) {
+      rec.setPaused(true);
+      this.notifyNow = true;
+    }
   }
 
   // ---------------------------------------------------------------- view
@@ -635,8 +741,12 @@ export class Player {
       }
     }
     this.flight.step(now);
+    if (this.rec) this.syncRecording();
+    if (this.rec) this.rec.syncAudio();
     if (this.dirty) {
       this.rendererImpl.render(this.view, this.proj);
+      // Same task as the render: the drawing buffer is still there to copy.
+      if (this.rec) this.rec.draw(this.canvas);
       this.renders++;
       this.dirty = false;
       if (!this.lookNotesRead && show) this.addLookNotes();
@@ -654,6 +764,7 @@ export class Player {
 
   dispose(): void {
     if (this.disposed) return;
+    this.endRecording('closed');
     this.disposed = true;
     this.loadToken++;
     cancelAnimationFrame(this.rafId);
@@ -671,6 +782,10 @@ export class Player {
     this.rendererImpl.dispose();
     this.listeners.clear();
   }
+}
+
+function idleRecording(unavailable: string | undefined): RecordingState {
+  return { unavailable, active: false, paused: false, elapsed: 0, mimeType: '' };
 }
 
 // Per drawn model: name, type, node count and the world bounding box of its lights.

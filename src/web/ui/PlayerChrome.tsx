@@ -1,4 +1,4 @@
-// The controls over the canvas: transport, timeline, camera menu, look
+// The controls over the canvas: transport, record, timeline, camera menu, look
 // toggle, and the models, scene and status drawers.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -28,6 +28,47 @@ const PLAY = 'M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 
 const PAUSE = 'M6 4h4v16H6zM14 4h4v16h-4z';
 const PREV = 'M5 4h2.5v16H5zM20 5.2v13.6a.8.8 0 0 1-1.25.66L9 12.66a.8.8 0 0 1 0-1.32l9.75-6.8A.8.8 0 0 1 20 5.2z';
 const NEXT = 'M16.5 4H19v16h-2.5zM4 5.2v13.6a.8.8 0 0 0 1.25.66L15 12.66a.8.8 0 0 0 0-1.32L5.25 4.54A.8.8 0 0 0 4 5.2z';
+
+// ------------------------------------------------------------------ record
+
+// The Record button and, while recording, a red dot with the time recorded.
+// The dot pulses while recording and holds still while paused with playback.
+function RecordControl({ state, onRecord }: { state: PlayerState; onRecord(): void }) {
+  const r = state.recording;
+  const blocked = r.unavailable ?? (state.status === 'loading' && !r.active ? 'Wait for the sequence to open.' : undefined);
+  return (
+    <div className="record">
+      {/* aria-disabled, not disabled: the title saying why stays readable on hover. */}
+      <button
+        type="button"
+        className={r.active ? 'btn record-btn is-recording' : 'btn record-btn'}
+        aria-disabled={blocked !== undefined}
+        aria-label={r.active ? 'Stop recording' : 'Record'}
+        title={blocked ?? (r.active ? 'Stop recording and save the video (R)' : 'Record the view and the song to a video file (R)')}
+        onClick={() => {
+          if (blocked === undefined) onRecord();
+        }}
+      >
+        <span className="record-mark" aria-hidden="true" />
+        <span className="record-text">{r.active ? 'Stop' : 'Record'}</span>
+      </button>
+      {r.active && <RecordStatus state={state} />}
+    </div>
+  );
+}
+
+// The red dot and the time recorded, in the bar or, while the bar is hidden,
+// floating on its own (extra) so a recording never looks idle. The video is
+// taken from the canvas copy, so neither shows in the file.
+function RecordStatus({ state, extra }: { state: PlayerState; extra?: string }) {
+  const r = state.recording;
+  return (
+    <p className={`record-status${r.paused ? ' is-paused' : ''}${extra ? ` ${extra}` : ''}`} aria-label={`${r.paused ? 'Recording paused' : 'Recording'}, ${clock(r.elapsed)}`}>
+      <span className="record-dot" aria-hidden="true" />
+      <span className="record-time">{clock(r.elapsed)}</span>
+    </p>
+  );
+}
 
 // ------------------------------------------------------------------ camera menu
 
@@ -377,6 +418,7 @@ export interface PlayerChromeProps {
   hasCatalogue: boolean;
   onPanel(p: Panel): void;
   onToggle(): void;
+  onRecord(): void; // starts or stops recording
   onSeek(seconds: number): void;
   onPrevSection(): void;
   onNextSection(): void;
@@ -451,6 +493,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
               </span>
               <span className="clock-total">{clock(s.duration)}</span>
             </p>
+            <RecordControl state={s} onRecord={p.onRecord} />
           </div>
 
           <div className="view-controls">
@@ -480,6 +523,9 @@ export function PlayerChrome(p: PlayerChromeProps) {
         </div>
         <Timeline state={s} sections={p.sections} beats={p.beats} onSeek={p.onSeek} onScrubbing={p.onScrubbing} />
       </div>
+
+      {/* The bar hides while playing; the recording indicator stays. Stop comes back with the bar on any pointer move, and R works throughout. */}
+      {p.hidden && s.recording.active && <RecordStatus state={s} extra="record-float" />}
 
       {p.panel === 'models' && <ModelsDrawer models={p.models} selected={s.selectedModel} onPick={p.onPickModel} onClose={() => p.onPanel('none')} />}
       {p.panel === 'scene' && <SceneDrawer scene={s.scene} look={s.look} onScene={p.onScene} onLook={p.onLook} onClose={() => p.onPanel('none')} />}

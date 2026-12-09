@@ -8,6 +8,10 @@
 // - timing() returns the tracks of the loaded show, the same array until the
 //   next load, and is filled before the load's 'ready' notification.
 // - models() is complete when status first turns 'ready' for a load.
+// - startRecording() runs from a user gesture and starts playback if paused;
+//   state.recording follows it (active, paused with playback, elapsed, the
+//   type written, a notice when it ends other than by stopRecording() or when
+//   nothing was saved).
 
 import type { TimingTrack } from '../../core/timing.ts';
 import type { Look, ModelInfo, PlayerState, ShowInputs } from '../types.ts';
@@ -29,6 +33,8 @@ export interface PlayerLike {
   resetView(): void;
   timing(): TimingTrack[];
   load(inputs: ShowInputs): Promise<void>;
+  startRecording(): void;
+  stopRecording(): void;
 }
 
 // One sequence the page can open, as the integration lists them.

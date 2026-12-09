@@ -14,6 +14,7 @@
   --filament: #ffbd5a;
   --filament-soft: rgba(255, 189, 90, 0.18);
   --alert: #ff8f7d;
+  --record: #ff453a;
   --radius: 8px;
   --font: ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
@@ -416,6 +417,87 @@ html.xlwv-idle * {
 .clock-total {
   color: var(--muted);
   font-size: 20px;
+}
+
+/* Record: a pill with a red dot that turns into a stop square while
+   recording, and beside it a red dot with the time recorded. */
+
+.record {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: 18px;
+}
+
+.record-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.record-mark {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--record);
+  transition: border-radius 0.15s;
+}
+
+.record-btn.is-recording {
+  border-color: rgba(255, 69, 58, 0.55);
+}
+
+.record-btn.is-recording .record-mark {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--text);
+}
+
+.record-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.record-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--record);
+  box-shadow: 0 0 8px rgba(255, 69, 58, 0.7);
+  animation: record-pulse 1.6s ease-in-out infinite;
+}
+
+.record-status.is-paused {
+  color: var(--muted);
+}
+
+/* While the bar is hidden: the dot and time alone, top right, where the
+   title bar was. Not a control; the canvas keeps the pointer. */
+.record-float {
+  position: absolute;
+  top: 20px;
+  right: 28px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(6, 9, 18, 0.6);
+  pointer-events: none;
+}
+
+.record-status.is-paused .record-dot {
+  animation: none;
+  box-shadow: none;
+  opacity: 0.55;
+}
+
+@keyframes record-pulse {
+  50% {
+    opacity: 0.35;
+  }
 }
 
 .view-controls {
@@ -897,6 +979,15 @@ html.xlwv-idle * {
   .clock {
     font-size: 20px;
   }
+  .record {
+    margin-left: 8px;
+  }
+  .record-text {
+    display: none;
+  }
+  .record-btn {
+    padding: 10px;
+  }
   .seqs-meta .seqs-folder {
     display: none;
   }
@@ -909,5 +1000,8 @@ html.xlwv-idle * {
   .xlwv *,
   .xlwv *::before {
     transition: none !important;
+  }
+  .record-dot {
+    animation: none;
   }
 }

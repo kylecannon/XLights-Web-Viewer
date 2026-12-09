@@ -5,13 +5,23 @@
 // It keeps Player's notification contract: getState() returns the same object
 // until something changes; play, pause, seek, camera, look and selection
 // notify at once, time at most every 100 ms.
+//
+// Recording is acted out: the state goes through what Player's does (paused
+// with playback, ended at the end, on load or a hidden tab, with the notice),
+// but nothing is recorded and no file downloads.
 
 import type { TimingMark, TimingTrack } from '../../core/timing.ts';
 import { msOf } from '../../core/timing.ts';
-import type { Look, ModelInfo, PlayerState, ShowInputs } from '../types.ts';
+import type { Look, ModelInfo, PlayerState, RecordingState, ShowInputs } from '../types.ts';
 import type { PlayerLike } from './player-like.ts';
 import { cleanScene, DEFAULT_SCENE, sameScene } from '../scene.ts';
 import type { SceneSettings } from '../scene.ts';
+import { recordingFileName, stopNotice } from '../recorder.ts';
+import type { StopReason } from '../recorder.ts';
+
+const FAKE_RECORD_TYPE = 'video/mp4;codecs=avc1.640033,mp4a.40.2';
+
+const IDLE_RECORDING: RecordingState = { active: false, paused: false, elapsed: 0, mimeType: '' };
 
 const TIME_NOTIFY_MS = 100;
 
@@ -80,6 +90,11 @@ export class FakePlayer implements PlayerLike {
   private playingNow = false;
   private timer: ReturnType<typeof setInterval> | undefined;
   private lastNotify = 0;
+  // Recording: elapsed = recordedMs + (now - recordingSince) while it runs.
+  private recording = false;
+  private recordedMs = 0;
+  private recordingSince = 0;
+  private recordingFile = '';
   readonly calls: string[] = []; // every command, for checks: "seek 12.5", "flyTo Demo model 03"
 
   constructor(options: FakePlayerOptions = {}) {
@@ -110,6 +125,7 @@ export class FakePlayer implements PlayerLike {
       skipped: [],
       notStored: [],
       hasAudio: false,
+      recording: IDLE_RECORDING,
     };
     if (this.opts.loaded) this.ready(this.opts.label);
   }
@@ -141,6 +157,7 @@ export class FakePlayer implements PlayerLike {
       time: t,
       frame: this.snapshot.frameCount ? Math.min(this.snapshot.frameCount - 1, Math.floor(msOf(t) / step)) : -1,
       playing: this.playingNow,
+      recording: this.recording ? { ...this.snapshot.recording, elapsed: this.recordingElapsed(), paused: !this.playingNow } : this.snapshot.recording,
       ...changes,
     };
     this.lastNotify = performance.now();
@@ -154,6 +171,7 @@ export class FakePlayer implements PlayerLike {
       this.playingNow = false;
       this.stopTimer();
       this.update({});
+      this.endRecording('end');
       return;
     }
     if (performance.now() - this.lastNotify >= TIME_NOTIFY_MS - 5) this.update({});
@@ -221,6 +239,7 @@ export class FakePlayer implements PlayerLike {
     if (this.base >= this.snapshot.duration) this.base = 0;
     this.playingNow = true;
     this.startedAt = performance.now();
+    this.recordingSince = this.startedAt;
     this.stopTimer();
     this.timer = setInterval(this.tick, 20);
     this.update({});
@@ -229,6 +248,7 @@ export class FakePlayer implements PlayerLike {
   pause(): void {
     this.calls.push('pause');
     if (!this.playingNow) return;
+    if (this.recording) this.recordedMs += performance.now() - this.recordingSince;
     this.base = this.liveTime();
     this.playingNow = false;
     this.stopTimer();
@@ -296,6 +316,7 @@ export class FakePlayer implements PlayerLike {
 
   async load(inputs: ShowInputs): Promise<void> {
     this.calls.push(`load ${inputs.label}`);
+    this.endRecording('load');
     this.pause();
     this.update({ status: 'loading', message: `Loading ${inputs.label}…`, label: inputs.label });
     await new Promise((r) => setTimeout(r, 400));
@@ -307,7 +328,43 @@ export class FakePlayer implements PlayerLike {
     await this.load({ sequence: Object.assign(new Blob([]), { name: `${label}.fseq` }), label });
   }
 
+  // ------------------------------------------------------------ recording
+
+  startRecording(): void {
+    this.calls.push('startRecording');
+    if (this.recording || this.snapshot.frameCount === 0 || this.snapshot.status === 'loading') return;
+    this.recording = true;
+    this.recordedMs = 0;
+    this.recordingSince = performance.now();
+    this.recordingFile = recordingFileName(this.snapshot.label, new Date(), FAKE_RECORD_TYPE);
+    document.addEventListener('visibilitychange', this.onVisibility);
+    this.update({ recording: { active: true, paused: false, elapsed: 0, mimeType: FAKE_RECORD_TYPE } });
+    this.play();
+  }
+
+  stopRecording(): void {
+    this.calls.push('stopRecording');
+    this.endRecording('user');
+  }
+
+  private readonly onVisibility = (): void => {
+    if (document.visibilityState === 'hidden') this.endRecording('hidden');
+  };
+
+  private recordingElapsed(): number {
+    return (this.recordedMs + (this.playingNow ? performance.now() - this.recordingSince : 0)) / 1000;
+  }
+
+  private endRecording(reason: StopReason): void {
+    if (!this.recording) return;
+    this.recording = false;
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    const text = stopNotice(reason, this.recordingFile);
+    this.update({ recording: { ...IDLE_RECORDING, notice: text === undefined ? undefined : { text } } });
+  }
+
   dispose(): void {
+    this.endRecording('closed');
     this.stopTimer();
     this.listeners.clear();
   }
