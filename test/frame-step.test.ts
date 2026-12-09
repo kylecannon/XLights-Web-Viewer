@@ -11,7 +11,7 @@ import { frameStart, frameStepBlocked, stepClock, stepTarget } from '../src/web/
 import type { FrameSoundPlayer } from '../src/web/frame-step.ts';
 import { FRAME_FADE_S, FrameSound, frameSlice } from '../src/web/frame-sound.ts';
 import { AudioClock, sharedAudioContext, TailClock, TimerClock } from '../src/web/audio.ts';
-import { WAV_HEADER_BYTES, wavBlob, wavLayout } from '../src/web/wav.ts';
+import type { SongSamples } from '../src/web/frame-sound.ts';
 import type { PcmSource } from '../src/web/wav.ts';
 import { clockMillis, clockReadout, frameText, grouped } from '../src/web/ui/format.ts';
 import { FakePlayer } from '../src/web/ui/fake-player.ts';
@@ -149,19 +149,33 @@ test('no song: the step moves the picture and plays nothing', () => {
 
 // A made-up song whose 16-bit samples count up (left) and down (right) from
 // 0, wrapping before 32767, so a slice shows where it came from.
-function countingSong(rate: number, seconds: number, channels = 2): PcmSource {
+// wholeReads counts getChannelData calls: a step must copy only its slice
+// (copyFromChannel), never ask for a whole channel.
+type Song = PcmSource & SongSamples & { wholeReads: number };
+function countingSong(rate: number, seconds: number, channels = 2): Song {
   const n = Math.round(rate * seconds);
   const data = Array.from({ length: channels }, (_, c) =>
     Float32Array.from({ length: n }, (_, i) => ((c === 0 ? 1 : -1) * (i % 30000)) / 32767),
   );
-  return { numberOfChannels: channels, sampleRate: rate, length: n, getChannelData: (c) => data[c] };
+  const song: Song = {
+    numberOfChannels: channels,
+    sampleRate: rate,
+    length: n,
+    wholeReads: 0,
+    getChannelData: (c) => {
+      song.wholeReads++;
+      return data[c];
+    },
+    copyFromChannel: (dest, c, start = 0) => dest.set(data[c].subarray(start, start + dest.length)),
+  };
+  return song;
 }
 
 test('a frame slice is sample-exact at 44.1 kHz, and consecutive frames tile the song', () => {
-  const wav = { channels: 2, sampleRate: 44100, frames: 44100 * 300 };
+  const wav = { sampleRate: 44100, frames: 44100 * 300 };
   // 25 ms is 1102.5 samples: frames alternate 1102 and 1103 long.
-  assert.deepEqual(frameSlice(0, 25, wav), { first: 0, count: 1102, byteStart: WAV_HEADER_BYTES, byteEnd: WAV_HEADER_BYTES + 1102 * 4 });
-  assert.deepEqual(frameSlice(1, 25, wav), { first: 1102, count: 1103, byteStart: WAV_HEADER_BYTES + 1102 * 4, byteEnd: WAV_HEADER_BYTES + 2205 * 4 });
+  assert.deepEqual(frameSlice(0, 25, wav), { first: 0, count: 1102 });
+  assert.deepEqual(frameSlice(1, 25, wav), { first: 1102, count: 1103 });
   // Frame 5,016 at 25 ms starts at 125.4 s: sample 5,530,140.
   assert.equal(frameSlice(5016, 25, wav)?.first, 5_530_140);
   let next = 0;
@@ -173,26 +187,16 @@ test('a frame slice is sample-exact at 44.1 kHz, and consecutive frames tile the
     next = s.first + s.count;
   }
   // 50 ms is a whole 2205 samples.
-  assert.deepEqual(frameSlice(3, 50, wav), { first: 6615, count: 2205, byteStart: WAV_HEADER_BYTES + 6615 * 4, byteEnd: WAV_HEADER_BYTES + 8820 * 4 });
+  assert.deepEqual(frameSlice(3, 50, wav), { first: 6615, count: 2205 });
 });
 
-test('a frame slice is sample-exact at 48 kHz, mono and stereo', () => {
-  assert.deepEqual(frameSlice(7, 25, { channels: 2, sampleRate: 48000, frames: 480000 }), {
-    first: 8400,
-    count: 1200,
-    byteStart: WAV_HEADER_BYTES + 8400 * 4,
-    byteEnd: WAV_HEADER_BYTES + 9600 * 4,
-  });
-  assert.deepEqual(frameSlice(7, 50, { channels: 1, sampleRate: 48000, frames: 480000 }), {
-    first: 16800,
-    count: 2400,
-    byteStart: WAV_HEADER_BYTES + 16800 * 2,
-    byteEnd: WAV_HEADER_BYTES + 19200 * 2,
-  });
+test('a frame slice is sample-exact at 48 kHz', () => {
+  assert.deepEqual(frameSlice(7, 25, { sampleRate: 48000, frames: 480000 }), { first: 8400, count: 1200 });
+  assert.deepEqual(frameSlice(7, 50, { sampleRate: 48000, frames: 480000 }), { first: 16800, count: 2400 });
 });
 
 test('a frame slice stops at the song end, and there is none past it (the silent tail)', () => {
-  const wav = { channels: 2, sampleRate: 48000, frames: 1000 }; // 20.8 ms of song
+  const wav = { sampleRate: 48000, frames: 1000 }; // 20.8 ms of song
   assert.deepEqual(frameSlice(0, 25, wav)?.count, 1000, 'the first frame runs past the end: cut short');
   assert.equal(frameSlice(1, 25, wav), undefined);
   assert.equal(frameSlice(500, 25, wav), undefined);
@@ -291,7 +295,7 @@ class FakeCtx {
   gains: FakeGain[] = [];
   sources: FakeSource[] = [];
   elementSources: FakeNode[] = [];
-  song: PcmSource & { duration: number } = { ...countingSong(48000, 2), duration: 2 };
+  song: Song & { duration: number } = Object.assign(countingSong(48000, 2), { duration: 2 });
   resume(): Promise<void> {
     this.state = 'running';
     return Promise.resolve();
@@ -317,17 +321,17 @@ class FakeCtx {
     this.elementSources.push(n);
     return n;
   }
-  decodeAudioData(): Promise<PcmSource & { duration: number }> {
+  decodeAudioData(): Promise<Song & { duration: number }> {
     return Promise.resolve(this.song);
   }
 }
 
 (globalThis as unknown as { AudioContext: unknown }).AudioContext = FakeCtx;
 
-function rig(src: PcmSource): { ctx: FakeCtx; out: FakeGain; frames: FrameSound } {
+function rig(src: SongSamples): { ctx: FakeCtx; out: FakeGain; frames: FrameSound } {
   const ctx = new FakeCtx();
   const out = new FakeGain();
-  const frames = new FrameSound(ctx as unknown as AudioContext, out as unknown as AudioNode, wavBlob(src), wavLayout(src));
+  const frames = new FrameSound(ctx as unknown as AudioContext, out as unknown as AudioNode, src);
   return { ctx, out, frames };
 }
 
@@ -335,12 +339,12 @@ function rig(src: PcmSource): { ctx: FakeCtx; out: FakeGain; frames: FrameSound 
 const int16 = (v: number): number => Math.round(v * 32767);
 
 for (const rate of [44100, 48000]) {
-  test(`the slice played is the frame's samples, read from the WAV, at ${rate / 1000} kHz`, async () => {
+  test(`the slice played is the frame's samples, copied from the decoded song, at ${rate / 1000} kHz`, async () => {
     const src = countingSong(rate, 3);
     const { ctx, out, frames } = rig(src);
     const frame = 77;
     await frames.play(frame, 25);
-    const want = frameSlice(frame, 25, wavLayout(src));
+    const want = frameSlice(frame, 25, { sampleRate: rate, frames: src.length });
     assert.ok(want);
     assert.equal(ctx.sources.length, 1);
     const s = ctx.sources[0];
@@ -394,14 +398,29 @@ test('a new slice fades out and stops the one before', async () => {
   assert.deepEqual(ctx.sources[1].stopped, [], 'the new one plays on');
 });
 
-test('steps faster than the reads: only the last one plays', async () => {
+test('steps in quick succession: each stops the one before, and the last plays on', async () => {
   const { ctx, frames } = rig(countingSong(44100, 2));
   const a = frames.play(1, 25);
   const b = frames.play(2, 25);
   const c = frames.play(3, 25);
   await Promise.all([a, b, c]);
-  assert.equal(ctx.sources.length, 1);
-  assert.equal(int16(ctx.sources[0].buffer?.getChannelData(0)[0] ?? Number.NaN), frameSlice(3, 25, { channels: 2, sampleRate: 44100, frames: 88200 })?.first);
+  assert.equal(ctx.sources.length, 3);
+  assert.deepEqual(
+    ctx.sources.map((s) => s.stopped.length),
+    [1, 1, 0],
+  );
+  assert.equal(int16(ctx.sources[2].buffer?.getChannelData(0)[0] ?? Number.NaN), frameSlice(3, 25, { sampleRate: 44100, frames: 88200 })?.first);
+});
+
+test('a mono song and one of more than two channels play every channel of the slice', async () => {
+  for (const channels of [1, 3]) {
+    const { ctx, frames } = rig(countingSong(48000, 1, channels));
+    await frames.play(2, 25);
+    const buf = ctx.sources[0].buffer;
+    assert.ok(buf);
+    assert.equal(buf.numberOfChannels, channels);
+    assert.equal(int16(buf.getChannelData(channels - 1)[0]), (channels === 1 ? 1 : -1) * 2400);
+  }
 });
 
 test('past the song end (the silent tail) a step plays nothing and stops the slice before', async () => {
@@ -414,13 +433,13 @@ test('past the song end (the silent tail) a step plays nothing and stops the sli
   assert.equal(ctx.sources[0].stopped.length, 1, 'the slice before was stopped');
 });
 
-test('close drops a read in flight', async () => {
+test('close stops the slice playing, and a step after it plays nothing', async () => {
   const { ctx, frames } = rig(countingSong(48000, 1));
-  const p = frames.play(3, 25);
+  await frames.play(3, 25);
   frames.close();
-  await p;
+  assert.equal(ctx.sources[0].stopped.length, 1);
   await frames.play(4, 25);
-  assert.equal(ctx.sources.length, 0);
+  assert.equal(ctx.sources.length, 1);
 });
 
 // ------------------------------------------------------------------ AudioClock
@@ -449,31 +468,55 @@ class StubMedia {
 
 test('AudioClock plays a frame through the gain the song plays through, at 1x at any speed', async () => {
   const ctx = sharedAudioContext() as unknown as FakeCtx;
-  ctx.song = { ...countingSong(44100, 2), duration: 2 };
-  const clock = new AudioClock({ media: () => new StubMedia() as unknown as HTMLAudioElement, now: () => 0 });
+  ctx.song = Object.assign(countingSong(44100, 2), { duration: 2 });
+  ctx.sources = [];
+  let made = 0;
+  const clock = new AudioClock({
+    media: () => {
+      made++;
+      return new StubMedia() as unknown as HTMLAudioElement;
+    },
+    now: () => 0,
+  });
   await clock.playFrame(3, 25); // nothing loaded: silent
   assert.equal(ctx.sources.length, 0);
   await clock.load(new Blob([new Uint8Array(8)]));
-  clock.setRate(4);
+  // The clock's gain is the one feeding the song bus, which feeds the speakers.
+  const bus = ctx.gains.find((g) => g.outputs.includes(ctx.destination));
+  const songGain = ctx.gains.filter((g) => bus && g.outputs.includes(bus)).at(-1);
+  assert.ok(songGain);
+  // At 1x no element is made: the slice comes from the one decoded copy.
   await clock.playFrame(3, 25);
+  assert.equal(made, 0);
+  assert.equal(ctx.song.wholeReads, 0, 'a step copies its slice only');
   assert.equal(ctx.sources.length, 1);
-  const songGain = ctx.elementSources[ctx.elementSources.length - 1].outputs[0];
-  const env = ctx.sources[0].outputs[0];
-  assert.deepEqual(env.outputs, [songGain], 'the slice joins the song at its gain');
-  assert.equal(ctx.sources[0].playbackRate.value, 1);
+  assert.deepEqual(ctx.sources[0].outputs[0].outputs, [songGain], 'the slice joins the song at its gain');
   assert.equal(int16(ctx.sources[0].buffer?.getChannelData(0)[0] ?? Number.NaN), Math.floor((3 * 25 * 44100) / 1000));
+  // At 4x the element plays into the same gain (through its own, for the
+  // hand-overs), and a slice still comes from the decoded copy.
+  clock.setRate(4);
+  assert.equal(made, 1);
+  const elementOut = ctx.elementSources[ctx.elementSources.length - 1].outputs;
+  assert.equal(elementOut.length, 1);
+  assert.equal(elementOut[0].kind, 'gain');
+  assert.deepEqual(elementOut[0].outputs, [songGain]);
+  await clock.playFrame(3, 25);
+  assert.equal(ctx.sources.length, 2);
+  const env = ctx.sources[1].outputs[0];
+  assert.deepEqual(env.outputs, [songGain]);
+  assert.equal(ctx.sources[1].playbackRate.value, 1);
+  assert.equal(int16(ctx.sources[1].buffer?.getChannelData(0)[0] ?? Number.NaN), Math.floor((3 * 25 * 44100) / 1000));
   // Past the song's 2 s: the tail is silent.
   await clock.playFrame(80, 25);
-  assert.equal(ctx.sources.length, 1);
-  // Playing stops a slice; dispose drops one in flight.
+  assert.equal(ctx.sources.length, 2);
+  // Playing stops a slice; after dispose a step is silent.
   await clock.playFrame(5, 25);
   clock.play();
-  assert.equal(ctx.sources[1].stopped.length, 1, 'play stops the frame sound');
+  assert.equal(ctx.sources[2].stopped.length, 1, 'play stops the frame sound');
   clock.pause();
-  const late = clock.playFrame(6, 25);
   clock.dispose();
-  await late;
-  assert.equal(ctx.sources.length, 2);
+  await clock.playFrame(6, 25);
+  assert.equal(ctx.sources.length, 3);
 });
 
 // ------------------------------------------------------------------ the stand-in player

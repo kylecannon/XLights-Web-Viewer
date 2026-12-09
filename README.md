@@ -107,15 +107,45 @@ Speed: the chip in the bar shows the speed (1x) and opens a menu of 0.25x,
 0.5x, 0.75x, 1x, 1.25x, 1.5x, 2x, 3x and 4x; it is lit when not at 1x. Lights
 and song play at that speed and the song keeps its pitch. The speed holds for
 every sequence opened in the tab and is not saved. The song is decoded once
-and plays as a 16-bit WAV of those samples through an audio element
-(`playbackRate`, `preservesPitch`) routed into the page's AudioContext, so a
-seek lands on the exact sample. The clock follows the context's audible time
-at the speed, holds after a play or seek until the element has started, and
-is pulled toward the element's `currentTime` when the two drift more than
-8 ms of song apart (`src/web/audio.ts`). A pause from outside the page (a
-media key, the system's Now Playing, headphones taken out) pauses the lights
-with the song; a play from outside is refused. Previous/next section and the
-5 s arrow seeks start from the clock's time at the key press.
+and the decoded buffer is kept (`src/web/audio.ts`). At 1x it plays from that
+buffer with an `AudioBufferSourceNode` started at a known context time, and
+the clock is that start plus the context's audible time since, so sound and
+picture are sample-exact. At any other speed it plays as a 16-bit WAV of the
+same samples through an audio element (`playbackRate`, `preservesPitch`)
+routed into the page's AudioContext, so a seek lands on the exact sample;
+there the clock follows the context's audible time at the speed, holds after a
+play or seek until the element has started, and is pulled toward the
+element's `currentTime` when the two drift more than 8 ms of song apart. A
+song with more than two channels is folded to stereo in the WAV as the
+speakers fold it at 1x (quad and 5.1; other layouts keep the first two).
+
+1x went back to the buffer source after recordings of one show measured
+sound 72 and 85 ms after picture with the element at 1x, against 39, 43 and
+67 ms before speeds were added. On made-up data the element at 1x was not
+late (see below), so what caused that difference is not settled, and the show
+has not been recorded again with this change.
+
+A speed change while playing hands over between the two with no gap and no
+hold. To another speed: the buffer and the picture carry on at 1x while the
+element starts muted next to the position being played; once it is seen
+moving, the buffer stops and the element is heard from the context time where
+their song positions meet, and the picture turns to the new speed there. The
+new speed is heard about 0.3 s after it is chosen, about 0.5 s the first time
+on a 7-minute song while the WAV is built. Back to 1x: 20 ms after the
+change a buffer source starts from where the element is and the element is
+muted at that same instant. Within the last second of the song a change from
+1x is not handed over: the song plays out at 1x. A pause from outside the
+page (a media key, the system's Now Playing, headphones taken out) pauses the
+lights with the song at speeds other than 1x; a play from outside is refused
+at any speed. Previous/next section and the 5 s arrow seeks start from the
+clock's time at the key press.
+
+Memory: a session that stays at 1x holds the song once, as the decoded float
+buffer (about 23 MB per minute of stereo song at 48 kHz). The WAV for the
+audio element is built the first time another speed is chosen, about 5 ms of
+work at a time between frames (about 0.2 s in all for a 7-minute song in
+Chromium on an M1 Max); the song plays on at 1x until it is ready. It adds
+about half the buffer's size again and is kept until the next song is loaded.
 
 Frame step (, and ., or the two buttons beside play): one frame is one
 `.fseq` step (`stepMs`, often 25 or 50 ms). A step pauses playback if it is
@@ -130,9 +160,9 @@ for the frame it lands on: one frame long, from the frame's start, forwards in
 both directions, at 1x whatever the speed, with a 3 ms fade in and out. A new
 step cuts the one before short, so a held key does not pile them up. With no
 song, or in the silent tail after the song's end, a step is silent. The sound
-is read out of the WAV the audio element already plays (`Blob.slice` at the
-frame's sample offsets, a few KB per step) and goes through the song's own
-gain node (`src/web/frame-sound.ts`), so no second copy of the song is kept.
+is copied out of the decoded song the clock keeps (the frame's samples, a few
+KB per step) and goes through the song's own gain node
+(`src/web/frame-sound.ts`), so no second copy of the song is kept for it.
 While paused the readout shows the time to the millisecond and "frame N of
 M", N counted from 1, so a frame can be found again. The readout keeps the
 size of its widest form playing or paused, so play and pause move nothing else
@@ -315,8 +345,45 @@ Playback speed was checked on made-up data only (Chromium, 48 kHz context,
 
 - `/dev/sync.html` plays a synthetic click track, finds each click on the song
   bus and compares the clock with when the context says that click is heard.
-  At 1x the audio element clock is within 2.3 ms of the old buffer-source clock
-  (0.0 ms on the same page) after a play, a seek and a resume.
+  It listens downstream of the element, so it sees the element's own
+  buffering. Before 1x went back to the buffer source, the element clock at 1x
+  was within 2.3 ms of the buffer-source clock there after a play, a seek and
+  a resume. With the buffer source at 1x now: 0.0 ms after a play, a seek and
+  a resume (an earlier run read 5.3 ms after the first play). At 2x, 4x and
+  0.5x every phase (play, seek, resume, speed change) had its clicks.
+- Recordings of a made-up click track (40 clicks at irregular times) with a
+  one-prop sequence that flashes white on each click, 42 s at 1x with Record,
+  picture against sound by cross-correlation: this change gave 45, 42 and 44
+  ms sound after picture, the code before speeds 44, 36 and 40 ms, and the
+  element at 1x 44, 42 and 34 ms. The same flashes moved one frame early read
+  62 to 67 ms, so the method sees one frame. On this made-up data the element
+  at 1x was not late, so these runs cannot show whether the change cures the
+  show's figure. A longer song (7 minutes at 44.1 kHz), 15 ms of extra
+  main-thread work per frame and Record pressed mid-song did not bring the
+  difference out either. A recording at 2x saved with sound.
+- The clock's rate from `timeNow()` over 3 s, at 0.25x, 0.5x, 1x, 2x and 4x, is
+  within 0.05% of the speed (0.043% at 4x). On the viewer, at speed changes mid-play between
+  1x and 0.5x, 2x and 4x, both ways, the time never held, never went back and
+  never ran faster than the new or old speed.
+- Hand-overs on the song bus, with the WAV built first: a steady tone across
+  1x, r and back to 1x for r = 0.5, 2 and 4 had no silent block and no block
+  louder than one source. A click every 0.25 s of song put the song position
+  where the sound went on at a swap 20 to 22 ms of song ahead at 0.5x and
+  0.75x and 22 ms (2x) and 49 ms (4x) back, and going back to 1x 12 to 17 ms
+  back from 0.5x and 0.75x and 12 ms (2x) and 30 ms (4x) ahead. Clicks
+  played by the element alone spread by 24 to 37 ms within a run, so these
+  are of the size of the time-stretching's own smear.
+- Building the WAV for a made-up 7-minute stereo song at 48 kHz in Chromium:
+  20 slices, 5.9 ms each on average and 15.7 ms at most, 188 ms in all;
+  building it in one go took 85 to 175 ms. The first choice of 2x (and, on a
+  new load, of 0.5x) mid-play on that song as a steady tone, with no WAV built
+  before: the click itself took 28 ms (6 ms for 0.5x), no frame gap after it
+  was over 15.7 ms, the time never held or went back, the bus had no silent
+  and no doubled block, and the new speed was heard 566 ms (439 ms) after the
+  choice.
+- At 1x in Chromium: play, a seek mid-play, pause, a frame step, play again
+  and running out at the song's end all played from the buffer, with no
+  element made.
 - At 0.25x and 4x the clicks reach the song bus and a tone gives a non-zero
   level at the recording tap. Nobody listened.
 - On the viewer page with a made-up one-prop sequence and a generated 6 s song:
@@ -381,7 +448,9 @@ Playback speed was checked on made-up data only (Chromium, 48 kHz context,
   hands over to the silent tail and stops at 5 s; `pause()` called on the
   audio element mid-song (as a media key would) pauses the clock within two
   frames at 0.959 s and it holds; `play()` called on it while paused is
-  undone and the time does not move.
+  undone and the time does not move. That was checked when 1x also played
+  through the element; since 1x went back to the buffer source those cases
+  are covered at other speeds by stand-in tests only (`test/clock.test.ts`).
 
 Not done or not checked:
 
@@ -394,9 +463,12 @@ Not done or not checked:
   for the 3 ms fades or for a held key's slices running together, with a
   real song or a made-up one.
 - Speed has not been tried with a real show's song, in Safari, Firefox or on
-  iOS, or with a real media key. The WAV the element plays takes about 10 MB
-  per minute of stereo song at 44.1 kHz, half the decoded buffer the clock
-  used to keep.
+  iOS, or with a real media key. Nobody has listened to a hand-over. The
+  quad and 5.1 fold was checked on numbers only (`test/wav.test.ts`).
+- The song-position jump at a hand-over (12 to 49 ms of song, above) is not
+  corrected. Each figure is one run averaged over four clicks.
+- The show whose recordings started this has not been recorded again with
+  1x on the buffer source.
 
 - Light positions follow xLights' geometry code and are tested against channel
   tiling (every model's nodes cover its channels once, with no gap). They have

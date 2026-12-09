@@ -4,47 +4,76 @@
 // Every clock runs at a speed (setRate): song seconds per real second, 0.25 to
 // 4 in the viewer (speed.ts). The song keeps its pitch at any speed.
 //
-// AudioClock plays the song with an HTMLAudioElement (playbackRate and
-// preservesPitch) routed into the AudioContext with createMediaElementSource;
-// an AudioBufferSourceNode cannot change speed and keep the pitch. The whole
-// track is decoded once on load (xLights' AudioManager also decodes the full
-// file), for its exact length and to fail early on a file the browser cannot
-// read, and the element plays those samples as a 16-bit WAV (wav.ts): a PCM
-// file seeks to the exact sample, where a compressed one's seek can land off
-// the time the element reports, and the timeline is the one the decoded
-// buffer had. The float samples are dropped once encoded.
+// AudioClock decodes the whole track once on load (xLights' AudioManager also
+// decodes the full file) and keeps the AudioBuffer. It plays the song one of
+// two ways, by speed:
+//
+// - At 1x, an AudioBufferSourceNode started at a known context time, made
+//   anew on every play, seek and hand-over. The song position is that start
+//   plus the context's audible time since, so sound and picture are
+//   sample-exact. This is the path the viewer had before it had speeds.
+// - At any other speed, an HTMLAudioElement (playbackRate and preservesPitch)
+//   routed into the AudioContext with createMediaElementSource, through a
+//   gain of its own; a buffer source cannot change speed and keep the pitch.
+//   The element plays the decoded samples as a 16-bit WAV (wav.ts), built the
+//   first time a speed other than 1x is chosen, a slice at a time between
+//   frames (WavBuilder), so a session that stays at 1x holds the song once
+//   and a long song does not stall the page. Until the WAV is ready the song
+//   plays on (or starts) from the buffer at 1x, and the picture with it. The
+//   WAV is kept until the next load.
+//
+// 1x went back to the buffer source after recordings of one show put the
+// sound 25 to 30 ms further behind the picture with the element at 1x than
+// before speeds came in. That was not reproduced on made-up data (dev/sync.html
+// and click-track recordings put the element at 1x within a few ms of the
+// buffer source), so the cause is not settled; the buffer source is the path
+// that was measured good.
+//
+// A speed change while playing hands over between the two without a gap.
+// To the element: the buffer plays on at 1x and the line with it, while the
+// element is started behind its gain at 0, a little behind the position being
+// rendered above 1x and ahead of it below (HANDOVER_LEAD_S). Once the element
+// is seen moving, the context time where its position meets the buffer's is
+// worked out, and there the buffer stops, the element's gain opens and the
+// line turns to the new speed. To 1x: at SWAP_AHEAD_S past the render head a
+// buffer source starts from the position the line gives there and the
+// element's gain closes; the element is paused once that has passed. Either
+// way one source is heard at a time, and the time never holds. Within
+// HANDOVER_END_S of the song's end the buffer plays the song out at 1x.
 //
 // The element is the page's to command but can be told to play or pause from
-// outside too (a media key, the OS's Now Playing, headphones taken out). A
-// pause from outside pauses the clock where the sound stopped; a play from
-// outside is refused, as the lights would not follow it.
+// outside too (a media key, the OS's Now Playing, headphones taken out). While
+// it plays, a pause from outside pauses the clock where the sound stopped; a
+// play from outside is refused at any time, as the lights would not follow it.
 //
-// The element's currentTime is coarse and starts late after play and seek, so
-// it is not the clock itself. The time is a line through an anchor (SongLine):
-// song position against the AudioContext's audible time, corrected for output
-// latency with getOutputTimestamp() as before, advancing at the speed. After a
-// play or seek the line holds until the element's currentTime moves, then
+// The time is a line through an anchor (SongLine): song position against the
+// AudioContext's audible time, corrected for output latency with
+// getOutputTimestamp(), advancing at the speed. At 1x the line starts at the
+// buffer source's start and is never moved. With the element, its currentTime
+// is coarse and starts late after play and seek, so it is not the clock
+// itself: after a play or seek the line holds until currentTime moves, then
 // starts where the element says it started; while playing it is pulled toward
 // currentTime (less the output lag, in song seconds) when the two drift apart
 // by more than DRIFT_S.
 //
 // The page has one AudioContext for its lifetime (sharedAudioContext); each
-// AudioClock adds its element's source and a gain node to it and removes them
-// in dispose().
+// AudioClock adds its sources and a gain node to it and removes them in
+// dispose().
 //
 // Every AudioClock's gain feeds one song bus (songBus), and the bus feeds the
 // speakers. A recording taps the bus (openSongTap), not a clock's own nodes, so
-// the tap outlives the gain a new clock brings. The tap's delay follows the
-// output lag the clock takes off; the lag is real seconds at any speed.
+// the tap outlives the sources a pause or seek replaces and the gain a new
+// clock brings. The tap's delay follows the output lag the clock takes off; the
+// lag is real seconds at any speed.
 //
 // A frame step plays one sequence frame of the song (AudioClock.playFrame,
-// frame-sound.ts), read back out of the WAV the element plays, into the same
-// gain node, so the song is held once and the step takes the song's volume.
+// frame-sound.ts), copied out of the decoded buffer, into the same gain node,
+// so the step takes the song's volume.
 //
 // TailClock runs a sequence that is longer than its song: the song's clock up to
 // the song's end, then a timer to the end of the sequence.
 
-import { wavBlob, wavLayout } from './wav.ts';
+import { WavBuilder } from './wav.ts';
 import { FrameSound } from './frame-sound.ts';
 
 export interface Clock {
@@ -247,7 +276,9 @@ interface Segment {
 // from there. Before `at` the segments before it hold: the old speeds after a
 // speed change (the sound rendered before it still plays out at that speed,
 // however many changes land within the output lag), and before the first, the
-// start held (the sound started at `at` is not heard sooner).
+// start held (the sound started at `at` is not heard sooner). A segment of rate
+// 0 holds its position: AudioClock's element has been told to play and has not
+// started yet.
 export class SongLine {
   // Oldest first; never empty.
   private segs: Segment[] = [{ pos: 0, at: 0, rate: 1 }];
@@ -351,14 +382,33 @@ export const START_MOVE_S = 0.002;
 // A playing element whose currentTime has not moved after this long (audible
 // seconds) starts the line anyway, and drift correction takes over.
 export const START_WAIT_S = 0.5;
-// After the element ends, the longest the clock runs on (audible seconds)
-// before it stops, whatever the line says: more than any output lag.
+// After the song's source (buffer source or element) ends, the longest the
+// clock runs on (audible seconds) before it stops, whatever the line says:
+// more than any output lag.
 export const END_RUN_S = 1;
+// The WAV is built this many sample frames at a time, one slice per task:
+// about 5 ms of work in Chromium on an M1 Max for stereo.
+export const WAV_SLICE_FRAMES = 1 << 20;
+// At a hand-over to the element, the element is put HANDOVER_LEAD_S * (1 -
+// speed) song seconds from the buffer's position: behind it above 1x, ahead of
+// it below. Had it started at once the two would meet HANDOVER_LEAD_S later,
+// time enough to see it moving and schedule the swap. A slow start moves the
+// meeting later above 1x and sooner below: at 0.75x an element that takes up
+// to about 70 ms to start still meets the buffer after it is seen moving.
+// Past that the swap is at once, and the sound repeats the difference.
+export const HANDOVER_LEAD_S = 0.3;
+// A hand-over is scheduled at least this far (context seconds) past the render
+// head, so the audio thread has it in time.
+export const SWAP_AHEAD_S = 0.02;
+// No hand-over to the element this close (song seconds) to the song's end:
+// the buffer plays it out at 1x.
+export const HANDOVER_END_S = 1;
 // What AudioClock takes from outside besides the shared context; tests pass
 // stand-ins.
 export interface AudioClockOptions {
   media?: () => HTMLAudioElement; // a new element for the song
   now?: () => number; // performance.now()
+  wavSliceFrames?: number; // WAV_SLICE_FRAMES
 }
 
 function keepPitch(el: HTMLMediaElement): void {
@@ -369,21 +419,40 @@ function keepPitch(el: HTMLMediaElement): void {
   if ('webkitPreservesPitch' in el) legacy.webkitPreservesPitch = true;
 }
 
+// Which source plays the song while the clock plays: the decoded buffer (1x)
+// or the media element (any other speed).
+export type SongPath = 'buffer' | 'element';
+
 export class AudioClock implements Clock {
   private readonly makeMedia: () => HTMLAudioElement;
   private readonly now: () => number;
-  private el: HTMLAudioElement | null = null;
+  private readonly sliceFrames: number;
+  private buffer: AudioBuffer | null = null; // the decoded song, held until the next load
+  private bufferSource: AudioBufferSourceNode | null = null; // the 1x path's source, while it plays
+  private el: HTMLAudioElement | null = null; // made the first time a speed other than 1x is chosen
+  private builder: WavBuilder | null = null; // the element's WAV, while it is being built
+  private buildTimer: ReturnType<typeof setTimeout> | undefined;
   private url = '';
   private source: MediaElementAudioSourceNode | null = null;
+  private elGain: GainNode | null = null; // the element's own gain, into gain
   private gain: GainNode | null = null;
-  private frameSound: FrameSound | null = null; // a frame step's sound, from the WAV
+  private frameSound: FrameSound | null = null; // a frame step's sound, from the buffer
   private length = 0; // the decoded song's length, seconds
   private speed = 1;
   private isPlaying = false;
+  private livePath: SongPath = 'buffer'; // which source is heard, while isPlaying
+  // A hand-over to the element is under way: the buffer is heard and the
+  // element starts behind its gain at 0. swapAt is the context time the swap
+  // is scheduled for, NaN until the element is seen moving.
+  private handing = false;
+  private swapAt = Number.NaN;
+  // After a hand-over to 1x, the context time from which the element, muted,
+  // is paused.
+  private quietAt = Number.NaN;
   private offset = 0; // the paused position
   private readonly line = new SongLine();
-  // Played or seeked while playing, and the element has not moved yet: the
-  // time holds at line.pos. waitFrom is the element's currentTime then.
+  // The element was played or seeked and has not moved yet: the line's newest
+  // segment holds (rate 0). waitFrom is the element's currentTime then.
   private waiting = false;
   private waitFrom = 0;
   private lastReported = 0; // keeps time monotonic within one play run
@@ -394,12 +463,21 @@ export class AudioClock implements Clock {
   private tsPerf = 0;
   private tsTakenAt = -Infinity;
 
-  // The element has played its last sample into the context. The end is heard
-  // the output lag later, so the clock runs on along the line to the song's
-  // length (or for at most END_RUN_S) before it stops.
+  // The song's source has played its last sample into the context. The end is
+  // heard the output lag later, so the clock runs on along the line to the
+  // song's length (or for at most END_RUN_S) before it stops.
   private endedAt = Number.NaN;
   private readonly onEnded = (): void => {
     if (!this.isPlaying) return;
+    // The element ran out before it was heard: the buffer plays on.
+    if (this.handing) {
+      this.dropHandover();
+      return;
+    }
+    if (this.livePath !== 'element') return;
+    // Ended before it was seen to start (put a hair from the end): the hold
+    // runs on at the speed from here.
+    if (this.waiting) this.line.changeRate(this.context().currentTime, this.speed);
     this.waiting = false;
     this.endedAt = this.audibleTime(this.context());
   };
@@ -408,10 +486,17 @@ export class AudioClock implements Clock {
   // element, and these events arrive a task later, so they are judged by the
   // state then, not by who asked. A pause the clock did not ask for (a media
   // key, the OS, headphones taken out) pauses the clock where the sound
-  // stopped; the element's own pause at its end is left to onEnded.
+  // stopped; the element's own pause at its end is left to onEnded, and the
+  // pause after a hand-over to 1x finds the buffer playing the song. During a
+  // hand-over to the element the buffer is heard, and the clock pauses there.
   private readonly onPause = (): void => {
     const el = this.el;
     if (!el || !this.isPlaying || !el.paused || el.ended) return;
+    if (this.handing) {
+      this.pause();
+      return;
+    }
+    if (this.livePath !== 'element') return;
     const stopped = el.currentTime;
     this.pause();
     if (this.offset > stopped) {
@@ -421,10 +506,11 @@ export class AudioClock implements Clock {
   };
 
   // A play the clock did not ask for is undone: the clocks above (TailClock,
-  // the Player) would not follow it, and the sound would run without lights.
+  // the Player) would not follow it, and the sound would run without lights,
+  // or beside the buffer at 1x.
   private readonly onPlay = (): void => {
     const el = this.el;
-    if (!el || this.isPlaying || el.paused) return;
+    if (!el || el.paused || (this.isPlaying && (this.livePath === 'element' || this.handing))) return;
     el.pause();
   };
 
@@ -433,6 +519,7 @@ export class AudioClock implements Clock {
   constructor(options: AudioClockOptions = {}) {
     this.makeMedia = options.media ?? ((): HTMLAudioElement => new Audio());
     this.now = options.now ?? ((): number => performance.now());
+    this.sliceFrames = options.wavSliceFrames ?? WAV_SLICE_FRAMES;
   }
 
   private context(): AudioContext {
@@ -450,10 +537,56 @@ export class AudioClock implements Clock {
     const ctx = this.context();
     const decoded = await ctx.decodeAudioData(await file.arrayBuffer());
     if (this.disposed || token !== this.loads) return;
+    this.buffer = decoded;
     this.length = decoded.duration;
-    // Nothing waits for the element to load: decodeAudioData has read the song
-    // and the WAV is made here. (iOS loads no media data before a play.)
-    const wav = wavBlob(decoded);
+    this.gain = ctx.createGain();
+    this.gain.connect(songBus(ctx));
+    this.frameSound = new FrameSound(ctx, this.gain, decoded);
+    if (this.speed !== 1) this.prepareElement();
+  }
+
+  // Which source is heard now, or would be on play: the buffer at 1x, the
+  // element at any other speed. While the WAV is built, or during a hand-over
+  // to the element, the buffer.
+  get path(): SongPath {
+    if (this.isPlaying) return this.livePath;
+    return this.speed === 1 || !this.el ? 'buffer' : 'element';
+  }
+
+  // Whether the element is made (its WAV built), for the dev pages and tests.
+  get elementReady(): boolean {
+    return this.el !== null;
+  }
+
+  // Starts building the element's WAV, once per load: one slice now and one
+  // per task after, so a short song is ready at once. When it is ready the
+  // element is made and, if the buffer is playing at a speed other than 1x,
+  // takes over.
+  private prepareElement(): void {
+    const buffer = this.buffer;
+    if (this.el || this.builder || !buffer || !this.gain || this.disposed) return;
+    const builder = new WavBuilder(buffer, this.sliceFrames);
+    this.builder = builder;
+    const work = (): void => {
+      this.buildTimer = undefined;
+      if (this.builder !== builder) return;
+      if (!builder.step()) {
+        this.buildTimer = setTimeout(work, 0);
+        return;
+      }
+      this.builder = null;
+      this.makeElement(builder.blob());
+    };
+    work();
+  }
+
+  // Makes the element for the WAV. Nothing waits for it to load:
+  // decodeAudioData has read the song. (iOS loads no media data before a
+  // play.)
+  private makeElement(wav: Blob): void {
+    const gain = this.gain;
+    if (this.el || !gain || this.disposed) return;
+    const ctx = this.context();
     const el = this.makeMedia();
     el.preload = 'auto';
     keepPitch(el);
@@ -465,11 +598,18 @@ export class AudioClock implements Clock {
     this.url = URL.createObjectURL(wav);
     el.src = this.url;
     this.source = ctx.createMediaElementSource(el);
-    this.gain = ctx.createGain();
-    this.source.connect(this.gain);
-    this.gain.connect(songBus(ctx));
-    // The WAV Blob is the one the element's URL already holds: no second copy.
-    this.frameSound = new FrameSound(ctx, this.gain, wav, wavLayout(decoded));
+    this.elGain = ctx.createGain();
+    this.source.connect(this.elGain);
+    this.elGain.connect(gain);
+    if (this.isPlaying && this.livePath === 'buffer' && !this.handing && this.speed !== 1) this.toElement();
+  }
+
+  // The element's gain from now: cancels what was scheduled.
+  private setElementGain(value: number): void {
+    const g = this.elGain;
+    if (!g) return;
+    g.gain.cancelScheduledValues(0);
+    g.gain.setValueAtTime(value, this.context().currentTime);
   }
 
   // Plays sequence frame `frame` (of stepMs) of the song once, forwards at 1x,
@@ -484,24 +624,40 @@ export class AudioClock implements Clock {
   // Must run from a user gesture the first time (autoplay policy). A play the
   // browser refuses pauses the clock again.
   play(): void {
-    const el = this.el;
-    if (this.isPlaying || !el || !this.source || this.disposed) return;
+    if (this.isPlaying || !this.buffer || this.disposed) return;
     const ctx = this.context();
     if (ctx.state !== 'running') void ctx.resume();
     // A resumed context maps to performance time differently: read it again.
     this.tsTakenAt = -Infinity;
     if (this.offset >= this.length) this.offset = 0;
     this.frameSound?.stop();
-    el.playbackRate = this.speed;
     this.isPlaying = true;
-    this.startAt(this.offset);
-    this.playElement(el);
+    this.endedAt = Number.NaN;
+    if (this.speed !== 1) this.prepareElement();
+    const el = this.el;
+    // At 1x, or at another speed while the WAV is still being built (the
+    // element takes over when it is ready).
+    if (this.speed === 1 || !el) {
+      this.livePath = 'buffer';
+      this.startBuffer(this.offset);
+      return;
+    }
+    this.livePath = 'element';
+    this.startElement(el, this.offset);
+  }
+
+  // The element, heard, from pos: the time holds there until it moves.
+  private startElement(el: HTMLMediaElement, pos: number): void {
+    this.quietAt = Number.NaN;
+    this.setElementGain(1);
+    this.startAt(pos);
+    if (el.paused) this.playElement(el);
   }
 
   private playElement(el: HTMLMediaElement): void {
     const gen = ++this.generation;
     el.play().catch(() => {
-      if (gen === this.generation && this.isPlaying) this.pause();
+      if (gen === this.generation && this.isPlaying && (this.livePath === 'element' || this.handing)) this.pause();
     });
   }
 
@@ -517,33 +673,214 @@ export class AudioClock implements Clock {
     if (!this.isPlaying) return;
     this.offset = this.time;
     if (!this.isPlaying) return; // the time read found the end
-    this.generation++;
-    this.isPlaying = false;
-    this.waiting = false;
-    this.endedAt = Number.NaN;
-    this.el?.pause();
+    this.stopSources();
   }
 
   seek(seconds: number): void {
     const t = clamp(Number.isFinite(seconds) ? seconds : 0, 0, this.length);
-    if (this.isPlaying) {
-      const el = this.el;
-      this.startAt(t);
-      // Seeking back from the heard end: the element has stopped by then.
-      if (el && el.paused) this.playElement(el);
-    } else {
+    if (!this.isPlaying) {
       this.offset = t;
       this.lastReported = t;
+      return;
     }
+    this.endedAt = Number.NaN;
+    this.settleHandover(this.context().currentTime);
+    const el = this.el;
+    if (this.speed === 1 || !el) {
+      this.quietElement();
+      this.livePath = 'buffer';
+      this.startBuffer(t);
+      return;
+    }
+    // On the element, or handing over to it: the element from t, heard.
+    this.handing = false;
+    this.swapAt = Number.NaN;
+    this.stopBuffer();
+    this.livePath = 'element';
+    // Seeking back from the heard end: the element has stopped by then.
+    this.startElement(el, t);
   }
 
   setRate(rate: number): void {
     const r = cleanRate(rate);
     if (r === this.speed) return;
-    if (this.isPlaying && this.waiting) this.line.start(this.line.pos, this.line.at, r);
-    else if (this.isPlaying) this.line.changeRate(this.context().currentTime, r);
     this.speed = r;
-    if (this.el) this.el.playbackRate = r;
+    // The WAV is started on the speed choice (a click), not on the play after
+    // it. While playing on the buffer the element takes over once it is made.
+    if (!this.isPlaying) {
+      if (r !== 1) this.prepareElement();
+      return;
+    }
+    const head = this.context().currentTime;
+    this.settleHandover(head);
+    if (this.handing) {
+      // Another speed before the element was heard: start it again at this
+      // one, or at 1x leave the buffer playing.
+      this.dropHandover();
+      if (r !== 1) this.toElement();
+    } else if (this.livePath === 'buffer') {
+      if (r !== 1 && this.el) this.toElement();
+    } else if (r === 1) this.toBuffer();
+    else {
+      // From one speed to another on the element: a hold keeps holding and
+      // starts at the new speed; else the line bends at the render head.
+      if (this.el) this.el.playbackRate = r;
+      if (!this.waiting) this.line.changeRate(head, r);
+    }
+    if (r !== 1) this.prepareElement();
+  }
+
+  // Starts a hand-over from the buffer to the element: the buffer plays on
+  // and the line with it, and the element starts muted near where the buffer
+  // is rendering (HANDOVER_LEAD_S). checkHandover schedules the swap.
+  // Nothing is handed over once the buffer has played its last sample or is
+  // within HANDOVER_END_S of the end.
+  private toElement(): void {
+    const el = this.el;
+    if (!el || !Number.isNaN(this.endedAt)) return;
+    const head = this.context().currentTime;
+    const pos = this.line.position(head);
+    if (pos >= this.length - HANDOVER_END_S) return;
+    this.quietAt = Number.NaN;
+    this.handing = true;
+    this.swapAt = Number.NaN;
+    this.setElementGain(0);
+    this.holdElementAt(el, clamp(pos + HANDOVER_LEAD_S * (1 - this.speed), 0, this.length));
+    this.playElement(el);
+  }
+
+  // Once the muted element moves: schedules the swap where its position
+  // meets the buffer's (the buffer at 1x, the element at the speed), at least
+  // SWAP_AHEAD_S past the render head. There the buffer stops, the element's
+  // gain opens and the line turns to the speed.
+  private checkHandover(el: HTMLMediaElement, head: number): void {
+    if (!Number.isNaN(this.endedAt)) {
+      // The buffer ran out first: it plays the song out.
+      this.dropHandover();
+      return;
+    }
+    if (!Number.isNaN(this.swapAt) || el.paused || el.seeking) return;
+    const moved = el.currentTime - this.waitFrom;
+    if (!(moved > START_MOVE_S)) return;
+    const r = this.speed;
+    const started = head - moved / r; // the context time it left waitFrom
+    // Element: waitFrom + (t - started) r. Buffer: line(head) + (t - head).
+    const meet = (this.line.position(head) - head - this.waitFrom + started * r) / (r - 1);
+    const swap = Math.max(Number.isFinite(meet) ? meet : head, head + SWAP_AHEAD_S);
+    const src = this.bufferSource;
+    if (src) {
+      src.onended = null;
+      src.stop(swap);
+    }
+    this.elGain?.gain.setValueAtTime(1, swap);
+    this.line.changeRate(swap, r);
+    this.swapAt = swap;
+    this.waiting = false;
+  }
+
+  // A scheduled swap the render head has reached: the element is the song's
+  // player from here.
+  private settleHandover(head: number): void {
+    if (!this.handing || Number.isNaN(this.swapAt) || head < this.swapAt) return;
+    this.handing = false;
+    this.swapAt = Number.NaN;
+    this.livePath = 'element';
+    this.stopBuffer();
+  }
+
+  // Ends a hand-over to the element with the buffer still heard: the element
+  // is silenced, and a swap already scheduled is undone (the buffer, told to
+  // stop there, is started again where it is, and the line stays at 1x).
+  private dropHandover(): void {
+    if (!this.handing) return;
+    const swap = this.swapAt;
+    this.quietElement();
+    if (Number.isNaN(swap)) return;
+    const head = this.context().currentTime;
+    this.line.changeRate(swap, 1);
+    this.playBuffer(clamp(this.line.position(head), 0, this.length), head);
+  }
+
+  // Silences and pauses the element and forgets any hand-over to it.
+  private quietElement(): void {
+    this.generation++; // a refusal of the element's play is old news
+    this.handing = false;
+    this.swapAt = Number.NaN;
+    this.quietAt = Number.NaN;
+    this.waiting = false;
+    this.setElementGain(0);
+    this.el?.pause();
+  }
+
+  // Hands over from the element to a buffer source SWAP_AHEAD_S past the
+  // render head: the buffer starts there from the position the line gives
+  // there and the element's gain closes there; the element is paused once
+  // that has passed (time).
+  private toBuffer(): void {
+    if (!Number.isNaN(this.endedAt)) return; // the element has played the song out
+    const head = this.context().currentTime;
+    const swap = head + SWAP_AHEAD_S;
+    const pos = clamp(this.line.position(swap), 0, this.length);
+    this.generation++; // a refusal of the element's play is old news
+    this.livePath = 'buffer';
+    this.waiting = false;
+    this.line.changeRate(swap, 1);
+    const g = this.elGain;
+    if (g) {
+      g.gain.cancelScheduledValues(0);
+      g.gain.setValueAtTime(1, head);
+      g.gain.setValueAtTime(0, swap);
+    }
+    this.quietAt = swap;
+    this.playBuffer(pos, swap);
+  }
+
+  // A play or seek at 1x: a new buffer source from pos, now, and the line from it.
+  private startBuffer(pos: number): void {
+    const at = this.context().currentTime;
+    this.waiting = false;
+    this.line.start(pos, at, 1);
+    this.lastReported = pos;
+    this.playBuffer(pos, at);
+  }
+
+  // Replaces the buffer source with one playing from song position pos at
+  // context time at.
+  private playBuffer(pos: number, at: number): void {
+    const buffer = this.buffer;
+    const gain = this.gain;
+    this.stopBuffer();
+    if (!buffer || !gain) return;
+    const src = this.context().createBufferSource();
+    src.buffer = buffer;
+    src.connect(gain);
+    src.onended = (): void => {
+      if (src !== this.bufferSource || !this.isPlaying) return;
+      this.endedAt = this.audibleTime(this.context());
+    };
+    src.start(at, pos);
+    this.bufferSource = src;
+  }
+
+  private stopBuffer(): void {
+    const src = this.bufferSource;
+    this.bufferSource = null;
+    if (!src) return;
+    src.onended = null;
+    try {
+      src.stop();
+    } catch {
+      // already stopped
+    }
+    src.disconnect();
+  }
+
+  // The run is over (pause, or the end): both sources stop.
+  private stopSources(): void {
+    this.isPlaying = false;
+    this.endedAt = Number.NaN;
+    this.quietElement();
+    this.stopBuffer();
   }
 
   get rate(): number {
@@ -552,32 +889,35 @@ export class AudioClock implements Clock {
 
   // Song seconds audible at this instant.
   get time(): number {
-    const el = this.el;
-    if (!this.isPlaying || !el) return this.offset;
+    if (!this.isPlaying) return this.offset;
     const ctx = this.context();
     const audible = this.audibleTime(ctx);
     const head = ctx.currentTime;
-    if (this.waiting) this.checkStarted(el, head, audible);
-    if (!this.waiting && !el.paused && !el.seeking && !el.ended) {
-      // The element is at currentTime where the context renders (head); what
-      // is heard now left there the output lag ago, at this speed.
-      const lag = Math.max(0, head - audible);
-      this.line.correct(audible, el.currentTime - lag * this.speed);
+    this.settleHandover(head);
+    const el = this.el;
+    if (el && this.handing) this.checkHandover(el, head);
+    else if (el && this.livePath === 'buffer' && head >= this.quietAt) {
+      // The element's gain closed at a hand-over to 1x that is now rendered.
+      this.quietAt = Number.NaN;
+      el.pause();
+    } else if (this.livePath === 'element' && el) {
+      if (this.waiting) this.checkStarted(el, head, audible);
+      if (!this.waiting && !el.paused && !el.seeking && !el.ended) {
+        // The element is at currentTime where the context renders (head); what
+        // is heard now left there the output lag ago, at this speed.
+        const lag = Math.max(0, head - audible);
+        this.line.correct(audible, el.currentTime - lag * this.speed);
+      }
     }
-    let t = this.waiting ? this.line.pos : this.line.position(audible);
-    t = clamp(t, 0, this.length);
+    let t = clamp(this.line.position(audible), 0, this.length);
     if (t < this.lastReported) t = this.lastReported;
-    // The run ends at the song's length whether or not the element has said
-    // so yet (it may run a hair past the decoded length, or its event may be
-    // late): a clock that stopped reporting must not keep the element playing.
+    // The run ends at the song's length whether or not the source has said so
+    // yet (the element may run a hair past the decoded length, or an event may
+    // be late): a clock that stopped reporting must not keep a source playing.
     if (t >= this.length || (!Number.isNaN(this.endedAt) && audible - this.endedAt > END_RUN_S)) {
       t = this.length;
       this.offset = t;
-      this.isPlaying = false;
-      this.waiting = false;
-      this.endedAt = Number.NaN;
-      this.generation++;
-      el.pause();
+      this.stopSources();
     }
     this.lastReported = t;
     return t;
@@ -593,29 +933,36 @@ export class AudioClock implements Clock {
     return this.isPlaying;
   }
 
-  // Puts the element at pos and holds the time there until it moves.
+  // A play or seek on the element: puts it at pos and holds the time there
+  // until it moves.
   private startAt(pos: number): void {
     const el = this.el;
     if (!el) return;
-    if (Math.abs(el.currentTime - pos) > 0.001) el.currentTime = pos;
-    this.waitFrom = el.currentTime;
-    this.endedAt = Number.NaN;
-    this.line.start(pos, this.context().currentTime, this.speed);
-    this.waiting = true;
+    this.line.start(pos, this.context().currentTime, 0);
+    this.holdElementAt(el, pos);
     this.lastReported = pos;
   }
 
-  // Once the element plays from where it was put, the line starts at the
-  // context time it started: currentTime has moved `moved` song seconds by the
-  // render time `head`.
+  // Puts the element at pos; the line's newest segment holds there (rate 0)
+  // until checkStarted sees it move.
+  private holdElementAt(el: HTMLMediaElement, pos: number): void {
+    if (Math.abs(el.currentTime - pos) > 0.001) el.currentTime = pos;
+    el.playbackRate = this.speed;
+    this.waitFrom = el.currentTime;
+    this.waiting = true;
+  }
+
+  // Once the element plays from where it was put, the line runs on at the
+  // speed from the context time it started: currentTime has moved `moved` song
+  // seconds by the render time `head`.
   private checkStarted(el: HTMLMediaElement, head: number, audible: number): void {
     if (el.paused || el.seeking) return;
     const moved = el.currentTime - this.waitFrom;
     if (moved > START_MOVE_S) {
-      this.line.start(this.line.pos, Math.max(this.line.at, head - moved / this.speed), this.speed);
+      this.line.changeRate(head - moved / this.speed, this.speed);
       this.waiting = false;
     } else if (audible - this.line.at > START_WAIT_S) {
-      this.line.start(this.line.pos, head, this.speed);
+      this.line.changeRate(head, this.speed);
       this.waiting = false;
     }
   }
@@ -637,9 +984,18 @@ export class AudioClock implements Clock {
     return ctx.currentTime - reportedLag(ctx);
   }
 
-  // Lets go of the element, its Blob URL and its nodes.
+  // Lets go of the decoded song, the buffer source, the element, its Blob URL
+  // and their nodes.
   private release(): void {
     this.generation++;
+    this.handing = false;
+    this.swapAt = Number.NaN;
+    this.quietAt = Number.NaN;
+    this.stopBuffer();
+    this.buffer = null;
+    this.builder = null;
+    if (this.buildTimer !== undefined) clearTimeout(this.buildTimer);
+    this.buildTimer = undefined;
     const el = this.el;
     this.el = null;
     if (el) {
@@ -653,8 +1009,10 @@ export class AudioClock implements Clock {
     if (this.frameSound) this.frameSound.close();
     this.frameSound = null;
     if (this.source) this.source.disconnect();
+    if (this.elGain) this.elGain.disconnect();
     if (this.gain) this.gain.disconnect();
     this.source = null;
+    this.elGain = null;
     this.gain = null;
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = '';

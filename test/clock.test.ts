@@ -1,10 +1,23 @@
 // The playback clocks at a speed (src/web/audio.ts): TimerClock, the SongLine
 // that smooths the song's position, and AudioClock against a stand-in
-// AudioContext and media element. TailClock's speed is in player.test.ts.
+// AudioContext, buffer sources and media element: the buffer source at 1x,
+// the element at other speeds, the hand-over between them, and the song held
+// once at 1x. TailClock's speed is in player.test.ts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveObjectURL } from 'node:buffer';
-import { AudioClock, DRIFT_S, SEGMENT_KEEP_S, SongLine, TailClock, TimerClock, sharedAudioContext } from '../src/web/audio.ts';
+import {
+  AudioClock,
+  DRIFT_S,
+  HANDOVER_END_S,
+  HANDOVER_LEAD_S,
+  SEGMENT_KEEP_S,
+  SWAP_AHEAD_S,
+  SongLine,
+  TailClock,
+  TimerClock,
+  sharedAudioContext,
+} from '../src/web/audio.ts';
 import type { PcmSource } from '../src/web/wav.ts';
 
 const close = (a: number, b: number, eps = 1e-9): void => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -205,11 +218,17 @@ class FakeMedia {
     return this.quantum > 0 ? Math.floor(this.pos / this.quantum) * this.quantum : this.pos;
   }
 
+  // Put at its end it has still ended (and a play then starts from 0).
   set currentTime(v: number) {
     this.pos = v;
-    this.ended = false;
+    this.ended = v >= this.length;
     this.seeks.push(v);
     this.wait = this.startDelay;
+  }
+
+  // Playing and past its start-up: its samples reach the context.
+  get moving(): boolean {
+    return !this.paused && !this.ended && this.wait <= 0;
   }
 
   // play() and pause() fire their events a microtask later, as a browser fires
@@ -281,15 +300,95 @@ class FakeMedia {
   }
 }
 
-const node = (): { connected: number; connect(): void; disconnect(): void } => ({
+interface FakeNode {
+  connected: number;
+  outputs: unknown[];
+  connect(to?: unknown): void;
+  disconnect(): void;
+}
+
+const node = (): FakeNode => ({
   connected: 0,
-  connect(): void {
+  outputs: [],
+  connect(to?: unknown): void {
     this.connected++;
+    this.outputs.push(to);
   },
   disconnect(): void {
     this.connected = 0;
+    this.outputs = [];
   },
 });
+
+// An AudioParam's value: setValueAtTime steps, the newest at or before t wins.
+class FakeParam {
+  value: number;
+  private events: { value: number; time: number }[] = [];
+  constructor(value: number) {
+    this.value = value;
+  }
+  setValueAtTime(value: number, time: number): void {
+    this.events = this.events.filter((e) => e.time !== time);
+    this.events.push({ value, time });
+    this.events.sort((a, b) => a.time - b.time);
+  }
+  cancelScheduledValues(time: number): void {
+    // The value reached stays, as in a browser.
+    const before = this.events.filter((e) => e.time < time);
+    if (before.length) this.value = before[before.length - 1].value;
+    this.events = before;
+  }
+  valueAt(t: number): number {
+    let v = this.value;
+    for (const e of this.events) if (e.time <= t) v = e.value;
+    return v;
+  }
+}
+
+// An AudioBufferSourceNode: where and from what offset it was started, and
+// when it stops (stop() with no time: the render head then).
+class FakeBufferSource {
+  buffer: unknown = null;
+  connected = 0;
+  startedAt = Number.NaN;
+  from = Number.NaN;
+  stopAt = Infinity;
+  onended: (() => void) | null = null;
+  private readonly ctx: FakeContext;
+  constructor(ctx: FakeContext) {
+    this.ctx = ctx;
+  }
+  connect(): void {
+    this.connected++;
+  }
+  disconnect(): void {
+    this.connected = 0;
+  }
+  start(at: number, offset: number): void {
+    this.startedAt = at;
+    this.from = offset;
+  }
+  // A later stop replaces one not reached yet; once stopped it stays stopped.
+  stop(at?: number): void {
+    if (this.stopped) return;
+    this.stopAt = Math.max(at ?? this.ctx.currentTime, this.ctx.currentTime);
+  }
+  // Stopped by the render head now.
+  get stopped(): boolean {
+    return this.stopAt <= this.ctx.currentTime;
+  }
+  // Renders at context time t.
+  soundsAt(t: number): boolean {
+    return t >= this.startedAt && t < this.stopAt && this.connected > 0;
+  }
+  // The song position heard at context time t (what is heard at audible time
+  // t was rendered at t).
+  heardAt(t: number): number {
+    return t < this.startedAt ? this.from : this.from + (t - this.startedAt);
+  }
+}
+
+type Decoded = PcmSource & { duration: number };
 
 // The stand-in context renders `lag` seconds ahead of what is heard, and the
 // performance clock is perfMs.
@@ -302,24 +401,43 @@ class FakeContext {
   baseLatency = 0;
   destination = node();
   sources: ReturnType<typeof node>[] = [];
+  bufferSources: FakeBufferSource[] = [];
+  decoded: Decoded[] = [];
   resume(): Promise<void> {
     return Promise.resolve();
   }
   getOutputTimestamp(): { contextTime: number; performanceTime: number } {
     return { contextTime: this.currentTime - this.lag, performanceTime: this.perfMs };
   }
-  createGain(): ReturnType<typeof node> & { gain: { value: number } } {
-    return { ...node(), gain: { value: 1 } };
+  createGain(): FakeNode & { gain: FakeParam } {
+    return { ...node(), gain: new FakeParam(1) };
   }
-  createMediaElementSource(): ReturnType<typeof node> {
+  createMediaElementSource(): FakeNode {
     const n = node();
     this.sources.push(n);
     return n;
   }
+  createBufferSource(): FakeBufferSource {
+    const s = new FakeBufferSource(this);
+    this.bufferSources.push(s);
+    return s;
+  }
+  // The element's own gain: what its source feeds.
+  elementGain(): FakeParam {
+    const g = this.sources[this.sources.length - 1]?.outputs[0] as { gain: FakeParam } | undefined;
+    assert.ok(g, 'the element has a gain');
+    return g.gain;
+  }
   // 30 s of a mono ramp at 100 Hz: enough for the WAV the element is given.
-  decodeAudioData(): Promise<PcmSource & { duration: number }> {
+  decodeAudioData(): Promise<Decoded> {
     const data = Float32Array.from({ length: 3000 }, (_, i) => i / 3000);
-    return Promise.resolve({ duration: 30, numberOfChannels: 1, sampleRate: 100, length: 3000, getChannelData: () => data });
+    const d = { duration: 30, numberOfChannels: 1, sampleRate: 100, length: 3000, getChannelData: (): Float32Array => data };
+    this.decoded.push(d);
+    return Promise.resolve(d);
+  }
+  // The buffer sources not stopped: at most one may sound.
+  playingBuffers(): FakeBufferSource[] {
+    return this.bufferSources.filter((s) => !s.stopped);
   }
 }
 
@@ -328,10 +446,25 @@ g.AudioContext = FakeContext;
 
 const FRAME = 1 / 60;
 
-async function rig(): Promise<{ clock: AudioClock; el: FakeMedia; ctx: FakeContext; run: (sec: number) => number[] }> {
+// A loaded clock and its stand-ins. rate: the speed set before the load (the
+// element is made at load for a speed other than 1x). made counts elements.
+async function rig(
+  rate = 1,
+  wavSliceFrames?: number,
+): Promise<{ clock: AudioClock; el: FakeMedia; ctx: FakeContext; run: (sec: number) => number[]; made: () => number }> {
   const ctx = sharedAudioContext() as unknown as FakeContext;
+  ctx.bufferSources = []; // this clock's only, whatever a failed test left playing
   const el = new FakeMedia();
-  const clock = new AudioClock({ media: () => el as unknown as HTMLAudioElement, now: () => ctx.perfMs });
+  let made = 0;
+  const clock = new AudioClock({
+    media: () => {
+      made++;
+      return el as unknown as HTMLAudioElement;
+    },
+    now: () => ctx.perfMs,
+    wavSliceFrames,
+  });
+  clock.setRate(rate);
   await clock.load(new Blob([new Uint8Array(16)]));
   // Animation frames: the context and the element move on, and the clock is read.
   const run = (sec: number): number[] => {
@@ -344,14 +477,14 @@ async function rig(): Promise<{ clock: AudioClock; el: FakeMedia; ctx: FakeConte
     }
     return times;
   };
-  return { clock, el, ctx, run };
+  return { clock, el, ctx, run, made: () => made };
 }
 
 // What is heard: the element's position less the output lag at its speed.
 const heard = (el: FakeMedia, ctx: FakeContext): number => el.currentTime - ctx.lag * el.playbackRate;
 
-test('AudioClock: load takes the decoded length and keeps the pitch', async () => {
-  const { clock, el, ctx } = await rig();
+test('AudioClock: at a speed other than 1x, load takes the decoded length and the element keeps the pitch', async () => {
+  const { clock, el, ctx } = await rig(2);
   assert.equal(clock.duration, 30);
   assert.equal(el.preservesPitch, true);
   assert.ok(el.src.startsWith('blob:'), el.src);
@@ -375,6 +508,7 @@ test('AudioClock: a load overtaken by a later one makes no element', async () =>
     },
     now: () => ctx.perfMs,
   });
+  clock.setRate(2);
   const first = clock.load(new Blob([new Uint8Array(16)]));
   await clock.load(new Blob([new Uint8Array(16)]));
   await first;
@@ -383,10 +517,12 @@ test('AudioClock: a load overtaken by a later one makes no element', async () =>
 });
 
 test('AudioClock: holds until the element starts, then follows what is heard at the speed', async () => {
-  for (const rate of [1, 0.25, 4]) {
+  for (const rate of [0.5, 0.25, 4]) {
     const { clock, el, ctx, run } = await rig();
     clock.setRate(rate);
     clock.play();
+    assert.equal(clock.path, 'element');
+    assert.equal(ctx.playingBuffers().length, 0);
     assert.equal(clock.playing, true);
     assert.equal(el.playbackRate, rate);
     const early = run(0.03); // the element has not started yet
@@ -415,7 +551,7 @@ test('AudioClock: a seek while playing holds at the target, then runs on from it
 });
 
 test('AudioClock: pause keeps the time heard; play goes on from there at the new speed', async () => {
-  const { clock, el, ctx, run } = await rig();
+  const { clock, el, ctx, run } = await rig(2);
   clock.play();
   run(2);
   clock.pause();
@@ -434,12 +570,14 @@ test('AudioClock: pause keeps the time heard; play goes on from there at the new
   clock.dispose();
 });
 
-test('AudioClock: a speed change mid-play keeps the time continuous', async () => {
-  const { clock, el, ctx, run } = await rig();
+test('AudioClock: a speed change mid-play on the element keeps the time continuous', async () => {
+  const { clock, el, ctx, run } = await rig(2);
   clock.play();
   const before = run(1);
+  const seeks = el.seeks.length;
   clock.setRate(4);
   assert.equal(el.playbackRate, 4);
+  assert.equal(el.seeks.length, seeks, 'the element plays on; no seek');
   const after = run(1);
   const all = [...before, ...after];
   for (let i = 1; i < all.length; i++) {
@@ -492,7 +630,7 @@ test('AudioClock: the end of the song stops the clock at its length', async () =
 });
 
 test('AudioClock: an element longer than the decoded song is stopped at the song length, under TailClock', async () => {
-  const { clock, el, run } = await rig();
+  const { clock, el, run } = await rig(2);
   el.length = 30.2; // runs past the decoded 30 s
   const tail = new TailClock(clock, 33, () => (sharedAudioContext() as unknown as FakeContext).perfMs);
   tail.seek(29);
@@ -514,7 +652,7 @@ test('AudioClock: an element longer than the decoded song is stopped at the song
 });
 
 test('AudioClock: a play the browser refuses pauses the clock again', async () => {
-  const { clock, el } = await rig();
+  const { clock, el } = await rig(2);
   el.refuse = true;
   clock.play();
   assert.equal(clock.playing, true);
@@ -528,7 +666,7 @@ const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 test('AudioClock: under TailClock a refused play pauses where it was, never the tail', async () => {
   for (const total of [40, 20]) {
-    const { clock, el, run } = await rig();
+    const { clock, el, run } = await rig(2);
     const tail = new TailClock(clock, total, () => (sharedAudioContext() as unknown as FakeContext).perfMs);
     tail.seek(5);
     el.refuse = true;
@@ -571,7 +709,7 @@ test('AudioClock: a pause from outside (a media key) pauses the clock where the 
 });
 
 test('AudioClock: a pause from outside during the hold after play pauses at the start', async () => {
-  const { clock, el, run } = await rig();
+  const { clock, el, run } = await rig(2);
   clock.seek(7);
   clock.play();
   el.pause();
@@ -583,10 +721,10 @@ test('AudioClock: a pause from outside during the hold after play pauses at the 
 });
 
 test('AudioClock: a pause from outside under TailClock pauses it, not the tail', async () => {
-  const { clock, el, run } = await rig();
+  const { clock, el, run } = await rig(2);
   const tail = new TailClock(clock, 40, () => (sharedAudioContext() as unknown as FakeContext).perfMs);
   tail.play();
-  run(2);
+  run(1);
   el.pause();
   await tick();
   const at = tail.time;
@@ -598,7 +736,7 @@ test('AudioClock: a pause from outside under TailClock pauses it, not the tail',
 });
 
 test('AudioClock: a play from outside is undone, and the clock stays paused', async () => {
-  const { clock, el, run } = await rig();
+  const { clock, el, run } = await rig(2);
   clock.play();
   run(1);
   clock.pause();
@@ -612,8 +750,24 @@ test('AudioClock: a play from outside is undone, and the clock stays paused', as
   clock.dispose();
 });
 
+test('AudioClock: a play from outside while the buffer plays the song at 1x is undone; the buffer plays on', async () => {
+  const { clock, el, ctx, run } = await rig(2);
+  clock.setRate(1); // the element was made at 2x and stays
+  clock.play();
+  run(1);
+  void el.play(); // not through the clock
+  await tick();
+  assert.equal(el.paused, true);
+  assert.equal(clock.playing, true);
+  assert.equal(ctx.playingBuffers().length, 1);
+  const before = clock.time;
+  run(0.5);
+  close(clock.time - before, 0.5, 1e-6);
+  clock.dispose();
+});
+
 test('AudioClock: its own pause then play, before the events arrive, keeps playing', async () => {
-  const { clock, el, run } = await rig();
+  const { clock, el, run } = await rig(2);
   clock.play();
   run(1);
   clock.pause();
@@ -633,7 +787,7 @@ test('AudioClock: its own pause then play, before the events arrive, keeps playi
 });
 
 test('AudioClock: the pause the element fires at its end still hands over to the tail', async () => {
-  const { clock, el, run } = await rig();
+  const { clock, el, run } = await rig(2);
   const tail = new TailClock(clock, 33, () => (sharedAudioContext() as unknown as FakeContext).perfMs);
   tail.seek(29);
   tail.play();
@@ -647,8 +801,8 @@ test('AudioClock: the pause the element fires at its end still hands over to the
   clock.dispose();
 });
 
-test('AudioClock: two speed changes within the output lag neither jump nor freeze', async () => {
-  const { clock, ctx, run } = await rig();
+test('AudioClock: two speed changes on the element within the output lag neither jump nor freeze', async () => {
+  const { clock, ctx, run } = await rig(2);
   ctx.lag = 0.2; // Bluetooth-like
   try {
     clock.play();
@@ -669,7 +823,7 @@ test('AudioClock: two speed changes within the output lag neither jump nor freez
 });
 
 test('AudioClock: dispose lets go of the element and its nodes', async () => {
-  const { clock, el, ctx } = await rig();
+  const { clock, el, ctx } = await rig(2);
   const source = ctx.sources[ctx.sources.length - 1];
   clock.play();
   clock.dispose();
@@ -678,4 +832,526 @@ test('AudioClock: dispose lets go of the element and its nodes', async () => {
   assert.equal(source.connected, 0);
   clock.play();
   assert.equal(clock.playing, false);
+});
+
+test('AudioClock: dispose at 1x stops the buffer source and lets go of it', async () => {
+  const { clock, ctx } = await rig();
+  clock.play();
+  const src = ctx.bufferSources[ctx.bufferSources.length - 1];
+  clock.dispose();
+  assert.equal(src.stopped, true);
+  assert.equal(src.connected, 0);
+  clock.play();
+  assert.equal(clock.playing, false);
+  assert.equal(ctx.playingBuffers().length, 0);
+});
+
+// ------------------------------------------------------------------ AudioClock at 1x
+
+// What the buffer source playing now makes heard at this instant.
+const heardBuffer = (ctx: FakeContext): number => {
+  const playing = ctx.playingBuffers();
+  assert.equal(playing.length, 1, 'one buffer source plays');
+  return playing[0].heardAt(ctx.currentTime - ctx.lag);
+};
+
+test('AudioClock at 1x: the buffer source starts at the render head, and the time is what it makes heard', async () => {
+  const { clock, el, ctx, run, made } = await rig();
+  clock.seek(3);
+  const head = ctx.currentTime;
+  clock.play();
+  assert.equal(clock.path, 'buffer');
+  const src = ctx.playingBuffers()[0];
+  assert.equal(src.startedAt, head);
+  assert.equal(src.from, 3);
+  assert.equal(src.buffer, ctx.decoded[ctx.decoded.length - 1], 'it plays the decoded buffer itself');
+  assert.equal(src.connected, 1);
+  assert.equal(made(), 0, 'no element at 1x');
+  assert.equal(el.paused, true);
+  // Within the output lag nothing of it is heard yet: the time holds.
+  const early = run(FRAME); // under ctx.lag
+  assert.ok(early.length === 1 && early[0] === 3, `${early}`);
+  const times = run(2);
+  close(clock.time, heardBuffer(ctx), 1e-9);
+  for (let i = 1; i < times.length; i++) close(times[i] - times[i - 1], FRAME, 1e-9);
+  clock.dispose();
+});
+
+test('AudioClock at 1x: a seek while playing starts a new source at the target; the old one stops', async () => {
+  const { clock, ctx, run } = await rig();
+  clock.play();
+  run(1);
+  const first = ctx.playingBuffers()[0];
+  clock.seek(12);
+  assert.equal(first.stopped, true);
+  assert.equal(clock.time, 12);
+  const second = ctx.playingBuffers()[0];
+  assert.equal(second.from, 12);
+  assert.equal(second.startedAt, ctx.currentTime);
+  const times = run(1);
+  assert.ok(times.every((t) => t >= 12));
+  close(clock.time, heardBuffer(ctx), 1e-9);
+  clock.dispose();
+});
+
+test('AudioClock at 1x: pause keeps the time heard and stops the source; play goes on from there', async () => {
+  const { clock, ctx, run } = await rig();
+  clock.play();
+  run(2);
+  const heard = heardBuffer(ctx);
+  clock.pause();
+  close(clock.time, heard, 1e-9);
+  assert.equal(ctx.playingBuffers().length, 0);
+  run(1);
+  close(clock.time, heard, 1e-9);
+  clock.play();
+  close(ctx.playingBuffers()[0].from, heard, 1e-9);
+  run(1);
+  close(clock.time, heardBuffer(ctx), 1e-9);
+  clock.dispose();
+});
+
+test('AudioClock at 1x: the end of the song stops the clock at its length when it is heard, and play starts again', async () => {
+  const { clock, ctx, run } = await rig();
+  clock.seek(29);
+  clock.play();
+  const src = ctx.playingBuffers()[0];
+  // The source ends where the context renders, the output lag before it is heard.
+  run(1);
+  src.onended?.();
+  assert.equal(clock.playing, true);
+  const tail = run(ctx.lag + FRAME * 2);
+  for (let i = 1; i < tail.length; i++) assert.ok(tail[i] - tail[i - 1] <= FRAME + 1e-9);
+  assert.equal(clock.playing, false);
+  assert.equal(clock.time, 30);
+  assert.equal(src.stopped, true);
+  clock.play();
+  assert.equal(ctx.playingBuffers()[0].from, 0);
+  clock.dispose();
+});
+
+test('AudioClock at 1x: under TailClock the song end hands over to the tail', async () => {
+  const { clock, ctx, run } = await rig();
+  const tail = new TailClock(clock, 33, () => ctx.perfMs);
+  tail.seek(29.5);
+  tail.play();
+  for (let i = 0; i < 90; i++) {
+    run(FRAME);
+    void tail.time;
+  }
+  assert.ok(tail.time > 30.9, `${tail.time}`);
+  assert.equal(tail.playing, true);
+  assert.equal(clock.playing, false);
+  assert.equal(ctx.playingBuffers().length, 0);
+  clock.dispose();
+});
+
+// ------------------------------------------------------------------ hand-over
+
+type Rig = Awaited<ReturnType<typeof rig>>;
+
+// How many sources the render head hears now: buffer sources rendering, and
+// the element when it moves with its gain open.
+const sounding = (ctx: FakeContext, el: FakeMedia): number => {
+  const t = ctx.currentTime;
+  let n = ctx.bufferSources.filter((s) => s.soundsAt(t)).length;
+  if (el.moving && ctx.elementGain().valueAt(t) > 0) n++;
+  return n;
+};
+
+// Animation frames, as rig's run, noting the clock's time, how many sources
+// are heard, and where the element is, each frame.
+function frames(h: Rig, sec: number): { times: number[]; heard: number[]; el: [number, number][] } {
+  const { clock, el, ctx } = h;
+  const out = { times: [] as number[], heard: [] as number[], el: [] as [number, number][] };
+  for (let k = Math.round(sec / FRAME); k > 0; k--) {
+    ctx.currentTime += FRAME;
+    ctx.perfMs += FRAME * 1000;
+    el.run(FRAME);
+    out.times.push(clock.time);
+    out.heard.push(sounding(ctx, el));
+    out.el.push([ctx.currentTime, el.currentTime]);
+  }
+  return out;
+}
+
+// No jump and no hold: every step forward, by at most the faster speed's.
+function smooth(times: number[], fastest: number, label: string): void {
+  for (let i = 1; i < times.length; i++) {
+    const step = times[i] - times[i - 1];
+    assert.ok(step > 0 && step <= FRAME * fastest + 1e-9, `${label}: step ${step} at ${i}`);
+  }
+}
+
+test('AudioClock: 1x to another speed mid-play hands over to the element without a gap, a jump or a hold, one source at a time', async () => {
+  for (const rate of [0.25, 0.5, 0.75, 2, 4]) {
+    const h = await rig();
+    const { clock, el, ctx } = h;
+    clock.play();
+    const before = frames(h, 2);
+    const head = ctx.currentTime;
+    const buffer = ctx.playingBuffers()[0];
+    const rendered = buffer.heardAt(head);
+    clock.setRate(rate);
+    // The buffer plays on, heard, while the element starts muted near it.
+    assert.equal(clock.path, 'buffer');
+    assert.equal(buffer.stopAt, Infinity);
+    assert.equal(el.paused, false);
+    assert.equal(el.playbackRate, rate);
+    assert.equal(ctx.elementGain().valueAt(head), 0);
+    close(el.seeks[el.seeks.length - 1], rendered + HANDOVER_LEAD_S * (1 - rate), 1e-9);
+    const after = frames(h, 2);
+    assert.ok(
+      after.heard.every((n) => n === 1),
+      `${rate}x: sources heard ${after.heard}`,
+    );
+    smooth([...before.times.slice(-3), ...after.times], Math.max(1, rate), `${rate}x`);
+    // The swap: the buffer stops where the element's gain opens, at the same
+    // song position.
+    assert.equal(clock.path, 'element');
+    const swap = buffer.stopAt;
+    assert.ok(swap > head && swap < head + 1, `${rate}x: swap at ${swap - head}`);
+    assert.equal(ctx.elementGain().valueAt(swap), 1, `${rate}x`);
+    assert.equal(ctx.elementGain().valueAt(swap - 1e-6), 0, `${rate}x`);
+    const i = after.el.findIndex(([t]) => t >= swap);
+    const [t0, p0] = after.el[i - 1];
+    const [t1, p1] = after.el[i];
+    const elementAt = p0 + ((p1 - p0) * (swap - t0)) / (t1 - t0);
+    close(elementAt, buffer.heardAt(swap), 1e-6);
+    close(after.times[after.times.length - 1] - after.times[after.times.length - 2], FRAME * rate, 1e-6);
+    assert.ok(Math.abs(clock.time - heard(el, ctx)) <= DRIFT_S, `${clock.time} vs ${heard(el, ctx)}`);
+    await tick();
+    assert.equal(clock.playing, true, 'its own play event does not undo it');
+    clock.dispose();
+  }
+});
+
+test('AudioClock: a hand-over to the element from the song start puts the element at 0', async () => {
+  const h = await rig();
+  const { clock, el, ctx } = h;
+  clock.play();
+  clock.setRate(4);
+  assert.equal(el.currentTime, 0);
+  const after = frames(h, 1);
+  assert.ok(after.heard.every((n) => n === 1));
+  assert.equal(clock.path, 'element');
+  assert.ok(Math.abs(clock.time - heard(el, ctx)) <= DRIFT_S + 0.05);
+  clock.dispose();
+});
+
+test('AudioClock: another speed to 1x mid-play hands over to a buffer source just past the render head, one source at a time', async () => {
+  for (const rate of [0.25, 2, 4]) {
+    const h = await rig(rate);
+    const { clock, el, ctx } = h;
+    clock.play();
+    const before = frames(h, 2);
+    const head = ctx.currentTime;
+    const elementThen = el.currentTime + SWAP_AHEAD_S * rate;
+    clock.setRate(1);
+    assert.equal(clock.path, 'buffer');
+    const playing = ctx.playingBuffers();
+    assert.equal(playing.length, 1);
+    const swap = head + SWAP_AHEAD_S;
+    assert.equal(playing[0].startedAt, swap);
+    // It starts where the element is rendering then, to the drift allowed,
+    // and the element's gain closes there.
+    assert.ok(Math.abs(playing[0].from - elementThen) <= DRIFT_S, `${playing[0].from} vs ${elementThen}`);
+    assert.equal(ctx.elementGain().valueAt(swap - 1e-6), 1);
+    assert.equal(ctx.elementGain().valueAt(swap), 0);
+    const after = frames(h, 1);
+    assert.ok(
+      after.heard.every((n) => n === 1),
+      `${rate}x: sources heard ${after.heard}`,
+    );
+    smooth([...before.times.slice(-3), ...after.times], Math.max(1, rate), `${rate}x`);
+    assert.equal(el.paused, true, 'the element is paused once its gain has closed');
+    close(clock.time, heardBuffer(ctx), 1e-9);
+    // The element's own pause, a task later, is not taken for one from outside.
+    await tick();
+    assert.equal(clock.playing, true);
+    assert.equal(ctx.playingBuffers().length, 1);
+    clock.dispose();
+  }
+});
+
+test('AudioClock: back to 1x during a hand-over to the element leaves the buffer heard, before and after the swap is scheduled', async () => {
+  for (const wait of [FRAME, 0.1]) {
+    const h = await rig();
+    const { clock, el, ctx } = h;
+    clock.play();
+    frames(h, 1);
+    const buffer = ctx.playingBuffers()[0];
+    clock.setRate(2);
+    const mid = frames(h, wait); // FRAME: the element has not moved; 0.1: the swap is scheduled, not reached
+    if (wait > FRAME) assert.ok(buffer.stopAt > ctx.currentTime && buffer.stopAt < Infinity, 'the swap is ahead');
+    else assert.equal(buffer.stopAt, Infinity);
+    const before = clock.time;
+    const heardNow = buffer.heardAt(ctx.currentTime);
+    clock.setRate(1);
+    assert.equal(clock.path, 'buffer');
+    assert.equal(el.paused, true);
+    const playing = ctx.playingBuffers();
+    assert.equal(playing.length, 1);
+    // The buffer plays on where it was: the same source, or one started at
+    // the render head from where it was rendering.
+    close(playing[0].heardAt(ctx.currentTime), heardNow, 1e-9);
+    const after = frames(h, 1);
+    assert.ok(
+      [...mid.heard, ...after.heard].every((n) => n === 1),
+      `sources heard ${after.heard}`,
+    );
+    smooth([before, ...after.times], 1, `after ${wait}`);
+    close(after.times[after.times.length - 1], before + 1, 1e-6);
+    close(clock.time, heardBuffer(ctx), 1e-9);
+    await tick();
+    assert.equal(clock.playing, true);
+    clock.dispose();
+  }
+});
+
+test('AudioClock: another speed during a hand-over starts the element again at it, the buffer heard until the swap', async () => {
+  const h = await rig();
+  const { clock, el, ctx } = h;
+  clock.play();
+  frames(h, 1);
+  clock.setRate(2);
+  const a = frames(h, 0.1);
+  clock.setRate(4);
+  assert.equal(el.playbackRate, 4);
+  assert.equal(clock.path, 'buffer');
+  const b = frames(h, 2);
+  assert.ok(
+    [...a.heard, ...b.heard].every((n) => n === 1),
+    `${b.heard}`,
+  );
+  smooth([...a.times, ...b.times], 4, '2x then 4x');
+  assert.equal(clock.path, 'element');
+  close(b.times[b.times.length - 1] - b.times[b.times.length - 2], FRAME * 4, 1e-6);
+  assert.ok(Math.abs(clock.time - heard(el, ctx)) <= DRIFT_S);
+  clock.dispose();
+});
+
+test('AudioClock: pause and seek during a hand-over to the element', async () => {
+  // Pause: the time heard from the buffer; nothing sounds; play goes on from there on the element.
+  {
+    const h = await rig();
+    const { clock, el, ctx } = h;
+    clock.play();
+    frames(h, 1);
+    clock.setRate(2);
+    frames(h, 0.1);
+    const heardNow = heardBuffer(ctx);
+    clock.pause();
+    close(clock.time, heardNow, 1e-9);
+    assert.equal(el.paused, true);
+    const still = frames(h, 0.5);
+    assert.ok(still.heard.every((n) => n === 0));
+    assert.ok(still.times.every((t) => t === clock.time));
+    clock.play();
+    assert.equal(clock.path, 'element');
+    assert.equal(ctx.elementGain().valueAt(ctx.currentTime), 1);
+    close(el.seeks[el.seeks.length - 1], heardNow, 1e-9);
+    const on = frames(h, 1);
+    assert.ok(on.times.every((t) => t >= heardNow - 1e-9));
+    close(clock.time, heard(el, ctx), 1e-6);
+    clock.dispose();
+  }
+  // Seek: the element from the target, heard; the buffer stops.
+  {
+    const h = await rig();
+    const { clock, el, ctx } = h;
+    clock.play();
+    frames(h, 1);
+    clock.setRate(2);
+    frames(h, 0.1);
+    clock.seek(12);
+    assert.equal(clock.path, 'element');
+    assert.equal(ctx.playingBuffers().length, 0);
+    assert.equal(el.seeks[el.seeks.length - 1], 12);
+    assert.equal(clock.time, 12);
+    const on = frames(h, 1);
+    assert.ok(on.heard.every((n) => n <= 1));
+    assert.ok(on.times.every((t) => t >= 12));
+    close(clock.time, heard(el, ctx), 1e-6);
+    clock.dispose();
+  }
+});
+
+test('AudioClock: a pause from outside during a hand-over to the element pauses the clock where the buffer was heard', async () => {
+  const h = await rig();
+  const { clock, el, ctx } = h;
+  clock.play();
+  frames(h, 1);
+  clock.setRate(2);
+  frames(h, 0.03);
+  el.pause(); // not through the clock
+  const heardNow = heardBuffer(ctx);
+  await tick();
+  assert.equal(clock.playing, false);
+  close(clock.time, heardNow, 1e-9);
+  assert.equal(ctx.playingBuffers().length, 0);
+  clock.dispose();
+});
+
+test('AudioClock: no hand-over to the element near the song end, nor after the buffer has played its last sample', async () => {
+  // Within HANDOVER_END_S of the end the buffer plays the song out at 1x.
+  {
+    const h = await rig();
+    const { clock, el, ctx } = h;
+    clock.seek(30 - HANDOVER_END_S + 0.1);
+    clock.play();
+    frames(h, 0.05);
+    clock.setRate(2);
+    assert.equal(el.paused, true);
+    assert.equal(el.seeks.length, 0);
+    const src = ctx.playingBuffers()[0];
+    const out = frames(h, 0.5);
+    src.onended?.();
+    frames(h, 0.5);
+    assert.ok(out.heard.every((n) => n === 1));
+    assert.equal(clock.playing, false);
+    assert.equal(clock.time, 30);
+    assert.equal(el.paused, true);
+    clock.dispose();
+  }
+  // The element made and left at its end before; the buffer has rendered its
+  // last sample but the end is not heard yet: the element does not start
+  // again from the top.
+  {
+    const h = await rig();
+    const { clock, el, ctx } = h;
+    clock.setRate(2);
+    clock.setRate(1);
+    el.currentTime = 30; // as a run on the element that reached the end leaves it
+    const seeks = el.seeks.length;
+    clock.seek(29.9);
+    clock.play();
+    const src = ctx.playingBuffers()[0];
+    frames(h, 0.1);
+    src.onended?.(); // rendered to the end; heard the output lag later
+    assert.equal(clock.playing, true);
+    clock.setRate(2);
+    assert.equal(el.paused, true, 'the element is not played');
+    assert.equal(el.seeks.length, seeks);
+    frames(h, 0.5);
+    assert.equal(el.paused, true);
+    assert.equal(clock.playing, false);
+    assert.equal(clock.time, 30);
+    clock.dispose();
+  }
+});
+
+test('AudioClock: the WAV is built a slice at a time; until it is ready the buffer plays on at 1x, then hands over', async () => {
+  // A speed change while playing.
+  {
+    const h = await rig(1, 1000); // the stand-in song is 3000 sample frames: three slices
+    const { clock, el, ctx, made } = h;
+    clock.play();
+    frames(h, 1);
+    clock.setRate(2);
+    assert.equal(made(), 0, 'one slice built; the element is not made yet');
+    assert.equal(clock.path, 'buffer');
+    assert.equal(clock.elementReady, false);
+    const a = frames(h, 0.1);
+    smooth(a.times, 1, 'building');
+    close(a.times[a.times.length - 1] - a.times[a.times.length - 2], FRAME, 1e-9);
+    await tick();
+    await tick();
+    assert.equal(made(), 1);
+    assert.equal(el.paused, false, 'the hand-over has started');
+    const b = frames(h, 1);
+    assert.ok(
+      [...a.heard, ...b.heard].every((n) => n === 1),
+      `${b.heard}`,
+    );
+    smooth([...a.times, ...b.times], 2, 'hand-over after the build');
+    assert.equal(clock.path, 'element');
+    const blob = resolveObjectURL(el.src);
+    assert.equal(blob?.size, 44 + 3000 * 2);
+    clock.dispose();
+  }
+  // Play at another speed before the WAV is ready: the buffer at 1x, then the element.
+  {
+    const h = await rig(1, 1000);
+    const { clock, ctx } = h;
+    clock.setRate(0.5);
+    clock.play();
+    assert.equal(clock.path, 'buffer');
+    assert.equal(ctx.playingBuffers().length, 1);
+    await tick();
+    await tick();
+    const b = frames(h, 2);
+    assert.ok(b.heard.every((n) => n === 1));
+    assert.equal(clock.path, 'element');
+    clock.dispose();
+  }
+  // Dispose or a new load mid-build: no element is made.
+  {
+    const h = await rig(1, 1000);
+    h.clock.setRate(2);
+    h.clock.dispose();
+    await tick();
+    await tick();
+    assert.equal(h.made(), 0);
+    const h2 = await rig(1, 1000);
+    h2.clock.setRate(2);
+    await h2.clock.load(new Blob([new Uint8Array(16)]));
+    assert.equal(h2.made(), 0, 'the load starts a build of its own');
+    await tick();
+    await tick();
+    assert.equal(h2.made(), 1);
+    h2.clock.dispose();
+  }
+});
+
+test('AudioClock: a refused play at the hand-over to the element pauses the clock where it was', async () => {
+  const { clock, el, ctx, run } = await rig();
+  clock.play();
+  run(1);
+  el.refuse = true;
+  clock.setRate(2);
+  await tick();
+  assert.equal(clock.playing, false);
+  assert.equal(ctx.playingBuffers().length, 0);
+  const at = clock.time;
+  assert.ok(at > 0.9 && at < 1.01, `${at}`);
+  run(1);
+  assert.equal(clock.time, at);
+  clock.dispose();
+});
+
+test('AudioClock: a session at 1x holds the song once: no element and no WAV until another speed is chosen', async () => {
+  const urls: Blob[] = [];
+  const create = URL.createObjectURL;
+  URL.createObjectURL = (b: Blob): string => {
+    urls.push(b);
+    return create(b);
+  };
+  try {
+    const { clock, el, ctx, run, made } = await rig();
+    clock.play();
+    run(1);
+    clock.seek(10);
+    run(1);
+    clock.pause();
+    clock.play();
+    run(1);
+    assert.equal(made(), 0);
+    assert.equal(urls.length, 0, 'no WAV made');
+    assert.equal(el.src, '');
+    // Every buffer source plays the one decoded buffer.
+    const decoded = ctx.decoded[ctx.decoded.length - 1];
+    assert.ok(ctx.bufferSources.slice(-3).every((s) => s.buffer === decoded));
+    // A speed other than 1x makes the element and its WAV, once, paused or not.
+    clock.pause();
+    clock.setRate(2);
+    clock.setRate(1);
+    clock.setRate(4);
+    assert.equal(made(), 1);
+    assert.equal(urls.length, 1);
+    assert.equal(urls[0].size, 44 + 3000 * 2);
+    clock.dispose();
+  } finally {
+    URL.createObjectURL = create;
+  }
 });
