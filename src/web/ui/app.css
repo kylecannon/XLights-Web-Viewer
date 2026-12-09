@@ -75,7 +75,8 @@ html.xlwv-idle * {
   background: rgba(255, 255, 255, 0.13);
 }
 
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled='true'] {
   opacity: 0.4;
   cursor: default;
 }
@@ -708,6 +709,57 @@ html.xlwv-idle * {
 .drawer-empty {
   color: var(--muted);
   padding: 8px 0;
+}
+
+/* ------------------------------------------------------------ scene drawer */
+
+.scene-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.scene-list {
+  margin-top: 6px;
+}
+
+.scene-row {
+  padding: 12px 0 10px;
+  border-bottom: 1px solid var(--glass-line);
+}
+
+.scene-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.scene-label {
+  font-weight: 600;
+}
+
+.scene-value {
+  color: var(--filament);
+  font-variant-numeric: tabular-nums;
+}
+
+.scene-range {
+  display: block;
+  width: 100%;
+  margin: 8px 0 2px;
+  accent-color: var(--filament);
+  cursor: pointer;
+}
+
+.scene-hint {
+  font-size: 13px;
+  color: var(--faint);
+}
+
+.scene-actions {
+  margin-top: 14px;
 }
 
 .models {

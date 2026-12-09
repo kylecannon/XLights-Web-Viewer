@@ -1,15 +1,17 @@
 // The controls over the canvas: transport, timeline, camera menu, look
-// toggle, and the models and status drawers.
+// toggle, and the models, scene and status drawers.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import type { TimingMark } from '../../core/timing.ts';
 import { msOf, sectionIndexAt } from '../../core/timing.ts';
 import type { Look, ModelInfo, PlayerState } from '../types.ts';
+import { DEFAULT_SCENE, SCENE_CONTROLS, sameScene } from '../scene.ts';
+import type { SceneSettings } from '../scene.ts';
 import { clock } from './format.ts';
 import { Timeline } from './Timeline.tsx';
 
-export type Panel = 'none' | 'camera' | 'models' | 'status' | 'sequences';
+export type Panel = 'none' | 'camera' | 'models' | 'scene' | 'status' | 'sequences';
 export const FREE_CAMERA = 'Free';
 
 // ------------------------------------------------------------------ icons
@@ -229,6 +231,93 @@ function ModelsDrawer({ models, selected, onPick, onClose }: { models: ModelInfo
   );
 }
 
+function SceneDrawer({
+  scene,
+  look,
+  onScene,
+  onLook,
+  onClose,
+}: {
+  scene: SceneSettings;
+  look: Look;
+  onScene(changes: Partial<SceneSettings>): void;
+  onLook(look: Look): void;
+  onClose(): void;
+}) {
+  const isDefault = sameScene(scene, DEFAULT_SCENE);
+  const firstSlider = useRef<HTMLInputElement>(null);
+  // Switch to Cinematic leaves the page once pressed: keep keyboard focus in
+  // the drawer, on the first slider.
+  const switchToCinematic = (): void => {
+    onLook('cinematic');
+    requestAnimationFrame(() => firstSlider.current?.focus({ preventScroll: true }));
+  };
+  return (
+    <Drawer title="Scene" onClose={onClose}>
+      {look === 'cinematic' ? (
+        <p className="drawer-note">These settings change the Cinematic look and are kept for every sequence.</p>
+      ) : (
+        <div className="scene-note">
+          <p className="drawer-note">These settings change the Cinematic look. The xLights look draws exactly what xLights does and has none.</p>
+          <button type="button" className="btn" onClick={switchToCinematic}>
+            Switch to Cinematic
+          </button>
+        </div>
+      )}
+      <ul className="scene-list">
+        {SCENE_CONTROLS.map((c, i) => {
+          const id = `scene-${c.key}`;
+          const v = scene[c.key];
+          return (
+            <li key={c.key} className="scene-row">
+              <div className="scene-head">
+                <label className="scene-label" htmlFor={id}>
+                  {c.label}
+                </label>
+                <output className="scene-value" htmlFor={id}>
+                  {c.format(v)}
+                </output>
+              </div>
+              <input
+                ref={i === 0 ? firstSlider : undefined}
+                id={id}
+                className="scene-range"
+                type="range"
+                min={c.min}
+                max={c.max}
+                step={c.step}
+                value={v}
+                aria-valuetext={c.format(v)}
+                aria-describedby={`${id}-hint`}
+                onChange={(e) => onScene({ [c.key]: Number(e.currentTarget.value) })}
+                onDoubleClick={() => onScene({ [c.key]: DEFAULT_SCENE[c.key] })}
+              />
+              <p className="scene-hint" id={`${id}-hint`}>
+                {c.hint}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="scene-actions">
+        {/* aria-disabled, not disabled: a disabled button drops keyboard focus
+            the moment pressing it brings the defaults back. */}
+        <button
+          type="button"
+          className="btn"
+          aria-disabled={isDefault}
+          onClick={() => {
+            if (!isDefault) onScene(DEFAULT_SCENE);
+          }}
+        >
+          Reset to defaults
+        </button>
+        <p className="drawer-note">Double-click a slider to reset just that one.</p>
+      </div>
+    </Drawer>
+  );
+}
+
 function StatusList({ title, items, empty }: { title: string; items: { text: string; reason?: string }[]; empty?: string }) {
   if (items.length === 0 && empty === undefined) return null;
   return (
@@ -294,6 +383,7 @@ export interface PlayerChromeProps {
   onScrubbing(active: boolean): void;
   onCamera(name: string | null): void; // null: Free
   onLook(look: Look): void;
+  onScene(changes: Partial<SceneSettings>): void;
   onPickModel(name: string): void;
   onHover(inside: boolean): void;
 }
@@ -369,6 +459,9 @@ export function PlayerChrome(p: PlayerChromeProps) {
             <button type="button" className="btn chip" aria-expanded={p.panel === 'models'} onClick={() => toggle('models')}>
               Models <span className="chip-count">{p.models.length}</span>
             </button>
+            <button type="button" className="btn chip" aria-expanded={p.panel === 'scene'} onClick={() => toggle('scene')}>
+              Scene
+            </button>
             <button
               type="button"
               className={skippedCount > 0 ? 'btn chip has-notice' : 'btn chip'}
@@ -389,6 +482,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
       </div>
 
       {p.panel === 'models' && <ModelsDrawer models={p.models} selected={s.selectedModel} onPick={p.onPickModel} onClose={() => p.onPanel('none')} />}
+      {p.panel === 'scene' && <SceneDrawer scene={s.scene} look={s.look} onScene={p.onScene} onLook={p.onLook} onClose={() => p.onPanel('none')} />}
       {p.panel === 'status' && <StatusDrawer state={s} onClose={() => p.onPanel('none')} />}
     </>
   );

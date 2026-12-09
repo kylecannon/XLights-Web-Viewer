@@ -28,15 +28,15 @@ export interface CinematicOptions extends GlowOptions, ToneOptions {
 }
 
 export const DEFAULT_CINEMATIC: CinematicOptions = {
-  coreGain: 10,
-  haloGain: 1.0,
-  haloScale: 6,
+  coreGain: 6,
+  haloGain: 0.35,
+  haloScale: 4,
   minCorePx: 1.1,
   minEnergy: 0.3,
   haloMaxK: 6,
   glass: [0.012, 0.012, 0.014],
   exposure: 1.0,
-  bloomStrength: 0.18,
+  bloomStrength: 0.05,
   vignette: 0.25,
   ambient: 0.12,
   ambientTint: [0.75, 0.85, 1.0],

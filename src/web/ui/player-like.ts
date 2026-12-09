@@ -11,6 +11,7 @@
 
 import type { TimingTrack } from '../../core/timing.ts';
 import type { Look, ModelInfo, PlayerState, ShowInputs } from '../types.ts';
+import type { SceneSettings } from '../scene.ts';
 
 export interface PlayerLike {
   getState(): PlayerState;
@@ -21,6 +22,7 @@ export interface PlayerLike {
   seek(seconds: number): void;
   setCamera(name: string): void;
   setLook(look: Look): void;
+  setScene(changes: Partial<SceneSettings>): void;
   models(): ModelInfo[];
   select(name?: string): void;
   flyTo(modelName: string): void;

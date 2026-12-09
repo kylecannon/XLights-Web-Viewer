@@ -53,6 +53,8 @@ function isTyping(t: EventTarget | null): boolean {
   return false;
 }
 
+const SLIDER_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+
 function hasFiles(e: DragEvent): boolean {
   return !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
 }
@@ -142,6 +144,9 @@ export function App(deps: AppDeps) {
     if (isTyping(e.target) || !hasShow) return;
     const t = e.target instanceof HTMLElement ? e.target : null;
     if (t?.closest('[role="menu"]')) return; // the menu handles its own keys
+    // A focused slider (the Scene panel) moves with the arrows, Home, End and
+    // the page keys; they must not seek too.
+    if (t instanceof HTMLInputElement && t.type === 'range' && SLIDER_KEYS.has(e.key)) return;
     const key = e.key;
     if (key === ' ' || key === 'Spacebar') {
       if (t && t.tagName === 'BUTTON') {
@@ -306,6 +311,7 @@ export function App(deps: AppDeps) {
           onScrubbing={setScrubbing}
           onCamera={chooseCamera}
           onLook={setLook}
+          onScene={(changes) => player.setScene(changes)}
           onPickModel={pickModel}
           onHover={setHoverChrome}
         />

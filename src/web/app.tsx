@@ -12,6 +12,7 @@
 //   catalogue() the open folder's sequence count and song matches
 
 import { Player } from './player.ts';
+import { browserSceneStore, loadScene, saveScene, SCENE_STORAGE_KEY } from './scene.ts';
 import { mountApp } from './ui/mount.tsx';
 import type { CatalogueEntry } from './ui/player-like.ts';
 import { canPickFolder, catalogueShow, fromFileInput, openSequence, openShowRoute, pickShowFolder, takeDrop } from './sources/index.ts';
@@ -31,6 +32,28 @@ try {
   throw err;
 }
 const player = created;
+
+// The Scene panel's settings last from visit to visit in this browser, and a
+// change in one tab reaches the others (the storage event), so a tab never
+// saves over another's newer settings with its stale copy.
+const sceneStore = browserSceneStore();
+player.setScene(loadScene(sceneStore));
+let savedScene = player.getState().scene;
+let applyingStored = false;
+player.subscribe((s) => {
+  if (s.scene === savedScene) return;
+  savedScene = s.scene;
+  if (!applyingStored) saveScene(sceneStore, s.scene);
+});
+window.addEventListener('storage', (e) => {
+  if (e.key !== SCENE_STORAGE_KEY && e.key !== null) return; // null: storage cleared
+  applyingStored = true;
+  try {
+    player.setScene(loadScene(sceneStore));
+  } finally {
+    applyingStored = false;
+  }
+});
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);

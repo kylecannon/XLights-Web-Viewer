@@ -10,6 +10,8 @@ import type { TimingMark, TimingTrack } from '../../core/timing.ts';
 import { msOf } from '../../core/timing.ts';
 import type { Look, ModelInfo, PlayerState, ShowInputs } from '../types.ts';
 import type { PlayerLike } from './player-like.ts';
+import { cleanScene, DEFAULT_SCENE, sameScene } from '../scene.ts';
+import type { SceneSettings } from '../scene.ts';
 
 const TIME_NOTIFY_MS = 100;
 
@@ -101,6 +103,7 @@ export class FakePlayer implements PlayerLike {
       stepMs: 0,
       playing: false,
       look: 'cinematic',
+      scene: { ...DEFAULT_SCENE },
       cameraName: 'Default',
       cameraMoved: false,
       cameras: ['Default'],
@@ -257,6 +260,13 @@ export class FakePlayer implements PlayerLike {
     this.calls.push(`setLook ${look}`);
     if (look === this.snapshot.look) return;
     this.update({ look });
+  }
+
+  setScene(changes: Partial<SceneSettings>): void {
+    this.calls.push(`setScene ${JSON.stringify(changes)}`);
+    const scene = cleanScene(changes, this.snapshot.scene);
+    if (sameScene(scene, this.snapshot.scene)) return;
+    this.update({ scene });
   }
 
   models(): ModelInfo[] {

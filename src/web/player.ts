@@ -37,6 +37,8 @@ import type { Clock } from './audio.ts';
 import { AudioClock, TailClock, TimerClock } from './audio.ts';
 import { FrameCache } from './frames.ts';
 import type { FileResolver, Look, LookRenderer, ModelInfo, PlayerState, ShowInputs, ShowReport } from './types.ts';
+import { cleanScene, DEFAULT_SCENE, sameScene } from './scene.ts';
+import type { SceneSettings } from './scene.ts';
 
 // Time and frame reach subscribers at most this often.
 const TIME_NOTIFY_MS = 100;
@@ -204,6 +206,7 @@ export class Player {
       stepMs: 0,
       playing: false,
       look: DEFAULT_LOOK,
+      scene: { ...DEFAULT_SCENE },
       cameraName: this.cameraList[this.cameraIndex].name,
       cameraMoved: false,
       cameras: this.cameraList.map((c) => c.name),
@@ -516,6 +519,16 @@ export class Player {
     this.lookNotesRead = false;
     this.dirty = true;
     this.update({ look });
+  }
+
+  // Changes the cinematic look's settings; each value is clamped to its slider's
+  // range. Redraws at once, also while paused.
+  setScene(changes: Partial<SceneSettings>): void {
+    const scene = cleanScene(changes, this.snapshot.scene);
+    if (sameScene(scene, this.snapshot.scene)) return;
+    this.rendererImpl.setCinematicOptions(scene);
+    this.dirty = true;
+    this.update({ scene });
   }
 
   models(): ModelInfo[] {

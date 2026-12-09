@@ -97,8 +97,16 @@ a layout with none gets a camera framing every drawn model. The bar has
 play/pause, previous/next section, the timeline (sections as labelled bands,
 beat ticks; click or drag to seek), the look toggle (Cinematic, or xLights for
 what xLights' 3D preview draws), the camera menu, the Models drawer (pick a
-model to fly to it), the Status drawer (skipped models, models whose channels
-the sequence does not store, notes) and, for a folder, the sequence list.
+model to fly to it), the Scene drawer, the Status drawer (skipped models,
+models whose channels the sequence does not store, notes) and, for a folder,
+the sequence list.
+
+The Scene drawer tunes the cinematic look: glow, bulb halo, halo size, bulb
+brightness, exposure, house light, light spill and vignette. The settings apply
+to every sequence and are kept in this browser's local storage
+(`xlwv.scene.v1`), shared by its open tabs; Reset, or every slider back at its
+default, removes the saved copy. Double-click a slider to reset it alone. The
+xLights look has no settings.
 
 Mouse: left drag rotates, right or middle drag pans, the wheel zooms, as in the
 xLights preview. A press becomes a drag after 4 px. Double-click a model to
@@ -109,7 +117,9 @@ double-click.
 
 Keys: Space play/pause, Left/Right 5 s, Shift+Left/Right previous/next
 section, Home/End, C next camera, L look, F fly to the selected model, Esc
-closes a menu or drawer, else flies back to the camera.
+closes a menu or drawer, else flies back to the camera. While a Scene slider
+has focus, the arrows, Home/End and Page Up/Down move the slider instead of
+seeking; the other keys still act on the player.
 
 The frame shown is `floor(time * 1000 / stepMs)`, clamped to the sequence.
 `window.__xlwv` exposes the player, its state, the clock time and frame on
