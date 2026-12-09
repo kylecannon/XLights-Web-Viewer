@@ -10,8 +10,10 @@
 //
 // Keys (not while typing in a field): Space play/pause, Left/Right 5 s,
 // Shift+Left/Right previous/next section, Home/End, C next camera, L look,
-// F fly to the picked model, R record / stop recording, Esc closes a menu or
-// drawer, else resets the view.
+// F fly to the selected model, / open the Models drawer and its filter,
+// R record / stop recording, Esc closes a menu or drawer, else resets the view.
+// A focused slider, or anything inside [data-own-keys] (the models list), keeps
+// the arrows, Home, End and the page keys to itself.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { msOf, nextSectionStart, prevSectionStart } from '../../core/timing.ts';
@@ -120,6 +122,20 @@ export function App(deps: AppDeps) {
     player.resetView();
     setFree(false);
   };
+  const clearSelection = (): void => player.select(undefined);
+  // "/": the Models drawer, open, with its filter focused. The effect runs after
+  // the drawer's own (which focuses the drawer), so the filter keeps focus. The
+  // filter sits above the scrolling list; preventScroll keeps the selected row
+  // the drawer just scrolled to in view.
+  const filterRef = useRef<HTMLInputElement>(null);
+  const [filterWanted, setFilterWanted] = useState(0);
+  useEffect(() => {
+    if (filterWanted > 0) filterRef.current?.focus({ preventScroll: true });
+  }, [filterWanted]);
+  const openFilter = (): void => {
+    setPanel('models');
+    setFilterWanted((n) => n + 1);
+  };
   const toggleRecording = (): void => {
     if (s.recording.active) player.stopRecording();
     else if (s.recording.unavailable === undefined) player.startRecording();
@@ -153,7 +169,15 @@ export function App(deps: AppDeps) {
     // A focused slider (the Scene panel) moves with the arrows, Home, End and
     // the page keys; they must not seek too.
     if (t instanceof HTMLInputElement && t.type === 'range' && SLIDER_KEYS.has(e.key)) return;
+    // The models list moves through its rows with them.
+    if (t?.closest('[data-own-keys]') && SLIDER_KEYS.has(e.key)) return;
     const key = e.key;
+    // Before the Shift check: "/" is a shifted key on some layouts.
+    if (key === '/') {
+      e.preventDefault();
+      openFilter();
+      return;
+    }
     if (key === ' ' || key === 'Spacebar') {
       if (t && t.tagName === 'BUTTON') {
         if (lastInput.current === 'keyboard') return;
@@ -327,6 +351,9 @@ export function App(deps: AppDeps) {
           onLook={setLook}
           onScene={(changes) => player.setScene(changes)}
           onPickModel={pickModel}
+          onClearSelection={clearSelection}
+          onResetView={resetView}
+          filterRef={filterRef}
           onHover={setHoverChrome}
         />
       )}

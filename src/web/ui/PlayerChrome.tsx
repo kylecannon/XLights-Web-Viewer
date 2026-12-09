@@ -1,14 +1,16 @@
 // The controls over the canvas: transport, record, timeline, camera menu, look
-// toggle, and the models, scene and status drawers.
+// toggle, the selected model's bar, and the models, scene and status drawers.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
 import type { TimingMark } from '../../core/timing.ts';
 import { msOf, sectionIndexAt } from '../../core/timing.ts';
 import type { Look, ModelInfo, PlayerState } from '../types.ts';
-import { DEFAULT_SCENE, SCENE_CONTROLS, sameScene } from '../scene.ts';
+import { browserSceneStore, DEFAULT_SCENE, SCENE_CONTROLS, sameScene } from '../scene.ts';
 import type { SceneSettings } from '../scene.ts';
 import { clock } from './format.ts';
+import { filterModels, groupModels, isGroupOpen, loadModelListPrefs, revealGroup, saveModelListPrefs } from './model-list.ts';
+import type { ModelListPrefs, ModelSort } from './model-list.ts';
 import { Timeline } from './Timeline.tsx';
 
 export type Panel = 'none' | 'camera' | 'models' | 'scene' | 'status' | 'sequences';
@@ -196,10 +198,14 @@ function LookToggle({ look, onLook }: { look: Look; onLook(l: Look): void }) {
 
 // ------------------------------------------------------------------ drawers
 
-function Drawer({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
+// top: kept above the scrolling body, always in view (the Models filter).
+function Drawer({ title, onClose, top, children }: { title: string; onClose(): void; top?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
+  // Focus comes into the drawer, unless it is already inside (the / key puts
+  // it on the Models filter; React's dev mode runs this effect twice).
   useEffect(() => {
-    ref.current?.focus({ preventScroll: true });
+    const el = ref.current;
+    if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
   }, []);
   return (
     <aside
@@ -221,54 +227,328 @@ function Drawer({ title, onClose, children }: { title: string; onClose(): void; 
           Close
         </button>
       </header>
+      {top !== undefined && <div className="drawer-top">{top}</div>}
       <div className="drawer-body">{children}</div>
     </aside>
   );
 }
 
-function ModelsDrawer({ models, selected, onPick, onClose }: { models: ModelInfo[]; selected?: string; onPick(name: string): void; onClose(): void }) {
+const CHEVRON = 'M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z';
+const CROSS = 'M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6 10.6 12 5 6.4z';
+
+const SORT_OPTIONS: { value: ModelSort; text: string }[] = [
+  { value: 'name', text: 'Name' },
+  { value: 'nodes', text: 'Nodes' },
+];
+
+function nodes(n: number): string {
+  return `${n} ${n === 1 ? 'node' : 'nodes'}`;
+}
+
+interface ModelsDrawerProps {
+  models: ModelInfo[];
+  selected?: string;
+  canReset: boolean; // the view is off the chosen camera
+  filterRef: RefObject<HTMLInputElement | null>;
+  onPick(name: string): void; // selects and flies to it
+  onResetView(): void;
+  onClose(): void;
+}
+
+// The models, filtered by name and type, grouped by type under headers that
+// fold, sorted by name (natural order) or node count. The sort and the folded
+// groups are kept between visits (model-list.ts). A typed filter shows every
+// group with a match, and the selected model's group shows even when folded,
+// without changing what is kept.
+//
+// Keys: in the filter, Down and Up pick the next and previous model shown and
+// Enter picks the highlighted (selected) model or the first one shown. On a
+// model, Down, Up, Home and End move and pick; on a group header, Right and
+// Left open and fold it. None of them reach the timeline.
+function ModelsDrawer({ models, selected, canReset, filterRef, onPick, onResetView, onClose }: ModelsDrawerProps) {
   const [q, setQ] = useState('');
-  const shown = useMemo(() => {
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return models.filter((m) => words.every((w) => `${m.name} ${m.displayAs}`.toLowerCase().includes(w)));
-  }, [models, q]);
-  return (
-    <Drawer title="Models" onClose={onClose}>
+  const [prefs, setPrefs] = useState<ModelListPrefs>(() => loadModelListPrefs(browserSceneStore()));
+  // Groups folded while a filter is typed; forgotten when the filter changes.
+  const [filterFolded, setFilterFolded] = useState<ReadonlySet<string>>(() => new Set());
+  const selectedType = selected === undefined ? undefined : models.find((m) => m.name === selected)?.displayAs;
+  // The groups opened for a selection while the drawer is open, shown even
+  // when folded until folded again by hand (model-list.ts isGroupOpen).
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => revealGroup(new Set(), selectedType));
+  const listRef = useRef<HTMLDivElement>(null);
+  const id = useId();
+
+  useEffect(() => {
+    setRevealed((r) => revealGroup(r, selectedType));
+  }, [selected, selectedType]);
+
+  const savedPrefs = useRef(prefs);
+  useEffect(() => {
+    if (savedPrefs.current === prefs) return;
+    savedPrefs.current = prefs;
+    saveModelListPrefs(browserSceneStore(), prefs);
+  }, [prefs]);
+
+  const filtering = q.trim() !== '';
+  const groups = useMemo(() => groupModels(filterModels(models, q), prefs.sort), [models, q, prefs.sort]);
+  const folded = useMemo(() => new Set(prefs.collapsed), [prefs.collapsed]);
+  const isOpen = (type: string): boolean => isGroupOpen(type, { filtering, folded, filterFolded, revealed });
+  const rows = groups.flatMap((g) => (isOpen(g.type) ? g.models : []));
+  const at = rows.findIndex((m) => m.name === selected);
+
+  const setOpen = (type: string, open: boolean): void => {
+    if (!open && revealed.has(type)) {
+      setRevealed((r) => {
+        const n = new Set(r);
+        n.delete(type);
+        return n;
+      });
+    }
+    if (filtering) {
+      setFilterFolded((s) => {
+        const n = new Set(s);
+        if (open) n.delete(type);
+        else n.add(type);
+        return n;
+      });
+    } else {
+      setPrefs((p) => ({ ...p, collapsed: open ? p.collapsed.filter((t) => t !== type) : p.collapsed.includes(type) ? p.collapsed : [...p.collapsed, type] }));
+    }
+  };
+
+  // The selected model's row, kept in view when the drawer opens and when the
+  // selection changes.
+  const selectedShown = at >= 0;
+  useEffect(() => {
+    if (!selectedShown) return;
+    listRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [selected, selectedShown]);
+
+  const onFilterKey = (e: ReactKeyboardEvent<HTMLInputElement>): void => {
+    // Text being composed (IME) and the field's own caret shortcuts are the input's.
+    if (e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Escape' && q !== '') {
+      e.preventDefault();
+      e.stopPropagation();
+      setQ('');
+      setFilterFolded(new Set());
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (rows.length === 0) return;
+      let next: number;
+      if (e.key === 'ArrowDown') next = at < 0 ? 0 : Math.min(at + 1, rows.length - 1);
+      else next = at < 0 ? rows.length - 1 : Math.max(at - 1, 0);
+      if (next !== at) onPick(rows[next].name);
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const m = at >= 0 ? rows[at] : rows[0];
+      if (m) onPick(m.name);
+    }
+  };
+
+  const onListKey = (e: ReactKeyboardEvent<HTMLDivElement>): void => {
+    const list = listRef.current;
+    const t = e.target;
+    if (!list || !(t instanceof HTMLElement) || e.altKey || e.ctrlKey || e.metaKey) return;
+    const head = t.closest<HTMLElement>('[data-group]');
+    if (head && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+      e.preventDefault();
+      const type = head.dataset.group ?? '';
+      setOpen(type, e.key === 'ArrowRight');
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const buttons = Array.from(list.querySelectorAll<HTMLButtonElement>('button[data-model]'));
+    if (buttons.length === 0) return;
+    let next: HTMLButtonElement | undefined;
+    if (e.key === 'Home') next = buttons[0];
+    else if (e.key === 'End') next = buttons[buttons.length - 1];
+    else {
+      const i = buttons.indexOf(t as HTMLButtonElement);
+      const down = e.key === 'ArrowDown';
+      if (i >= 0) next = buttons[down ? Math.min(i + 1, buttons.length - 1) : Math.max(i - 1, 0)];
+      else if (down) next = buttons.find((b) => t.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      else next = buttons.findLast((b) => t.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING);
+    }
+    if (!next || next === t) return;
+    next.focus();
+    const name = next.dataset.model;
+    if (name !== undefined && name !== selected) onPick(name);
+  };
+
+  // The filter and the tools sit above the scrolling list, so focusing the
+  // filter (the / key) never scrolls the selected row out of view.
+  const top = (
+    <>
       <input
+        ref={filterRef}
         className="drawer-search"
         type="search"
-        placeholder="Filter models"
+        placeholder="Filter models (/)"
         aria-label="Filter models"
+        aria-keyshortcuts="/"
+        aria-controls={`${id}-list`}
         value={q}
-        onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && q !== '') {
-            e.preventDefault();
-            e.stopPropagation();
-            setQ('');
-          }
+        onChange={(e) => {
+          setQ(e.target.value);
+          setFilterFolded(new Set());
         }}
+        onKeyDown={onFilterKey}
       />
-      <p className="drawer-note">Pick a model to fly to it. F flies to the picked model again, Esc goes back to the camera.</p>
-      <ul className="models">
-        {shown.map((m) => (
-          <li key={m.name}>
-            <button
-              type="button"
-              className={m.name === selected ? 'model is-selected' : 'model'}
-              aria-current={m.name === selected ? 'true' : undefined}
-              onClick={() => onPick(m.name)}
-            >
-              <span className="model-name">{m.name}</span>
-              <span className="model-meta">
-                {m.displayAs}, {m.nodeCount} {m.nodeCount === 1 ? 'node' : 'nodes'}
-              </span>
+      <div className="models-tools">
+        <div className="seg seg-small" role="group" aria-label="Sort models by">
+          {SORT_OPTIONS.map((o) => (
+            <button key={o.value} type="button" className="seg-btn" aria-pressed={prefs.sort === o.value} onClick={() => setPrefs((p) => ({ ...p, sort: o.value }))}>
+              {o.text}
             </button>
-          </li>
-        ))}
-        {shown.length === 0 && <li className="drawer-empty">{models.length === 0 ? 'No models are drawn.' : 'No model matches.'}</li>}
-      </ul>
+          ))}
+        </div>
+        {/* aria-disabled, not disabled: pressing it must not drop keyboard focus. */}
+        <button
+          type="button"
+          className="btn btn-small"
+          aria-disabled={!canReset}
+          title="Fly back to the chosen camera (Esc with the drawer closed)"
+          onClick={() => {
+            if (canReset) onResetView();
+          }}
+        >
+          Back to camera
+        </button>
+      </div>
+    </>
+  );
+
+  return (
+    <Drawer title="Models" onClose={onClose} top={top}>
+      <p className="drawer-note">
+        Pick a model, or double-click one in the scene, to select it and fly to it. / jumps to the filter; the arrows and Enter pick from the list. F flies to the selected model again.
+      </p>
+      <p className="sr-only" aria-live="polite">
+        {selected !== undefined ? `${selected} selected` : ''}
+      </p>
+      <div ref={listRef} id={`${id}-list`} className="models" data-own-keys="" onKeyDown={onListKey}>
+        {groups.map((g, gi) => {
+          const open = isOpen(g.type);
+          const listId = `${id}-g${gi}`;
+          return (
+            <section key={g.type} className="model-group">
+              <h3 className="model-group-head">
+                <button type="button" className="model-group-toggle" data-group={g.type} aria-expanded={open} aria-controls={listId} onClick={() => setOpen(g.type, !open)}>
+                  <Icon d={CHEVRON} />
+                  <span className="model-group-type">{g.type}</span>
+                  <span className="model-group-count" aria-label={`${g.models.length} ${g.models.length === 1 ? 'model' : 'models'}`}>
+                    {g.models.length}
+                  </span>
+                </button>
+              </h3>
+              {open && (
+                <ul id={listId} className="model-group-list">
+                  {g.models.map((m) => (
+                    <li key={m.name}>
+                      <button
+                        type="button"
+                        data-model={m.name}
+                        className={m.name === selected ? 'model is-selected' : 'model'}
+                        aria-current={m.name === selected ? 'true' : undefined}
+                        onClick={() => onPick(m.name)}
+                      >
+                        <span className="model-name">{m.name}</span>
+                        <span className="model-meta">{nodes(m.nodeCount)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          );
+        })}
+        {groups.length === 0 && <p className="drawer-empty">{models.length === 0 ? 'No models are drawn.' : 'No model matches.'}</p>}
+      </div>
     </Drawer>
+  );
+}
+
+// ------------------------------------------------------------------ selection bar
+
+// While a model is selected: its name, Back to camera and Clear, top left under
+// the title. It hides with the rest of the chrome.
+//
+// It goes away under the pointer when Clear is clicked (or a load clears the
+// selection), and no pointerleave follows, so it takes back its hover when it
+// goes. Clear with focus in the bar hands focus to focusAfterClear first.
+function SelectionBar({
+  model,
+  hidden,
+  canReset,
+  onResetView,
+  onClear,
+  onHover,
+  focusAfterClear,
+}: {
+  model: { name: string; displayAs?: string; nodeCount?: number };
+  hidden: boolean;
+  canReset: boolean;
+  onResetView(): void;
+  onClear(): void;
+  onHover(inside: boolean): void;
+  focusAfterClear(): HTMLElement | null | undefined;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const inside = useRef(false);
+  const onHoverRef = useRef(onHover);
+  onHoverRef.current = onHover;
+  useEffect(
+    () => () => {
+      if (inside.current) {
+        inside.current = false;
+        onHoverRef.current(false);
+      }
+    },
+    [],
+  );
+  const hover = (on: boolean): void => {
+    inside.current = on;
+    onHover(on);
+  };
+  const clear = (): void => {
+    const el = ref.current;
+    if (el && el.contains(document.activeElement)) focusAfterClear()?.focus({ preventScroll: true });
+    onClear();
+  };
+  return (
+    <div
+      ref={ref}
+      className={hidden ? 'selection-bar is-hidden' : 'selection-bar'}
+      role="group"
+      aria-label="Selected model"
+      onPointerEnter={() => hover(true)}
+      onPointerLeave={() => hover(false)}
+    >
+      <span className="selection-mark" aria-hidden="true" />
+      <p className="selection-text">
+        <span className="selection-name">{model.name}</span>
+        {model.displayAs && <span className="selection-meta">{model.displayAs}</span>}
+      </p>
+      <button
+        type="button"
+        className="btn btn-small"
+        aria-disabled={!canReset}
+        title="Fly back to the chosen camera (Esc)"
+        onClick={() => {
+          if (canReset) onResetView();
+        }}
+      >
+        Back to camera
+      </button>
+      <button type="button" className="btn icon-btn selection-clear" aria-label="Clear selection" title="Clear selection" onClick={clear}>
+        <Icon d={CROSS} />
+      </button>
+    </div>
   );
 }
 
@@ -426,7 +706,11 @@ export interface PlayerChromeProps {
   onCamera(name: string | null): void; // null: Free
   onLook(look: Look): void;
   onScene(changes: Partial<SceneSettings>): void;
-  onPickModel(name: string): void;
+  onPickModel(name: string): void; // selects and flies to it
+  onClearSelection(): void;
+  onResetView(): void; // flies back to the chosen camera
+  // The Models drawer's filter, for the / key.
+  filterRef: RefObject<HTMLInputElement | null>;
   onHover(inside: boolean): void;
 }
 
@@ -437,6 +721,9 @@ export function PlayerChrome(p: PlayerChromeProps) {
   const hasSections = p.sections.length > 0;
   const toggle = (panel: Panel): void => p.onPanel(p.panel === panel ? 'none' : panel);
   const skippedCount = s.skipped.length + s.notStored.length;
+  const selected = s.selectedModel === undefined ? undefined : (p.models.find((m) => m.name === s.selectedModel) ?? { name: s.selectedModel });
+  // Where focus goes when Clear takes the selection bar away under it.
+  const modelsButton = useRef<HTMLButtonElement>(null);
 
   return (
     <>
@@ -448,6 +735,18 @@ export function PlayerChrome(p: PlayerChromeProps) {
           </p>
         )}
       </header>
+
+      {selected && (
+        <SelectionBar
+          model={selected}
+          hidden={p.hidden}
+          canReset
+          onResetView={p.onResetView}
+          onClear={p.onClearSelection}
+          onHover={p.onHover}
+          focusAfterClear={() => (p.panel === 'models' ? p.filterRef.current : modelsButton.current)}
+        />
+      )}
 
       <div
         className={p.hidden ? 'bar is-hidden' : 'bar'}
@@ -499,7 +798,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
           <div className="view-controls">
             <LookToggle look={s.look} onLook={p.onLook} />
             <CameraMenu cameras={s.cameras} current={s.cameraName} free={p.freeCamera} open={p.panel === 'camera'} onOpen={(o) => p.onPanel(o ? 'camera' : 'none')} onChoose={p.onCamera} />
-            <button type="button" className="btn chip" aria-expanded={p.panel === 'models'} onClick={() => toggle('models')}>
+            <button ref={modelsButton} type="button" className="btn chip" aria-expanded={p.panel === 'models'} onClick={() => toggle('models')}>
               Models <span className="chip-count">{p.models.length}</span>
             </button>
             <button type="button" className="btn chip" aria-expanded={p.panel === 'scene'} onClick={() => toggle('scene')}>
@@ -527,7 +826,17 @@ export function PlayerChrome(p: PlayerChromeProps) {
       {/* The bar hides while playing; the recording indicator stays. Stop comes back with the bar on any pointer move, and R works throughout. */}
       {p.hidden && s.recording.active && <RecordStatus state={s} extra="record-float" />}
 
-      {p.panel === 'models' && <ModelsDrawer models={p.models} selected={s.selectedModel} onPick={p.onPickModel} onClose={() => p.onPanel('none')} />}
+      {p.panel === 'models' && (
+        <ModelsDrawer
+          models={p.models}
+          selected={s.selectedModel}
+          canReset={p.freeCamera || s.selectedModel !== undefined}
+          filterRef={p.filterRef}
+          onPick={p.onPickModel}
+          onResetView={p.onResetView}
+          onClose={() => p.onPanel('none')}
+        />
+      )}
       {p.panel === 'scene' && <SceneDrawer scene={s.scene} look={s.look} onScene={p.onScene} onLook={p.onLook} onClose={() => p.onPanel('none')} />}
       {p.panel === 'status' && <StatusDrawer state={s} onClose={() => p.onPanel('none')} />}
     </>

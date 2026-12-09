@@ -307,7 +307,7 @@ export class FakePlayer implements PlayerLike {
 
   resetView(): void {
     this.calls.push('resetView');
-    if (this.snapshot.cameraMoved) this.update({ cameraMoved: false });
+    if (this.snapshot.cameraMoved || this.snapshot.selectedModel !== undefined) this.update({ cameraMoved: false, selectedModel: undefined });
   }
 
   timing(): TimingTrack[] {

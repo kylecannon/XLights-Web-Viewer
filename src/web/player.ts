@@ -1,9 +1,10 @@
 // The player: loads one show into a canvas and plays it. It owns the renderer,
 // the camera controller, the clock, the frame cache and the render loop, and
-// touches no DOM besides the canvas it is given (and, while recording, the
-// recorder's own detached canvas, download link and visibilitychange
-// listener: recorder.ts). Pages drive it through its methods and read it
-// through getState() / subscribe().
+// touches no DOM besides the canvas it is given, the optional outline canvas
+// laid over it (PlayerOptions.overlay: the selected model's outline, outline.ts)
+// and, while recording, the recorder's own detached canvas, download link and
+// visibilitychange listener (recorder.ts). Pages drive it through its methods
+// and read it through getState() / subscribe().
 //
 // Recording: startRecording() starts playback if paused and copies every
 // render into the recording. The recording pauses and resumes with playback
@@ -50,6 +51,15 @@ import type { StopReason } from './recorder.ts';
 import type { FileResolver, Look, LookRenderer, ModelInfo, PlayerState, RecordingState, ShowInputs, ShowReport } from './types.ts';
 import { cleanScene, DEFAULT_SCENE, sameScene } from './scene.ts';
 import type { SceneSettings } from './scene.ts';
+import { drawOutline, MAX_SEGMENTS, outlineSegments, SEGMENT_FLOATS } from './outline.ts';
+import type { OutlineCounts } from './outline.ts';
+
+export interface PlayerOptions {
+  // A 2D canvas over the WebGL one, the same size on the page and taking no
+  // pointer events, for the selected model's outline. The player sizes its
+  // drawing buffer to the WebGL canvas's and draws nothing else on it.
+  overlay?: HTMLCanvasElement;
+}
 
 // Time and frame reach subscribers at most this often.
 const TIME_NOTIFY_MS = 100;
@@ -163,6 +173,17 @@ export class Player {
   // the recording under way.
   private shownLabel = '';
   private rec: CanvasRecording | null = null;
+  // The selected model's outline: its canvas and context, the model, the
+  // segments (reused), whether anything is drawn, and whether it must be drawn
+  // again (view, size or selection changed). Kept apart from `dirty`, which
+  // would also redraw the lights and feed the recording.
+  private overlay: HTMLCanvasElement | null = null;
+  private overlay2d: CanvasRenderingContext2D | null = null;
+  private selectedInfo: ModelInfo | undefined = undefined;
+  private readonly outlineSegs = new Float64Array(MAX_SEGMENTS * SEGMENT_FLOATS);
+  private readonly outlineCounts: OutlineCounts = { edges: 0, brackets: 0 };
+  private outlineShown = false;
+  private outlineDirty = false;
 
   private view: Mat4;
   private proj: Mat4;
@@ -195,8 +216,12 @@ export class Player {
     this.resize();
   };
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, options: PlayerOptions = {}) {
     this.canvas = canvas;
+    if (options.overlay) {
+      this.overlay = options.overlay;
+      this.overlay2d = options.overlay.getContext('2d');
+    }
     this.rendererImpl = new Renderer(canvas, { look: DEFAULT_LOOK });
     canvas.addEventListener('webglcontextrestored', this.onRestored);
     this.controller = new OrbitController(this.cameraList[this.cameraIndex]);
@@ -452,6 +477,8 @@ export class Player {
     this.lookNotesRead = false;
 
     this.modelInfos = modelInfo(s);
+    this.selectedInfo = undefined;
+    this.outlineDirty = true;
     this.picker = new Picker(s.pixels);
     this.resize();
     const cams = startCameras(s.layout.cameras, this.modelInfos, { width: Math.max(1, this.canvas.width), height: Math.max(1, this.canvas.height) });
@@ -615,7 +642,11 @@ export class Player {
 
   // Flies back to the camera last chosen, undoing mouse moves and fly-tos. It
   // lands on that camera field for field.
+  // Back to the chosen camera, which also drops the pick: double-click on
+  // empty space, Esc and both Back to camera buttons come here, and each
+  // means "done with that model", so its outline and bar go too.
   resetView(): void {
+    this.select(undefined);
     this.flight.resetTo(this.cameraList[this.cameraIndex]);
   }
 
@@ -642,9 +673,14 @@ export class Player {
     return this.modelInfos.slice();
   }
 
+  // Selects a model by name, or clears the selection (undefined, or a name no
+  // model has). The selected model is outlined on the overlay, if there is one.
   select(name?: string): void {
-    const m = name === undefined ? undefined : this.modelInfos.find((x) => x.name === name)?.name;
+    const info = name === undefined ? undefined : this.modelInfos.find((x) => x.name === name);
+    const m = info?.name;
     if (m === this.snapshot.selectedModel) return;
+    this.selectedInfo = info;
+    this.outlineDirty = true;
     this.update({ selectedModel: m });
   }
 
@@ -721,12 +757,34 @@ export class Player {
   private updateView(): void {
     this.view = viewMatrix(this.controller.current());
     this.dirty = true;
+    this.outlineDirty = true;
   }
 
   private resize(): void {
     this.rendererImpl.resize();
     this.proj = projectionMatrix(this.canvas.width, this.canvas.height);
     this.dirty = true;
+    this.outlineDirty = true;
+  }
+
+  // Draws the selected model's outline with the matrices the lights are drawn
+  // with, on a drawing buffer the size of the WebGL canvas's. Clears it when
+  // nothing is selected (or the model has no lights).
+  private drawOutlineNow(): void {
+    this.outlineDirty = false;
+    const o = this.overlay;
+    const g = this.overlay2d;
+    if (!o || !g) return;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    const counts = outlineSegments(this.selectedInfo, this.view, this.proj, w, h, this.outlineSegs, this.outlineCounts);
+    const any = counts.edges + counts.brackets > 0;
+    if (!any && !this.outlineShown) return;
+    if (o.width !== w) o.width = w;
+    if (o.height !== h) o.height = h;
+    const cssWidth = this.canvas.clientWidth;
+    drawOutline(g, this.outlineSegs, counts, cssWidth > 0 ? w / cssWidth : 1);
+    this.outlineShown = any;
   }
 
   // ---------------------------------------------------------------- loop
@@ -768,6 +826,7 @@ export class Player {
       this.dirty = false;
       if (!this.lookNotesRead && show) this.addLookNotes();
     }
+    if (this.outlineDirty) this.drawOutlineNow();
   };
 
   // The look's own notes (a fallback format, no MSAA, a setup failure), known
@@ -791,6 +850,10 @@ export class Player {
     this.controller.onDoubleClick = null;
     this.controller.pointAt = null;
     this.picker = null;
+    this.selectedInfo = undefined;
+    if (this.overlay && this.overlay2d) this.overlay2d.clearRect(0, 0, this.overlay.width, this.overlay.height);
+    this.overlay = null;
+    this.overlay2d = null;
     this.controller.onChange = null;
     this.controller.detach();
     this.unloadClock();

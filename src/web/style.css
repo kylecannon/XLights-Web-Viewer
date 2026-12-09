@@ -7,12 +7,19 @@ html, body {
   overflow: hidden;
 }
 
-#view {
+#view,
+#outline {
   position: fixed;
   inset: 0;
   display: block;
   width: 100vw;
   height: 100vh;
+}
+
+/* The selected model's outline, drawn over the lights and under the
+   interface (#ui is z-index 10). The canvas underneath keeps the mouse. */
+#outline {
+  pointer-events: none;
 }
 
 /* Only when the browser cannot draw (no WebGL2). */

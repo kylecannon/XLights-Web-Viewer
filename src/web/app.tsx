@@ -21,10 +21,13 @@ import type { Catalogue, OpenedSequence, SequenceEntry, ShowFolder } from './sou
 const canvas = document.getElementById('view') as HTMLCanvasElement | null;
 const uiRoot = document.getElementById('ui');
 if (!canvas || !uiRoot) throw new Error('the page needs #view and #ui');
+// The selected model's outline is drawn here, over the canvas, so a recording
+// (a copy of #view) never shows it.
+const outline = document.getElementById('outline');
 
 let created: Player;
 try {
-  created = new Player(canvas);
+  created = new Player(canvas, { overlay: outline instanceof HTMLCanvasElement ? outline : undefined });
 } catch (err) {
   // No WebGL2, or the context could not be set up: say so instead of a dead page.
   uiRoot.className = 'fatal';

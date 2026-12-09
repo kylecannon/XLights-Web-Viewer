@@ -101,6 +101,17 @@ model to fly to it), the Scene drawer, the Status drawer (skipped models,
 models whose channels the sequence does not store, notes) and, for a folder,
 the sequence list.
 
+The Models drawer lists the drawn models grouped by type under headers that
+fold, sorted by name in natural order (Prop-2 before Prop-10) or by node count;
+the filter matches every word against name and type. The sort and the folded
+groups are kept in local storage (`xlwv.models.v1`). Picking a model, from the
+list or by double-clicking it in the scene, selects it and flies to it: a
+bracketed box outlines it in both looks, drawn on a separate layer so the
+xLights look and recordings never show it, and a bar under the title names it,
+with Back to camera and a clear button. Back to camera, Esc with no drawer open
+and a double-click on empty space all drop the pick and fly back; the clear
+button drops it where the camera is.
+
 The Scene drawer tunes the cinematic look: glow, bulb halo, halo size, bulb
 brightness, smallest bulb, exposure, house light, light spill and vignette.
 Smallest bulb keeps small or far-off bulbs at least that share of the prop's
@@ -148,7 +159,9 @@ records picture only. Expect about 150 MB a minute at 2400x2100.
 
 Keys: Space play/pause, Left/Right 5 s, Shift+Left/Right previous/next
 section, Home/End, C next camera, L look, F fly to the selected model, R record
-or stop, Esc closes a menu or drawer, else flies back to the camera. While a Scene slider
+or stop, / opens the Models drawer at its filter (then Up/Down pick and fly
+through the list, Enter picks), Esc closes a menu or drawer, else drops the
+pick and flies back to the camera. While a Scene slider
 has focus, the arrows, Home/End and Page Up/Down move the slider instead of
 seeking; the other keys still act on the player.
 
