@@ -112,16 +112,35 @@ to every sequence and are kept in this browser's local storage
 default, removes the saved copy. Double-click a slider to reset it alone. The
 xLights look has no settings.
 
-Mouse: left drag rotates, right or middle drag pans, the wheel zooms, as in the
-xLights preview. A press becomes a drag after 4 px. Double-click a model to
-select it and fly to it; double-click empty space to fly back to the chosen
-camera. Any press, wheel or touch stops a flight. Touch: one finger rotates,
-two fingers pinch to zoom and move together to pan, a double tap works like a
-double-click.
+Mouse: left drag rotates, right or middle drag pans, the wheel zooms toward
+the pointer (10% a notch), Shift + wheel pans. A press becomes a drag after
+4 px. Double-click a model to select it and fly to it; double-click empty space
+to fly back to the chosen camera. Any press, a new wheel or swipe, or a touch
+stops a flight; the momentum of a swipe begun before the double-click does not.
+
+Trackpad: a two-finger swipe orbits (sideways turns around the scene, up and
+down tilts, diagonals both), pinch zooms toward the pointer, Shift + two-finger
+swipe pans, and in Safari a two-finger twist turns the view. Click-drag works as
+a mouse drag. Wheel events do not say which device sent them: a stream of them
+(events under 180 ms apart) is classed once, as a notched mouse wheel or a
+trackpad, by `classifyWheel` in `src/web/camera.ts`; a smooth-scrolling mouse
+or a Magic Mouse is treated as a trackpad.
+
+Touch: one finger rotates, two fingers pinch to zoom and move together to pan,
+a double tap works like a double-click.
+
+Record (R): records what the viewer shows with the song, in real time, and
+downloads it when it stops: MP4 (H.264 and AAC) where the browser can write it,
+else WebM. Playback starts if paused; camera moves, look and Scene changes and
+seeks are recorded; Space pauses playback and the recording together. It stops
+on Stop or R, at the end of the sequence, when another sequence loads or when
+the tab is hidden, and a notice says why when it was not Stop. The picture is
+the canvas scaled to fit 3840x2160 with even sides; a sequence with no song
+records picture only. Expect about 150 MB a minute at 2400x2100.
 
 Keys: Space play/pause, Left/Right 5 s, Shift+Left/Right previous/next
-section, Home/End, C next camera, L look, F fly to the selected model, Esc
-closes a menu or drawer, else flies back to the camera. While a Scene slider
+section, Home/End, C next camera, L look, F fly to the selected model, R record
+or stop, Esc closes a menu or drawer, else flies back to the camera. While a Scene slider
 has focus, the arrows, Home/End and Page Up/Down move the slider instead of
 seeking; the other keys still act on the player.
 
