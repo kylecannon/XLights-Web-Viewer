@@ -8,6 +8,7 @@
 //   &play=0                                  start paused (it plays by default)
 //   &t=<seconds>                             start at a time
 //   &sections=<n>                            how many sections (default 24; 0 for none)
+//   &duration=<seconds>                      the song's length (default 400)
 //   &wheel=trackpad | mouse                  the wheel device the shortcut sheet reports
 //
 // While playing, the chrome hides after 3 s without input: move the pointer
@@ -29,6 +30,7 @@ const player = new FakePlayer({
   loaded: screen === 'player',
   label: 'Demo sequence 3',
   sections: params.has('sections') ? Number(params.get('sections')) : undefined,
+  duration: params.has('duration') ? Number(params.get('duration')) : undefined,
   wheel: wheel === 'trackpad' || wheel === 'mouse' ? wheel : null,
 });
 

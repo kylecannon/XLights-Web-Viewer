@@ -19,6 +19,8 @@ import type { SceneSettings } from '../scene.ts';
 import { recordingFileName, stopNotice } from '../recorder.ts';
 import type { StopReason } from '../recorder.ts';
 import { cleanSpeed } from '../speed.ts';
+import { frameStart, stepTarget } from '../frame-step.ts';
+import type { StepDirection } from '../frame-step.ts';
 import type { WheelDevice } from '../camera.ts';
 
 const FAKE_RECORD_TYPE = 'video/mp4;codecs=avc1.640033,mp4a.40.2';
@@ -270,6 +272,20 @@ export class FakePlayer implements PlayerLike {
     this.calls.push(`seek ${seconds.toFixed(3)}`);
     if (this.snapshot.frameCount === 0) return;
     this.base = Math.max(0, Math.min(this.snapshot.duration, seconds));
+    this.startedAt = performance.now();
+    this.update({});
+  }
+
+  // Player's step, silent: the stand-in has no song.
+  stepFrame(direction: StepDirection): void {
+    this.calls.push(`stepFrame ${direction}`);
+    if (this.recording || this.snapshot.frameCount === 0) return;
+    const wasPlaying = this.playingNow;
+    if (wasPlaying) this.pause();
+    const { stepMs, frameCount } = this.snapshot;
+    const target = stepTarget(this.base, stepMs, frameCount, direction);
+    if (target === undefined) return;
+    this.base = frameStart(target, stepMs, frameCount);
     this.startedAt = performance.now();
     this.update({});
   }

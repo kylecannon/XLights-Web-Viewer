@@ -10,7 +10,8 @@ import type { Look, ModelInfo, PlayerState } from '../types.ts';
 import { browserSceneStore, DEFAULT_SCENE, SCENE_CONTROLS, SCENE_SWITCHES, sameScene } from '../scene.ts';
 import type { SceneSettings } from '../scene.ts';
 import { SPEEDS, speedLabel } from '../speed.ts';
-import { clock } from './format.ts';
+import { clock, clockReadout } from './format.ts';
+import { frameStepBlocked } from '../frame-step.ts';
 import { filterModels, groupModels, isGroupOpen, loadModelListPrefs, revealGroup, saveModelListPrefs } from './model-list.ts';
 import type { ModelListPrefs, ModelSort } from './model-list.ts';
 import { Timeline } from './Timeline.tsx';
@@ -43,6 +44,10 @@ const START = 'M5 4h2.5v16H5zM20 5.2v13.6a.8.8 0 0 1-1.25.66L9 12.66a.8.8 0 0 1 
 // Previous and next section: two triangles.
 const PREV_SECTION = 'M11.5 6v12L3 12zM21 6v12l-8.5-6z';
 const NEXT_SECTION = 'M12.5 6v12L21 12zM3 6v12l8.5-6z';
+// One frame back and forward: a small triangle beside a film frame (an outlined
+// box, even-odd fill), the triangle on the side the step goes.
+const FRAME_BACK = 'M10 7.5v9L3.5 12zM12.5 6h8v12h-8zM14.3 7.8v8.4h4.4V7.8z';
+const FRAME_FORWARD = 'M14 7.5v9l6.5-4.5zM3.5 6h8v12h-8zM5.3 7.8v8.4h4.4V7.8z';
 // A keyboard: its outline, two rows of keys and a space bar (even-odd fill).
 const KEYBOARD =
   'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM4 6.6a.5.5 0 0 0-.5.5v9.8a.5.5 0 0 0 .5.5h16a.5.5 0 0 0 .5-.5V7.1a.5.5 0 0 0-.5-.5zM5.5 8.2h2v2h-2zM8.6 8.2h2v2h-2zM11.7 8.2h2v2h-2zM14.8 8.2h2v2h-2zM17.9 8.2h1.6v2h-1.6zM5.5 11.3h2v2h-2zM8.6 11.3h2v2h-2zM11.7 11.3h2v2h-2zM14.8 11.3h2v2h-2zM17.9 11.3h1.6v2h-1.6zM7.5 14.4h9v1.6h-9z';
@@ -86,6 +91,47 @@ function RecordStatus({ state, extra }: { state: PlayerState; extra?: string }) 
       <span className="record-dot" aria-hidden="true" />
       <span className="record-time">{clock(r.elapsed)}</span>
     </p>
+  );
+}
+
+// ------------------------------------------------------------------ frame step
+
+// One frame back or forward. aria-disabled while recording, not disabled, so
+// the title saying why stays readable on hover.
+function FrameStepButton({ state, direction, onStep }: { state: PlayerState; direction: 1 | -1; onStep(direction: 1 | -1): void }) {
+  const blocked = frameStepBlocked(state);
+  const id: KeyId = direction === 1 ? 'frameForward' : 'frameBack';
+  const label = direction === 1 ? 'Forward one frame' : 'Back one frame';
+  return (
+    <button
+      type="button"
+      className="btn icon-btn frame-btn"
+      aria-disabled={blocked !== undefined}
+      aria-label={`${label} (${keys(id)})`}
+      aria-keyshortcuts={ariaKeys(id)}
+      title={blocked ?? `${label}, with its sound (key “${keys(id)}”, hold to keep stepping)`}
+      onClick={() => {
+        if (blocked === undefined) onStep(direction);
+      }}
+    >
+      <Icon d={direction === 1 ? FRAME_FORWARD : FRAME_BACK} evenOdd />
+    </button>
+  );
+}
+
+// ------------------------------------------------------------------ clock
+
+// "2:05 / 6:40". `reserve`: laid out unseen under the one shown, at the widest
+// the readout gets (clockReadout's `wide`), so it never changes size.
+function ClockLine({ now, total, reserve }: { now: string; total: string; reserve?: boolean }) {
+  return (
+    <span className={reserve ? 'clock-line clock-reserve' : 'clock-line'} aria-hidden={reserve}>
+      <span className="clock-now">{now}</span>
+      <span className="clock-sep" aria-hidden="true">
+        /
+      </span>
+      <span className="clock-total">{total}</span>
+    </span>
   );
 }
 
@@ -803,6 +849,7 @@ export interface PlayerChromeProps {
   hasCatalogue: boolean;
   onPanel(p: Panel): void;
   onToggle(): void;
+  onStepFrame(direction: 1 | -1): void; // one frame forward or back
   onRecord(): void; // starts or stops recording
   onSeek(seconds: number): void;
   // The buttons that seek as their keys do: 'start', 'prevSection', 'nextSection'.
@@ -832,6 +879,28 @@ export function PlayerChrome(p: PlayerChromeProps) {
   const selected = s.selectedModel === undefined ? undefined : (p.models.find((m) => m.name === s.selectedModel) ?? { name: s.selectedModel });
   // Where focus goes when Clear takes the selection bar away under it.
   const modelsButton = useRef<HTMLButtonElement>(null);
+  const readout = clockReadout(s);
+  // How far the bar's controls reach up from the bottom (its height less the
+  // faded top padding), as --bar-controls on the element holding the bar and
+  // the drawers, so a drawer ends just above the controls however many rows
+  // they wrap to (a phone held either way, sections or none).
+  const barRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = barRef.current;
+    const host = bar?.parentElement;
+    if (!bar || !host) return;
+    const measure = (): void => {
+      const reach = bar.offsetHeight - parseFloat(getComputedStyle(bar).paddingTop);
+      host.style.setProperty('--bar-controls', `${Math.round(reach)}px`);
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(bar, { box: 'border-box' });
+    measure();
+    return () => {
+      ro.disconnect();
+      host.style.removeProperty('--bar-controls');
+    };
+  }, []);
 
   return (
     <>
@@ -857,6 +926,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
       )}
 
       <div
+        ref={barRef}
         className={p.hidden ? 'bar is-hidden' : 'bar'}
         role="region"
         aria-label="Player controls"
@@ -887,6 +957,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
                 <Icon d={PREV_SECTION} />
               </button>
             )}
+            <FrameStepButton state={s} direction={-1} onStep={p.onStepFrame} />
             <button
               type="button"
               className="btn icon-btn play-btn"
@@ -897,6 +968,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
             >
               <Icon d={s.playing ? PAUSE : PLAY} />
             </button>
+            <FrameStepButton state={s} direction={1} onStep={p.onStepFrame} />
             {hasSections && (
               <button
                 type="button"
@@ -909,12 +981,17 @@ export function PlayerChrome(p: PlayerChromeProps) {
                 <Icon d={NEXT_SECTION} />
               </button>
             )}
-            <p className="clock" aria-label={`${clock(s.time)} of ${clock(s.duration)}`}>
-              <span className="clock-now">{clock(s.time)}</span>
-              <span className="clock-sep" aria-hidden="true">
-                /
-              </span>
-              <span className="clock-total">{clock(s.duration)}</span>
+            <p className="clock" aria-label={readout.label}>
+              <ClockLine now={readout.now} total={readout.total} />
+              {readout.wide && (
+                <>
+                  <span className="clock-frame">{readout.frame}</span>
+                  <ClockLine now={readout.wide.now} total={readout.total} reserve />
+                  <span className="clock-frame clock-reserve" aria-hidden="true">
+                    {readout.wide.frame}
+                  </span>
+                </>
+              )}
             </p>
             <RecordControl state={s} onRecord={p.onRecord} />
           </div>

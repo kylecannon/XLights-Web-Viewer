@@ -87,6 +87,8 @@ test('the keys App.tsx has always had still match', () => {
     [key('<', { shiftKey: true }), 'slower'],
     [key('>', { shiftKey: true }), 'faster'],
     [key('<'), 'slower'],
+    [key(','), 'frameBack'],
+    [key('.'), 'frameForward'],
     [key('/'), 'filter'],
     [key('/', { shiftKey: true }), 'filter'],
     [key('c'), 'camera'],
@@ -109,6 +111,23 @@ test('0, Option+Left and Option+Right are the Mac laptop keys for the start and 
 
 test('0 goes to the start with Shift down too, as a French layout types it', () => {
   assert.equal(matchKey(key('0', { shiftKey: true }))?.id, 'start');
+});
+
+test('comma and period step one frame and repeat while held; with Shift they stay < and >', () => {
+  assert.equal(matchKey(key(','))?.id, 'frameBack');
+  assert.equal(matchKey(key('.'))?.id, 'frameForward');
+  assert.equal(shortcutFor('frameBack').repeats, true);
+  assert.equal(shortcutFor('frameForward').repeats, true);
+  // Shift+comma and Shift+period type < and > on most layouts: the speed keys.
+  assert.equal(matchKey(key('<', { shiftKey: true }))?.id, 'slower');
+  assert.equal(matchKey(key('>', { shiftKey: true }))?.id, 'faster');
+  // A comma or period that arrives with Shift down, or with Option, is not a step.
+  assert.equal(matchKey(key(',', { shiftKey: true })), undefined);
+  assert.equal(matchKey(key('.', { shiftKey: true })), undefined);
+  assert.equal(matchKey(key('.', { altKey: true })), undefined);
+  assert.equal(matchKey(key('.', { metaKey: true })), undefined);
+  assert.equal(keyHint('frameBack', true), ',');
+  assert.equal(keyHint('frameForward', false), '.');
 });
 
 test('a held Esc or ? closes the sheet once and does nothing after', () => {

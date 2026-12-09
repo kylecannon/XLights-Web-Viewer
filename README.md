@@ -95,7 +95,8 @@ player, and the sequence plays without it.
 A sequence starts in the cinematic look on the layout's first saved 3D camera;
 a layout with none gets a camera framing every drawn model. The bar has
 back to the start, previous/next section (only when the sequence has
-sections), play/pause, the timeline (sections as labelled bands,
+sections), one frame back and forward either side of play/pause, the time
+(while paused to the millisecond, with "frame N of M"), the timeline (sections as labelled bands,
 beat ticks; click or drag to seek), the speed menu, the look toggle (Cinematic,
 or xLights for what xLights' 3D preview draws), the camera menu, the Models drawer (pick a
 model to fly to it), the Scene drawer, the Status drawer (skipped models,
@@ -115,6 +116,30 @@ is pulled toward the element's `currentTime` when the two drift more than
 media key, the system's Now Playing, headphones taken out) pauses the lights
 with the song; a play from outside is refused. Previous/next section and the
 5 s arrow seeks start from the clock's time at the key press.
+
+Frame step (, and ., or the two buttons beside play): one frame is one
+`.fseq` step (`stepMs`, often 25 or 50 ms). A step pauses playback if it is
+running, then goes from the frame shown to the one next to it (forward to
+frame + 1, back to frame - 1, from anywhere inside the frame) and sets the
+time to that frame's start. It is clamped to the first and last frame: from
+inside either of those (or from past the sequence's end when the song runs
+longer, which moves the time back), a step goes to that frame's start, and
+from there it goes nowhere and is silent. A held key
+keeps stepping at the keyboard's repeat rate. Each step plays the song's sound
+for the frame it lands on: one frame long, from the frame's start, forwards in
+both directions, at 1x whatever the speed, with a 3 ms fade in and out. A new
+step cuts the one before short, so a held key does not pile them up. With no
+song, or in the silent tail after the song's end, a step is silent. The sound
+is read out of the WAV the audio element already plays (`Blob.slice` at the
+frame's sample offsets, a few KB per step) and goes through the song's own
+gain node (`src/web/frame-sound.ts`), so no second copy of the song is kept.
+While paused the readout shows the time to the millisecond and "frame N of
+M", N counted from 1, so a frame can be found again. The readout keeps the
+size of its widest form playing or paused, so play and pause move nothing else
+in the bar. Steps do nothing while a
+recording runs, and the buttons say so. The keys are comma and period without
+Shift; with Shift they type < and >, the speed keys. On a layout where period
+needs Shift (AZERTY), forward has only its button.
 
 The Models drawer lists the drawn models grouped by type under headers that
 fold, sorted by name in natural order (Prop-2 before Prop-10) or by node count;
@@ -204,7 +229,8 @@ records picture only. Expect about 150 MB a minute at 2400x2100.
 
 Keys: Space play/pause, Left/Right 5 s, Shift+Left/Right previous/next
 section (previous goes to the start when there are none), 0, Option
-(Alt)+Left or Home back to the start, Option+Right or End to the end, < and >
+(Alt)+Left or Home back to the start, Option+Right or End to the end, , and .
+one frame back and forward (held, they keep stepping), < and >
 slower and faster (one step of the speed menu, stopping at 0.25x and 4x), C
 next camera, L look, F fly to the selected model, R record or stop, / opens
 the Models drawer at its filter (then Up/Down pick and fly through the list,
@@ -267,6 +293,29 @@ Playback speed was checked on made-up data only (Chromium, 48 kHz context,
   the camera and focus goes back to the button; the bar without sections (`?sections=0`)
   shows back to the start and no section buttons; the bar and the sheet fit a
   390 px wide window.
+- Frame step on `/dev/ui.html` (the stand-in player, which has no sound) in
+  Chromium: . from 2:05.400 shows 2:05.425 and frame 5,018 of 16,000; a held
+  , steps once per repeat; a step while playing pauses; while recording the
+  buttons are greyed with "Not while recording." and neither key nor button
+  pauses or steps. Measured paused, playing and recording at 1920, 1280,
+  800, 760 and 721 px wide, 390x844, 375x667 and 667x375, each with
+  sections, without (`?sections=0`) and with a 4,000 s, 160,000-frame
+  stand-in (`?duration=4000`): the play and Record buttons are in the same
+  place playing and paused, Record stays inside the window (it goes under
+  the buttons at 721 px with the long stand-in, and while recording at
+  760 px with the long one and at 721 px with the 400 s one), the
+  time and Record wrap to a second row on an upright phone, and an open
+  Models drawer ends 8 px above the bar's controls at every size, resized
+  live too. On the viewer with a made-up one-prop
+  sequence of 400 frames and no song, in both looks: from 1.0375 s . showed
+  frame 42 at 1.050 s and two , frame 40 at 1.000 s, a step while playing
+  paused, and the first and last frames held (checked before steps at the
+  ends went to the end frame's start; that clamp was then checked on
+  `/dev/ui.html`: , from 0:00.010 went to 0:00.000 and then stayed, . from
+  6:39.990 went to 6:39.975, frame 16,000 of 16,000, and then stayed). The frame maths, the slice's sample offsets at
+  44.1 and 48 kHz, the fades, a new step cutting the old one short and the
+  silent tail were checked against stand-in audio nodes only
+  (`test/frame-step.test.ts`).
 - In Chromium, with a generated 3 s song in a 5 s TailClock: the song's end
   hands over to the silent tail and stops at 5 s; `pause()` called on the
   audio element mid-song (as a media key would) pauses the clock within two
@@ -280,6 +329,9 @@ Not done or not checked:
   (one run at 4x after a resume: 54 ms) and 20 to 40 ms of song behind at 0.25x
   and 0.5x. The clock follows the audio element's own `currentTime`, which
   agrees with those numbers. Not measured with a real song or by ear.
+- The frame step's sound has not been heard: nobody has listened for clicks,
+  for the 3 ms fades or for a held key's slices running together, with a
+  real song or a made-up one.
 - Speed has not been tried with a real show's song, in Safari, Firefox or on
   iOS, or with a real media key. The WAV the element plays takes about 10 MB
   per minute of stereo song at 44.1 kHz, half the decoded buffer the clock

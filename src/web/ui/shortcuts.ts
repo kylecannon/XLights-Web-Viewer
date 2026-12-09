@@ -25,6 +25,8 @@ export type KeyId =
   | 'forward'
   | 'prevSection'
   | 'nextSection'
+  | 'frameBack'
+  | 'frameForward'
   | 'start'
   | 'end'
   | 'slower'
@@ -85,6 +87,9 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { kind: 'key', group: 'Playback', id: 'forward', combos: [{ key: RIGHT }], what: `Forward ${SKIP_SECONDS} seconds`, repeats: true },
   { kind: 'key', group: 'Playback', id: 'prevSection', combos: [{ key: LEFT, mods: ['shift'] }], what: 'Previous section', repeats: true },
   { kind: 'key', group: 'Playback', id: 'nextSection', combos: [{ key: RIGHT, mods: ['shift'] }], what: 'Next section', repeats: true },
+  // Comma and period without Shift: with Shift (on most layouts) they are < and >.
+  { kind: 'key', group: 'Playback', id: 'frameBack', combos: [{ key: ',' }], what: 'Back one frame, with its sound (pauses; hold to keep stepping)', repeats: true },
+  { kind: 'key', group: 'Playback', id: 'frameForward', combos: [{ key: '.' }], what: 'Forward one frame, with its sound', repeats: true },
   { kind: 'key', group: 'Playback', id: 'slower', combos: [{ key: '<', anyShift: true }], what: 'Slower (one step of the speed menu)' },
   { kind: 'key', group: 'Playback', id: 'faster', combos: [{ key: '>', anyShift: true }], what: 'Faster' },
   { kind: 'key', group: 'Playback', combos: [{ key: 'ArrowDown' }, { key: 'ArrowUp' }, { key: 'PageDown' }, { key: 'PageUp' }], what: 'In the Sequences list: move through it' },

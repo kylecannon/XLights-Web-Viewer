@@ -1,5 +1,8 @@
 // Text for times and sizes.
 
+import { msOf } from '../../core/timing.ts';
+import { frameAt } from '../../core/show.ts';
+
 // m:ss, or h:mm:ss past an hour. Whole seconds, rounded down.
 export function clock(seconds: number): string {
   const t = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
@@ -9,6 +12,57 @@ export function clock(seconds: number): string {
   const ss = s < 10 ? `0${s}` : `${s}`;
   if (h > 0) return `${h}:${m < 10 ? '0' : ''}${m}:${ss}`;
   return `${m}:${ss}`;
+}
+
+// m:ss.mmm (h:mm:ss.mmm past an hour), for the paused readout, so a frame can
+// be found again. The milliseconds go through msOf, so a time made from whole
+// ms (a frame's start) never prints one low.
+export function clockMillis(seconds: number): string {
+  const ms = Math.max(0, Math.floor(msOf(Number.isFinite(seconds) ? seconds : 0)));
+  const frac = ms % 1000;
+  return `${clock(Math.floor(ms / 1000))}.${frac < 10 ? '00' : frac < 100 ? '0' : ''}${frac}`;
+}
+
+// "1,234": a whole number with thousands separators, the same in every locale.
+export function grouped(n: number): string {
+  return Math.round(n).toLocaleString('en-US');
+}
+
+// "frame 5,016 of 16,000": a frame index (from 0) counted from 1.
+export function frameText(frame: number, frameCount: number): string {
+  return `frame ${grouped(frame + 1)} of ${grouped(frameCount)}`;
+}
+
+// The control bar's time readout. Playing: the time in whole seconds and the
+// length. Paused with a sequence open: the time to the millisecond and the
+// frame shown (frameAt of the time, as the player picks it), so a frame can be
+// told apart and found again.
+//
+// With a sequence open the readout keeps one size, playing or paused: `wide`
+// is the widest it gets (the length to the millisecond, the last frame), laid
+// out unseen under it, so play and pause move nothing else in the bar.
+export interface Readout {
+  now: string;
+  total: string;
+  frame?: string;
+  wide?: { now: string; frame: string };
+  label: string; // the whole readout, for screen readers
+}
+
+export function clockReadout(s: { time: number; duration: number; playing: boolean; stepMs: number; frameCount: number }): Readout {
+  const total = clock(s.duration);
+  if (!(s.stepMs > 0) || !(s.frameCount > 0)) {
+    const now = clock(s.time);
+    return { now, total, label: `${now} of ${total}` };
+  }
+  const wide = { now: clockMillis(Math.max(s.time, s.duration)), frame: frameText(s.frameCount - 1, s.frameCount) };
+  if (s.playing) {
+    const now = clock(s.time);
+    return { now, total, wide, label: `${now} of ${total}` };
+  }
+  const now = clockMillis(s.time);
+  const frame = frameText(frameAt(s.time, s.stepMs, s.frameCount), s.frameCount);
+  return { now, total, frame, wide, label: `${now} of ${total}, ${frame}` };
 }
 
 // m:ss.t, for hover and scrub read-outs.

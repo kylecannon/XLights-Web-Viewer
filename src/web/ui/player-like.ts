@@ -27,6 +27,11 @@ export interface PlayerLike {
   pause(): void;
   toggle(): void;
   seek(seconds: number): void;
+  // One sequence frame forward (1) or back (-1), from the frame shown to its
+  // neighbour's start, pausing first if playing; stops at the first and last
+  // frame and does nothing while recording. The real player plays the song's
+  // slice for the frame landed on; the stand-in is silent.
+  stepFrame(direction: 1 | -1): void;
   // The clock's time now; state.time lags it by up to 100 ms of real time,
   // which is up to 0.4 s of song at 4x.
   timeNow(): number;

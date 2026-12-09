@@ -205,6 +205,10 @@ export function App(deps: AppDeps) {
       case 'nextSection':
         seekBy(sc.id);
         return;
+      case 'frameBack':
+      case 'frameForward':
+        player.stepFrame(sc.id === 'frameForward' ? 1 : -1);
+        return;
       case 'slower':
       case 'faster':
         player.setSpeed(stepSpeed(s.speed, sc.id === 'faster' ? 1 : -1));
@@ -351,6 +355,7 @@ export function App(deps: AppDeps) {
           hasCatalogue={catalogue.length > 0}
           onPanel={setPanel}
           onToggle={() => player.toggle()}
+          onStepFrame={(direction) => player.stepFrame(direction)}
           onRecord={toggleRecording}
           onSeek={seek}
           onSeekKey={seekBy}

@@ -446,10 +446,13 @@ html.xlwv-idle * {
   margin-bottom: 14px;
 }
 
+/* Wraps rather than run off the edge: in a narrow window, Record (with its
+   recorded time while recording) goes under the buttons. */
 .transport {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px 6px;
 }
 
 .icon-btn {
@@ -483,14 +486,34 @@ html.xlwv-idle * {
   height: 26px;
 }
 
+/* The time over the frame (paused), each line laid over an unseen copy at the
+   widest it gets, so the clock keeps one size and play and pause move nothing
+   in the bar. Both lines fit the height of the play button. */
 .clock {
   margin-left: 14px;
   font-size: 26px;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
+  display: grid;
+  justify-items: start;
+}
+
+.clock-line {
+  grid-area: 1 / 1;
   display: flex;
   align-items: baseline;
   gap: 8px;
+}
+
+.clock-reserve {
+  visibility: hidden;
+}
+
+/* The unseen frame line keeps its width but not its height here, so while
+   playing the time sits centred as it always has. The row is the play
+   button's height either way. */
+.clock-frame.clock-reserve {
+  height: 0;
 }
 
 .clock-now {
@@ -501,6 +524,21 @@ html.xlwv-idle * {
 .clock-total {
   color: var(--muted);
   font-size: 20px;
+}
+
+/* Paused: the frame shown, under the time. */
+.clock-frame {
+  grid-area: 2 / 1;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* One frame back and forward, either side of play: a little narrower than
+   the other icon buttons, so they read as part of play. */
+.frame-btn {
+  width: 38px;
 }
 
 /* Record: a pill with a red dot that turns into a stop square while
@@ -848,7 +886,8 @@ html.xlwv-idle * {
   position: absolute;
   top: 16px;
   right: 16px;
-  bottom: 168px;
+  /* Just above the bar's controls, measured (PlayerChrome sets --bar-controls). */
+  bottom: calc(var(--bar-controls, 160px) + 8px);
   width: min(380px, calc(100% - 32px));
   display: flex;
   flex-direction: column;
@@ -1315,14 +1354,28 @@ html.xlwv-idle * {
     max-width: calc(100% - 32px);
   }
   .clock {
+    margin-left: 8px;
     font-size: 20px;
   }
-  /* Back to the start, the section buttons, play, clock and record fit a phone. */
+  .clock-frame {
+    font-size: 13px;
+  }
+  /* Here the clock's row can be shorter than play, so the frame line keeps
+     its height too and the rows are the same playing or paused. */
+  .clock-frame.clock-reserve {
+    height: auto;
+  }
+  /* The buttons on one row; the clock and Record wrap under them when the
+     phone is upright. The clock keeps one size, so the rows are the same
+     playing or paused. */
   .transport {
-    gap: 2px;
+    gap: 8px 2px;
   }
   .transport .icon-btn:not(.play-btn) {
     width: 36px;
+  }
+  .transport .icon-btn.frame-btn {
+    width: 30px;
   }
   .record {
     margin-left: 8px;
@@ -1335,9 +1388,6 @@ html.xlwv-idle * {
   }
   .seqs-meta .seqs-folder {
     display: none;
-  }
-  .drawer {
-    bottom: 220px;
   }
 }
 

@@ -56,13 +56,21 @@ export class FrameCache {
 
   // After a read error nothing more is requested: the file is truncated, corrupt
   // or was replaced on disk, and the page shows the error instead of retrying.
+  // The wanted frame loads first, then the one before it (so a step back one
+  // frame finds it waiting), then the window after it.
   private fill(): void {
     if (this.failed) return;
-    const last = Math.min(this.want + this.ahead, this.fseq.info.frameCount - 1);
-    for (let f = this.want; f <= last && this.inFlight.size < this.maxInFlight; f++) {
-      if (this.frames.has(f) || this.inFlight.has(f)) continue;
-      this.load(f);
-    }
+    const count = this.fseq.info.frameCount;
+    if (this.want < 0 || this.want >= count) return;
+    const last = Math.min(this.want + this.ahead, count - 1);
+    this.request(this.want);
+    if (this.want > 0) this.request(this.want - 1);
+    for (let f = this.want + 1; f <= last && this.inFlight.size < this.maxInFlight; f++) this.request(f);
+  }
+
+  private request(f: number): void {
+    if (this.inFlight.size >= this.maxInFlight || this.frames.has(f) || this.inFlight.has(f)) return;
+    this.load(f);
   }
 
   // One read per frame: readFrame's promise, the then() promise and the

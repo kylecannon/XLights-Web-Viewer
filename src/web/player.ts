@@ -50,6 +50,8 @@ import { FrameCache } from './frames.ts';
 import { browserRecordUnavailable, CanvasRecording, stopNotice } from './recorder.ts';
 import type { StopReason } from './recorder.ts';
 import { cleanSpeed } from './speed.ts';
+import { stepClock } from './frame-step.ts';
+import type { StepDirection } from './frame-step.ts';
 import type { FileResolver, Look, LookRenderer, ModelInfo, PlayerState, RecordingState, ShowInputs, ShowReport } from './types.ts';
 import { cleanScene, DEFAULT_SCENE, sameScene } from './scene.ts';
 import type { SceneSettings } from './scene.ts';
@@ -552,6 +554,20 @@ export class Player {
     this.clock.seek(seconds);
     this.liveTime = this.clock.time;
     this.notifyNow = true;
+  }
+
+  // One sequence frame forward (1) or back (-1), with the song's sound for the
+  // frame landed on (frame-step.ts). Pauses first if playing; stops at the
+  // first and last frame; does nothing while recording.
+  stepFrame(direction: StepDirection): void {
+    const clock = this.clock;
+    const fseq = this.fseq;
+    if (!clock || !fseq || this.rec) return;
+    const wasPlaying = clock.playing;
+    const target = stepClock(clock, this.songClock, fseq.info.stepMs, fseq.info.frameCount, direction);
+    if (!wasPlaying && target === undefined) return;
+    this.liveTime = clock.time;
+    this.update({});
   }
 
   // The clock's time now, between notifications (section and 5 s seeks start

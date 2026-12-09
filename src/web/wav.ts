@@ -2,7 +2,9 @@
 // as a WAV: a PCM file seeks by byte arithmetic, so the element lands on the
 // exact sample asked for and plays the samples decodeAudioData made, where a
 // compressed file's seek (a VBR MP3's table of contents) can land off the time
-// it reports. The dev sync check builds its click track with it too.
+// it reports. The dev sync check builds its click track with it too, and a
+// frame step reads its slice of the song back out of the same file
+// (frame-sound.ts), so the song is held once.
 
 // The part of an AudioBuffer encodeWav reads.
 export interface PcmSource {
@@ -16,12 +18,23 @@ export interface PcmSource {
 export const WAV_MAX_CHANNELS = 2;
 export const WAV_HEADER_BYTES = 44;
 
+// What encodeWav writes for a source: the channels kept, the whole-number
+// sample rate and the sample frames. Sample frame i of the file starts at byte
+// WAV_HEADER_BYTES + i * channels * 2.
+export interface WavLayout {
+  readonly channels: number;
+  readonly sampleRate: number;
+  readonly frames: number;
+}
+
+export function wavLayout(src: PcmSource): WavLayout {
+  return { channels: Math.max(1, Math.min(WAV_MAX_CHANNELS, src.numberOfChannels)), sampleRate: Math.round(src.sampleRate), frames: src.length };
+}
+
 // The file's bytes: a 44-byte header, then the first WAV_MAX_CHANNELS channels
 // interleaved as 16-bit little-endian samples, clipped to [-1, 1].
 export function encodeWav(src: PcmSource): ArrayBuffer {
-  const channels = Math.max(1, Math.min(WAV_MAX_CHANNELS, src.numberOfChannels));
-  const frames = src.length;
-  const rate = Math.round(src.sampleRate);
+  const { channels, frames, sampleRate: rate } = wavLayout(src);
   const dataBytes = frames * channels * 2;
   const buf = new ArrayBuffer(WAV_HEADER_BYTES + dataBytes);
   const v = new DataView(buf);

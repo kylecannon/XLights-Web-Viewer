@@ -37,10 +37,15 @@
 // the tap outlives the gain a new clock brings. The tap's delay follows the
 // output lag the clock takes off; the lag is real seconds at any speed.
 //
+// A frame step plays one sequence frame of the song (AudioClock.playFrame,
+// frame-sound.ts), read back out of the WAV the element plays, into the same
+// gain node, so the song is held once and the step takes the song's volume.
+//
 // TailClock runs a sequence that is longer than its song: the song's clock up to
 // the song's end, then a timer to the end of the sequence.
 
-import { wavBlob } from './wav.ts';
+import { wavBlob, wavLayout } from './wav.ts';
+import { FrameSound } from './frame-sound.ts';
 
 export interface Clock {
   load(file: Blob): Promise<void>;
@@ -371,6 +376,7 @@ export class AudioClock implements Clock {
   private url = '';
   private source: MediaElementAudioSourceNode | null = null;
   private gain: GainNode | null = null;
+  private frameSound: FrameSound | null = null; // a frame step's sound, from the WAV
   private length = 0; // the decoded song's length, seconds
   private speed = 1;
   private isPlaying = false;
@@ -462,6 +468,17 @@ export class AudioClock implements Clock {
     this.gain = ctx.createGain();
     this.source.connect(this.gain);
     this.gain.connect(songBus(ctx));
+    // The WAV Blob is the one the element's URL already holds: no second copy.
+    this.frameSound = new FrameSound(ctx, this.gain, wav, wavLayout(decoded));
+  }
+
+  // Plays sequence frame `frame` (of stepMs) of the song once, forwards at 1x,
+  // through the song's gain, cutting short the frame played before. Silent
+  // past the song's end and with no song loaded. A frame step's sound
+  // (frame-step.ts); the clock itself does not move.
+  playFrame(frame: number, stepMs: number): Promise<void> {
+    if (!this.frameSound || this.disposed) return Promise.resolve();
+    return this.frameSound.play(frame, stepMs);
   }
 
   // Must run from a user gesture the first time (autoplay policy). A play the
@@ -474,6 +491,7 @@ export class AudioClock implements Clock {
     // A resumed context maps to performance time differently: read it again.
     this.tsTakenAt = -Infinity;
     if (this.offset >= this.length) this.offset = 0;
+    this.frameSound?.stop();
     el.playbackRate = this.speed;
     this.isPlaying = true;
     this.startAt(this.offset);
@@ -632,6 +650,8 @@ export class AudioClock implements Clock {
       el.removeAttribute('src');
       el.load();
     }
+    if (this.frameSound) this.frameSound.close();
+    this.frameSound = null;
     if (this.source) this.source.disconnect();
     if (this.gain) this.gain.disconnect();
     this.source = null;
