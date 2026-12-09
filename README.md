@@ -214,6 +214,11 @@ Playback speed was checked on made-up data only (Chromium, 48 kHz context,
   the song's end into the silent tail at 2x and stopped at the end, and the
   speed held across a second load.
 - The speed menu, the < and > keys and the lit chip on `/dev/ui.html`.
+- In Chromium, with a generated 3 s song in a 5 s TailClock: the song's end
+  hands over to the silent tail and stops at 5 s; `pause()` called on the
+  audio element mid-song (as a media key would) pauses the clock within two
+  frames at 0.959 s and it holds; `play()` called on it while paused is
+  undone and the time does not move.
 
 Not done or not checked:
 
