@@ -18,6 +18,7 @@ import { cleanScene, DEFAULT_SCENE, sameScene } from '../scene.ts';
 import type { SceneSettings } from '../scene.ts';
 import { recordingFileName, stopNotice } from '../recorder.ts';
 import type { StopReason } from '../recorder.ts';
+import { cleanSpeed } from '../speed.ts';
 
 const FAKE_RECORD_TYPE = 'video/mp4;codecs=avc1.640033,mp4a.40.2';
 
@@ -84,7 +85,7 @@ export class FakePlayer implements PlayerLike {
   private readonly opts: Required<FakePlayerOptions>;
   private tracks: TimingTrack[] = [];
   private modelList: ModelInfo[] = [];
-  // Clock: time = base + (now - startedAt) while playing.
+  // Clock: time = base + (now - startedAt) * speed while playing.
   private base = 0;
   private startedAt = 0;
   private playingNow = false;
@@ -117,6 +118,7 @@ export class FakePlayer implements PlayerLike {
       frameCount: 0,
       stepMs: 0,
       playing: false,
+      speed: 1,
       look: 'cinematic',
       scene: { ...DEFAULT_SCENE },
       cameraName: 'Default',
@@ -146,7 +148,7 @@ export class FakePlayer implements PlayerLike {
   // The clock time right now, between notifications (the dev canvas uses it).
   liveTime(): number {
     if (!this.playingNow) return this.base;
-    return Math.min(this.snapshot.duration, this.base + (performance.now() - this.startedAt) / 1000);
+    return Math.min(this.snapshot.duration, this.base + ((performance.now() - this.startedAt) / 1000) * this.snapshot.speed);
   }
 
   private update(changes: Partial<PlayerState>): void {
@@ -266,6 +268,20 @@ export class FakePlayer implements PlayerLike {
     this.base = Math.max(0, Math.min(this.snapshot.duration, seconds));
     this.startedAt = performance.now();
     this.update({});
+  }
+
+  timeNow(): number {
+    return this.liveTime();
+  }
+
+  // The recording's elapsed time stays real time.
+  setSpeed(rate: number): void {
+    this.calls.push(`setSpeed ${rate}`);
+    const speed = cleanSpeed(rate);
+    if (speed === this.snapshot.speed) return;
+    this.base = this.liveTime();
+    this.startedAt = performance.now();
+    this.update({ speed });
   }
 
   // ------------------------------------------------------------ view

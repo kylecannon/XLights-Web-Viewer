@@ -59,6 +59,7 @@ export interface PlayerState {
   frameCount: number;
   stepMs: number;
   playing: boolean;
+  speed: number; // song seconds per real second (speed.ts SPEEDS); kept across loads
   look: Look;
   scene: SceneSettings; // the cinematic look's settings (the Scene panel)
   cameraName: string; // the saved camera last chosen

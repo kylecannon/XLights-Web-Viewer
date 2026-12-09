@@ -14,6 +14,7 @@ import type { ModelInfo } from '../src/web/types.ts';
 class FakeSong implements Clock {
   plays = 0;
   seeks: number[] = [];
+  rate = 1;
   private isPlaying = false;
   private offset = 0;
   private startMs = 0;
@@ -48,9 +49,17 @@ class FakeSong implements Clock {
     this.startMs = this.now();
   }
 
+  setRate(r: number): void {
+    if (this.isPlaying) {
+      this.offset = this.time;
+      this.startMs = this.now();
+    }
+    this.rate = r;
+  }
+
   get time(): number {
     if (!this.isPlaying) return this.offset;
-    const t = this.offset + (this.now() - this.startMs) / 1000;
+    const t = this.offset + ((this.now() - this.startMs) / 1000) * this.rate;
     if (t >= this.length) {
       this.isPlaying = false;
       this.offset = this.length;
@@ -156,6 +165,24 @@ test('TailClock: pause and play in the tail', () => {
   assert.equal(s.plays, 0);
 });
 
+test('TailClock: a song that stops short of its end pauses the clock there, not the tail', () => {
+  for (const total of [13, 10]) {
+    const { clock, s, advance } = rig(10, total);
+    clock.seek(2);
+    clock.play();
+    advance(1);
+    s.pause(); // the song stopped by itself: a refused play, or a media key
+    close(clock.time, 3);
+    assert.equal(clock.playing, false);
+    advance(2);
+    close(clock.time, 3);
+    clock.play();
+    advance(1);
+    close(clock.time, 4);
+    assert.equal(clock.playing, true);
+  }
+});
+
 test('TailClock: pause and play in the song', () => {
   const { clock, s, advance } = rig(10, 13);
   clock.seek(2);
@@ -202,6 +229,62 @@ test('TailClock: a song longer than the sequence stops with the song', () => {
   advance(1);
   close(clock.time, 10);
   assert.equal(clock.playing, false);
+});
+
+test('TailClock: the song and the tail run at the speed set', () => {
+  const { clock, s, advance } = rig(10, 13);
+  clock.setRate(2);
+  assert.equal(s.rate, 2, 'the song is told the speed');
+  clock.seek(8);
+  clock.play();
+  advance(0.5);
+  close(clock.time, 9);
+  advance(0.75); // the song ends at 10, half a second in
+  close(clock.time, 10);
+  assert.equal(clock.playing, true);
+  advance(0.5);
+  close(clock.time, 11); // the tail counts at 2x
+  advance(5);
+  close(clock.time, 13);
+  assert.equal(clock.playing, false);
+});
+
+test('TailClock: a speed change in the tail keeps the time continuous', () => {
+  const { clock, s, advance } = rig(10, 20);
+  clock.seek(11);
+  clock.play();
+  advance(1);
+  close(clock.time, 12);
+  clock.setRate(0.25);
+  close(clock.time, 12);
+  advance(2);
+  close(clock.time, 12.5);
+  clock.setRate(4);
+  advance(1);
+  close(clock.time, 16.5);
+  assert.equal(s.rate, 4);
+  assert.equal(s.plays, 0);
+  // Paused, a speed change moves nothing.
+  clock.pause();
+  clock.setRate(1);
+  advance(3);
+  close(clock.time, 16.5);
+  assert.equal(clock.rate, 1);
+});
+
+test('TailClock: a speed change in the song passes to the song and keeps the time', () => {
+  const { clock, s, advance } = rig(10, 13);
+  clock.play();
+  advance(2);
+  clock.setRate(3);
+  close(clock.time, 2);
+  advance(2); // 2 + 6 = 8
+  close(clock.time, 8);
+  advance(1); // the song has ended at 10: the tail takes over from there
+  close(clock.time, 10);
+  advance(1 / 3);
+  close(clock.time, 11);
+  assert.equal(s.rate, 3);
 });
 
 test('showPathCandidates: relative paths first, then trailing parts, longest first', () => {

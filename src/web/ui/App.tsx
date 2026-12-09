@@ -9,7 +9,8 @@
 //   PlayerChrome, with the SequenceList as an overlay when there is a catalogue
 //
 // Keys (not while typing in a field): Space play/pause, Left/Right 5 s,
-// Shift+Left/Right previous/next section, Home/End, C next camera, L look,
+// Shift+Left/Right previous/next section, Home/End, < and > slower and faster
+// (speed.ts, by the character typed), C next camera, L look,
 // F fly to the selected model, / open the Models drawer and its filter,
 // R record / stop recording, Esc closes a menu or drawer, else resets the view.
 // A focused slider, or anything inside [data-own-keys] (the models list), keeps
@@ -18,6 +19,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { msOf, nextSectionStart, prevSectionStart } from '../../core/timing.ts';
 import type { Look } from '../types.ts';
+import { stepSpeed } from '../speed.ts';
 import { useIdle, usePlayerState, useShowData } from './hooks.ts';
 import { OpenScreen } from './OpenScreen.tsx';
 import { PlayerChrome } from './PlayerChrome.tsx';
@@ -90,15 +92,17 @@ export function App(deps: AppDeps) {
 
   // ------------------------------------------------------------ actions
 
+  // Section and 5 s seeks start from the clock's time now, not s.time: that is
+  // up to 100 ms of playing old, 0.4 s of song at 4x.
   const seek = useCallback((t: number) => player.seek(Math.max(0, Math.min(s.duration, t))), [player, s.duration]);
   const prevSection = useCallback(() => {
     if (timing.sections.length === 0) seek(0);
-    else seek(prevSectionStart(timing.sections, msOf(s.time)) / 1000);
-  }, [seek, timing.sections, s.time]);
+    else seek(prevSectionStart(timing.sections, msOf(player.timeNow())) / 1000);
+  }, [seek, timing.sections, player]);
   const nextSection = useCallback(() => {
-    const n = nextSectionStart(timing.sections, msOf(s.time));
+    const n = nextSectionStart(timing.sections, msOf(player.timeNow()));
     if (n !== undefined) seek(n / 1000);
-  }, [seek, timing.sections, s.time]);
+  }, [seek, timing.sections, player]);
   const chooseCamera = (name: string | null): void => {
     if (name === null) {
       setFree(true);
@@ -178,6 +182,13 @@ export function App(deps: AppDeps) {
       openFilter();
       return;
     }
+    // "<" and ">" by the character typed (Shift+comma and Shift+period on US
+    // keys), so any layout works.
+    if (key === '<' || key === '>') {
+      e.preventDefault();
+      if (!e.repeat) player.setSpeed(stepSpeed(s.speed, key === '>' ? 1 : -1));
+      return;
+    }
     if (key === ' ' || key === 'Spacebar') {
       if (t && t.tagName === 'BUTTON') {
         if (lastInput.current === 'keyboard') return;
@@ -191,12 +202,12 @@ export function App(deps: AppDeps) {
       case 'ArrowLeft':
         e.preventDefault();
         if (e.shiftKey) prevSection();
-        else seek(s.time - SKIP_SECONDS);
+        else seek(player.timeNow() - SKIP_SECONDS);
         return;
       case 'ArrowRight':
         e.preventDefault();
         if (e.shiftKey) nextSection();
-        else seek(s.time + SKIP_SECONDS);
+        else seek(player.timeNow() + SKIP_SECONDS);
         return;
       case 'Home':
         e.preventDefault();
@@ -347,6 +358,7 @@ export function App(deps: AppDeps) {
           onPrevSection={prevSection}
           onNextSection={nextSection}
           onScrubbing={setScrubbing}
+          onSpeed={(speed) => player.setSpeed(speed)}
           onCamera={chooseCamera}
           onLook={setLook}
           onScene={(changes) => player.setScene(changes)}

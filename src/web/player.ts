@@ -16,7 +16,7 @@
 // Contract notes for code built on it:
 // - getState() returns the same object until something changes, then a new
 //   one (React's useSyncExternalStore needs exactly that). Status, play,
-//   camera, look and selection changes notify at once; time and frame at most
+//   speed, camera, look and selection changes notify at once; time and frame at most
 //   every 100 ms.
 // - dispose() leaves the canvas reusable: a new Player on the same canvas works
 //   (no context loss, every listener, the animation frame and the
@@ -48,6 +48,7 @@ import { AudioClock, openSongTap, TailClock, TimerClock } from './audio.ts';
 import { FrameCache } from './frames.ts';
 import { browserRecordUnavailable, CanvasRecording, stopNotice } from './recorder.ts';
 import type { StopReason } from './recorder.ts';
+import { cleanSpeed } from './speed.ts';
 import type { FileResolver, Look, LookRenderer, ModelInfo, PlayerState, RecordingState, ShowInputs, ShowReport } from './types.ts';
 import { cleanScene, DEFAULT_SCENE, sameScene } from './scene.ts';
 import type { SceneSettings } from './scene.ts';
@@ -246,6 +247,7 @@ export class Player {
       frameCount: 0,
       stepMs: 0,
       playing: false,
+      speed: 1,
       look: DEFAULT_LOOK,
       scene: { ...DEFAULT_SCENE },
       cameraName: this.cameraList[this.cameraIndex].name,
@@ -456,6 +458,8 @@ export class Player {
     this.shownLabel = label;
     this.fseq = f;
     this.loadedShow = s;
+    // The speed carries over from the sequence before.
+    clock.setRate(this.snapshot.speed);
     this.clock = clock;
     this.songClock = song;
     this.tracks = tracks;
@@ -546,6 +550,27 @@ export class Player {
     this.clock.seek(seconds);
     this.liveTime = this.clock.time;
     this.notifyNow = true;
+  }
+
+  // The clock's time now, between notifications (section and 5 s seeks start
+  // from it): state.time is up to TIME_NOTIFY_MS of playing old.
+  timeNow(): number {
+    return this.clock ? this.clock.time : this.snapshot.time;
+  }
+
+  // Plays lights and song at `rate` song seconds per real second, clamped to
+  // the speeds offered (speed.ts); the song keeps its pitch. Holds for every
+  // sequence loaded after, for the life of the player. Works with nothing
+  // loaded, playing or paused, and while recording (the recording shows the
+  // speed played).
+  setSpeed(rate: number): void {
+    const speed = cleanSpeed(rate);
+    if (speed === this.snapshot.speed) return;
+    if (this.clock) {
+      this.clock.setRate(speed);
+      this.liveTime = this.clock.time;
+    }
+    this.update({ speed });
   }
 
   // ---------------------------------------------------------------- recording

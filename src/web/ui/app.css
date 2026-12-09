@@ -620,6 +620,23 @@ html.xlwv-idle * {
   color: var(--filament);
 }
 
+/* The speed chip: lit in the filament colour when not at 1x. */
+.speed-chip .chip-value {
+  font-variant-numeric: tabular-nums;
+  min-width: 2.6em;
+  text-align: center;
+}
+
+.speed-chip.is-changed {
+  color: var(--filament);
+  border-color: var(--filament);
+  background: var(--filament-soft);
+}
+
+.menu.speed-menu {
+  min-width: 110px;
+}
+
 .seg {
   display: inline-flex;
   border: 1px solid var(--glass-line);

@@ -1,5 +1,6 @@
-// The controls over the canvas: transport, record, timeline, camera menu, look
-// toggle, the selected model's bar, and the models, scene and status drawers.
+// The controls over the canvas: transport, record, timeline, speed menu, camera
+// menu, look toggle, the selected model's bar, and the models, scene and status
+// drawers.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
@@ -8,12 +9,13 @@ import { msOf, sectionIndexAt } from '../../core/timing.ts';
 import type { Look, ModelInfo, PlayerState } from '../types.ts';
 import { browserSceneStore, DEFAULT_SCENE, SCENE_CONTROLS, sameScene } from '../scene.ts';
 import type { SceneSettings } from '../scene.ts';
+import { SPEEDS, speedLabel } from '../speed.ts';
 import { clock } from './format.ts';
 import { filterModels, groupModels, isGroupOpen, loadModelListPrefs, revealGroup, saveModelListPrefs } from './model-list.ts';
 import type { ModelListPrefs, ModelSort } from './model-list.ts';
 import { Timeline } from './Timeline.tsx';
 
-export type Panel = 'none' | 'camera' | 'models' | 'scene' | 'status' | 'sequences';
+export type Panel = 'none' | 'camera' | 'speed' | 'models' | 'scene' | 'status' | 'sequences';
 export const FREE_CAMERA = 'Free';
 
 // ------------------------------------------------------------------ icons
@@ -72,6 +74,63 @@ function RecordStatus({ state, extra }: { state: PlayerState; extra?: string }) 
   );
 }
 
+// ------------------------------------------------------------------ chip menus
+
+// What a chip and its menu of radio items share: a pointer down outside closes
+// it; the highlight starts on the checked item (index `checked`, or the first)
+// and moves with ArrowUp/Down, Home and End; Escape closes it back to the chip,
+// Tab closes it and moves on. The menu's items are its [role=menuitemradio]
+// elements, `count` of them.
+function useChipMenu(open: boolean, onOpen: (open: boolean) => void, count: number, checked: number) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [focusAt, setFocusAt] = useState(0);
+
+  useEffect(() => {
+    if (!open) return;
+    setFocusAt(Math.max(0, checked));
+    const onDown = (e: PointerEvent): void => {
+      const t = e.target as Node;
+      if (!menuRef.current?.contains(t) && !buttonRef.current?.contains(t)) onOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
+    // Runs when the menu opens; the highlight starts on the checked item.
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]')[focusAt]?.focus();
+  }, [open, focusAt]);
+
+  const close = (): void => {
+    onOpen(false);
+    buttonRef.current?.focus();
+  };
+
+  const onKeyDown = (e: ReactKeyboardEvent): void => {
+    let next = focusAt;
+    if (e.key === 'ArrowDown') next = (focusAt + 1) % count;
+    else if (e.key === 'ArrowUp') next = (focusAt - 1 + count) % count;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = count - 1;
+    else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+      return;
+    } else if (e.key === 'Tab') {
+      onOpen(false);
+      return;
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+    setFocusAt(next);
+  };
+
+  return { buttonRef, menuRef, focusAt, close, onKeyDown };
+}
+
 // ------------------------------------------------------------------ camera menu
 
 interface CameraMenuProps {
@@ -89,52 +148,7 @@ function CameraMenu({ cameras, current, free, open, onOpen, onChoose }: CameraMe
   const items = useMemo(() => [...cameras, FREE_CAMERA], [cameras]);
   const checked = free ? cameras.length : cameras.indexOf(current);
   const shown = free ? FREE_CAMERA : current;
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const [focusAt, setFocusAt] = useState(0);
-
-  useEffect(() => {
-    if (!open) return;
-    setFocusAt(Math.max(0, checked));
-    const onDown = (e: PointerEvent): void => {
-      const t = e.target as Node;
-      if (!menuRef.current?.contains(t) && !buttonRef.current?.contains(t)) onOpen(false);
-    };
-    window.addEventListener('pointerdown', onDown, true);
-    return () => window.removeEventListener('pointerdown', onDown, true);
-    // Runs when the menu opens; the highlight starts on the current camera.
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const el = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]')[focusAt];
-    el?.focus();
-  }, [open, focusAt]);
-
-  const close = (): void => {
-    onOpen(false);
-    buttonRef.current?.focus();
-  };
-
-  const onKeyDown = (e: ReactKeyboardEvent): void => {
-    let next = focusAt;
-    if (e.key === 'ArrowDown') next = (focusAt + 1) % items.length;
-    else if (e.key === 'ArrowUp') next = (focusAt - 1 + items.length) % items.length;
-    else if (e.key === 'Home') next = 0;
-    else if (e.key === 'End') next = items.length - 1;
-    else if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-      return;
-    } else if (e.key === 'Tab') {
-      onOpen(false);
-      return;
-    } else return;
-    e.preventDefault();
-    e.stopPropagation();
-    setFocusAt(next);
-  };
+  const { buttonRef, menuRef, focusAt, close, onKeyDown } = useChipMenu(open, onOpen, items.length, checked);
 
   return (
     <div className="menu-wrap">
@@ -172,6 +186,53 @@ function CameraMenu({ cameras, current, free, open, onOpen, onChoose }: CameraMe
               </button>
             );
           })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ speed menu
+
+// The speed chip, lit when not at 1x, and its menu of SPEEDS.
+function SpeedMenu({ speed, open, onOpen, onChoose }: { speed: number; open: boolean; onOpen(open: boolean): void; onChoose(speed: number): void }) {
+  const checked = SPEEDS.indexOf(speed);
+  const { buttonRef, menuRef, focusAt, close, onKeyDown } = useChipMenu(open, onOpen, SPEEDS.length, checked);
+
+  const label = speedLabel(speed);
+  const changed = speed !== 1;
+  return (
+    <div className="menu-wrap">
+      <button
+        ref={buttonRef}
+        type="button"
+        className={`btn chip speed-chip${changed ? ' is-changed' : ''}${open ? ' is-open' : ''}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Speed: ${label}`}
+        title="Speed (< slower, > faster)"
+        onClick={() => onOpen(!open)}
+      >
+        <span className="chip-value">{label}</span>
+      </button>
+      {open && (
+        <div ref={menuRef} className="menu speed-menu" role="menu" aria-label="Speed" onKeyDown={onKeyDown}>
+          {SPEEDS.map((s, i) => (
+            <button
+              key={s}
+              type="button"
+              role="menuitemradio"
+              aria-checked={i === checked}
+              tabIndex={i === focusAt ? 0 : -1}
+              className="menu-item"
+              onClick={() => {
+                onChoose(s);
+                close();
+              }}
+            >
+              {speedLabel(s)}
+            </button>
+          ))}
         </div>
       )}
     </div>
@@ -703,6 +764,7 @@ export interface PlayerChromeProps {
   onPrevSection(): void;
   onNextSection(): void;
   onScrubbing(active: boolean): void;
+  onSpeed(speed: number): void;
   onCamera(name: string | null): void; // null: Free
   onLook(look: Look): void;
   onScene(changes: Partial<SceneSettings>): void;
@@ -796,6 +858,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
           </div>
 
           <div className="view-controls">
+            <SpeedMenu speed={s.speed} open={p.panel === 'speed'} onOpen={(o) => p.onPanel(o ? 'speed' : 'none')} onChoose={p.onSpeed} />
             <LookToggle look={s.look} onLook={p.onLook} />
             <CameraMenu cameras={s.cameras} current={s.cameraName} free={p.freeCamera} open={p.panel === 'camera'} onOpen={(o) => p.onPanel(o ? 'camera' : 'none')} onChoose={p.onCamera} />
             <button ref={modelsButton} type="button" className="btn chip" aria-expanded={p.panel === 'models'} onClick={() => toggle('models')}>

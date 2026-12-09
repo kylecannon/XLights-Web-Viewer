@@ -8,6 +8,8 @@
 // - timing() returns the tracks of the loaded show, the same array until the
 //   next load, and is filled before the load's 'ready' notification.
 // - models() is complete when status first turns 'ready' for a load.
+// - setSpeed() clamps to the speeds offered (speed.ts) and state.speed follows
+//   at once; the speed holds across loads.
 // - startRecording() runs from a user gesture and starts playback if paused;
 //   state.recording follows it (active, paused with playback, elapsed, the
 //   type written, a notice when it ends other than by stopRecording() or when
@@ -24,6 +26,10 @@ export interface PlayerLike {
   pause(): void;
   toggle(): void;
   seek(seconds: number): void;
+  // The clock's time now; state.time lags it by up to 100 ms of real time,
+  // which is up to 0.4 s of song at 4x.
+  timeNow(): number;
+  setSpeed(rate: number): void;
   setCamera(name: string): void;
   setLook(look: Look): void;
   setScene(changes: Partial<SceneSettings>): void;

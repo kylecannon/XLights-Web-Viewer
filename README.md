@@ -95,11 +95,25 @@ player, and the sequence plays without it.
 A sequence starts in the cinematic look on the layout's first saved 3D camera;
 a layout with none gets a camera framing every drawn model. The bar has
 play/pause, previous/next section, the timeline (sections as labelled bands,
-beat ticks; click or drag to seek), the look toggle (Cinematic, or xLights for
-what xLights' 3D preview draws), the camera menu, the Models drawer (pick a
+beat ticks; click or drag to seek), the speed menu, the look toggle (Cinematic,
+or xLights for what xLights' 3D preview draws), the camera menu, the Models drawer (pick a
 model to fly to it), the Scene drawer, the Status drawer (skipped models,
 models whose channels the sequence does not store, notes) and, for a folder,
 the sequence list.
+
+Speed: the chip in the bar shows the speed (1x) and opens a menu of 0.25x,
+0.5x, 0.75x, 1x, 1.25x, 1.5x, 2x, 3x and 4x; it is lit when not at 1x. Lights
+and song play at that speed and the song keeps its pitch. The speed holds for
+every sequence opened in the tab and is not saved. The song is decoded once
+and plays as a 16-bit WAV of those samples through an audio element
+(`playbackRate`, `preservesPitch`) routed into the page's AudioContext, so a
+seek lands on the exact sample. The clock follows the context's audible time
+at the speed, holds after a play or seek until the element has started, and
+is pulled toward the element's `currentTime` when the two drift more than
+8 ms of song apart (`src/web/audio.ts`). A pause from outside the page (a
+media key, the system's Now Playing, headphones taken out) pauses the lights
+with the song; a play from outside is refused. Previous/next section and the
+5 s arrow seeks start from the clock's time at the key press.
 
 The Models drawer lists the drawn models grouped by type under headers that
 fold, sorted by name in natural order (Prop-2 before Prop-10) or by node count;
@@ -151,14 +165,16 @@ a double tap works like a double-click.
 Record (R): records what the viewer shows with the song, in real time, and
 downloads it when it stops: MP4 (H.264 and AAC) where the browser can write it,
 else WebM. Playback starts if paused; camera moves, look and Scene changes and
-seeks are recorded; Space pauses playback and the recording together. It stops
+seeks are recorded, and so is the speed: the file runs in real time with the
+lights and song at the speed played. Space pauses playback and the recording together. It stops
 on Stop or R, at the end of the sequence, when another sequence loads or when
 the tab is hidden, and a notice says why when it was not Stop. The picture is
 the canvas scaled to fit 3840x2160 with even sides; a sequence with no song
 records picture only. Expect about 150 MB a minute at 2400x2100.
 
 Keys: Space play/pause, Left/Right 5 s, Shift+Left/Right previous/next
-section, Home/End, C next camera, L look, F fly to the selected model, R record
+section, Home/End, < and > slower and faster (one step of the speed menu,
+stopping at 0.25x and 4x), C next camera, L look, F fly to the selected model, R record
 or stop, / opens the Models drawer at its filter (then Up/Down pick and fly
 through the list, Enter picks), Esc closes a menu or drawer, else drops the
 pick and flies back to the camera. While a Scene slider
@@ -183,8 +199,33 @@ sequences:
   `floor(time * 1000 / stepMs)`.
 - The exact-colour gate (`/dev/gate.html`) passes in the xLights look: every
   light's byte on screen equals the node colour.
+Playback speed was checked on made-up data only (Chromium, 48 kHz context,
+32 ms output latency):
+
+- `/dev/sync.html` plays a synthetic click track, finds each click on the song
+  bus and compares the clock with when the context says that click is heard.
+  At 1x the audio element clock is within 2.3 ms of the old buffer-source clock
+  (0.0 ms on the same page) after a play, a seek and a resume.
+- At 0.25x and 4x the clicks reach the song bus and a tone gives a non-zero
+  level at the recording tap. Nobody listened.
+- On the viewer page with a made-up one-prop sequence and a generated 6 s song:
+  the clock ran at 1.99x for 2x, the frame shown matched the time, a recording
+  at 2x started with an MP4 audio and video type and saved, the clock ran from
+  the song's end into the silent tail at 2x and stopped at the end, and the
+  speed held across a second load.
+- The speed menu, the < and > keys and the lit chip on `/dev/ui.html`.
 
 Not done or not checked:
+
+- At speeds other than 1x the browser's time-stretching smears short clicks:
+  the same page puts the picture about 10 to 25 ms of song ahead at 2x and 4x
+  (one run at 4x after a resume: 54 ms) and 20 to 40 ms of song behind at 0.25x
+  and 0.5x. The clock follows the audio element's own `currentTime`, which
+  agrees with those numbers. Not measured with a real song or by ear.
+- Speed has not been tried with a real show's song, in Safari, Firefox or on
+  iOS, or with a real media key. The WAV the element plays takes about 10 MB
+  per minute of stereo song at 44.1 kHz, half the decoded buffer the clock
+  used to keep.
 
 - Light positions follow xLights' geometry code and are tested against channel
   tiling (every model's nodes cover its channels once, with no gap). They have
