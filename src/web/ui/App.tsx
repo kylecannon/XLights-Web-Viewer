@@ -8,16 +8,14 @@
 // - a show loaded (frameCount > 0, even while a later load fails or runs):
 //   PlayerChrome, with the SequenceList as an overlay when there is a catalogue
 //
-// Keys (not while typing in a field): Space play/pause, Left/Right 5 s,
-// Shift+Left/Right previous/next section, Home/End, < and > slower and faster
-// (speed.ts, by the character typed), C next camera, L look,
-// F fly to the selected model, / open the Models drawer and its filter,
-// R record / stop recording, Esc closes a menu or drawer, else resets the view.
+// Keys (not while typing in a field) are the App shortcuts in shortcuts.ts,
+// found by matchKey; the shortcut sheet shows the same list. Ctrl and Cmd
+// combinations are left to the browser; Option (Alt) only with the arrows.
 // A focused slider, or anything inside [data-own-keys] (the models list), keeps
-// the arrows, Home, End and the page keys to itself.
+// the arrows, Home, End and the page keys to itself. While the shortcut sheet
+// is open only Esc and ? act, and both close it.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { msOf, nextSectionStart, prevSectionStart } from '../../core/timing.ts';
 import type { Look } from '../types.ts';
 import { stepSpeed } from '../speed.ts';
 import { useIdle, usePlayerState, useShowData } from './hooks.ts';
@@ -26,6 +24,8 @@ import { PlayerChrome } from './PlayerChrome.tsx';
 import type { Panel } from './PlayerChrome.tsx';
 import type { CatalogueEntry, PlayerLike } from './player-like.ts';
 import { SequenceList } from './SequenceList.tsx';
+import { matchKey, seekTarget, sheetKey } from './shortcuts.ts';
+import type { KeyId } from './shortcuts.ts';
 
 export interface AppDeps {
   player: PlayerLike;
@@ -48,7 +48,6 @@ export interface AppDeps {
 }
 
 export const IDLE_MS = 3000;
-export const SKIP_SECONDS = 5;
 
 function isTyping(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false;
@@ -95,14 +94,14 @@ export function App(deps: AppDeps) {
   // Section and 5 s seeks start from the clock's time now, not s.time: that is
   // up to 100 ms of playing old, 0.4 s of song at 4x.
   const seek = useCallback((t: number) => player.seek(Math.max(0, Math.min(s.duration, t))), [player, s.duration]);
-  const prevSection = useCallback(() => {
-    if (timing.sections.length === 0) seek(0);
-    else seek(prevSectionStart(timing.sections, msOf(player.timeNow())) / 1000);
-  }, [seek, timing.sections, player]);
-  const nextSection = useCallback(() => {
-    const n = nextSectionStart(timing.sections, msOf(player.timeNow()));
-    if (n !== undefined) seek(n / 1000);
-  }, [seek, timing.sections, player]);
+  // The seek keys and buttons (back to the start, sections, 5 s, the end).
+  const seekBy = useCallback(
+    (id: KeyId) => {
+      const t = seekTarget(id, player.timeNow(), s.duration, timing.sections);
+      if (t !== undefined) seek(t);
+    },
+    [seek, timing.sections, player, s.duration],
+  );
   const chooseCamera = (name: string | null): void => {
     if (name === null) {
       setFree(true);
@@ -166,77 +165,76 @@ export function App(deps: AppDeps) {
   }, []);
 
   const onKey = (e: KeyboardEvent): void => {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    // Ctrl and Cmd combinations are the browser's (Cmd+arrows are Back and
+    // Forward); matchKey only matches the Option (Alt) combinations listed.
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey) return;
     if (isTyping(e.target) || !hasShow) return;
     const t = e.target instanceof HTMLElement ? e.target : null;
     if (t?.closest('[role="menu"]')) return; // the menu handles its own keys
     // A focused slider (the Scene panel) moves with the arrows, Home, End and
     // the page keys; they must not seek too.
     if (t instanceof HTMLInputElement && t.type === 'range' && SLIDER_KEYS.has(e.key)) return;
-    // The models list moves through its rows with them.
-    if (t?.closest('[data-own-keys]') && SLIDER_KEYS.has(e.key)) return;
-    const key = e.key;
-    // Before the Shift check: "/" is a shifted key on some layouts.
-    if (key === '/') {
-      e.preventDefault();
-      openFilter();
+    // The models list moves through its rows with them (not with Option).
+    if (t?.closest('[data-own-keys]') && SLIDER_KEYS.has(e.key) && !e.altKey) return;
+    const sc = matchKey(e);
+    if (!sc) return;
+    // The shortcut sheet is a modal dialog: only its own close keys act, and
+    // not on a held key's repeats.
+    if (panel === 'help') {
+      const act = sheetKey(e);
+      if (act) e.preventDefault();
+      if (act === 'close') setPanel('none');
       return;
     }
-    // "<" and ">" by the character typed (Shift+comma and Shift+period on US
-    // keys), so any layout works.
-    if (key === '<' || key === '>') {
-      e.preventDefault();
-      if (!e.repeat) player.setSpeed(stepSpeed(s.speed, key === '>' ? 1 : -1));
-      return;
+    if (sc.id === 'play' && t && t.tagName === 'BUTTON') {
+      if (lastInput.current === 'keyboard') return; // a Tabbed-to button answers Space itself
+      t.blur(); // clicked earlier: Space plays, and does not press it again
     }
-    if (key === ' ' || key === 'Spacebar') {
-      if (t && t.tagName === 'BUTTON') {
-        if (lastInput.current === 'keyboard') return;
-        t.blur(); // clicked earlier: Space plays, and does not press it again
-      }
-      e.preventDefault();
-      if (!e.repeat) player.toggle();
-      return;
-    }
-    switch (key) {
-      case 'ArrowLeft':
-        e.preventDefault();
-        if (e.shiftKey) prevSection();
-        else seek(player.timeNow() - SKIP_SECONDS);
+    // Option+Left is the browser's Back on Windows and Linux.
+    e.preventDefault();
+    if (e.repeat && !sc.repeats) return;
+    switch (sc.id) {
+      case 'play':
+        player.toggle();
         return;
-      case 'ArrowRight':
-        e.preventDefault();
-        if (e.shiftKey) nextSection();
-        else seek(player.timeNow() + SKIP_SECONDS);
+      case 'start':
+      case 'end':
+      case 'back':
+      case 'forward':
+      case 'prevSection':
+      case 'nextSection':
+        seekBy(sc.id);
         return;
-      case 'Home':
-        e.preventDefault();
-        seek(0);
+      case 'slower':
+      case 'faster':
+        player.setSpeed(stepSpeed(s.speed, sc.id === 'faster' ? 1 : -1));
         return;
-      case 'End':
-        e.preventDefault();
-        seek(s.duration);
+      case 'camera':
+        cycleCamera();
         return;
-      case 'Escape':
-        e.preventDefault();
+      case 'escape':
         if (panel !== 'none') setPanel('none');
         else resetView();
         return;
-    }
-    if (e.repeat || e.shiftKey) return;
-    switch (key.toLowerCase()) {
-      case 'c':
-        cycleCamera();
+      case 'filter':
+        openFilter();
         return;
-      case 'l':
-        setLook(s.look === 'cinematic' ? 'faithful' : 'cinematic');
-        return;
-      case 'f':
+      case 'flyTo':
         if (s.selectedModel) player.flyTo(s.selectedModel);
         return;
-      case 'r':
+      case 'look':
+        setLook(s.look === 'cinematic' ? 'faithful' : 'cinematic');
+        return;
+      case 'record':
         toggleRecording();
         return;
+      case 'help':
+        setPanel('help');
+        return;
+      default: {
+        const unhandled: never = sc.id;
+        throw new Error(`no handler for ${String(unhandled)}`);
+      }
     }
   };
   const onKeyRef = useRef(onKey);
@@ -355,8 +353,8 @@ export function App(deps: AppDeps) {
           onToggle={() => player.toggle()}
           onRecord={toggleRecording}
           onSeek={seek}
-          onPrevSection={prevSection}
-          onNextSection={nextSection}
+          onSeekKey={seekBy}
+          wheelDevice={() => player.wheelDevice()}
           onScrubbing={setScrubbing}
           onSpeed={(speed) => player.setSpeed(speed)}
           onCamera={chooseCamera}

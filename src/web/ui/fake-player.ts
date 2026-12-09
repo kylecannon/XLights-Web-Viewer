@@ -19,6 +19,7 @@ import type { SceneSettings } from '../scene.ts';
 import { recordingFileName, stopNotice } from '../recorder.ts';
 import type { StopReason } from '../recorder.ts';
 import { cleanSpeed } from '../speed.ts';
+import type { WheelDevice } from '../camera.ts';
 
 const FAKE_RECORD_TYPE = 'video/mp4;codecs=avc1.640033,mp4a.40.2';
 
@@ -37,6 +38,7 @@ export interface FakePlayerOptions {
   models?: number; // default 18
   loaded?: boolean; // start ready (default true) or empty
   label?: string;
+  wheel?: WheelDevice | null; // what wheelDevice() reports, default null
 }
 
 // Section boundaries at uneven, repeatable lengths that sum to the duration.
@@ -107,6 +109,7 @@ export class FakePlayer implements PlayerLike {
       models: options.models ?? 18,
       loaded: options.loaded ?? true,
       label: options.label ?? 'Demo sequence',
+      wheel: options.wheel ?? null,
     };
     this.snapshot = {
       status: 'empty',
@@ -272,6 +275,10 @@ export class FakePlayer implements PlayerLike {
 
   timeNow(): number {
     return this.liveTime();
+  }
+
+  wheelDevice(): WheelDevice | null {
+    return this.opts.wheel;
   }
 
   // The recording's elapsed time stays real time.

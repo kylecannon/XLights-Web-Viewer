@@ -34,7 +34,7 @@ html.xlwv-idle * {
   z-index: 10;
 }
 
-.xlwv :where(button, input, [role='slider'], .open, .seqs, .bar, .drawer, .menu, .toast) {
+.xlwv :where(button, input, [role='slider'], .open, .seqs, .bar, .drawer, .menu, .toast, .help-veil) {
   pointer-events: auto;
 }
 
@@ -1097,6 +1097,122 @@ html.xlwv-idle * {
   color: var(--muted);
 }
 
+/* ------------------------------------------------------------ shortcut sheet */
+
+/* The veil takes every pointer and wheel event over the scene while the sheet
+   is open; a press on it closes the sheet. */
+.help-veil {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(6, 9, 18, 0.55);
+}
+
+.help {
+  width: min(760px, 100%);
+  max-height: min(820px, calc(100vh - 32px));
+  display: flex;
+  flex-direction: column;
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(12px);
+  outline: none;
+}
+
+/* Focus lands on the sheet itself when it opens; that needs no ring. */
+.xlwv .help:focus-visible {
+  outline: none;
+}
+
+.help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 12px 4px 20px;
+}
+
+.help-title {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.help-wheel {
+  padding: 0 20px 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.help-body {
+  overflow-y: auto;
+  padding: 4px 20px 20px;
+  columns: 2 320px;
+  column-gap: 32px;
+  outline: none;
+}
+
+.help-body:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--filament);
+}
+
+.help-group {
+  break-inside: avoid;
+  padding-top: 10px;
+}
+
+.help-group-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--filament);
+  margin-bottom: 4px;
+}
+
+.help-row {
+  display: grid;
+  grid-template-columns: minmax(0, 11em) 1fr;
+  gap: 12px;
+  padding: 4px 0;
+  font-size: 14px;
+  border-top: 1px solid rgba(196, 208, 255, 0.06);
+}
+
+.help-how {
+  color: var(--text);
+}
+
+.help-what {
+  color: var(--muted);
+}
+
+.help-key {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 6px;
+  border: 1px solid var(--glass-line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  font: inherit;
+  font-size: 13px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.help-or {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.help-device {
+  color: var(--faint);
+  font-size: 12px;
+}
+
 /* ------------------------------------------------------------ toasts, drop */
 
 .toast {
@@ -1161,6 +1277,13 @@ html.xlwv-idle * {
   }
   .clock {
     font-size: 20px;
+  }
+  /* Back to the start, the section buttons, play, clock and record fit a phone. */
+  .transport {
+    gap: 2px;
+  }
+  .transport .icon-btn:not(.play-btn) {
+    width: 36px;
   }
   .record {
     margin-left: 8px;

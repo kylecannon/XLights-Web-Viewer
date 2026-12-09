@@ -18,6 +18,7 @@
 import type { TimingTrack } from '../../core/timing.ts';
 import type { Look, ModelInfo, PlayerState, ShowInputs } from '../types.ts';
 import type { SceneSettings } from '../scene.ts';
+import type { WheelDevice } from '../camera.ts';
 
 export interface PlayerLike {
   getState(): PlayerState;
@@ -29,6 +30,9 @@ export interface PlayerLike {
   // The clock's time now; state.time lags it by up to 100 ms of real time,
   // which is up to 0.4 s of song at 4x.
   timeNow(): number;
+  // The wheel device the camera last detected (trackpad or mouse wheel), null
+  // before any wheel or two-finger swipe over the scene.
+  wheelDevice(): WheelDevice | null;
   setSpeed(rate: number): void;
   setCamera(name: string): void;
   setLook(look: Look): void;

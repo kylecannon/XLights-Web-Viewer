@@ -38,6 +38,7 @@ import { parseXml } from '../core/xml.ts';
 import type { MeshBatch } from './renderer.ts';
 import { Renderer } from './renderer.ts';
 import { cameraChoices, OrbitController, projectionMatrix, viewMatrix } from './camera.ts';
+import type { WheelDevice } from './camera.ts';
 import { loadObjMaterials, meshBatch, parseObj } from './mesh.ts';
 import type { ObjMaterials } from './mesh.ts';
 import { Picker } from './pick.ts';
@@ -556,6 +557,11 @@ export class Player {
   // from it): state.time is up to TIME_NOTIFY_MS of playing old.
   timeNow(): number {
     return this.clock ? this.clock.time : this.snapshot.time;
+  }
+
+  // The wheel device the camera last detected, for the shortcut sheet.
+  wheelDevice(): WheelDevice | null {
+    return this.controller.lastWheelDevice;
   }
 
   // Plays lights and song at `rate` song seconds per real second, clamped to

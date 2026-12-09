@@ -415,9 +415,12 @@ interface TouchPoint {
 //   start of a gesture) stays under it for the whole drag, at any distance,
 //   tilt and roll, along the camera's own right and up axes. Its depth is the
 //   picked point's when the press hit a light or prop (pointAt), else the
-//   orbit centre's. Middle drag, right drag, shift + left drag and a two-finger
+//   orbit centre's. Middle drag, right drag, shift + left drag, ctrl + left
+//   drag (a Mac's Ctrl-click, its trackpad's secondary click) and a two-finger
 //   touch (its midpoint) pan; so do shift + swipe and shift + wheel, whose
-//   delta counts as cursor pixels moved (about the orbit centre's depth).
+//   delta counts as cursor pixels moved (about the orbit centre's depth). The
+//   context menu is suppressed on the element, so a right or Ctrl-click drag
+//   never opens it.
 // - Orbit is smooth: left drag and one finger turn 0.5 degree per pixel, a
 //   trackpad swipe 1 / ORBIT_PX_PER_DEGREE, a Safari twist as the fingers
 //   turn, all in fractional degrees with nothing latched. Tilt (angleX) stops
@@ -435,7 +438,8 @@ interface TouchPoint {
 //   (ctrl + wheel in Chrome and Firefox, gesture events in Safari, two
 //   fingers on touch) zooms toward the pointer.
 // A press that moves less than DRAG_SLOP_PX is a click and leaves the camera
-// alone. Two left clicks or two taps close together call onDoubleClick.
+// alone. Two left clicks (not Ctrl-clicks, which are a Mac's right click) or
+// two taps close together call onDoubleClick.
 //
 // Animation (src/web/flyto.ts CameraFlight) writes through setAnimated() and
 // listens with addInterruptListener(): any press, touch or Safari gesture on
@@ -490,6 +494,10 @@ export class OrbitController {
   private wheelCtrl = false;
   private wheelDevice: WheelDevice | null = null;
   private wheelDead = false;
+  // The device the last classified stream was, kept across streams and
+  // detach; null until one is seen. A ctrl + wheel in pixels is a pinch
+  // whatever it is classed as, so it does not change this.
+  private lastDevice: WheelDevice | null = null;
   private orbitPivot: Vec3 | null = null;
   private orbitPivotSet = false;
 
@@ -583,6 +591,12 @@ export class OrbitController {
     this.changed();
   }
 
+  // The wheel device last detected (classifyWheel), or null before any wheel
+  // or two-finger swipe, for the shortcut sheet to show.
+  get lastWheelDevice(): WheelDevice | null {
+    return this.lastDevice;
+  }
+
   // True while a mouse button or a finger is down on the element.
   get busy(): boolean {
     return this.mode !== 'none' || this.touches.size > 0;
@@ -674,13 +688,14 @@ export class OrbitController {
     }
     if (this.mode !== 'none') return;
     let mode: DragMode = 'none';
-    if (e.button === 0) mode = e.shiftKey ? 'pan' : 'rotate';
+    if (e.button === 0) mode = e.shiftKey || e.ctrlKey ? 'pan' : 'rotate';
     else if (e.button === 1 || e.button === 2) mode = 'pan';
     if (mode === 'none') return;
     e.preventDefault();
     this.interrupt();
     this.mode = mode;
-    this.pressButton = e.button;
+    // A Ctrl-click counts as the right button: it never starts a double-click.
+    this.pressButton = e.button === 0 && e.ctrlKey ? 2 : e.button;
     this.dragging = false;
     this.pointerId = e.pointerId;
     this.el.setPointerCapture(e.pointerId);
@@ -897,7 +912,10 @@ export class OrbitController {
     const legacy = e as WheelEvent & { wheelDeltaX?: number; wheelDeltaY?: number };
     const s: WheelSample = { deltaMode: e.deltaMode, deltaX: e.deltaX, deltaY: e.deltaY, wheelDeltaX: legacy.wheelDeltaX, wheelDeltaY: legacy.wheelDeltaY };
     if (s.deltaX === 0 && s.deltaY === 0) return;
-    if (!this.wheelDevice) this.wheelDevice = classifyWheel(s);
+    if (!this.wheelDevice) {
+      this.wheelDevice = classifyWheel(s);
+      if (!e.ctrlKey || s.deltaMode !== 0) this.lastDevice = this.wheelDevice;
+    }
     const mouse = this.wheelDevice === 'mouse';
     if (e.ctrlKey) {
       // A pixel-mode ctrl + wheel is a pinch, whatever the stream was classed

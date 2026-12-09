@@ -94,12 +94,13 @@ player, and the sequence plays without it.
 
 A sequence starts in the cinematic look on the layout's first saved 3D camera;
 a layout with none gets a camera framing every drawn model. The bar has
-play/pause, previous/next section, the timeline (sections as labelled bands,
+back to the start, previous/next section (only when the sequence has
+sections), play/pause, the timeline (sections as labelled bands,
 beat ticks; click or drag to seek), the speed menu, the look toggle (Cinematic,
 or xLights for what xLights' 3D preview draws), the camera menu, the Models drawer (pick a
 model to fly to it), the Scene drawer, the Status drawer (skipped models,
-models whose channels the sequence does not store, notes) and, for a folder,
-the sequence list.
+models whose channels the sequence does not store, notes), for a folder,
+the sequence list, and a keyboard button that opens the shortcut sheet.
 
 Speed: the chip in the bar shows the speed (1x) and opens a menu of 0.25x,
 0.5x, 0.75x, 1x, 1.25x, 1.5x, 2x, 3x and 4x; it is lit when not at 1x. Lights
@@ -141,9 +142,11 @@ Mouse: left drag orbits, half a degree a pixel; a drag that starts on a prop
 turns around the point pressed, which stays where it is on screen, and on
 empty space around the camera's orbit centre. Tilt stops 1 degree short of
 straight down and straight up, so the view never turns over; a saved camera
-already past that is left as it is and can only be dragged back. Right, middle
-or Shift + left drag pans: the point pressed (the prop's light, else a point
-at the orbit centre's depth) stays under the cursor at any tilt and distance.
+already past that is left as it is and can only be dragged back. Right, middle,
+Shift + left or Ctrl + left drag pans (Ctrl-click is a Mac trackpad's
+secondary click; the canvas shows no context menu): the point pressed (the
+prop's light, else a point at the orbit centre's depth) stays under the cursor
+at any tilt and distance. A Ctrl-click never counts toward a double-click.
 The wheel zooms toward the pointer (10% a notch), Shift + wheel pans. A press
 becomes a drag after 4 px. Double-click a model to select it and fly to it; double-click empty space
 to fly back to the chosen camera. Any press, a new wheel or swipe, or a touch
@@ -153,10 +156,12 @@ Trackpad: a two-finger swipe orbits (sideways turns around the scene, up and
 down tilts, diagonals both), around the prop under the pointer when the swipe
 starts, with the same tilt stop as a drag; pinch zooms toward the pointer, Shift + two-finger
 swipe pans, and in Safari a two-finger twist turns the view. Click-drag works as
-a mouse drag. Wheel events do not say which device sent them: a stream of them
+a mouse drag, Ctrl-click-drag pans. Wheel events do not say which device sent them: a stream of them
 (events under 180 ms apart) is classed once, as a notched mouse wheel or a
 trackpad, by `classifyWheel` in `src/web/camera.ts`; a smooth-scrolling mouse
-or a Magic Mouse is treated as a trackpad.
+or a Magic Mouse is treated as a trackpad. The shortcut sheet says which of the
+two the last stream was (a Ctrl + wheel in pixels is a pinch and does not
+change it).
 
 Touch: one finger orbits as a left drag does, two fingers pinch to zoom and
 move together to pan, keeping the point between them under them,
@@ -173,13 +178,28 @@ the canvas scaled to fit 3840x2160 with even sides; a sequence with no song
 records picture only. Expect about 150 MB a minute at 2400x2100.
 
 Keys: Space play/pause, Left/Right 5 s, Shift+Left/Right previous/next
-section, Home/End, < and > slower and faster (one step of the speed menu,
-stopping at 0.25x and 4x), C next camera, L look, F fly to the selected model, R record
-or stop, / opens the Models drawer at its filter (then Up/Down pick and fly
-through the list, Enter picks), Esc closes a menu or drawer, else drops the
-pick and flies back to the camera. While a Scene slider
-has focus, the arrows, Home/End and Page Up/Down move the slider instead of
-seeking; the other keys still act on the player.
+section (previous goes to the start when there are none), 0, Option
+(Alt)+Left or Home back to the start, Option+Right or End to the end, < and >
+slower and faster (one step of the speed menu, stopping at 0.25x and 4x), C
+next camera, L look, F fly to the selected model, R record or stop, / opens
+the Models drawer at its filter (then Up/Down pick and fly through the list,
+Enter picks), ? opens the shortcut sheet, Esc closes a menu, drawer or the
+sheet, else drops the pick and flies back to the camera (a held Esc or ? acts
+once). 0 also matches with Shift, as French layouts type it. Every seek has a key
+a Mac laptop has (no Home, End or Page keys there). Ctrl and Cmd combinations
+are left to the browser, so Cmd+Left and Cmd+Right stay Back and Forward.
+While a Scene slider has focus, the arrows, Home/End and Page Up/Down move the
+slider instead of seeking; the other keys still act on the player.
+
+The shortcut sheet (? or the keyboard button) lists every key, mouse, trackpad
+and touch control by group (Playback, Camera, Models, Scene and recording),
+from the same list the key handler binds (`src/web/ui/shortcuts.ts`), and says
+which wheel device the viewer last detected. On a Mac it prints ⌥ and ⇧ and
+says Ctrl-click; elsewhere Alt, Shift and Ctrl. The sheet also lists the keys
+the Models drawer, the Sequences list, the menus and the Scene sliders handle
+themselves. It is a modal dialog:
+focus moves in and back, Tab stays inside, and only Esc and ? act while it is
+open (both close it, as does a click outside).
 
 The frame shown is `floor(time * 1000 / stepMs)`, clamped to the sequence.
 `window.__xlwv` exposes the player, its state, the clock time and frame on
@@ -214,6 +234,14 @@ Playback speed was checked on made-up data only (Chromium, 48 kHz context,
   the song's end into the silent tail at 2x and stopped at the end, and the
   speed held across a second load.
 - The speed menu, the < and > keys and the lit chip on `/dev/ui.html`.
+- On `/dev/ui.html` in Chromium (Playwright, macOS): 0, Option+Left and
+  Option+Right seek to the start and the end; Cmd+Left does nothing; Space,
+  the arrows, Home, End, C, L, R, F, /, Esc, a held Space and a held < act as
+  before; ? and the keyboard button open the sheet with focus in it, Space does
+  not play while it is open, Tab stays inside, Esc closes it without moving
+  the camera and focus goes back to the button; the bar without sections (`?sections=0`)
+  shows back to the start and no section buttons; the bar and the sheet fit a
+  390 px wide window.
 - In Chromium, with a generated 3 s song in a 5 s TailClock: the song's end
   hands over to the silent tail and stops at 5 s; `pause()` called on the
   audio element mid-song (as a media key would) pauses the clock within two
@@ -238,9 +266,12 @@ Not done or not checked:
 - The cinematic look is this viewer's own night rendering, not xLights'.
 - Not yet run in a browser, only against test doubles or type-checked: the
   folder picker (`showDirectoryPicker`), the folder-input fallback, a real
-  folder or file drop, touch, the keys other than Space, the Models drawer and
-  F, the Status drawer, drag scrubbing on the timeline and the auto-hide of the
-  controls.
+  folder or file drop, touch, the Status drawer, drag scrubbing on the
+  timeline and the auto-hide of the controls. The keys, the Models drawer and
+  F were run on `/dev/ui.html` only, not on the viewer with a show.
+- Ctrl-click-drag on a real Mac trackpad, Option+arrows in Safari and
+  Firefox, the sheet's wording on Windows and Linux, and its wheel line after
+  real trackpad and mouse input: only the test doubles and the stand-in page.
 - A fly-to frames the model in the whole canvas, so the bottom of a low prop
   can sit under the control bar.
 - Remaining model types: Candy Canes, Circle, Cube, Icicles, Matrix in low

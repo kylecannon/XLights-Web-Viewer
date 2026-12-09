@@ -14,24 +14,38 @@ import { clock } from './format.ts';
 import { filterModels, groupModels, isGroupOpen, loadModelListPrefs, revealGroup, saveModelListPrefs } from './model-list.ts';
 import type { ModelListPrefs, ModelSort } from './model-list.ts';
 import { Timeline } from './Timeline.tsx';
+import { ShortcutHelp } from './ShortcutHelp.tsx';
+import { ariaKeys, keyHint, platformIsMac } from './shortcuts.ts';
+import type { KeyId } from './shortcuts.ts';
+import type { WheelDevice } from '../camera.ts';
 
-export type Panel = 'none' | 'camera' | 'speed' | 'models' | 'scene' | 'status' | 'sequences';
+export type Panel = 'none' | 'camera' | 'speed' | 'models' | 'scene' | 'status' | 'sequences' | 'help';
 export const FREE_CAMERA = 'Free';
+
+// Key names in labels and tooltips: Mac glyphs on a Mac, words elsewhere.
+const MAC = platformIsMac();
+const keys = (id: KeyId): string => keyHint(id, MAC);
 
 // ------------------------------------------------------------------ icons
 
-function Icon({ d }: { d: string }) {
+function Icon({ d, evenOdd }: { d: string; evenOdd?: boolean }) {
   return (
     <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d={d} fill="currentColor" />
+      <path d={d} fill="currentColor" fillRule={evenOdd ? 'evenodd' : undefined} />
     </svg>
   );
 }
 
 const PLAY = 'M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z';
 const PAUSE = 'M6 4h4v16H6zM14 4h4v16h-4z';
-const PREV = 'M5 4h2.5v16H5zM20 5.2v13.6a.8.8 0 0 1-1.25.66L9 12.66a.8.8 0 0 1 0-1.32l9.75-6.8A.8.8 0 0 1 20 5.2z';
-const NEXT = 'M16.5 4H19v16h-2.5zM4 5.2v13.6a.8.8 0 0 0 1.25.66L15 12.66a.8.8 0 0 0 0-1.32L5.25 4.54A.8.8 0 0 0 4 5.2z';
+// Back to the start: a bar and a triangle.
+const START = 'M5 4h2.5v16H5zM20 5.2v13.6a.8.8 0 0 1-1.25.66L9 12.66a.8.8 0 0 1 0-1.32l9.75-6.8A.8.8 0 0 1 20 5.2z';
+// Previous and next section: two triangles.
+const PREV_SECTION = 'M11.5 6v12L3 12zM21 6v12l-8.5-6z';
+const NEXT_SECTION = 'M12.5 6v12L21 12zM3 6v12l8.5-6z';
+// A keyboard: its outline, two rows of keys and a space bar (even-odd fill).
+const KEYBOARD =
+  'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM4 6.6a.5.5 0 0 0-.5.5v9.8a.5.5 0 0 0 .5.5h16a.5.5 0 0 0 .5-.5V7.1a.5.5 0 0 0-.5-.5zM5.5 8.2h2v2h-2zM8.6 8.2h2v2h-2zM11.7 8.2h2v2h-2zM14.8 8.2h2v2h-2zM17.9 8.2h1.6v2h-1.6zM5.5 11.3h2v2h-2zM8.6 11.3h2v2h-2zM11.7 11.3h2v2h-2zM14.8 11.3h2v2h-2zM17.9 11.3h1.6v2h-1.6zM7.5 14.4h9v1.6h-9z';
 
 // ------------------------------------------------------------------ record
 
@@ -48,7 +62,8 @@ function RecordControl({ state, onRecord }: { state: PlayerState; onRecord(): vo
         className={r.active ? 'btn record-btn is-recording' : 'btn record-btn'}
         aria-disabled={blocked !== undefined}
         aria-label={r.active ? 'Stop recording' : 'Record'}
-        title={blocked ?? (r.active ? 'Stop recording and save the video (R)' : 'Record the view and the song to a video file (R)')}
+        aria-keyshortcuts={ariaKeys('record')}
+        title={blocked ?? (r.active ? `Stop recording and save the video (${keys('record')})` : `Record the view and the song to a video file (${keys('record')})`)}
         onClick={() => {
           if (blocked === undefined) onRecord();
         }}
@@ -159,7 +174,7 @@ function CameraMenu({ cameras, current, free, open, onOpen, onChoose }: CameraMe
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Camera: ${shown}`}
-        title="Camera (C cycles)"
+        title={`Camera (${keys('camera')} cycles)`}
         onClick={() => onOpen(!open)}
       >
         <span className="chip-key">Camera</span>
@@ -210,7 +225,7 @@ function SpeedMenu({ speed, open, onOpen, onChoose }: { speed: number; open: boo
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Speed: ${label}`}
-        title="Speed (< slower, > faster)"
+        title={`Speed (${keys('slower')} slower, ${keys('faster')} faster)`}
         onClick={() => onOpen(!open)}
       >
         <span className="chip-value">{label}</span>
@@ -247,7 +262,7 @@ function LookToggle({ look, onLook }: { look: Look; onLook(l: Look): void }) {
     { value: 'faithful', text: 'xLights' },
   ];
   return (
-    <div className="seg" role="group" aria-label="Look (L toggles)">
+    <div className="seg" role="group" aria-label={`Look (${keys('look')} toggles)`}>
       {options.map((o) => (
         <button key={o.value} type="button" className="seg-btn" aria-pressed={look === o.value} onClick={() => onLook(o.value)}>
           {o.text}
@@ -449,9 +464,9 @@ function ModelsDrawer({ models, selected, canReset, filterRef, onPick, onResetVi
         ref={filterRef}
         className="drawer-search"
         type="search"
-        placeholder="Filter models (/)"
+        placeholder={`Filter models (${keys('filter')})`}
         aria-label="Filter models"
-        aria-keyshortcuts="/"
+        aria-keyshortcuts={ariaKeys('filter')}
         aria-controls={`${id}-list`}
         value={q}
         onChange={(e) => {
@@ -473,7 +488,7 @@ function ModelsDrawer({ models, selected, canReset, filterRef, onPick, onResetVi
           type="button"
           className="btn btn-small"
           aria-disabled={!canReset}
-          title="Fly back to the chosen camera (Esc with the drawer closed)"
+          title={`Fly back to the chosen camera (${keys('escape')} with the drawer closed)`}
           onClick={() => {
             if (canReset) onResetView();
           }}
@@ -487,7 +502,8 @@ function ModelsDrawer({ models, selected, canReset, filterRef, onPick, onResetVi
   return (
     <Drawer title="Models" onClose={onClose} top={top}>
       <p className="drawer-note">
-        Pick a model, or double-click one in the scene, to select it and fly to it. / jumps to the filter; the arrows and Enter pick from the list. F flies to the selected model again.
+        Pick a model, or double-click one in the scene, to select it and fly to it. {keys('filter')} jumps to the filter; ↑, ↓ and {MAC ? 'Return' : 'Enter'} pick from the list.{' '}
+        {keys('flyTo')} flies to the selected model again.
       </p>
       <p className="sr-only" aria-live="polite">
         {selected !== undefined ? `${selected} selected` : ''}
@@ -599,7 +615,7 @@ function SelectionBar({
         type="button"
         className="btn btn-small"
         aria-disabled={!canReset}
-        title="Fly back to the chosen camera (Esc)"
+        title={`Fly back to the chosen camera (${keys('escape')})`}
         onClick={() => {
           if (canReset) onResetView();
         }}
@@ -761,8 +777,10 @@ export interface PlayerChromeProps {
   onToggle(): void;
   onRecord(): void; // starts or stops recording
   onSeek(seconds: number): void;
-  onPrevSection(): void;
-  onNextSection(): void;
+  // The buttons that seek as their keys do: 'start', 'prevSection', 'nextSection'.
+  onSeekKey(id: KeyId): void;
+  // The wheel device the camera last detected, for the shortcut sheet.
+  wheelDevice(): WheelDevice | null;
   onScrubbing(active: boolean): void;
   onSpeed(speed: number): void;
   onCamera(name: string | null): void; // null: Free
@@ -822,31 +840,47 @@ export function PlayerChrome(p: PlayerChromeProps) {
             <button
               type="button"
               className="btn icon-btn"
-              onClick={p.onPrevSection}
-              aria-label={hasSections ? 'Previous section' : 'Back to the start'}
-              title={hasSections ? 'Previous section (Shift+Left)' : 'Back to the start (Home)'}
+              onClick={() => p.onSeekKey('start')}
+              aria-label="Back to the start"
+              aria-keyshortcuts={ariaKeys('start')}
+              title={`Back to the start (${keys('start')})`}
             >
-              <Icon d={PREV} />
+              <Icon d={START} />
             </button>
+            {hasSections && (
+              <button
+                type="button"
+                className="btn icon-btn"
+                onClick={() => p.onSeekKey('prevSection')}
+                aria-label="Previous section"
+                aria-keyshortcuts={ariaKeys('prevSection')}
+                title={`Previous section (${keys('prevSection')})`}
+              >
+                <Icon d={PREV_SECTION} />
+              </button>
+            )}
             <button
               type="button"
               className="btn icon-btn play-btn"
               onClick={p.onToggle}
               aria-label={s.playing ? 'Pause' : 'Play'}
-              title={s.playing ? 'Pause (Space)' : 'Play (Space)'}
+              aria-keyshortcuts={ariaKeys('play')}
+              title={`${s.playing ? 'Pause' : 'Play'} (${keys('play')})`}
             >
               <Icon d={s.playing ? PAUSE : PLAY} />
             </button>
-            <button
-              type="button"
-              className="btn icon-btn"
-              onClick={p.onNextSection}
-              disabled={!hasSections}
-              aria-label="Next section"
-              title="Next section (Shift+Right)"
-            >
-              <Icon d={NEXT} />
-            </button>
+            {hasSections && (
+              <button
+                type="button"
+                className="btn icon-btn"
+                onClick={() => p.onSeekKey('nextSection')}
+                aria-label="Next section"
+                aria-keyshortcuts={ariaKeys('nextSection')}
+                title={`Next section (${keys('nextSection')})`}
+              >
+                <Icon d={NEXT_SECTION} />
+              </button>
+            )}
             <p className="clock" aria-label={`${clock(s.time)} of ${clock(s.duration)}`}>
               <span className="clock-now">{clock(s.time)}</span>
               <span className="clock-sep" aria-hidden="true">
@@ -881,6 +915,18 @@ export function PlayerChrome(p: PlayerChromeProps) {
                 Sequences
               </button>
             )}
+            <button
+              type="button"
+              className="btn icon-btn help-btn"
+              aria-haspopup="dialog"
+              aria-expanded={p.panel === 'help'}
+              aria-label="Keys and gestures"
+              aria-keyshortcuts={ariaKeys('help')}
+              title={`Keys and gestures (${keys('help')})`}
+              onClick={() => toggle('help')}
+            >
+              <Icon d={KEYBOARD} evenOdd />
+            </button>
           </div>
         </div>
         <Timeline state={s} sections={p.sections} beats={p.beats} onSeek={p.onSeek} onScrubbing={p.onScrubbing} />
@@ -902,6 +948,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
       )}
       {p.panel === 'scene' && <SceneDrawer scene={s.scene} look={s.look} onScene={p.onScene} onLook={p.onLook} onClose={() => p.onPanel('none')} />}
       {p.panel === 'status' && <StatusDrawer state={s} onClose={() => p.onPanel('none')} />}
+      {p.panel === 'help' && <ShortcutHelp mac={MAC} wheel={p.wheelDevice()} onClose={() => p.onPanel('none')} />}
     </>
   );
 }

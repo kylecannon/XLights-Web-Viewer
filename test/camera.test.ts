@@ -372,6 +372,19 @@ test('two left clicks close in time and place are a double-click; far apart or s
   assert.equal(ctl.current().angleX, OBLIQUE.angleX, 'the drag above rotated angleY only (dx 40)');
 });
 
+test('Ctrl-clicks (a Mac right click) never make a double-click, and the context menu is suppressed', () => {
+  const { el, doubles, ctl } = rig({ ...OBLIQUE });
+  el.fire('pointerdown', { ctrlKey: true, clientX: 200, clientY: 150, timeStamp: 1000 });
+  el.fire('pointerup', { ctrlKey: true, clientX: 200, clientY: 150, timeStamp: 1060 });
+  el.fire('pointerdown', { ctrlKey: true, clientX: 200, clientY: 150, timeStamp: 1200 });
+  el.fire('pointerup', { ctrlKey: true, clientX: 200, clientY: 150, timeStamp: 1260 });
+  assert.equal(doubles.length, 0);
+  assert.deepEqual(ctl.current(), OBLIQUE, 'a Ctrl-click that does not move leaves the camera alone');
+  const before = el.prevented;
+  el.fire('contextmenu', {});
+  assert.equal(el.prevented, before + 1, 'contextmenu is cancelled on the element');
+});
+
 test('interrupts: press, wheel, touch and set() fire them; moves, setAnimated() and onChange do not', () => {
   const { el, ctl, interrupts } = rig({ ...OBLIQUE });
   el.fire('pointermove', { clientX: 10, clientY: 10 }); // hover
@@ -802,6 +815,23 @@ test('a wheel stream keeps its first classification; a gap starts a new one', ()
   assert.equal(ctl.current().angleY, 331);
 });
 
+test('lastWheelDevice reports the last stream classified; a pixel pinch leaves it alone', () => {
+  const { el, ctl } = rig({ ...OBLIQUE });
+  assert.equal(ctl.lastWheelDevice, null, 'nothing seen yet');
+  el.fire('wheel', { deltaY: MAC_NOTCH_PX, wheelDeltaY: -12, timeStamp: 1000 });
+  assert.equal(ctl.lastWheelDevice, 'mouse');
+  el.fire('wheel', { deltaX: -2, deltaY: 3, timeStamp: 2000 });
+  assert.equal(ctl.lastWheelDevice, 'trackpad');
+  // A ctrl + wheel in pixels is a pinch whatever it would be classed as.
+  el.fire('wheel', { deltaY: 100, ctrlKey: true, timeStamp: 3000 });
+  assert.equal(ctl.lastWheelDevice, 'trackpad');
+  // A ctrl + wheel in lines is a real wheel.
+  el.fire('wheel', { deltaY: 3, deltaMode: 1, ctrlKey: true, timeStamp: 4000 });
+  assert.equal(ctl.lastWheelDevice, 'mouse');
+  ctl.detach();
+  assert.equal(ctl.lastWheelDevice, 'mouse', 'kept after detach');
+});
+
 test('momentum: a wheel stream begun before a fly-to neither stops nor moves it; a new stream does', () => {
   const start = { ...OBLIQUE };
   const target = camera({ angleX: 40, angleY: 100, distance: -3000, zoom: 0.5, panX: 10, panY: 20, panZ: 30 });
@@ -950,6 +980,7 @@ test('grab pan keeps the pressed point under the cursor at any tilt, with and wi
     ['middle', { button: 1 }],
     ['right', { button: 2 }],
     ['shift + left', { button: 0, shiftKey: true }],
+    ['ctrl + left', { button: 0, ctrlKey: true }], // a Mac's Ctrl-click
   ];
   for (const roll of [0, 25]) {
     for (const tilt of [0, 30, 60, 85]) {
