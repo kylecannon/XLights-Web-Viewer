@@ -9,8 +9,7 @@
 // Framing keeps the viewing direction (angleX/angleY) unless the box would be
 // seen edge-on, puts the box centre on the look point, keeps `distance` and
 // sets `zoom` so the box's larger projected side is FRAME_FILL of the shorter
-// viewport side. Keeping distance and changing zoom matters because the pan
-// speed (panDelta) scales with zoom: close to a small prop, panning slows down.
+// viewport side.
 //
 // The maths is pure and node-tested (test/flyto.test.ts). CameraFlight drives it
 // from the animation-frame time the caller passes in; it has no timers of its own.
@@ -104,9 +103,9 @@ function panFor(r: Float64Array, c: V3): V3 {
 }
 
 // The angles to frame a box from: the camera's own unless that sees the box
-// edge-on. Changed angles are whole degrees, because the mouse latch
-// (rotateReset) truncates to whole degrees and would otherwise jump on the
-// next drag. Assumes angleZ = 0 when choosing new angles (xLights' cameras
+// edge-on. Changed angles are whole degrees, which reads well in the saved
+// camera values; nothing requires it since drags turn in fractional degrees.
+// Assumes angleZ = 0 when choosing new angles (xLights' cameras
 // never set it).
 export function chooseAngles(cam: LayoutCamera, min: ArrayLike<number>, max: ArrayLike<number>): { angleX: number; angleY: number } {
   const keep = { angleX: cam.angleX, angleY: cam.angleY };

@@ -1,8 +1,8 @@
 // The xLights 3D house-preview camera: view and projection matrices built the
-// way ModelPreview::StartDrawing builds them, and a mouse controller that moves
-// the camera the way ModelPreview's mouse handlers do. Trackpad gestures (two
-// finger orbit, pinch to the pointer, Safari's twist) and the wheel's zoom to
-// the pointer are this viewer's own: xLights has none of them.
+// way ModelPreview::StartDrawing builds them, and this viewer's own controller
+// (OrbitController) that moves it: grab pan, smooth tilt-limited orbit around
+// what is pressed, wheel zoom and trackpad gestures. xLights' drag handlers are
+// not followed.
 //
 // Matrices are glm-style column-major Float64Arrays (see src/core/math.ts).
 // Camera fields are stored as C++ float in PreviewCamera, so they are rounded
@@ -91,80 +91,9 @@ export function wrapAngle(value: number): number {
   return a;
 }
 
-// C++ int conversion and int division truncate toward zero.
-function cInt(v: number): number {
-  return Math.trunc(v);
-}
-
-// State of ModelPreview::SetCameraView: the latched angles and last offsets are
-// C++ ints (ModelPreview.h _cameraView_latched_x etc.).
-export interface RotateState {
-  latchedX: number;
-  latchedY: number;
-  lastOffsetX: number;
-  lastOffsetY: number;
-}
-
-// port of src-ui-wx/layout/ModelPreview.cpp:1680 ModelPreview::SetCameraView (reset branch)
-export function rotateReset(cam: LayoutCamera): RotateState {
-  return { latchedX: cInt(cam.angleX), latchedY: cInt(cam.angleY), lastOffsetX: 0, lastOffsetY: 0 };
-}
-
-// port of src-ui-wx/layout/ModelPreview.cpp:1680 ModelPreview::SetCameraView (latch == false)
-// camerax/cameray are the mouse offsets since the button went down, in window
-// (logical) pixels. Mutates cam and st.
-export function rotateDrag(cam: LayoutCamera, st: RotateState, camerax: number, cameray: number): void {
-  const offX = cInt(cInt(cameray) / 2);
-  const offY = cInt(cInt(camerax) / 2);
-  cam.angleX = wrapAngle(st.latchedX + offX);
-  cam.angleY = wrapAngle(st.latchedY + offY);
-  st.lastOffsetX = offX;
-  st.lastOffsetY = offY;
-}
-
-// port of src-ui-wx/layout/ModelPreview.cpp:1680 ModelPreview::SetCameraView (latch == true)
-export function rotateLatch(cam: LayoutCamera, st: RotateState): void {
-  cam.angleX = wrapAngle(st.latchedX + st.lastOffsetX);
-  cam.angleY = wrapAngle(st.latchedY + st.lastOffsetY);
-  st.latchedX = cInt(cam.angleX);
-  st.latchedY = cInt(cam.angleY);
-  st.lastOffsetX = 0;
-  st.lastOffsetY = 0;
-}
-
 // port of src-ui-wx/layout/ModelPreview.cpp:1739 ModelPreview::SetZoomDelta (3D branch)
 export function zoomDelta(cam: LayoutCamera, delta: number): void {
   cam.zoom = f32(f32(cam.zoom) * f32(1 + delta));
-}
-
-// port of src-ui-wx/layout/ModelPreview.cpp:399 ModelPreview::mouseMoved (m_wheel_down, 3D branch)
-// and the identical block in src-ui-wx/layout/ModelPreview.cpp:673 mouseWheelMoved (shift-wheel).
-// newX/newY are the mouse deltas; the result is added to the pan (ModelPreview::SetPan).
-// mouseMoved negates delta_y when "!upside_down_view && is3d", mouseWheelMoved
-// when "!upside_down_view"; for a 3D preview the two are the same.
-export function panDelta(cam: LayoutCamera, newX: number, newY: number): Vec3 {
-  const angleX = f32(radians(cam.angleX));
-  const angleY = f32(radians(cam.angleY));
-  let deltaX = 0;
-  let deltaY = 0;
-  let deltaZ = 0;
-  const topView = angleX > radians(45) && angleX < radians(135);
-  const bottomView = angleX > radians(225) && angleX < radians(315);
-  const upsideDownView = angleX >= radians(135) && angleX <= radians(225);
-  if (topView) {
-    deltaX = newX * Math.cos(angleY) - newY * Math.sin(angleY);
-    deltaZ = newY * Math.cos(angleY) + newX * Math.sin(angleY);
-  } else if (bottomView) {
-    deltaX = -newX * Math.sin(angleY) - newY * Math.cos(angleY);
-    deltaZ = newY * Math.sin(angleY) - newX * Math.cos(angleY);
-  } else {
-    deltaX = newX * Math.cos(angleY);
-    deltaY = newY;
-    deltaZ = newX * Math.sin(angleY);
-    if (!upsideDownView) deltaY *= -1;
-  }
-  const k = f32(cam.zoom) * 2;
-  return [deltaX * k, deltaY * k, deltaZ * k];
 }
 
 // port of src-ui-wx/layout/ModelPreview.cpp:1751 ModelPreview::SetPan (3D branch)
@@ -194,6 +123,132 @@ function cloneCamera(c: LayoutCamera): LayoutCamera {
 export function pinchZoom(cam: LayoutCamera, prevDistance: number, distance: number): void {
   if (!(prevDistance > 0) || !(distance > 0)) return;
   zoomDelta(cam, prevDistance / distance - 1);
+}
+
+// ------------------------------------------------------------------ grab pan and orbit maths
+//
+// The view is V = T(1, 1, D) * R * T(c), D = distance * zoom, c = pos + pan and
+// R = Rx * Ry * Rz, so a world point P sits at eye position R (P + c) + (1, 1, D)
+// and the orbit centre, world -c, at eye (1, 1, D). Column j of R is
+// v[4j..4j+2] of the view matrix (column-major), so component j of R^T e is
+// v[4j] * e.x + v[4j + 1] * e.y + v[4j + 2] * e.z.
+
+function sumPos(cam: LayoutCamera): Vec3 {
+  return [f32(f32(cam.posX) + f32(cam.panX)), f32(f32(cam.posY) + f32(cam.panY)), f32(f32(cam.posZ) + f32(cam.panZ))];
+}
+
+function eyeDepth(cam: LayoutCamera): number {
+  return f32(cam.distance) * f32(cam.zoom);
+}
+
+// R^T e for the rotation of the view matrix v (see above).
+function rotateBack(v: Mat4, ex: number, ey: number, ez: number): Vec3 {
+  return [v[0] * ex + v[1] * ey + v[2] * ez, v[4] * ex + v[5] * ey + v[6] * ez, v[8] * ex + v[9] * ey + v[10] * ez];
+}
+
+// Moves the pan so the world point P is drawn at (nx, ny), normalised device
+// coordinates (-1..1, y up), keeping its depth: the pan changes the eye
+// position by R c', and c' is chosen so that change is (dx, dy, 0). The camera's
+// own right and up axes (rows 0 and 1 of R) carry it, so the pan has no
+// direction that changes with tilt. p0 and p5 are projectionMatrix [0] and [5].
+// False, with the camera untouched, when P is not in front of the camera.
+export function grabPan(cam: LayoutCamera, world: Vec3, nx: number, ny: number, p0: number, p5: number): boolean {
+  if (!(p0 > 0) || !(p5 > 0)) return false;
+  const v = viewMatrix(cam);
+  const ex = v[0] * world[0] + v[4] * world[1] + v[8] * world[2] + v[12];
+  const ey = v[1] * world[0] + v[5] * world[1] + v[9] * world[2] + v[13];
+  const ez = v[2] * world[0] + v[6] * world[1] + v[10] * world[2] + v[14];
+  if (!(ez < 0)) return false;
+  const dx = (nx * -ez) / p0 - ex;
+  const dy = (ny * -ez) / p5 - ey;
+  const d = rotateBack(v, dx, dy, 0);
+  applyPan(cam, d);
+  return true;
+}
+
+// The world point drawn at (nx, ny) at eye depth ez (negative, in front of the
+// camera), or null when ez is not in front.
+export function worldAtDepth(cam: LayoutCamera, nx: number, ny: number, ez: number, p0: number, p5: number): Vec3 | null {
+  if (!(ez < 0) || !(p0 > 0) || !(p5 > 0)) return null;
+  const v = viewMatrix(cam);
+  const r = rotateBack(v, (nx * -ez) / p0 - 1, (ny * -ez) / p5 - 1, ez - eyeDepth(cam));
+  const c = sumPos(cam);
+  return [r[0] - c[0], r[1] - c[1], r[2] - c[2]];
+}
+
+// A pan by (dxPx, dyPx) cursor pixels (y down) of the point at the orbit
+// centre's depth, in a viewport of widthPx by heightPx: the orbit centre moves
+// with the cursor. False when the viewport is empty or the camera is at or in
+// front of its orbit centre.
+export function panPixels(cam: LayoutCamera, dxPx: number, dyPx: number, widthPx: number, heightPx: number): boolean {
+  const depth = eyeDepth(cam);
+  if (!(widthPx > 0) || !(heightPx > 0) || !(depth < 0)) return false;
+  const proj = projectionMatrix(widthPx, heightPx);
+  const c = sumPos(cam);
+  const centre: Vec3 = [-c[0], -c[1], -c[2]];
+  // The centre is at eye (1, 1, D): NDC (p0 / -D, p5 / -D).
+  return grabPan(cam, centre, proj[0] / -depth + (2 * dxPx) / widthPx, proj[5] / -depth - (2 * dyPx) / heightPx, proj[0], proj[5]);
+}
+
+// Tilt is angleX. With y up, the viewing direction's vertical part is -sin(angleX)
+// (Rx maps the world's forward axis to (0, -sin, -cos)): angleX 90 looks
+// straight down, which is what the saved overhead cameras use, and 270 straight
+// up. The view stops MAX_TILT_DEGREES short of both, so angleX stays within
+// -89..89 (as 0..360: 0..89 and 271..360) and never goes upside down. Roll
+// (angleZ) is not part of the limit.
+export const MAX_TILT_DEGREES = 89;
+
+// angleX after turning by delta degrees (positive tilts down), limited. A
+// camera already past the limit is not snapped: it may move toward the band
+// and stops at its edge, and never moves further out.
+export function tiltBy(angleX: number, delta: number): number {
+  if (delta === 0) return angleX;
+  const a = f32(angleX);
+  const s = a > 180 ? a - 360 : a; // -180 < s <= 180
+  const t = s + delta;
+  let out: number;
+  if (s > MAX_TILT_DEGREES) out = Math.min(s, Math.max(t, MAX_TILT_DEGREES));
+  else if (s < -MAX_TILT_DEGREES) out = Math.max(s, Math.min(t, -MAX_TILT_DEGREES));
+  else out = Math.max(-MAX_TILT_DEGREES, Math.min(MAX_TILT_DEGREES, t));
+  if (out === s) return angleX;
+  return wrapAny(out);
+}
+
+// An angle into 0..360 whatever its size (wrapAngle wraps once).
+function wrapAny(value: number): number {
+  let a = value % 360;
+  if (a < 0) a += 360;
+  return wrapAngle(a);
+}
+
+// Turns the camera by (dAngleX, dAngleY) degrees: angleY wraps, angleX is
+// limited by tiltBy. With a pivot (a world point) the pan is adjusted so the
+// pivot keeps its eye-space position, and so its screen position:
+//   R (P + c) = R' (P + c')  ->  c' = R'^T R (P + c) - P
+// with distance and zoom unchanged. Without one the orbit centre -c, which is
+// always at eye (1, 1, D), is the pivot and the pan stays.
+export function orbitBy(cam: LayoutCamera, dAngleX: number, dAngleY: number, pivot: Vec3 | null): void {
+  let eye: Vec3 | null = null;
+  if (pivot) {
+    const v = viewMatrix(cam);
+    const c = sumPos(cam);
+    const q: Vec3 = [pivot[0] + c[0], pivot[1] + c[1], pivot[2] + c[2]];
+    // R q: row i of R is (v[i], v[4 + i], v[8 + i]).
+    eye = [
+      v[0] * q[0] + v[4] * q[1] + v[8] * q[2],
+      v[1] * q[0] + v[5] * q[1] + v[9] * q[2],
+      v[2] * q[0] + v[6] * q[1] + v[10] * q[2],
+    ];
+  }
+  cam.angleX = tiltBy(cam.angleX, dAngleX);
+  if (dAngleY !== 0) cam.angleY = wrapAny(f32(cam.angleY) + dAngleY);
+  if (pivot && eye) {
+    const v = viewMatrix(cam);
+    const back = rotateBack(v, eye[0], eye[1], eye[2]);
+    cam.panX = f32(back[0] - pivot[0] - f32(cam.posX));
+    cam.panY = f32(back[1] - pivot[1] - f32(cam.posY));
+    cam.panZ = f32(back[2] - pivot[2] - f32(cam.posZ));
+  }
 }
 
 // Multiplies zoom by k (below 1 moves closer) and pans so that the point at the
@@ -316,6 +371,8 @@ export const NOTCH_ZOOM = 0.9;
 export const PINCH_PX_PER_E = 100;
 // Two-finger swipe orbit: degrees per CSS pixel of scroll delta.
 export const ORBIT_PX_PER_DEGREE = 4;
+// Mouse and touch drag orbit: degrees per CSS pixel.
+export const DEGREES_PER_PX = 0.5;
 // A Safari twist turns the scene only once the fingers have turned this far.
 export const TWIST_START_DEGREES = 6;
 
@@ -345,21 +402,30 @@ interface TouchPoint {
   y: number;
 }
 
-// Mouse and touch control of a 3D camera, following ModelPreview:
-// - left drag rotates (angleX from vertical motion, angleY from horizontal,
-//   half a degree per pixel, latched to whole degrees on release);
-// - middle drag pans (xLights), and so do right drag and shift + left drag;
-// - touch: one finger rotates as a left drag does, two fingers pinch to zoom
-//   and move together to pan (as a middle drag does).
-// The wheel and trackpad are this viewer's own, as a Mac 3D viewer does them
-// (classifyWheel tells the devices apart):
-// - mouse wheel: zooms toward the point under the pointer, 10% per notch;
-//   shift + wheel pans;
-// - trackpad two-finger swipe: orbits, following the fingers (angleY from
-//   horizontal, angleX from vertical, ORBIT_PX_PER_DEGREE, whole-degree
-//   latching as the drag does); shift + swipe pans with the fingers;
-// - pinch (ctrl + wheel in Chrome and Firefox, gesture events in Safari):
-//   zooms toward the pointer; Safari's two-finger twist turns angleY.
+// Mouse, touch and trackpad control of a 3D camera. The rules:
+// - Pan is a grab. The world point under the cursor at the press (or at the
+//   start of a gesture) stays under it for the whole drag, at any distance,
+//   tilt and roll, along the camera's own right and up axes. Its depth is the
+//   picked point's when the press hit a light or prop (pointAt), else the
+//   orbit centre's. Middle drag, right drag, shift + left drag and a two-finger
+//   touch (its midpoint) pan; so do shift + swipe and shift + wheel, whose
+//   delta counts as cursor pixels moved (about the orbit centre's depth).
+// - Orbit is smooth: left drag and one finger turn 0.5 degree per pixel, a
+//   trackpad swipe 1 / ORBIT_PX_PER_DEGREE, a Safari twist as the fingers
+//   turn, all in fractional degrees with nothing latched. Tilt (angleX) stops
+//   MAX_TILT_DEGREES short of straight down and up and never goes upside down
+//   (tiltBy). A camera already past that, as a saved camera or a fly-to can
+//   leave it, is not snapped by a drag: it may move back toward the band, never
+//   further out. Saved cameras, flights and set() write angles as given.
+// - A rotate that starts on a light or prop turns around that world point,
+//   which keeps its screen position (orbitBy); on empty space it turns around
+//   the orbit centre. pointAt is asked once per press, per touch rotate start
+//   and per trackpad swipe stream, never per move. A Safari twist always
+//   turns around the orbit centre.
+// - Wheel (classifyWheel tells the devices apart): a mouse wheel zooms toward
+//   the pointer, 10% per notch; a trackpad two-finger swipe orbits; a pinch
+//   (ctrl + wheel in Chrome and Firefox, gesture events in Safari, two
+//   fingers on touch) zooms toward the pointer.
 // A press that moves less than DRAG_SLOP_PX is a click and leaves the camera
 // alone. Two left clicks or two taps close together call onDoubleClick.
 //
@@ -375,9 +441,16 @@ export class OrbitController {
   onChange: (() => void) | null = null;
   // A left double-click or a double tap, in client coordinates.
   onDoubleClick: ((clientX: number, clientY: number) => void) | null = null;
+  // The world position of the light or prop drawn at a client position, or null
+  // for empty space. Set by the player from its Picker; null means every press
+  // is on empty space.
+  pointAt: ((clientX: number, clientY: number) => Vec3 | null) | null = null;
 
   private cam: LayoutCamera;
-  private rot: RotateState;
+  // The world point a pan keeps under the cursor, and the one a rotate turns
+  // around (null: the orbit centre), both fixed when the press starts.
+  private grab: Vec3 | null = null;
+  private pivot: Vec3 | null = null;
   private el: HTMLElement | null = null;
   private mode: DragMode = 'none';
   private pointerId = -1;
@@ -404,20 +477,19 @@ export class OrbitController {
   // The current wheel stream: when its last event came, the ctrlKey it was
   // started with, the device it was classified as (null until an event that
   // moves), whether a double-click, set() or setAnimated() has killed it, and the
-  // orbit pixels not yet turned into a whole degree.
+  // pivot of its orbit (asked of pointAt once, at its first orbit event).
   private wheelLast = -Infinity;
   private wheelCtrl = false;
   private wheelDevice: WheelDevice | null = null;
   private wheelDead = false;
-  private orbitRestX = 0;
-  private orbitRestY = 0;
+  private orbitPivot: Vec3 | null = null;
+  private orbitPivotSet = false;
 
-  // Safari gestures: the last cumulative scale and rotation, the twist not
-  // yet a whole degree, and whether this browser has sent one (it then pinches
+  // Safari gestures: the last cumulative scale and rotation, and whether this
+  // browser has sent one (it then pinches
   // through gestures, and its ctrl + wheel for the same pinch is ignored).
   private gestureScale = 1;
   private gestureRotation = 0;
-  private twistRest = 0;
   private twistLive = false;
   private sawGesture = false;
   // The last pointer position over the element, for a gesture event that
@@ -438,8 +510,6 @@ export class OrbitController {
 
   constructor(start: LayoutCamera) {
     this.cam = cloneCamera(start);
-    // ModelPreview's constructor calls SetCameraView(0, 0, false, true).
-    this.rot = rotateReset(this.cam);
   }
 
   attach(el: HTMLElement): void {
@@ -460,7 +530,6 @@ export class OrbitController {
   detach(): void {
     const el = this.el;
     if (!el) return;
-    if ((this.mode === 'rotate' || this.touchMode === 'rotate') && this.dragging) rotateLatch(this.cam, this.rot);
     this.mode = 'none';
     this.dragging = false;
     if (this.pointerId >= 0 && el.hasPointerCapture(this.pointerId)) el.releasePointerCapture(this.pointerId);
@@ -493,7 +562,6 @@ export class OrbitController {
   set(cam: LayoutCamera): void {
     this.interrupt();
     this.cam = cloneCamera(cam);
-    this.rot = rotateReset(this.cam);
     this.killWheelStream();
     this.changed();
   }
@@ -503,7 +571,6 @@ export class OrbitController {
   // move the animation.
   setAnimated(cam: LayoutCamera): void {
     this.cam = cloneCamera(cam);
-    this.rot = rotateReset(this.cam);
     this.killWheelStream();
     this.changed();
   }
@@ -526,13 +593,47 @@ export class OrbitController {
     for (const fn of this.interruptListeners) fn();
   }
 
-  // The rest of the current wheel stream is ignored, and the orbit and twist
-  // remainders are dropped (the angles they were relative to are gone).
+  // The rest of the current wheel stream is ignored, and its pivot is dropped
+  // (the camera it was found for is gone).
   private killWheelStream(): void {
     this.wheelDead = true;
-    this.orbitRestX = 0;
-    this.orbitRestY = 0;
-    this.twistRest = 0;
+    this.orbitPivot = null;
+    this.orbitPivotSet = false;
+  }
+
+  // The element's size as the projection's aspect and the NDC of a client
+  // position, or null while the element has no size or the position is unknown.
+  private ndcAt(clientX: number, clientY: number): { nx: number; ny: number; p0: number; p5: number } | null {
+    const el = this.el;
+    if (!el || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0) || !(r.height > 0)) return null;
+    const proj = projectionMatrix(r.width, r.height);
+    return { nx: ((clientX - r.left) / r.width) * 2 - 1, ny: 1 - ((clientY - r.top) / r.height) * 2, p0: proj[0], p5: proj[5] };
+  }
+
+  // Starts a grab pan at a client position: asks pointAt once; with no hit the
+  // grabbed point is the one under the position at the orbit centre's depth.
+  private startGrab(clientX: number, clientY: number): void {
+    const hit = this.pointAt ? this.pointAt(clientX, clientY) : null;
+    if (hit) {
+      this.grab = [hit[0], hit[1], hit[2]];
+      return;
+    }
+    const g = this.ndcAt(clientX, clientY);
+    this.grab = g ? worldAtDepth(this.cam, g.nx, g.ny, eyeDepth(this.cam), g.p0, g.p5) : null;
+  }
+
+  // Draws the grabbed point at a client position.
+  private grabTo(clientX: number, clientY: number): void {
+    const g = this.ndcAt(clientX, clientY);
+    if (this.grab && g) grabPan(this.cam, this.grab, g.nx, g.ny, g.p0, g.p5);
+  }
+
+  // Starts a rotate at a client position: asks pointAt once.
+  private startRotate(clientX: number, clientY: number): void {
+    const hit = this.pointAt ? this.pointAt(clientX, clientY) : null;
+    this.pivot = hit ? [hit[0], hit[1], hit[2]] : null;
   }
 
   private changed(): void {
@@ -577,6 +678,8 @@ export class OrbitController {
     this.el.setPointerCapture(e.pointerId);
     this.downX = this.lastX = e.clientX;
     this.downY = this.lastY = e.clientY;
+    if (mode === 'rotate') this.startRotate(e.clientX, e.clientY);
+    else this.startGrab(e.clientX, e.clientY);
   }
 
   private pointerMove(e: PointerEvent): void {
@@ -592,13 +695,11 @@ export class OrbitController {
       this.dragging = true;
     }
     if (this.mode === 'rotate') {
-      // ModelPreview::mouseMoved: the delta is from the button-down point.
-      rotateDrag(this.cam, this.rot, Math.round(e.clientX - this.downX), Math.round(e.clientY - this.downY));
-    } else {
-      const d = panDelta(this.cam, e.clientX - this.lastX, e.clientY - this.lastY);
-      applyPan(this.cam, d);
+      orbitBy(this.cam, (e.clientY - this.lastY) * DEGREES_PER_PX, (e.clientX - this.lastX) * DEGREES_PER_PX, this.pivot);
       this.lastX = e.clientX;
       this.lastY = e.clientY;
+    } else {
+      this.grabTo(e.clientX, e.clientY);
     }
     this.changed();
   }
@@ -610,7 +711,6 @@ export class OrbitController {
     }
     if (this.mode === 'none' || e.pointerId !== this.pointerId) return;
     const dragged = this.dragging;
-    if (this.mode === 'rotate' && dragged) rotateLatch(this.cam, this.rot);
     this.mode = 'none';
     this.dragging = false;
     if (this.el && this.el.hasPointerCapture(e.pointerId)) this.el.releasePointerCapture(e.pointerId);
@@ -642,6 +742,7 @@ export class OrbitController {
     this.pinchDistance = Math.hypot(b.x - a.x, b.y - a.y);
     this.pinchX = (a.x + b.x) / 2;
     this.pinchY = (a.y + b.y) / 2;
+    this.startGrab(this.pinchX, this.pinchY);
   }
 
   private touchDown(e: PointerEvent): void {
@@ -654,13 +755,10 @@ export class OrbitController {
       this.touchMode = 'rotate';
       this.dragging = false;
       this.touchTap = true;
-      this.downX = e.clientX;
-      this.downY = e.clientY;
+      this.downX = this.lastX = e.clientX;
+      this.downY = this.lastY = e.clientY;
+      this.startRotate(e.clientX, e.clientY);
     } else if (this.touches.size === 2) {
-      if (this.touchMode === 'rotate' && this.dragging) {
-        rotateLatch(this.cam, this.rot);
-        this.changed();
-      }
       this.touchMode = 'pinch';
       this.dragging = false;
       this.touchTap = false;
@@ -680,7 +778,9 @@ export class OrbitController {
         this.dragging = true;
         this.touchTap = false;
       }
-      rotateDrag(this.cam, this.rot, Math.round(t.x - this.downX), Math.round(t.y - this.downY));
+      orbitBy(this.cam, (t.y - this.lastY) * DEGREES_PER_PX, (t.x - this.lastX) * DEGREES_PER_PX, this.pivot);
+      this.lastX = t.x;
+      this.lastY = t.y;
       this.changed();
     } else if (this.touchMode === 'pinch') {
       const two = this.firstTwo();
@@ -691,7 +791,7 @@ export class OrbitController {
       const mx = (a.x + b.x) / 2;
       const my = (a.y + b.y) / 2;
       pinchZoom(this.cam, this.pinchDistance, dist);
-      applyPan(this.cam, panDelta(this.cam, mx - this.pinchX, my - this.pinchY));
+      this.grabTo(mx, my);
       if (dist > 0) this.pinchDistance = dist;
       this.pinchX = mx;
       this.pinchY = my;
@@ -704,10 +804,7 @@ export class OrbitController {
     if (this.el && this.el.hasPointerCapture(e.pointerId)) this.el.releasePointerCapture(e.pointerId);
     if (this.touchMode === 'rotate') {
       const dragged = this.dragging;
-      if (dragged) {
-        rotateLatch(this.cam, this.rot);
-        this.changed();
-      }
+      if (dragged) this.changed();
       this.touchMode = 'none';
       this.dragging = false;
       if (!dragged && this.touchTap && e.type === 'pointerup') this.tap(e.clientX, e.clientY, e.timeStamp, true);
@@ -723,8 +820,9 @@ export class OrbitController {
         this.touchMode = 'rotate';
         this.dragging = false;
         this.touchTap = false;
-        this.downX = rest.x;
-        this.downY = rest.y;
+        this.downX = this.lastX = rest.x;
+        this.downY = this.lastY = rest.y;
+        this.startRotate(rest.x, rest.y);
       } else {
         this.touchMode = 'none';
       }
@@ -733,44 +831,37 @@ export class OrbitController {
 
   // ---------------------------------------------------------------- wheel and trackpad
 
-  // Whole degrees of turn (angleX from vertical, angleY from horizontal),
-  // through the drag's rotateDrag and latched at once, so the angles stay
-  // whole degrees, wrap once and a later drag starts from them without a jump.
-  // A fast flick can be more than a turn in one event; wrapAngle only wraps
-  // once, so whole turns are dropped first.
-  private turn(degX: number, degY: number): void {
-    rotateDrag(this.cam, this.rot, (degY % 360) * 2, (degX % 360) * 2);
-    rotateLatch(this.cam, this.rot);
-  }
-
-  // A two-finger swipe, as finger motion in CSS pixels. Sub-degree motion is
-  // kept for the next event. False when the angles did not change.
-  private orbit(dx: number, dy: number): boolean {
-    this.orbitRestX += dx;
-    this.orbitRestY += dy;
-    const degY = Math.trunc(this.orbitRestX / ORBIT_PX_PER_DEGREE);
-    const degX = Math.trunc(this.orbitRestY / ORBIT_PX_PER_DEGREE);
-    this.orbitRestX -= degY * ORBIT_PX_PER_DEGREE;
-    this.orbitRestY -= degX * ORBIT_PX_PER_DEGREE;
-    if (degX === 0 && degY === 0) return false;
-    this.turn(degX, degY);
+  // A two-finger swipe, as finger motion in CSS pixels, turns the angles by
+  // fractions of a degree around the stream's pivot. False when nothing moved.
+  private orbit(dx: number, dy: number, clientX: number, clientY: number): boolean {
+    if (dx === 0 && dy === 0) return false;
+    if (!this.orbitPivotSet) {
+      this.orbitPivotSet = true;
+      const hit = this.pointAt ? this.pointAt(clientX, clientY) : null;
+      this.orbitPivot = hit ? [hit[0], hit[1], hit[2]] : null;
+    }
+    orbitBy(this.cam, dy / ORBIT_PX_PER_DEGREE, dx / ORBIT_PX_PER_DEGREE, this.orbitPivot);
     return true;
   }
 
   // Zoom by k toward the point under (clientX, clientY); toward the centre
   // when the position or the element's size is unknown.
   private zoomToward(k: number, clientX: number, clientY: number): void {
-    const el = this.el;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    if (!(r.width > 0) || !(r.height > 0) || !Number.isFinite(clientX) || !Number.isFinite(clientY)) {
+    if (!this.el) return;
+    const g = this.ndcAt(clientX, clientY);
+    if (!g) {
       zoomAt(this.cam, k, 0, 0, 1, 1);
       return;
     }
-    const proj = projectionMatrix(r.width, r.height);
-    const nx = ((clientX - r.left) / r.width) * 2 - 1;
-    const ny = 1 - ((clientY - r.top) / r.height) * 2;
-    zoomAt(this.cam, k, nx, ny, proj[0], proj[5]);
+    zoomAt(this.cam, k, g.nx, g.ny, g.p0, g.p5);
+  }
+
+  // A shift + wheel or shift + swipe pan: the delta is cursor pixels moved.
+  private panPixelsBy(dxPx: number, dyPx: number): boolean {
+    const el = this.el;
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return panPixels(this.cam, dxPx, dyPx, r.width, r.height);
   }
 
   private wheel(e: WheelEvent): void {
@@ -786,8 +877,8 @@ export class OrbitController {
       this.wheelCtrl = e.ctrlKey;
       this.wheelDevice = null;
       this.wheelDead = false;
-      this.orbitRestX = 0;
-      this.orbitRestY = 0;
+      this.orbitPivot = null;
+      this.orbitPivotSet = false;
       this.interrupt();
     }
     this.wheelLast = t;
@@ -823,12 +914,12 @@ export class OrbitController {
           newX /= 4;
           newY /= 4;
         }
-        applyPan(this.cam, panDelta(this.cam, newX, newY));
+        if (!this.panPixelsBy(newX, newY)) return;
       } else {
         // The browser reports scroll, the opposite of the fingers' motion
         // (natural scrolling moves the page with them); pan follows the
         // fingers as a middle drag follows the mouse.
-        applyPan(this.cam, panDelta(this.cam, -s.deltaX, -s.deltaY));
+        if (!this.panPixelsBy(-s.deltaX, -s.deltaY)) return;
       }
     } else if (mouse) {
       const n = wheelNotches(s);
@@ -837,7 +928,7 @@ export class OrbitController {
     } else {
       // Not while a mouse drag or a touch is rotating the same angles.
       if (this.mode !== 'none' || this.touches.size > 0) return;
-      if (!this.orbit(-s.deltaX, -s.deltaY)) return;
+      if (!this.orbit(-s.deltaX, -s.deltaY, e.clientX, e.clientY)) return;
     }
     this.changed();
   }
@@ -856,7 +947,6 @@ export class OrbitController {
     this.gestureScale = 1;
     this.gestureRotation = 0;
     this.twistLive = false;
-    this.twistRest = 0;
     if (!this.el || this.touches.size > 0) return;
     this.interrupt();
   }
@@ -894,12 +984,10 @@ export class OrbitController {
       if (this.twistLive) {
         // Clockwise fingers (rotation up) turn the scene clockwise as seen
         // from above, which is angleY down.
-        this.twistRest -= rotation - this.gestureRotation;
+        const deg = -(rotation - this.gestureRotation);
         this.gestureRotation = rotation;
-        const deg = Math.trunc(this.twistRest);
         if (deg !== 0) {
-          this.twistRest -= deg;
-          this.turn(0, deg);
+          orbitBy(this.cam, 0, deg, null);
           moved = true;
         }
       }

@@ -27,7 +27,7 @@
 import { openFseq, browserFileAccess } from '../core/fseq.ts';
 import type { BlockDecoder, FseqFile } from '../core/fseq.ts';
 import type { LayoutCamera } from '../core/layout.ts';
-import type { Mat4 } from '../core/math.ts';
+import type { Mat4, Vec3 } from '../core/math.ts';
 import type { Show } from '../core/show.ts';
 import { buildShow, embeddedText, frameAt, loadShowLayout } from '../core/show.ts';
 import { boxedWorldMatrix, pugiFloat, pugiInt, pugiStr } from '../core/geometry/boxed.ts';
@@ -206,6 +206,7 @@ export class Player {
     // no native dblclick listener, which would fire a second time.
     this.flight = new CameraFlight(this.controller);
     this.controller.onDoubleClick = (x, y): void => this.doubleClick(x, y);
+    this.controller.pointAt = (x, y): Vec3 | null => this.pointAt(x, y);
     this.view = viewMatrix(this.controller.current());
     this.proj = projectionMatrix(canvas.width, canvas.height);
     this.resizeObserver = new ResizeObserver(this.onResize);
@@ -666,6 +667,22 @@ export class Player {
     return i >= 0 ? s.models[i].name : undefined;
   }
 
+  // The world position of the light or prop drawn at a point of the canvas
+  // (client coordinates), or null: where a drag pivots and grabs.
+  private pointAt(clientX: number, clientY: number): Vec3 | null {
+    const pk = this.picker;
+    if (!this.loadedShow || !pk) return null;
+    const r = this.canvas.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return null;
+    const kx = this.canvas.width / r.width;
+    const ky = this.canvas.height / r.height;
+    return pk.pickPoint((clientX - r.left) * kx, (clientY - r.top) * ky, this.view, this.proj, {
+      width: this.canvas.width,
+      height: this.canvas.height,
+      pixelRatio: kx,
+    });
+  }
+
   // Flies the camera to frame a model. A model with no lights has no box and
   // is skipped.
   flyTo(modelName: string): void {
@@ -772,6 +789,7 @@ export class Player {
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     this.flight.dispose();
     this.controller.onDoubleClick = null;
+    this.controller.pointAt = null;
     this.picker = null;
     this.controller.onChange = null;
     this.controller.detach();

@@ -112,21 +112,29 @@ to every sequence and are kept in this browser's local storage
 default, removes the saved copy. Double-click a slider to reset it alone. The
 xLights look has no settings.
 
-Mouse: left drag rotates, right or middle drag pans, the wheel zooms toward
-the pointer (10% a notch), Shift + wheel pans. A press becomes a drag after
-4 px. Double-click a model to select it and fly to it; double-click empty space
+Mouse: left drag orbits, half a degree a pixel; a drag that starts on a prop
+turns around the point pressed, which stays where it is on screen, and on
+empty space around the camera's orbit centre. Tilt stops 1 degree short of
+straight down and straight up, so the view never turns over; a saved camera
+already past that is left as it is and can only be dragged back. Right, middle
+or Shift + left drag pans: the point pressed (the prop's light, else a point
+at the orbit centre's depth) stays under the cursor at any tilt and distance.
+The wheel zooms toward the pointer (10% a notch), Shift + wheel pans. A press
+becomes a drag after 4 px. Double-click a model to select it and fly to it; double-click empty space
 to fly back to the chosen camera. Any press, a new wheel or swipe, or a touch
 stops a flight; the momentum of a swipe begun before the double-click does not.
 
 Trackpad: a two-finger swipe orbits (sideways turns around the scene, up and
-down tilts, diagonals both), pinch zooms toward the pointer, Shift + two-finger
+down tilts, diagonals both), around the prop under the pointer when the swipe
+starts, with the same tilt stop as a drag; pinch zooms toward the pointer, Shift + two-finger
 swipe pans, and in Safari a two-finger twist turns the view. Click-drag works as
 a mouse drag. Wheel events do not say which device sent them: a stream of them
 (events under 180 ms apart) is classed once, as a notched mouse wheel or a
 trackpad, by `classifyWheel` in `src/web/camera.ts`; a smooth-scrolling mouse
 or a Magic Mouse is treated as a trackpad.
 
-Touch: one finger rotates, two fingers pinch to zoom and move together to pan,
+Touch: one finger orbits as a left drag does, two fingers pinch to zoom and
+move together to pan, keeping the point between them under them,
 a double tap works like a double-click.
 
 Record (R): records what the viewer shows with the song, in real time, and

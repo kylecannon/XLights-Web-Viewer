@@ -15,10 +15,12 @@ import {
   applyPan,
   cameraChoices,
   cameraMatrices,
-  panDelta,
-  rotateDrag,
-  rotateLatch,
-  rotateReset,
+  grabPan,
+  MAX_TILT_DEGREES,
+  orbitBy,
+  panPixels,
+  tiltBy,
+  worldAtDepth,
   wrapAngle,
   zoomDelta,
 } from '../src/web/camera.ts';
@@ -28,6 +30,7 @@ import {
   DOUBLE_CLICK_MS,
   DOUBLE_CLICK_SLOP_PX,
   DOUBLE_TAP_SLOP_PX,
+  DEGREES_PER_PX,
   DRAG_SLOP_PX,
   MAC_NOTCH_PX,
   NOTCH_ZOOM,
@@ -188,23 +191,20 @@ test('SetAngleX wraps once into 0..360', () => {
   assert.equal(wrapAngle(-400), -40); // one wrap only, as xLights
 });
 
-test('left drag rotates by half a degree per pixel and latches whole degrees', () => {
+test('orbitBy turns in fractional degrees and wraps angleY into 0..360', () => {
   const cam = { ...OBLIQUE };
-  const st = rotateReset(cam);
-  assert.deepEqual([st.latchedX, st.latchedY], [15, 330]);
-  // dx = 80, dy = -41: angleX = 15 + trunc(-41/2) = 15 - 20 = -5 -> 355; angleY = 330 + 40 = 370 -> 10
-  rotateDrag(cam, st, 80, -41);
-  assert.equal(cam.angleX, 355);
+  // dy = -41 px, dx = 80 px at DEGREES_PER_PX: angleX 15 - 20.5, angleY 330 + 40 -> 10.
+  assert.equal(DEGREES_PER_PX, 0.5);
+  orbitBy(cam, -41 * DEGREES_PER_PX, 80 * DEGREES_PER_PX, null);
+  assert.equal(cam.angleX, 354.5);
   assert.equal(cam.angleY, 10);
-  rotateLatch(cam, st);
-  assert.deepEqual([cam.angleX, cam.angleY, st.latchedX, st.latchedY], [355, 10, 355, 10]);
-
-  // A fractional angle is truncated by the int latch, as ModelPreview does.
   const c2 = camera({ angleX: 13.7, angleY: 20.2 });
-  const s2 = rotateReset(c2);
-  rotateDrag(c2, s2, 1, 1); // offsets trunc(1/2) = 0
-  assert.equal(c2.angleX, 13);
-  assert.equal(c2.angleY, 20);
+  orbitBy(c2, 0.5, 0.5, null);
+  near(c2.angleX, 14.2, 1e-5, 'angleX kept fractional');
+  near(c2.angleY, 20.7, 1e-5, 'angleY kept fractional');
+  const c3 = camera({ angleY: 10 });
+  orbitBy(c3, 0, -2000, null);
+  near(c3.angleY, 10 - 2000 + 2160, 1e-4, 'a flick of several turns wraps');
 });
 
 test('wheel zoom multiplies zoom by (1 + delta)', () => {
@@ -215,21 +215,7 @@ test('wheel zoom multiplies zoom by (1 + delta)', () => {
   near(cam.zoom, 0.99, 1e-6, 'zoom');
 });
 
-test('pan follows the camera heading', () => {
-  // Oblique, angleX 15 (not top/bottom/upside down), angleY 330, zoom 0.4:
-  //   newX = 10: dx = 10 cos330 = 8.660254038, dz = 10 sin330 = -5, dy = 0
-  //   scale = zoom * 2 = 0.8 -> (6.928203, 0, -4)
-  const d = panDelta(OBLIQUE, 10, 0);
-  nearVec(d, [6.928203, 0, -4], 1e-4, 'pan x');
-  //   newY = 10: dy = 10, negated (not upside down) -> -10 * 0.8 = -8
-  nearVec(panDelta(OBLIQUE, 0, 10), [0, -8, 0], 1e-4, 'pan y');
-
-  // Overhead (angleX 90 is a top view), angleY 0, zoom 1:
-  //   newX = 10: dx = 10 cos0 - 0 = 10, dz = 0 + 10 sin0 = 0 -> (20, 0, 0)
-  //   newY = 10: dx = -10 sin0 = 0, dz = 10 cos0 = 10 -> (0, 0, 20)
-  nearVec(panDelta(OVERHEAD, 10, 0), [20, 0, 0], 1e-9, 'top x');
-  nearVec(panDelta(OVERHEAD, 0, 10), [0, 0, 20], 1e-9, 'top y');
-
+test('applyPan adds to the pan through float32', () => {
   const cam = { ...OVERHEAD };
   applyPan(cam, [20, 0, 0]);
   near(cam.panX, 10, 0, 'panX');
@@ -339,17 +325,18 @@ test('a press that moves less than the drag slop is a click and leaves the camer
   assert.deepEqual(ctl.current(), start, 'no latch to whole degrees either');
 });
 
-test('past the slop, a drag rotates exactly as before (delta from the down point)', () => {
+test('past the slop, a drag rotates half a degree per pixel from the last position', () => {
   const { el, ctl } = rig({ ...OBLIQUE });
   el.fire('pointerdown', { clientX: 100, clientY: 100 });
   el.fire('pointermove', { clientX: 103, clientY: 100 }); // under DRAG_SLOP_PX
   assert.equal(ctl.current().angleY, 330);
   el.fire('pointermove', { clientX: 180, clientY: 59 });
-  // Same numbers as the rotateDrag test: dx 80, dy -41 -> angleX 355, angleY 10.
-  assert.equal(ctl.current().angleX, 355);
+  // dx 80, dy -41 from the press: angleX 15 - 20.5, angleY 330 + 40 -> 10.
+  assert.equal(ctl.current().angleX, 354.5);
   assert.equal(ctl.current().angleY, 10);
   el.fire('pointerup', { clientX: 180, clientY: 59 });
   assert.equal(ctl.busy, false);
+  assert.equal(ctl.current().angleX, 354.5, 'nothing latches on release');
   assert.ok(DRAG_SLOP_PX > 3 && DRAG_SLOP_PX < 10);
 });
 
@@ -415,7 +402,7 @@ test('touch: one finger rotates like a left drag', () => {
   el.fire('pointerdown', { pointerType: 'touch', pointerId: 3, clientX: 100, clientY: 100 });
   assert.equal(ctl.busy, true);
   el.fire('pointermove', { pointerType: 'touch', pointerId: 3, clientX: 180, clientY: 59 });
-  assert.deepEqual([ctl.current().angleX, ctl.current().angleY], [355, 10]);
+  assert.deepEqual([ctl.current().angleX, ctl.current().angleY], [354.5, 10]);
   el.fire('pointerup', { pointerType: 'touch', pointerId: 3, clientX: 180, clientY: 59 });
   assert.equal(ctl.busy, false);
   assert.equal(el.captured.size, 0);
@@ -431,15 +418,14 @@ test('touch: two fingers pinch to zoom by the distance ratio and pan by the midp
   el.fire('pointermove', { pointerType: 'touch', pointerId: 2, clientX: 250, clientY: 200 });
   near(ctl.current().zoom, start.zoom / 2, 1e-6, 'zoom');
   assert.deepEqual([ctl.current().angleX, ctl.current().angleY], [start.angleX, start.angleY], 'no rotation');
-  // Both fingers move right by 10 px: pan as a 10 px middle drag. Fingers report
-  // one at a time, so the first half pans at the zoom of a 190 px pinch: within
-  // 3% of the single 10 px drag.
-  const before = ctl.current();
-  const d = panDelta(before, 10, 0);
+  // Both fingers move right by 10 px: the point that was under the midpoint
+  // when the fingers landed is under the midpoint, which is now 10 px right.
+  const grabbed = underPointer(start, 150, 200);
   el.fire('pointermove', { pointerType: 'touch', pointerId: 1, clientX: 60, clientY: 200 });
   el.fire('pointermove', { pointerType: 'touch', pointerId: 2, clientX: 260, clientY: 200 });
-  near(ctl.current().panX - before.panX, d[0], Math.abs(d[0]) * 0.03, 'panX');
-  near(ctl.current().panZ - before.panZ, d[2], Math.abs(d[2]) * 0.03, 'panZ');
+  const [gx, gy] = toClient(ctl.current(), grabbed);
+  near(gx, 160, 0.5, 'grabbed point x');
+  near(gy, 200, 0.5, 'grabbed point y');
   near(ctl.current().zoom, start.zoom / 2, 1e-6, 'zoom back where it was once both fingers moved');
   // pinchZoom alone: fingers closing from 200 to 100 doubles zoom.
   const c = camera({ zoom: 1 });
@@ -534,6 +520,11 @@ function underPointer(cam: LayoutCamera, x: number, y: number): V3 {
   ];
 }
 
+// The orbit centre, world -(pos + pan).
+function centreOf(cam: LayoutCamera): V3 {
+  return [-(cam.posX + cam.panX), -(cam.posY + cam.panY), -(cam.posZ + cam.panZ)];
+}
+
 function assertStaysUnder(before: LayoutCamera, after: LayoutCamera, x: number, y: number, what: string): void {
   const p = underPointer(before, x, y);
   const [bx, by] = toClient(before, p);
@@ -621,16 +612,18 @@ test('mouse wheel: 10% per notch toward the pointer; shift + wheel still pans', 
   el.fire('wheel', { deltaMode: 1, deltaY: 3, clientX: 450, clientY: 320, timeStamp: 3000 });
   near(ctl.current().zoom, start.zoom / NOTCH_ZOOM, 1e-6, 'Firefox notch out');
 
-  // Shift + wheel pans as before (xLights' shift-wheel): a 100 px Chrome
-  // notch is a 100 px pan along y.
+  // Shift + wheel pans: a 100 px Chrome notch down drags the orbit centre 100
+  // px up the screen.
   const before = ctl.current();
+  const [cx, cy] = toClient(before, centreOf(before));
   el.fire('wheel', { deltaY: 100, wheelDeltaY: -120, shiftKey: true, timeStamp: 4000 });
-  const d = panDelta(before, 0, -100);
-  nearVec([ctl.current().panX - before.panX, ctl.current().panY - before.panY, ctl.current().panZ - before.panZ], d, 1e-3, 'shift pan');
+  const [ax, ay] = toClient(ctl.current(), centreOf(before));
+  near(ax, cx, 0.05, 'centre x');
+  near(ay, cy - 100, 0.05, 'centre y');
   assert.equal(ctl.current().zoom, before.zoom);
 });
 
-test('trackpad two-finger swipe orbits with the fingers, both axes, a quarter degree per pixel, latched', () => {
+test('trackpad two-finger swipe orbits with the fingers, both axes, a quarter degree per pixel, fractional', () => {
   const { el, ctl, changes } = rig({ ...OBLIQUE }); // angleX 15, angleY 330
   let t = 1000;
   const swipe = (deltaX: number, deltaY: number): void => {
@@ -644,30 +637,26 @@ test('trackpad two-finger swipe orbits with the fingers, both axes, a quarter de
   assert.equal(ctl.current().angleY, 340);
   assert.equal(ctl.current().angleX, 15);
   assert.equal(ORBIT_PX_PER_DEGREE, 4);
-  const drag = camera({ angleX: 15, angleY: 330 });
-  rotateDrag(drag, rotateReset(drag), 20, 0);
-  assert.ok(drag.angleY > 330, 'a rightward drag also raises angleY');
   // Fingers 20 px down: tilt, as a downward drag.
   swipe(0, -20);
   assert.deepEqual([ctl.current().angleX, ctl.current().angleY], [20, 340]);
   // A diagonal uses both deltas of the one event.
   swipe(8, 12);
   assert.deepEqual([ctl.current().angleX, ctl.current().angleY], [17, 338]);
-  // Under a degree is kept, not lost: three 1 px events do nothing, the fourth turns.
+  // One pixel is a quarter degree at once; nothing waits in a remainder.
   const n = changes();
   swipe(-1, 0);
-  swipe(-1, 0);
-  swipe(-1, 0);
-  assert.equal(changes(), n);
-  swipe(-1, 0);
-  assert.equal(ctl.current().angleY, 339);
-  // A big flick wraps into 0..360 and stays whole degrees.
-  swipe(-2000, 0); // 500 degrees: 339 + 500 = 839 -> 119
-  assert.equal(ctl.current().angleY, 119);
+  assert.equal(changes(), n + 1);
+  assert.equal(ctl.current().angleY, 338.25);
+  swipe(0, -3);
+  assert.equal(ctl.current().angleX, 17.75);
+  // A big flick wraps into 0..360.
+  swipe(-2000, 0); // 500 degrees: 338.25 + 500 = 838.25 -> 118.25
+  assert.equal(ctl.current().angleY, 118.25);
   for (let i = 0; i < 50; i++) swipe(-37, 23);
   const a = ctl.current();
-  assert.ok(a.angleX >= 0 && a.angleX < 360 && Number.isInteger(a.angleX));
-  assert.ok(a.angleY >= 0 && a.angleY < 360 && Number.isInteger(a.angleY));
+  assert.ok(a.angleY >= 0 && a.angleY < 360 && !Number.isInteger(a.angleY));
+  assert.ok(a.angleX === 360 - MAX_TILT_DEGREES, `tilt stopped at the limit, got ${a.angleX}`);
   assert.equal(a.zoom, OBLIQUE.zoom, 'a swipe does not zoom');
   // A drag afterwards starts from the swiped angles, without a jump.
   el.fire('pointerdown', { clientX: 100, clientY: 100, timeStamp: t + 500 });
@@ -681,10 +670,12 @@ test('shift + two-finger swipe pans with the fingers on both axes', () => {
   const start = { ...OBLIQUE };
   const { el, ctl } = rig(start);
   el.fire('wheel', { deltaX: -30, deltaY: 20, wheelDeltaX: 90, wheelDeltaY: -60, shiftKey: true, timeStamp: 1000 });
-  // Fingers moved 30 px right and 20 px up: a middle drag of (30, -20).
-  const d = panDelta(start, 30, -20);
+  // Fingers moved 30 px right and 20 px up: the orbit centre follows them.
+  const [cx, cy] = toClient(start, centreOf(start));
+  const [ax, ay] = toClient(ctl.current(), centreOf(start));
+  near(ax, cx + 30, 0.05, 'centre x');
+  near(ay, cy - 20, 0.05, 'centre y');
   const c = ctl.current();
-  nearVec([c.panX - start.panX, c.panY - start.panY, c.panZ - start.panZ], d, 1e-3, 'pan');
   assert.deepEqual([c.angleX, c.angleY, c.zoom], [start.angleX, start.angleY, start.zoom]);
 });
 
@@ -728,7 +719,7 @@ test('Safari gestures: pinch zooms toward the pointer once, twist turns angleY, 
   el.fire('gesturechange', { scale: 1, rotation: 10, clientX: 600, clientY: 200, timeStamp: 1064 });
   assert.equal(ctl.current().angleY, 330, 'no jump when the twist starts');
   el.fire('gesturechange', { scale: 1, rotation: 25.5, clientX: 600, clientY: 200, timeStamp: 1080 });
-  assert.equal(ctl.current().angleY, 315);
+  assert.equal(ctl.current().angleY, 314.5, 'fractional, nothing latched');
   el.fire('gesturechange', { scale: 1, rotation: 5, clientX: 600, clientY: 200, timeStamp: 1096 });
   assert.equal(ctl.current().angleY, 335, 'counter-clockwise turns back up');
   assert.equal(ctl.current().angleX, 15, 'a twist does not tilt');
@@ -929,4 +920,275 @@ test('a press that starts no fly-to leaves a running wheel stream live', () => {
   el.fire('pointerup', { clientX: 450, clientY: 320, timeStamp: m0 + 55 });
   notch(m0 + 80);
   near(ctl.current().zoom, z0 / Math.pow(NOTCH_ZOOM, 3), 1e-6, 'three notches, the one after the click included');
+});
+
+// ------------------------------------------------------------------ grab pan, tilt limit, pivots
+
+function tilted(angleX: number, over: Partial<LayoutCamera> = {}): LayoutCamera {
+  return camera({ angleX, angleY: 37, distance: -3000, zoom: 0.7, posX: 10, panX: 120, panY: -40, panZ: 300, ...over });
+}
+
+// Moves the mouse from (x0, y0) to (x1, y1) in n steps with the given press.
+function dragMouse(el: FakeElement, x0: number, y0: number, x1: number, y1: number, press: Record<string, unknown>, n = 10, each?: (i: number) => void): void {
+  el.fire('pointerdown', { clientX: x0, clientY: y0, ...press });
+  for (let i = 1; i <= n; i++) {
+    el.fire('pointermove', { clientX: x0 + ((x1 - x0) * i) / n, clientY: y0 + ((y1 - y0) * i) / n, ...press });
+    if (each) each(i);
+  }
+  el.fire('pointerup', { clientX: x1, clientY: y1, ...press });
+}
+
+test('grab pan keeps the pressed point under the cursor at any tilt, with and without roll', () => {
+  const presses: [string, Record<string, unknown>][] = [
+    ['middle', { button: 1 }],
+    ['right', { button: 2 }],
+    ['shift + left', { button: 0, shiftKey: true }],
+  ];
+  for (const roll of [0, 25]) {
+    for (const tilt of [0, 30, 60, 85]) {
+      for (const [name, press] of presses) {
+        const start = tilted(tilt, { angleZ: roll });
+        const { el, ctl } = rig(start);
+        const grabbed = underPointer(start, 300, 200);
+        dragMouse(el, 300, 200, 640, 470, press, 10, (i) => {
+          const [x, y] = toClient(ctl.current(), grabbed);
+          near(x, 300 + (340 * i) / 10, 1, `${name} tilt ${tilt} roll ${roll} step ${i} x`);
+          near(y, 200 + (270 * i) / 10, 1, `${name} tilt ${tilt} roll ${roll} step ${i} y`);
+        });
+        assert.deepEqual([ctl.current().angleX, ctl.current().angleY, ctl.current().zoom], [start.angleX, start.angleY, start.zoom]);
+      }
+    }
+  }
+});
+
+test('grab pan is the same at another distance and window size', () => {
+  const start = tilted(40, { distance: -300, zoom: 3 });
+  const { el, ctl } = rig(start);
+  el.rect = { left: 0, top: 0, width: 300, height: 900 };
+  const grabbed = worldAtDepth(start, -0.6, 0, Math.fround(start.distance) * Math.fround(start.zoom), projectionMatrix(300, 900)[0], projectionMatrix(300, 900)[5]);
+  assert.ok(grabbed);
+  // (-0.6, 0) is client x 60 of 300, y 450 of 900.
+  dragMouse(el, 60, 450, 220, 100, { button: 1 });
+  const e = apply(viewMatrix(ctl.current()), grabbed);
+  const c = apply(projectionMatrix(300, 900), [e[0], e[1], e[2]]);
+  near(((c[0] / c[3] + 1) / 2) * 300, 220, 1, 'x');
+  near(((1 - c[1] / c[3]) / 2) * 900, 100, 1, 'y');
+});
+
+test('grab pan has no direction change across 45 and 135 degrees of tilt', () => {
+  for (const [lo, hi] of [[40, 50], [130, 140]]) {
+    let prev: V3 | null = null;
+    let first: V3 | null = null;
+    for (let a = lo; a <= hi; a += 0.5) {
+      const cam = tilted(a, { panX: 0, panY: 0, panZ: 0, posX: 0 });
+      const before = { ...cam };
+      assert.ok(panPixels(cam, 50, 30, 800, 600));
+      const d: V3 = [cam.panX - before.panX, cam.panY - before.panY, cam.panZ - before.panZ];
+      if (!first) first = d;
+      if (prev) {
+        const step = Math.hypot(d[0] - prev[0], d[1] - prev[1], d[2] - prev[2]);
+        assert.ok(step < 0.03 * Math.hypot(...d), `pan vector jumps by ${step} at ${a} degrees`);
+      }
+      prev = d;
+    }
+    assert.ok(first);
+  }
+});
+
+test('grabPan does nothing for a point behind the camera', () => {
+  const cam = camera({ distance: -1000 });
+  const proj = projectionMatrix(800, 600);
+  assert.equal(grabPan(cam, [0, 0, 5000], 0, 0, proj[0], proj[5]), false);
+  assert.deepEqual([cam.panX, cam.panY, cam.panZ], [0, 0, 0]);
+  assert.equal(worldAtDepth(camera({ distance: 0 }), 0, 0, 0, proj[0], proj[5]), null);
+});
+
+test('a 5000 px vertical drag never passes the tilt limit, either way', () => {
+  const lo = 360 - MAX_TILT_DEGREES;
+  const inBand = (a: number): boolean => a <= MAX_TILT_DEGREES || a >= lo;
+  for (const [dy, edge] of [[5000, MAX_TILT_DEGREES], [-5000, lo]] as const) {
+    const { el, ctl } = rig({ ...OBLIQUE });
+    dragMouse(el, 100, 100, 100, 100 + dy, {}, 50, () => assert.ok(inBand(ctl.current().angleX), `angleX ${ctl.current().angleX}`));
+    assert.equal(ctl.current().angleX, edge);
+  }
+  // Reversing from the stop moves at once, with no dead travel.
+  const { el, ctl } = rig({ ...OBLIQUE });
+  el.fire('pointerdown', { clientX: 100, clientY: 100 });
+  el.fire('pointermove', { clientX: 100, clientY: 3000 });
+  assert.equal(ctl.current().angleX, MAX_TILT_DEGREES);
+  el.fire('pointermove', { clientX: 100, clientY: 2990 });
+  assert.equal(ctl.current().angleX, MAX_TILT_DEGREES - 5);
+  // Trackpad and the helper hold the same limit.
+  assert.equal(tiltBy(88, 10), MAX_TILT_DEGREES);
+  assert.equal(tiltBy(2, -10), 352);
+  assert.equal(tiltBy(352, -100), 360 - MAX_TILT_DEGREES);
+  el.fire('pointerup', { clientX: 100, clientY: 2990 });
+  for (let i = 0; i < 40; i++) el.fire('wheel', { deltaX: 0, deltaY: -300, wheelDeltaX: 0, wheelDeltaY: 900, timeStamp: 100000 + i * 16 });
+  assert.equal(ctl.current().angleX, MAX_TILT_DEGREES);
+});
+
+test('a camera past the tilt limit is not snapped by a drag; it moves back only', () => {
+  // Past the down limit and upside down.
+  const { el, ctl } = rig(camera({ angleX: 120, angleY: 30 }));
+  el.fire('pointerdown', { clientX: 100, clientY: 100 });
+  el.fire('pointermove', { clientX: 140, clientY: 100 }); // sideways only
+  assert.equal(ctl.current().angleX, 120, 'no snap at drag start');
+  assert.equal(ctl.current().angleY, 50);
+  el.fire('pointermove', { clientX: 140, clientY: 140 }); // further down: refused
+  assert.equal(ctl.current().angleX, 120);
+  el.fire('pointermove', { clientX: 140, clientY: 120 }); // 20 px back up: 10 degrees
+  assert.equal(ctl.current().angleX, 110);
+  el.fire('pointermove', { clientX: 140, clientY: -4000 }); // far back: stops at the edge
+  assert.equal(ctl.current().angleX, MAX_TILT_DEGREES);
+  el.fire('pointerup', { clientX: 140, clientY: -4000 });
+  // Past the up limit.
+  const up = rig(camera({ angleX: 265 }));
+  up.el.fire('pointerdown', { clientX: 100, clientY: 100 });
+  up.el.fire('pointermove', { clientX: 100, clientY: 60 }); // further up: refused
+  assert.equal(up.ctl.current().angleX, 265);
+  up.el.fire('pointermove', { clientX: 100, clientY: 68 }); // 8 px back down: 4 degrees
+  assert.equal(up.ctl.current().angleX, 269);
+  up.el.fire('pointermove', { clientX: 100, clientY: 4000 });
+  assert.equal(up.ctl.current().angleX, 360 - MAX_TILT_DEGREES);
+  // set() and a fly-to write what they are given.
+  up.ctl.set(camera({ angleX: 180 }));
+  assert.equal(up.ctl.current().angleX, 180);
+  up.ctl.setAnimated(camera({ angleX: 100 }));
+  assert.equal(up.ctl.current().angleX, 100);
+});
+
+test('rotate about a picked point keeps it at the same screen position', () => {
+  const P: V3 = [140, 60, -220];
+  for (const how of ['mouse', 'touch', 'trackpad'] as const) {
+    const start = tilted(30);
+    const { el, ctl } = rig(start);
+    ctl.pointAt = () => P;
+    const [px, py] = toClient(start, P);
+    if (how === 'mouse') {
+      dragMouse(el, px, py, px + 220, py - 90, {}, 8, () => {
+        const [x, y] = toClient(ctl.current(), P);
+        near(x, px, 1, 'x');
+        near(y, py, 1, 'y');
+      });
+    } else if (how === 'touch') {
+      el.fire('pointerdown', { pointerType: 'touch', pointerId: 4, clientX: px, clientY: py });
+      el.fire('pointermove', { pointerType: 'touch', pointerId: 4, clientX: px - 150, clientY: py + 60 });
+      el.fire('pointerup', { pointerType: 'touch', pointerId: 4, clientX: px - 150, clientY: py + 60 });
+    } else {
+      el.fire('wheel', { deltaX: -30, deltaY: -10, wheelDeltaX: 90, wheelDeltaY: 30, clientX: px, clientY: py, timeStamp: 1000 });
+      el.fire('wheel', { deltaX: -50, deltaY: 40, wheelDeltaX: 150, wheelDeltaY: -120, clientX: px + 400, clientY: py, timeStamp: 1016 });
+    }
+    const now = ctl.current();
+    assert.notEqual(now.angleY, start.angleY, `${how} turned`);
+    const [x, y] = toClient(now, P);
+    near(x, px, 1, `${how} x`);
+    near(y, py, 1, `${how} y`);
+    assert.equal(now.distance, start.distance);
+    assert.equal(now.zoom, start.zoom);
+  }
+  // Pushed into the tilt limit the point still holds.
+  const start = tilted(30);
+  const { el, ctl } = rig(start);
+  ctl.pointAt = () => P;
+  const [px, py] = toClient(start, P);
+  dragMouse(el, px, py, px + 50, py + 4000, {}, 20);
+  assert.equal(ctl.current().angleX, MAX_TILT_DEGREES);
+  const [x, y] = toClient(ctl.current(), P);
+  near(x, px, 1, 'limit x');
+  near(y, py, 1, 'limit y');
+});
+
+test('rotate on empty space keeps the orbit centre and the pan; pointAt null and unset are empty space', () => {
+  for (const mode of ['null', 'unset'] as const) {
+    const start = tilted(30);
+    const { el, ctl } = rig(start);
+    if (mode === 'null') ctl.pointAt = () => null;
+    const [cx, cy] = toClient(start, centreOf(start));
+    dragMouse(el, 200, 200, 330, 270, {}, 6);
+    const now = ctl.current();
+    assert.notEqual(now.angleY, start.angleY);
+    assert.deepEqual([now.panX, now.panY, now.panZ], [start.panX, start.panY, start.panZ], 'pan untouched');
+    const [x, y] = toClient(now, centreOf(now));
+    near(x, cx, 0.01, `${mode} centre x`);
+    near(y, cy, 0.01, `${mode} centre y`);
+  }
+});
+
+test('a press asks pointAt once, however far it drags; a trackpad stream asks once', () => {
+  const calls: [number, number][] = [];
+  const { el, ctl } = rig(tilted(30));
+  ctl.pointAt = (x, y) => {
+    calls.push([x, y]);
+    return null;
+  };
+  dragMouse(el, 120, 130, 400, 300, {}, 25);
+  assert.deepEqual(calls, [[120, 130]]);
+  dragMouse(el, 120, 130, 400, 300, { button: 1 }, 25);
+  assert.equal(calls.length, 2, 'a pan press asks once too');
+  el.fire('pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 70, clientY: 80 });
+  el.fire('pointermove', { pointerType: 'touch', pointerId: 2, clientX: 170, clientY: 80 });
+  el.fire('pointermove', { pointerType: 'touch', pointerId: 2, clientX: 270, clientY: 80 });
+  el.fire('pointerup', { pointerType: 'touch', pointerId: 2, clientX: 270, clientY: 80 });
+  assert.equal(calls.length, 3);
+  const n = calls.length;
+  for (let i = 0; i < 12; i++) el.fire('wheel', { deltaX: -6, deltaY: -3, wheelDeltaX: 18, wheelDeltaY: 9, clientX: 500, clientY: 250, timeStamp: 10000 + i * 16 });
+  assert.equal(calls.length, n + 1, 'one stream, one pick');
+  assert.deepEqual(calls[n], [500, 250]);
+  el.fire('wheel', { deltaX: -6, deltaY: -3, wheelDeltaX: 18, wheelDeltaY: 9, clientX: 510, clientY: 260, timeStamp: 20000 });
+  assert.equal(calls.length, n + 2, 'a new stream picks again');
+});
+
+test('angles move in fractional degrees for mouse, touch, trackpad and twist', () => {
+  const start = camera({ angleX: 20, angleY: 100 });
+  const mouse = rig(start);
+  mouse.el.fire('pointerdown', { clientX: 100, clientY: 100 });
+  mouse.el.fire('pointermove', { clientX: 105, clientY: 101 });
+  assert.deepEqual([mouse.ctl.current().angleX, mouse.ctl.current().angleY], [20.5, 102.5]);
+  mouse.el.fire('pointermove', { clientX: 106, clientY: 101 });
+  assert.equal(mouse.ctl.current().angleY, 103, 'one pixel is half a degree');
+
+  const touch = rig(start);
+  touch.el.fire('pointerdown', { pointerType: 'touch', pointerId: 9, clientX: 100, clientY: 100 });
+  touch.el.fire('pointermove', { pointerType: 'touch', pointerId: 9, clientX: 107, clientY: 100 });
+  assert.equal(touch.ctl.current().angleY, 103.5);
+
+  const pad = rig(start);
+  pad.el.fire('wheel', { deltaX: -1, deltaY: -1, wheelDeltaX: 3, wheelDeltaY: 3, timeStamp: 1000 });
+  assert.deepEqual([pad.ctl.current().angleX, pad.ctl.current().angleY], [20.25, 100.25]);
+
+  const twist = rig(start);
+  twist.el.fire('gesturestart', { scale: 1, rotation: 0, timeStamp: 1000 });
+  twist.el.fire('gesturechange', { scale: 1, rotation: 7, timeStamp: 1016 });
+  twist.el.fire('gesturechange', { scale: 1, rotation: 8.5, timeStamp: 1032 });
+  assert.equal(twist.ctl.current().angleY, 98.5);
+  assert.equal(twist.ctl.current().angleX, 20);
+});
+
+test('shift + left drag asks pointAt and grabs the picked point at its own depth', () => {
+  const P: V3 = [140, 60, -220];
+  const start = tilted(50);
+  const { el, ctl } = rig(start);
+  ctl.pointAt = () => P;
+  const [px, py] = toClient(start, P);
+  dragMouse(el, px, py, px - 160, py + 120, { shiftKey: true }, 8, () => undefined);
+  const [x, y] = toClient(ctl.current(), P);
+  near(x, px - 160, 1, 'x');
+  near(y, py + 120, 1, 'y');
+});
+
+test('the trackpad swipe orbit with a picked point asks once and keeps the point still', () => {
+  const P: V3 = [-90, 30, 140];
+  const start = tilted(35);
+  const { el, ctl } = rig(start);
+  let asked = 0;
+  ctl.pointAt = () => {
+    asked++;
+    return P;
+  };
+  const [px, py] = toClient(start, P);
+  for (let i = 0; i < 20; i++) el.fire('wheel', { deltaX: -9, deltaY: 4, wheelDeltaX: 27, wheelDeltaY: -12, clientX: px, clientY: py, timeStamp: 1000 + i * 16 });
+  assert.equal(asked, 1);
+  const [x, y] = toClient(ctl.current(), P);
+  near(x, px, 1, 'x');
+  near(y, py, 1, 'y');
 });

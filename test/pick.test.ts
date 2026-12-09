@@ -398,3 +398,65 @@ test('real show: from every saved camera, a click on a model\'s middle light pic
     assert.ok(empty > 0, 'some of the screen is empty space');
   }
 });
+
+function pointAtScreen(p: Picker, cam: LayoutCamera, x: number, y: number, vp = VP1): [number, number, number] | null {
+  const { view, proj } = cameraMatrices(cam, vp.width, vp.height);
+  return p.pickPoint(x, y, view, proj, vp);
+}
+
+test('pickPoint: a covered or near light gives that light\'s position, agreeing with pick()', () => {
+  const b = batch([[[-200, 0, 0]], [[200, 50, 0]]]);
+  const p = new Picker(b);
+  const [x1, y1] = toScreen(FRONT, [200, 50, 0]);
+  const pt = pointAtScreen(p, FRONT, x1, y1);
+  assert.deepEqual(pt, [200, 50, 0]);
+  assert.equal(pickAt(p, FRONT, x1, y1), 1, 'pick() names the same prop');
+  assert.equal(p.lastLight, 1);
+  // Near but not covering: 8 px off still hits the same light.
+  const near = pointAtScreen(p, FRONT, x1 + 8, y1);
+  assert.deepEqual(near, [200, 50, 0]);
+  assert.equal(p.lastVia, 'near');
+});
+
+test('pickPoint: of two lights at one screen point, the nearer one', () => {
+  const b = batch([[[0, 0, -300]], [[0, 0, 100]]]);
+  const p = new Picker(b);
+  const [x, y] = toScreen(FRONT, [0, 0, 100]);
+  assert.deepEqual(pointAtScreen(p, FRONT, x, y), [0, 0, 100]);
+  assert.equal(pickAt(p, FRONT, x, y), 1);
+});
+
+test('pickPoint: the box fallback gives the point where the ray enters the padded box', () => {
+  const b = batch([[[-300, 0, 0], [0, 0, 0], [300, 0, 0]]]);
+  const p = new Picker(b);
+  const [x, y] = toScreen(FRONT, [150, 10, 0]);
+  const pt = pointAtScreen(p, FRONT, x, y);
+  assert.equal(p.lastVia, 'box');
+  assert.equal(pickAt(p, FRONT, x, y), 0, 'pick() names the same prop');
+  assert.ok(pt);
+  // The front face of the padded box is at z = +(8 + 3% of the 600 span) = 26. The
+  // camera is 1000 away, so the ray through (150, 10, 0) meets that face at
+  // x y scaled by (1000 - 26) / 1000.
+  assert.ok(Math.abs(pt[2] - 26) < 0.5, `entry z ${pt[2]}`);
+  assert.ok(Math.abs(pt[0] - 146.1) < 0.5 && Math.abs(pt[1] - 9.74) < 0.5, `entry x y ${pt[0]} ${pt[1]}`);
+  // Round trip: the entry point is drawn where the click was.
+  const [sx, sy] = toScreen(FRONT, pt);
+  assert.ok(Math.abs(sx - x) < 0.5 && Math.abs(sy - y) < 0.5);
+});
+
+test('pickPoint: a camera inside a prop\'s padded box gets null, not a point at the eye', () => {
+  // Two lights far apart around the camera (1000 in front of the origin): the
+  // padded box holds the camera, so the ray through the screen centre starts
+  // inside it. pick() still names the prop; there is no point to grab.
+  const p = new Picker(batch([[[-3000, -500, -3000], [3000, 500, 3000]]]));
+  assert.equal(pickAt(p, FRONT, W / 2, H / 2), 0);
+  assert.equal(p.lastVia, 'box');
+  assert.equal(pointAtScreen(p, FRONT, W / 2, H / 2), null);
+});
+
+test('pickPoint: nothing under the point is null, as pick() is -1', () => {
+  const p = new Picker(batch([[[-300, 0, 0], [0, 0, 0], [300, 0, 0]]]));
+  const [x, y] = toScreen(FRONT, [150, 80, 0]);
+  assert.equal(pointAtScreen(p, FRONT, x, y), null);
+  assert.equal(pickAt(p, FRONT, x, y), -1);
+});

@@ -466,6 +466,25 @@ export class Picker {
     return this.pickBox(x, y, view, proj, vp);
   }
 
+  // The world position of what pick() would pick at (x, y): the light's own
+  // position, or for the padded-box fallback the point of the ray where it
+  // enters the box. Null where pick() finds nothing. The same search as pick(),
+  // so a click on a prop and a pivot on that prop agree.
+  pickPoint(x: number, y: number, view: Mat4, proj: Mat4, vp: PickViewport): [number, number, number] | null {
+    if (this.pick(x, y, view, proj, vp) < 0) return null;
+    if (this.lastVia === 'box') {
+      const r = this.ray;
+      const t = this.lastDepth;
+      // A ray that starts inside the padded box (the camera is inside a large
+      // prop's box) enters it at t = 0, on the near plane: no point to grab or
+      // orbit about, so the caller falls back to the orbit centre.
+      if (!(t > 0)) return null;
+      return [r[0] + r[3] * t, r[1] + r[4] * t, r[2] + r[5] * t];
+    }
+    const i = this.lastLight * 3;
+    return [this.positions[i], this.positions[i + 1], this.positions[i + 2]];
+  }
+
   private found(light: number, via: PickVia, dist: number, depth: number): number {
     this.lastLight = light;
     this.lastVia = via;
