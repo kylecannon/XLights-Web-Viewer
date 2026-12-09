@@ -1,14 +1,17 @@
 // The controls over the canvas: transport, record, timeline, speed menu, camera
 // menu, look toggle, the selected model's bar, and the models, scene and status
-// drawers.
+// drawers. The scene drawer also holds the gesture speeds (Controls).
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
 import type { TimingMark } from '../../core/timing.ts';
 import { msOf, sectionIndexAt } from '../../core/timing.ts';
 import type { Look, ModelInfo, PlayerState } from '../types.ts';
-import { browserSceneStore, DEFAULT_SCENE, SCENE_CONTROLS, SCENE_SWITCHES, sameScene } from '../scene.ts';
+import { DEFAULT_SCENE, SCENE_CONTROLS, SCENE_SWITCHES, sameScene } from '../scene.ts';
+import { browserStore } from '../stored.ts';
 import type { SceneSettings } from '../scene.ts';
+import { CONTROL_SLIDERS, DEFAULT_CONTROLS, sameControls } from '../controls.ts';
+import type { ControlSettings } from '../controls.ts';
 import { SPEEDS, speedLabel } from '../speed.ts';
 import { clock, clockReadout } from './format.ts';
 import { frameStepBlocked } from '../frame-step.ts';
@@ -389,7 +392,7 @@ interface ModelsDrawerProps {
 // Left open and fold it. None of them reach the timeline.
 function ModelsDrawer({ models, selected, canReset, filterRef, onPick, onResetView, onClose }: ModelsDrawerProps) {
   const [q, setQ] = useState('');
-  const [prefs, setPrefs] = useState<ModelListPrefs>(() => loadModelListPrefs(browserSceneStore()));
+  const [prefs, setPrefs] = useState<ModelListPrefs>(() => loadModelListPrefs(browserStore()));
   // Groups folded while a filter is typed; forgotten when the filter changes.
   const [filterFolded, setFilterFolded] = useState<ReadonlySet<string>>(() => new Set());
   const selectedType = selected === undefined ? undefined : models.find((m) => m.name === selected)?.displayAs;
@@ -407,7 +410,7 @@ function ModelsDrawer({ models, selected, canReset, filterRef, onPick, onResetVi
   useEffect(() => {
     if (savedPrefs.current === prefs) return;
     savedPrefs.current = prefs;
-    saveModelListPrefs(browserSceneStore(), prefs);
+    saveModelListPrefs(browserStore(), prefs);
   }, [prefs]);
 
   const filtering = q.trim() !== '';
@@ -675,21 +678,146 @@ function SelectionBar({
   );
 }
 
+// One slider row of the Scene drawer: the label and value over the range, its
+// hint under it. Double-click resets it.
+function SliderRow({
+  id,
+  label,
+  hint,
+  text,
+  min,
+  max,
+  step,
+  position,
+  inputRef,
+  onPosition,
+  onReset,
+}: {
+  id: string;
+  label: string;
+  hint: string;
+  text: string; // the value as shown
+  min: number;
+  max: number;
+  step: number;
+  position: number; // the range input's value
+  inputRef?: RefObject<HTMLInputElement | null>;
+  onPosition(p: number): void;
+  onReset(): void;
+}) {
+  return (
+    <li className="scene-row">
+      <div className="scene-head">
+        <label className="scene-label" htmlFor={id}>
+          {label}
+        </label>
+        <output className="scene-value" htmlFor={id}>
+          {text}
+        </output>
+      </div>
+      <input
+        ref={inputRef}
+        id={id}
+        className="scene-range"
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={position}
+        aria-valuetext={text}
+        aria-describedby={`${id}-hint`}
+        onChange={(e) => onPosition(Number(e.currentTarget.value))}
+        onDoubleClick={onReset}
+      />
+      <p className="scene-hint" id={`${id}-hint`}>
+        {hint}
+      </p>
+    </li>
+  );
+}
+
+// The gesture speeds, for both looks, with their own Reset.
+function ControlsSection({
+  controls,
+  onControls,
+  sectionRef,
+}: {
+  controls: ControlSettings;
+  onControls(changes: Partial<ControlSettings>): void;
+  sectionRef: RefObject<HTMLElement | null>;
+}) {
+  const isDefault = sameControls(controls, DEFAULT_CONTROLS);
+  return (
+    <section ref={sectionRef} className="scene-section" aria-labelledby="controls-title" tabIndex={-1}>
+      <h3 className="scene-section-title" id="controls-title">
+        Controls
+      </h3>
+      <p className="drawer-note">How fast the view answers each gesture, in both looks. Kept in this browser.</p>
+      <ul className="scene-list">
+        {CONTROL_SLIDERS.map((c) => (
+          <SliderRow
+            key={c.key}
+            id={`controls-${c.key}`}
+            label={c.label}
+            hint={c.hint}
+            text={c.format(controls[c.key])}
+            min={c.slider.min}
+            max={c.slider.max}
+            step={c.slider.step}
+            position={c.toSlider(controls[c.key])}
+            onPosition={(p) => onControls({ [c.key]: c.fromSlider(p) })}
+            onReset={() => onControls({ [c.key]: c.def })}
+          />
+        ))}
+      </ul>
+      <div className="scene-actions">
+        <button
+          type="button"
+          className="btn"
+          aria-disabled={isDefault}
+          onClick={() => {
+            if (!isDefault) onControls(DEFAULT_CONTROLS);
+          }}
+        >
+          Reset controls to defaults
+        </button>
+        <p className="drawer-note">Double-click a slider to reset just that one.</p>
+      </div>
+    </section>
+  );
+}
+
 function SceneDrawer({
   scene,
+  controls,
   look,
+  atControls,
   onScene,
+  onControls,
   onLook,
   onClose,
 }: {
   scene: SceneSettings;
+  controls: ControlSettings;
   look: Look;
+  atControls: boolean; // opened at the Controls section (the shortcut sheet's link)
   onScene(changes: Partial<SceneSettings>): void;
+  onControls(changes: Partial<ControlSettings>): void;
   onLook(look: Look): void;
   onClose(): void;
 }) {
   const isDefault = sameScene(scene, DEFAULT_SCENE);
   const firstSlider = useRef<HTMLInputElement>(null);
+  const controlsRef = useRef<HTMLElement>(null);
+  // Opened from the shortcut sheet: Controls at the top of the drawer, with
+  // focus. Runs after Drawer's own focus effect and the sheet's focus return.
+  useEffect(() => {
+    if (!atControls) return;
+    const el = controlsRef.current;
+    if (!el) return;
+    el.scrollIntoView({ block: 'start' });
+    el.focus({ preventScroll: true });
+  }, []); // once, on opening
   // Switch to Cinematic leaves the page once pressed: keep keyboard focus in
   // the drawer, on the first slider.
   const switchToCinematic = (): void => {
@@ -699,10 +827,12 @@ function SceneDrawer({
   return (
     <Drawer title="Scene" onClose={onClose}>
       {look === 'cinematic' ? (
-        <p className="drawer-note">These settings change the Cinematic look and are kept for every sequence.</p>
+        <p className="drawer-note">These settings change the Cinematic look and are kept for every sequence. The Controls below work in both looks.</p>
       ) : (
         <div className="scene-note">
-          <p className="drawer-note">These settings change the Cinematic look. The xLights look draws exactly what xLights does and has none.</p>
+          <p className="drawer-note">
+            These settings change the Cinematic look. The xLights look draws exactly what xLights does and has none. The Controls below work in both looks.
+          </p>
           <button type="button" className="btn" onClick={switchToCinematic}>
             Switch to Cinematic
           </button>
@@ -737,39 +867,22 @@ function SceneDrawer({
             </li>
           );
         })}
-        {SCENE_CONTROLS.map((c, i) => {
-          const id = `scene-${c.key}`;
-          const v = scene[c.key];
-          return (
-            <li key={c.key} className="scene-row">
-              <div className="scene-head">
-                <label className="scene-label" htmlFor={id}>
-                  {c.label}
-                </label>
-                <output className="scene-value" htmlFor={id}>
-                  {c.format(v)}
-                </output>
-              </div>
-              <input
-                ref={i === 0 ? firstSlider : undefined}
-                id={id}
-                className="scene-range"
-                type="range"
-                min={c.min}
-                max={c.max}
-                step={c.step}
-                value={v}
-                aria-valuetext={c.format(v)}
-                aria-describedby={`${id}-hint`}
-                onChange={(e) => onScene({ [c.key]: Number(e.currentTarget.value) })}
-                onDoubleClick={() => onScene({ [c.key]: DEFAULT_SCENE[c.key] })}
-              />
-              <p className="scene-hint" id={`${id}-hint`}>
-                {c.hint}
-              </p>
-            </li>
-          );
-        })}
+        {SCENE_CONTROLS.map((c, i) => (
+          <SliderRow
+            key={c.key}
+            id={`scene-${c.key}`}
+            label={c.label}
+            hint={c.hint}
+            text={c.format(scene[c.key])}
+            min={c.min}
+            max={c.max}
+            step={c.step}
+            position={scene[c.key]}
+            inputRef={i === 0 ? firstSlider : undefined}
+            onPosition={(p) => onScene({ [c.key]: p })}
+            onReset={() => onScene({ [c.key]: DEFAULT_SCENE[c.key] })}
+          />
+        ))}
       </ul>
       <div className="scene-actions">
         {/* aria-disabled, not disabled: a disabled button drops keyboard focus
@@ -782,10 +895,11 @@ function SceneDrawer({
             if (!isDefault) onScene(DEFAULT_SCENE);
           }}
         >
-          Reset to defaults
+          Reset look to defaults
         </button>
         <p className="drawer-note">Double-click a slider to reset just that one.</p>
       </div>
+      <ControlsSection controls={controls} onControls={onControls} sectionRef={controlsRef} />
     </Drawer>
   );
 }
@@ -861,6 +975,7 @@ export interface PlayerChromeProps {
   onCamera(name: string | null): void; // null: Free
   onLook(look: Look): void;
   onScene(changes: Partial<SceneSettings>): void;
+  onControls(changes: Partial<ControlSettings>): void; // the gesture speeds
   onPickModel(name: string): void; // selects and flies to it
   onClearSelection(): void;
   onResetView(): void; // flies back to the chosen camera
@@ -875,6 +990,13 @@ export function PlayerChrome(p: PlayerChromeProps) {
   const sectionLabel = idx >= 0 ? p.sections[idx].label : '';
   const hasSections = p.sections.length > 0;
   const toggle = (panel: Panel): void => p.onPanel(p.panel === panel ? 'none' : panel);
+  // The Scene drawer opens at its top from the Scene button, at Controls from
+  // the shortcut sheet's link.
+  const [sceneAtControls, setSceneAtControls] = useState(false);
+  const openControls = (): void => {
+    setSceneAtControls(true);
+    p.onPanel('scene');
+  };
   const skippedCount = s.skipped.length + s.notStored.length;
   const selected = s.selectedModel === undefined ? undefined : (p.models.find((m) => m.name === s.selectedModel) ?? { name: s.selectedModel });
   // Where focus goes when Clear takes the selection bar away under it.
@@ -1003,7 +1125,15 @@ export function PlayerChrome(p: PlayerChromeProps) {
             <button ref={modelsButton} type="button" className="btn chip" aria-expanded={p.panel === 'models'} onClick={() => toggle('models')}>
               Models <span className="chip-count">{p.models.length}</span>
             </button>
-            <button type="button" className="btn chip" aria-expanded={p.panel === 'scene'} onClick={() => toggle('scene')}>
+            <button
+              type="button"
+              className="btn chip"
+              aria-expanded={p.panel === 'scene'}
+              onClick={() => {
+                setSceneAtControls(false);
+                toggle('scene');
+              }}
+            >
               Scene
             </button>
             <button
@@ -1051,9 +1181,22 @@ export function PlayerChrome(p: PlayerChromeProps) {
           onClose={() => p.onPanel('none')}
         />
       )}
-      {p.panel === 'scene' && <SceneDrawer scene={s.scene} look={s.look} onScene={p.onScene} onLook={p.onLook} onClose={() => p.onPanel('none')} />}
+      {p.panel === 'scene' && (
+        <SceneDrawer
+          scene={s.scene}
+          controls={s.controls}
+          look={s.look}
+          atControls={sceneAtControls}
+          onScene={p.onScene}
+          onControls={p.onControls}
+          onLook={p.onLook}
+          onClose={() => p.onPanel('none')}
+        />
+      )}
       {p.panel === 'status' && <StatusDrawer state={s} onClose={() => p.onPanel('none')} />}
-      {p.panel === 'help' && <ShortcutHelp mac={MAC} wheel={p.wheelDevice()} onClose={() => p.onPanel('none')} />}
+      {p.panel === 'help' && (
+        <ShortcutHelp mac={MAC} wheel={p.wheelDevice()} notchPercent={s.controls.wheelPercent} onOpenControls={openControls} onClose={() => p.onPanel('none')} />
+      )}
     </>
   );
 }

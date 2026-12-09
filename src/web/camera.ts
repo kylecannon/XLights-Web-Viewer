@@ -384,6 +384,30 @@ export const DEGREES_PER_PX = 0.5;
 // A Safari twist turns the scene only once the fingers have turned this far.
 export const TWIST_START_DEGREES = 6;
 
+// The gesture speeds an OrbitController uses, set per controller (the Scene
+// drawer's Controls, src/web/controls.ts). The constants above are the
+// defaults.
+export interface CameraRates {
+  pinchGain: number; // PINCH_GAIN: ctrl + wheel pinch and Safari gesture pinch
+  orbitPxPerDegree: number; // ORBIT_PX_PER_DEGREE: trackpad two-finger swipe
+  degreesPerPx: number; // DEGREES_PER_PX: mouse drag and one-finger touch drag
+  notchZoom: number; // NOTCH_ZOOM: one mouse-wheel notch, between 0 and 1
+}
+
+export const DEFAULT_CAMERA_RATES: Readonly<CameraRates> = Object.freeze({
+  pinchGain: PINCH_GAIN,
+  orbitPxPerDegree: ORBIT_PX_PER_DEGREE,
+  degreesPerPx: DEGREES_PER_PX,
+  notchZoom: NOTCH_ZOOM,
+});
+
+// Whether a rate can be used: finite and above 0, and a notch zoom below 1 (at
+// 1 a notch does nothing, above it the wheel turns round).
+function usableRate(key: keyof CameraRates, v: unknown): v is number {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) return false;
+  return key !== 'notchZoom' || v < 1;
+}
+
 // The Safari (WebKit) gesture event: scale and rotation (degrees, clockwise
 // positive) are cumulative since gesturestart. Not in TypeScript's DOM types.
 interface GestureLikeEvent extends Event {
@@ -423,7 +447,9 @@ interface TouchPoint {
 //   never opens it.
 // - Orbit is smooth: left drag and one finger turn 0.5 degree per pixel, a
 //   trackpad swipe 1 / ORBIT_PX_PER_DEGREE, a Safari twist as the fingers
-//   turn, all in fractional degrees with nothing latched. Tilt (angleX) stops
+//   turn, all in fractional degrees with nothing latched. Those are the
+//   default rates; setRates() changes the drag, swipe, pinch and wheel-notch
+//   rates (CameraRates), never the twist or the touch pinch. Tilt (angleX) stops
 //   MAX_TILT_DEGREES short of straight down and up and never goes upside down
 //   (tiltBy). A camera already past that, as a saved camera or a fly-to can
 //   leave it, is not snapped by a drag: it may move back toward the band, never
@@ -434,7 +460,7 @@ interface TouchPoint {
 //   and per trackpad swipe stream, never per move. A Safari twist always
 //   turns around the orbit centre.
 // - Wheel (classifyWheel tells the devices apart): a mouse wheel zooms toward
-//   the pointer, 10% per notch; a trackpad two-finger swipe orbits; a pinch
+//   the pointer, 10% per notch by default; a trackpad two-finger swipe orbits; a pinch
 //   (ctrl + wheel in Chrome and Firefox, gesture events in Safari, two
 //   fingers on touch) zooms toward the pointer.
 // A press that moves less than DRAG_SLOP_PX is a click and leaves the camera
@@ -515,6 +541,9 @@ export class OrbitController {
 
   private readonly interruptListeners = new Set<() => void>();
 
+  // The gesture speeds in use (setRates).
+  private rate: CameraRates = { ...DEFAULT_CAMERA_RATES };
+
   private readonly onPointerDown = (e: PointerEvent): void => this.pointerDown(e);
   private readonly onPointerMove = (e: PointerEvent): void => this.pointerMove(e);
   private readonly onPointerUp = (e: PointerEvent): void => this.pointerUp(e);
@@ -589,6 +618,24 @@ export class OrbitController {
     this.cam = cloneCamera(cam);
     this.killWheelStream();
     this.changed();
+  }
+
+  // The gesture speeds in use, a copy.
+  get rates(): CameraRates {
+    return { ...this.rate };
+  }
+
+  // Changes gesture speeds; the next event uses them, also in the middle of a
+  // drag or a wheel stream. A rate that is missing, not finite, not above 0, or
+  // a notch zoom not below 1, keeps its current value. Moves nothing, so it
+  // neither interrupts an animation nor calls onChange.
+  setRates(changes: Partial<CameraRates>): void {
+    const next = { ...this.rate };
+    for (const key of Object.keys(DEFAULT_CAMERA_RATES) as (keyof CameraRates)[]) {
+      const v = changes[key];
+      if (usableRate(key, v)) next[key] = v;
+    }
+    this.rate = next;
   }
 
   // The wheel device last detected (classifyWheel), or null before any wheel
@@ -718,7 +765,7 @@ export class OrbitController {
       this.dragging = true;
     }
     if (this.mode === 'rotate') {
-      orbitBy(this.cam, (e.clientY - this.lastY) * DEGREES_PER_PX, (e.clientX - this.lastX) * DEGREES_PER_PX, this.pivot);
+      orbitBy(this.cam, (e.clientY - this.lastY) * this.rate.degreesPerPx, (e.clientX - this.lastX) * this.rate.degreesPerPx, this.pivot);
       this.lastX = e.clientX;
       this.lastY = e.clientY;
     } else {
@@ -801,7 +848,7 @@ export class OrbitController {
         this.dragging = true;
         this.touchTap = false;
       }
-      orbitBy(this.cam, (t.y - this.lastY) * DEGREES_PER_PX, (t.x - this.lastX) * DEGREES_PER_PX, this.pivot);
+      orbitBy(this.cam, (t.y - this.lastY) * this.rate.degreesPerPx, (t.x - this.lastX) * this.rate.degreesPerPx, this.pivot);
       this.lastX = t.x;
       this.lastY = t.y;
       this.changed();
@@ -863,7 +910,7 @@ export class OrbitController {
       const hit = this.pointAt ? this.pointAt(clientX, clientY) : null;
       this.orbitPivot = hit ? [hit[0], hit[1], hit[2]] : null;
     }
-    orbitBy(this.cam, dy / ORBIT_PX_PER_DEGREE, dx / ORBIT_PX_PER_DEGREE, this.orbitPivot);
+    orbitBy(this.cam, dy / this.rate.orbitPxPerDegree, dx / this.rate.orbitPxPerDegree, this.orbitPivot);
     return true;
   }
 
@@ -923,13 +970,13 @@ export class OrbitController {
       // and a pinch whose first event looked like a notch zoomed 10% an event,
       // where PINCH_GAIN never reached it. Line or page mode is a real wheel.
       if (mouse && s.deltaMode !== 0) {
-        this.zoomToward(Math.pow(NOTCH_ZOOM, -wheelNotches(s)), e.clientX, e.clientY);
+        this.zoomToward(Math.pow(this.rate.notchZoom, -wheelNotches(s)), e.clientX, e.clientY);
       } else {
         // Safari pinches through gesture events; a ctrl + wheel it sends for
         // the same pinch would zoom twice.
         if (this.sawGesture) return;
         // Fingers apart: deltaY < 0, closer.
-        const x = Math.max(-0.7, Math.min(0.7, s.deltaY / PINCH_PX_PER_E)) * PINCH_GAIN;
+        const x = Math.max(-0.7, Math.min(0.7, s.deltaY / PINCH_PX_PER_E)) * this.rate.pinchGain;
         this.zoomToward(Math.exp(x), e.clientX, e.clientY);
       }
     } else if (e.shiftKey) {
@@ -954,7 +1001,7 @@ export class OrbitController {
     } else if (mouse) {
       const n = wheelNotches(s);
       if (n === 0) return;
-      this.zoomToward(Math.pow(NOTCH_ZOOM, -n), e.clientX, e.clientY);
+      this.zoomToward(Math.pow(this.rate.notchZoom, -n), e.clientX, e.clientY);
     } else {
       // Not while a mouse drag or a touch is rotating the same angles.
       if (this.mode !== 'none' || this.touches.size > 0) return;
@@ -999,7 +1046,7 @@ export class OrbitController {
       if (scale !== this.gestureScale) {
         const x = Number.isFinite(e.clientX) ? (e.clientX as number) : this.hoverX;
         const y = Number.isFinite(e.clientY) ? (e.clientY as number) : this.hoverY;
-        this.zoomToward(Math.pow(this.gestureScale / scale, PINCH_GAIN), x, y);
+        this.zoomToward(Math.pow(this.gestureScale / scale, this.rate.pinchGain), x, y);
         moved = true;
       }
       this.gestureScale = scale;

@@ -1,6 +1,7 @@
 // The shortcut sheet: every key, mouse, trackpad and touch control, grouped,
 // from the list the key handler uses (shortcuts.ts). Opened with ? or the
-// keyboard button in the bar; Esc, ?, Close or a click outside closes it.
+// keyboard button in the bar; Esc, ?, Close or a click outside closes it. A
+// link under the wheel line opens the Scene drawer at its gesture speeds.
 //
 // A modal dialog: focus moves into it when it opens, Tab stays inside it, and
 // focus goes back to where it was when it closes. App.tsx lets no other key
@@ -23,7 +24,19 @@ function rowsOf(group: ShortcutGroup): Shortcut[] {
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
-export function ShortcutHelp({ mac, wheel, onClose }: { mac: boolean; wheel: WheelDevice | null; onClose(): void }) {
+export function ShortcutHelp({
+  mac,
+  wheel,
+  notchPercent,
+  onOpenControls,
+  onClose,
+}: {
+  mac: boolean;
+  wheel: WheelDevice | null;
+  notchPercent: number; // how far a wheel notch zooms now
+  onOpenControls(): void; // closes the sheet and opens the Scene drawer at Controls
+  onClose(): void;
+}) {
   const ref = useRef<HTMLElement>(null);
   const titleId = useId();
 
@@ -79,7 +92,12 @@ export function ShortcutHelp({ mac, wheel, onClose }: { mac: boolean; wheel: Whe
           </button>
         </header>
         <p className="help-wheel" role="status">
-          {wheelLine(wheel)}
+          {wheelLine(wheel, notchPercent)}
+        </p>
+        <p className="help-controls">
+          <button type="button" className="help-link" onClick={onOpenControls}>
+            Adjust gesture speeds in Scene &gt; Controls
+          </button>
         </p>
         <div className="help-body" tabIndex={0} aria-label="Shortcuts">
           {SHORTCUT_GROUPS.map((g) => (

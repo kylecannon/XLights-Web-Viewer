@@ -13,7 +13,9 @@
 
 import { startInputLog } from './dev/input-log.ts';
 import { Player } from './player.ts';
-import { browserSceneStore, loadScene, saveScene, SCENE_STORAGE_KEY } from './scene.ts';
+import { loadScene, saveScene, SCENE_STORAGE_KEY } from './scene.ts';
+import { CONTROLS_STORAGE_KEY, loadControls, saveControls } from './controls.ts';
+import { browserStore, keepStored } from './stored.ts';
 import { mountApp } from './ui/mount.tsx';
 import type { CatalogueEntry } from './ui/player-like.ts';
 import { canPickFolder, catalogueShow, fromFileInput, openSequence, openShowRoute, pickShowFolder, takeDrop } from './sources/index.ts';
@@ -43,26 +45,28 @@ if (new URLSearchParams(location.search).get('debug') === 'input') {
   startInputLog(() => player.camera.current().zoom);
 }
 
-// The Scene panel's settings last from visit to visit in this browser, and a
-// change in one tab reaches the others (the storage event), so a tab never
-// saves over another's newer settings with its stale copy.
-const sceneStore = browserSceneStore();
-player.setScene(loadScene(sceneStore));
-let savedScene = player.getState().scene;
-let applyingStored = false;
-player.subscribe((s) => {
-  if (s.scene === savedScene) return;
-  savedScene = s.scene;
-  if (!applyingStored) saveScene(sceneStore, s.scene);
+// The Scene panel's settings and its Controls last from visit to visit in this
+// browser, and a change in one tab reaches the others (the storage event), so
+// a tab never saves over another's newer settings with its stale copy.
+const store = browserStore();
+const subscribe = (fn: () => void): (() => void) => player.subscribe(fn);
+keepStored({
+  key: SCENE_STORAGE_KEY,
+  events: window,
+  load: () => loadScene(store),
+  save: (s) => saveScene(store, s),
+  read: () => player.getState().scene,
+  apply: (s) => player.setScene(s),
+  subscribe,
 });
-window.addEventListener('storage', (e) => {
-  if (e.key !== SCENE_STORAGE_KEY && e.key !== null) return; // null: storage cleared
-  applyingStored = true;
-  try {
-    player.setScene(loadScene(sceneStore));
-  } finally {
-    applyingStored = false;
-  }
+keepStored({
+  key: CONTROLS_STORAGE_KEY,
+  events: window,
+  load: () => loadControls(store),
+  save: (c) => saveControls(store, c),
+  read: () => player.getState().controls,
+  apply: (c) => player.setControls(c),
+  subscribe,
 });
 
 function errorText(err: unknown): string {

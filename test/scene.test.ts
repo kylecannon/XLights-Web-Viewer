@@ -2,10 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanScene, DEFAULT_SCENE, loadScene, SCENE_CONTROLS, SCENE_STORAGE_KEY, SCENE_SWITCHES, sameScene, saveScene } from '../src/web/scene.ts';
-import type { SceneStore } from '../src/web/scene.ts';
+import type { SettingsStore } from '../src/web/stored.ts';
 import { DEFAULT_CINEMATIC } from '../src/web/render/cinematic.ts';
 
-class MapStore implements SceneStore {
+class MapStore implements SettingsStore {
   readonly map = new Map<string, string>();
   getItem(k: string): string | null {
     return this.map.get(k) ?? null;
@@ -18,7 +18,7 @@ class MapStore implements SceneStore {
   }
 }
 
-class ThrowingStore implements SceneStore {
+class ThrowingStore implements SettingsStore {
   getItem(): string | null {
     throw new Error('blocked');
   }

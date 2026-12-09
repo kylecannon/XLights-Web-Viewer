@@ -16,6 +16,8 @@ import type { Look, ModelInfo, PlayerState, RecordingState, ShowInputs } from '.
 import type { PlayerLike } from './player-like.ts';
 import { cleanScene, DEFAULT_SCENE, sameScene } from '../scene.ts';
 import type { SceneSettings } from '../scene.ts';
+import { cleanControls, DEFAULT_CONTROLS, sameControls } from '../controls.ts';
+import type { ControlSettings } from '../controls.ts';
 import { recordingFileName, stopNotice } from '../recorder.ts';
 import type { StopReason } from '../recorder.ts';
 import { cleanSpeed } from '../speed.ts';
@@ -126,6 +128,7 @@ export class FakePlayer implements PlayerLike {
       speed: 1,
       look: 'cinematic',
       scene: { ...DEFAULT_SCENE },
+      controls: { ...DEFAULT_CONTROLS },
       cameraName: 'Default',
       cameraMoved: false,
       cameras: ['Default'],
@@ -327,6 +330,14 @@ export class FakePlayer implements PlayerLike {
     const scene = cleanScene(changes, this.snapshot.scene);
     if (sameScene(scene, this.snapshot.scene)) return;
     this.update({ scene });
+  }
+
+  // Player's check; the stand-in has no camera to give the rates to.
+  setControls(changes: Partial<ControlSettings>): void {
+    this.calls.push(`setControls ${JSON.stringify(changes)}`);
+    const controls = cleanControls(changes, this.snapshot.controls);
+    if (sameControls(controls, this.snapshot.controls)) return;
+    this.update({ controls });
   }
 
   models(): ModelInfo[] {

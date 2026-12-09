@@ -4,6 +4,8 @@
 
 import { DEFAULT_CINEMATIC } from './render/cinematic.ts';
 import type { CinematicOptions } from './render/cinematic.ts';
+import { readStored, writeStored } from './stored.ts';
+import type { SettingsStore } from './stored.ts';
 
 export type SceneKey = 'bloomStrength' | 'haloGain' | 'haloScale' | 'coreGain' | 'bulbFloor' | 'exposure' | 'ambient' | 'lightGain' | 'vignette';
 
@@ -81,42 +83,12 @@ export function sameScene(a: SceneSettings, b: SceneSettings): boolean {
   return SCENE_CONTROLS.every((c) => a[c.key] === b[c.key]) && SCENE_SWITCHES.every((c) => a[c.key] === b[c.key]);
 }
 
-// The part of Storage these use, so tests can pass a Map-backed stand-in.
-export interface SceneStore {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
-
 // The saved settings, or the defaults when nothing is saved or it cannot be read.
-export function loadScene(store: SceneStore | undefined): SceneSettings {
-  if (!store) return { ...DEFAULT_SCENE };
-  try {
-    const text = store.getItem(SCENE_STORAGE_KEY);
-    return text === null ? { ...DEFAULT_SCENE } : cleanScene(JSON.parse(text));
-  } catch {
-    return { ...DEFAULT_SCENE };
-  }
+export function loadScene(store: SettingsStore | undefined): SceneSettings {
+  return readStored(store, SCENE_STORAGE_KEY, (raw) => cleanScene(raw), () => ({ ...DEFAULT_SCENE }));
 }
 
-// Saves the settings; the defaults clear the saved copy, so a later change of
-// the defaults reaches people who never moved a slider. A full or blocked
-// storage is ignored: the settings then last until the page closes.
-export function saveScene(store: SceneStore | undefined, s: SceneSettings): void {
-  if (!store) return;
-  try {
-    if (sameScene(s, DEFAULT_SCENE)) store.removeItem(SCENE_STORAGE_KEY);
-    else store.setItem(SCENE_STORAGE_KEY, JSON.stringify(s));
-  } catch {
-    // Private mode or quota: keep going without saving.
-  }
-}
-
-// localStorage when the page may use it, else undefined (reading it can throw).
-export function browserSceneStore(): SceneStore | undefined {
-  try {
-    return typeof localStorage === 'undefined' ? undefined : localStorage;
-  } catch {
-    return undefined;
-  }
+// Saves the settings; the defaults clear the saved copy (stored.ts writeStored).
+export function saveScene(store: SettingsStore | undefined, s: SceneSettings): void {
+  writeStored(store, SCENE_STORAGE_KEY, s, sameScene(s, DEFAULT_SCENE));
 }

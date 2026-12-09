@@ -16,10 +16,10 @@ import {
   saveModelListPrefs,
   sortModels,
 } from '../src/web/ui/model-list.ts';
-import type { SceneStore } from '../src/web/scene.ts';
+import type { SettingsStore } from '../src/web/stored.ts';
 import type { ModelInfo } from '../src/web/types.ts';
 
-class MapStore implements SceneStore {
+class MapStore implements SettingsStore {
   readonly map = new Map<string, string>();
   getItem(k: string): string | null {
     return this.map.get(k) ?? null;
@@ -32,7 +32,7 @@ class MapStore implements SceneStore {
   }
 }
 
-class ThrowingStore implements SceneStore {
+class ThrowingStore implements SettingsStore {
   getItem(): string | null {
     throw new Error('blocked');
   }

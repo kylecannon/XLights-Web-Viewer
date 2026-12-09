@@ -188,7 +188,19 @@ use their own brightness, another prop's on their port, their controller's,
 or none. The switch is kept with the sliders in `xlwv.scene.v1`; a copy saved
 before it existed loads with it on.
 
-Mouse: left drag orbits, half a degree a pixel; a drag that starts on a prop
+Controls, at the bottom of the Scene drawer, set how fast the camera answers
+each gesture, in both looks: pinch zoom speed (a trackpad pinch, 0.2x to 4x on
+a log scale; a touch-screen pinch always follows the fingers), swipe turn speed
+(trackpad two-finger swipe, 0.25x to 3x), drag turn speed (mouse drag, trackpad
+click-drag and one-finger touch, 0.25x to 3x) and wheel zoom per notch (2% to
+30%). Each speed is a multiple of the rate given below; the defaults (1x and
+10%) are those rates exactly. A change applies at the next gesture event. They
+are kept in `xlwv.controls.v1`, shared by open tabs, apart from the look
+settings: a saved value that is missing, damaged or outside its range loads as
+its default. Double-click a slider to reset it; Reset controls to defaults
+resets the four and removes the saved copy. The shortcut sheet links to them.
+
+Mouse: left drag orbits, half a degree a pixel by default; a drag that starts on a prop
 turns around the point pressed, which stays where it is on screen, and on
 empty space around the camera's orbit centre. Tilt stops 1 degree short of
 straight down and straight up, so the view never turns over; a saved camera
@@ -197,14 +209,16 @@ Shift + left or Ctrl + left drag pans (Ctrl-click is a Mac trackpad's
 secondary click; the canvas shows no context menu): the point pressed (the
 prop's light, else a point at the orbit centre's depth) stays under the cursor
 at any tilt and distance. A Ctrl-click never counts toward a double-click.
-The wheel zooms toward the pointer (10% a notch), Shift + wheel pans. A press
+The wheel zooms toward the pointer (10% a notch by default), Shift + wheel pans. A press
 becomes a drag after 4 px. Double-click a model to select it and fly to it; double-click empty space
 to fly back to the chosen camera. Any press, a new wheel or swipe, or a touch
 stops a flight; the momentum of a swipe begun before the double-click does not.
 
 Trackpad: a two-finger swipe orbits (sideways turns around the scene, up and
-down tilts, diagonals both), around the prop under the pointer when the swipe
-starts, with the same tilt stop as a drag; pinch zooms toward the pointer, Shift + two-finger
+down tilts, diagonals both), a quarter degree a pixel by default, around the
+prop under the pointer when the swipe starts, with the same tilt stop as a
+drag; pinch zooms toward the pointer, at a fifth of the fingers' spread by
+default (Scene > Controls changes all four rates), Shift + two-finger
 swipe pans, and in Safari a two-finger twist turns the view. Click-drag works as
 a mouse drag, Ctrl-click-drag pans. Wheel events do not say which device sent them: a stream of them
 (events under 180 ms apart) is classed once, as a notched mouse wheel or a
@@ -244,8 +258,9 @@ slider instead of seeking; the other keys still act on the player.
 
 The shortcut sheet (? or the keyboard button) lists every key, mouse, trackpad
 and touch control by group (Playback, Camera, Models, Scene and recording),
-from the same list the key handler binds (`src/web/ui/shortcuts.ts`), and says
-which wheel device the viewer last detected. On a Mac it prints ⌥ and ⇧ and
+from the same list the key handler binds (`src/web/ui/shortcuts.ts`), says
+which wheel device the viewer last detected, and links to Scene > Controls
+for the gesture speeds. On a Mac it prints ⌥ and ⇧ and
 says Ctrl-click; elsewhere Alt, Shift and Ctrl. The sheet also lists the keys
 the Models drawer, the Sequences list, the menus and the Scene sliders handle
 themselves. It is a modal dialog:
@@ -316,6 +331,18 @@ Playback speed was checked on made-up data only (Chromium, 48 kHz context,
   44.1 and 48 kHz, the fades, a new step cutting the old one short and the
   silent tail were checked against stand-in audio nodes only
   (`test/frame-step.test.ts`).
+- Scene > Controls in Chromium (Playwright, macOS), paused and silent: on
+  `/dev/ui.html` the sheet's link (sheet opened with ? and with the keyboard
+  button) closes it and opens the Scene drawer with Controls at the top and
+  focused, in both looks; the arrows move a Controls
+  slider without seeking, a double-click and Reset controls to defaults bring
+  the defaults back, and the sheet's wheel line follows the notch setting. On
+  the viewer with nothing loaded, a change in one tab reached the other tab's
+  camera through the storage event, setting the defaults back (through
+  `window.__xlwv.player`, not the button) removed `xlwv.controls.v1`, and
+  a line-mode wheel event zoomed by 10% and then 20% a notch. The gesture
+  rates themselves were checked against test doubles only
+  (`test/camera.test.ts`), not with a real trackpad, mouse or touch screen.
 - In Chromium, with a generated 3 s song in a 5 s TailClock: the song's end
   hands over to the silent tail and stops at 5 s; `pause()` called on the
   audio element mid-song (as a media key would) pauses the clock within two

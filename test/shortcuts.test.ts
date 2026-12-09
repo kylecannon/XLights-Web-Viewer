@@ -247,5 +247,7 @@ test('gestures say Ctrl-click on a Mac and name the modifier keys either way', (
 test('the wheel line says which device was last detected', () => {
   assert.match(wheelLine('trackpad'), /trackpad/);
   assert.match(wheelLine('mouse'), /mouse wheel/);
+  assert.match(wheelLine('mouse'), /zooms 10%/, 'the default notch');
+  assert.match(wheelLine('mouse', 20), /zooms 20%/, 'the notch set in Scene > Controls');
   assert.match(wheelLine(null), /No wheel or trackpad/);
 });

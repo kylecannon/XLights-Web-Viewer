@@ -18,6 +18,7 @@
 import type { TimingTrack } from '../../core/timing.ts';
 import type { Look, ModelInfo, PlayerState, ShowInputs } from '../types.ts';
 import type { SceneSettings } from '../scene.ts';
+import type { ControlSettings } from '../controls.ts';
 import type { WheelDevice } from '../camera.ts';
 
 export interface PlayerLike {
@@ -42,6 +43,9 @@ export interface PlayerLike {
   setCamera(name: string): void;
   setLook(look: Look): void;
   setScene(changes: Partial<SceneSettings>): void;
+  // The camera's gesture speeds (controls.ts); a value outside its range keeps
+  // the current one, and state.controls follows at once.
+  setControls(changes: Partial<ControlSettings>): void;
   models(): ModelInfo[];
   select(name?: string): void;
   flyTo(modelName: string): void;

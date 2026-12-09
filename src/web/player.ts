@@ -16,7 +16,7 @@
 // Contract notes for code built on it:
 // - getState() returns the same object until something changes, then a new
 //   one (React's useSyncExternalStore needs exactly that). Status, play,
-//   speed, camera, look and selection changes notify at once; time and frame at most
+//   speed, camera, look, scene, controls and selection changes notify at once; time and frame at most
 //   every 100 ms.
 // - dispose() leaves the canvas reusable: a new Player on the same canvas works
 //   (no context loss, every listener, the animation frame and the
@@ -55,6 +55,8 @@ import type { StepDirection } from './frame-step.ts';
 import type { FileResolver, Look, LookRenderer, ModelInfo, PlayerState, RecordingState, ShowInputs, ShowReport } from './types.ts';
 import { cleanScene, DEFAULT_SCENE, sameScene } from './scene.ts';
 import type { SceneSettings } from './scene.ts';
+import { applyControls, DEFAULT_CONTROLS } from './controls.ts';
+import type { ControlSettings } from './controls.ts';
 import { outputSummary } from '../core/controller-output.ts';
 import { drawOutline, MAX_SEGMENTS, outlineSegments, SEGMENT_FLOATS } from './outline.ts';
 import type { OutlineCounts } from './outline.ts';
@@ -254,6 +256,7 @@ export class Player {
       speed: 1,
       look: DEFAULT_LOOK,
       scene: { ...DEFAULT_SCENE },
+      controls: { ...DEFAULT_CONTROLS },
       cameraName: this.cameraList[this.cameraIndex].name,
       cameraMoved: false,
       cameras: this.cameraList.map((c) => c.name),
@@ -715,6 +718,13 @@ export class Player {
     this.rendererImpl.setCinematicOptions(scene);
     this.dirty = true;
     this.update({ scene });
+  }
+
+  // Changes the camera's gesture speeds (controls.ts); a value outside its
+  // range keeps the current one. The next gesture event uses them.
+  setControls(changes: Partial<ControlSettings>): void {
+    const controls = applyControls(this.controller, this.snapshot.controls, changes);
+    if (controls) this.update({ controls });
   }
 
   models(): ModelInfo[] {

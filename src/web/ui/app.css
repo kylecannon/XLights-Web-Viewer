@@ -1028,6 +1028,20 @@ html.xlwv-idle * {
   margin-top: 14px;
 }
 
+.scene-section {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--glass-line);
+  outline: none;
+  scroll-margin-top: 8px;
+}
+
+.scene-section-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
 .models {
   margin-top: 6px;
 }
@@ -1222,6 +1236,27 @@ html.xlwv-idle * {
   padding: 0 20px 10px;
   font-size: 13px;
   color: var(--muted);
+}
+
+.help-controls {
+  padding: 0 20px 10px;
+  font-size: 13px;
+}
+
+.help-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--filament);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.help-link:focus-visible {
+  outline: 2px solid var(--filament);
+  outline-offset: 2px;
 }
 
 .help-body {

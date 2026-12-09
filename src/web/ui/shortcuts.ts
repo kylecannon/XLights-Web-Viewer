@@ -290,10 +290,11 @@ export function keyHint(id: KeyId, mac: boolean): string {
   return orList(shortcutFor(id).combos.map((c) => formatCombo(c, mac)));
 }
 
-// The sheet's line on the wheel device the camera last detected.
-export function wheelLine(device: WheelDevice | null): string {
+// The sheet's line on the wheel device the camera last detected; notchPercent
+// is how far a notch zooms (the Scene drawer's Controls).
+export function wheelLine(device: WheelDevice | null, notchPercent = 10): string {
   if (device === 'trackpad') return 'Last wheel input: a trackpad. Two-finger swipes turn the view and a pinch zooms.';
-  if (device === 'mouse') return 'Last wheel input: a mouse wheel. Each notch zooms 10%.';
+  if (device === 'mouse') return `Last wheel input: a mouse wheel. Each notch zooms ${Math.round(notchPercent)}%.`;
   return 'No wheel or trackpad scroll over the scene yet. Scroll over it, then open this again to see which one the viewer detected.';
 }
 

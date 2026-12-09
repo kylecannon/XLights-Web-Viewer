@@ -27,6 +27,7 @@ import {
 import type { LayoutCamera } from '../src/core/layout.ts';
 import {
   classifyWheel,
+  DEFAULT_CAMERA_RATES,
   DOUBLE_CLICK_MS,
   DOUBLE_CLICK_SLOP_PX,
   DOUBLE_TAP_SLOP_PX,
@@ -45,6 +46,7 @@ import {
   zoomAt,
 } from '../src/web/camera.ts';
 import { CameraFlight, FLY_SECONDS } from '../src/web/flyto.ts';
+import { cameraRates, DEFAULT_CONTROLS } from '../src/web/controls.ts';
 
 type V3 = [number, number, number];
 
@@ -1229,4 +1231,148 @@ test('the trackpad swipe orbit with a picked point asks once and keeps the point
   const [x, y] = toClient(ctl.current(), P);
   near(x, px, 1, 'x');
   near(y, py, 1, 'y');
+});
+
+// ---------------------------------------------------------------- gesture speeds (setRates)
+
+// The rates for the Scene drawer's Controls with some changed (controls.ts).
+const ratesWith = (changes: Partial<typeof DEFAULT_CONTROLS>) => cameraRates({ ...DEFAULT_CONTROLS, ...changes });
+
+test('a controller starts at the constant rates, bit for bit, and the default Controls set the same', () => {
+  const { ctl } = rig({ ...OBLIQUE });
+  const r = ctl.rates;
+  assert.ok(r.pinchGain === PINCH_GAIN && r.orbitPxPerDegree === ORBIT_PX_PER_DEGREE && r.degreesPerPx === DEGREES_PER_PX && r.notchZoom === NOTCH_ZOOM);
+  assert.deepEqual(r, { ...DEFAULT_CAMERA_RATES });
+  ctl.setRates(cameraRates(DEFAULT_CONTROLS));
+  assert.deepEqual(ctl.rates, { ...DEFAULT_CAMERA_RATES });
+});
+
+test('the default rates give the numbers each gesture gave before they could change', () => {
+  // The same events as the tests above, after setRates with the defaults.
+  const drag = rig({ ...OBLIQUE });
+  drag.ctl.setRates(cameraRates(DEFAULT_CONTROLS));
+  drag.el.fire('pointerdown', { clientX: 100, clientY: 100 });
+  drag.el.fire('pointermove', { clientX: 180, clientY: 59 });
+  assert.deepEqual([drag.ctl.current().angleX, drag.ctl.current().angleY], [354.5, 10], 'drag: half a degree a pixel');
+  const swipe = rig({ ...OBLIQUE });
+  swipe.ctl.setRates(cameraRates(DEFAULT_CONTROLS));
+  swipe.el.fire('wheel', { deltaX: -1, deltaY: 0, wheelDeltaX: 3, wheelDeltaY: 0, timeStamp: 1000 });
+  assert.equal(swipe.ctl.current().angleY, 330.25, 'swipe: a quarter degree a pixel');
+  const wheel = rig({ ...OBLIQUE });
+  wheel.ctl.setRates(cameraRates(DEFAULT_CONTROLS));
+  wheel.el.rect = RECT;
+  wheel.el.fire('wheel', { deltaY: -100, wheelDeltaY: 120, clientX: 650, clientY: 150, timeStamp: 1000 });
+  near(wheel.ctl.current().zoom, OBLIQUE.zoom * 0.9, 1e-6, 'wheel: 10% a notch');
+  const pinch = rig({ ...OBLIQUE });
+  pinch.ctl.setRates(cameraRates(DEFAULT_CONTROLS));
+  pinch.el.rect = RECT;
+  pinch.el.fire('wheel', { deltaY: -10, ctrlKey: true, clientX: 200, clientY: 500, timeStamp: 1000 });
+  near(pinch.ctl.current().zoom, OBLIQUE.zoom * Math.exp(-0.1 / 5), 1e-6, 'pinch: a fifth of the finger spread');
+});
+
+test('drag speed scales mouse and one-finger turns in proportion', () => {
+  for (const speed of [0.5, 2]) {
+    const { el, ctl } = rig({ ...OBLIQUE }); // angleX 15, angleY 330
+    ctl.setRates(ratesWith({ dragSpeed: speed }));
+    el.fire('pointerdown', { clientX: 100, clientY: 100 });
+    el.fire('pointermove', { clientX: 180, clientY: 92 }); // dx 80, dy -8
+    assert.equal(ctl.current().angleY, wrapAngle(330 + 80 * DEGREES_PER_PX * speed), `mouse at ${speed}x`);
+    assert.equal(ctl.current().angleX, wrapAngle(15 - 8 * DEGREES_PER_PX * speed), `mouse tilt at ${speed}x`);
+    el.fire('pointerup', { clientX: 180, clientY: 92 });
+    const t = rig({ ...OBLIQUE });
+    t.ctl.setRates(ratesWith({ dragSpeed: speed }));
+    t.el.fire('pointerdown', { pointerType: 'touch', pointerId: 7, clientX: 100, clientY: 100 });
+    t.el.fire('pointermove', { pointerType: 'touch', pointerId: 7, clientX: 140, clientY: 100 });
+    assert.equal(t.ctl.current().angleY, wrapAngle(330 + 40 * DEGREES_PER_PX * speed), `touch at ${speed}x`);
+  }
+});
+
+test('swipe speed scales the trackpad two-finger orbit in proportion, and nothing else', () => {
+  for (const speed of [0.25, 0.5, 2, 3]) {
+    const { el, ctl } = rig({ ...OBLIQUE });
+    ctl.setRates(ratesWith({ swipeSpeed: speed }));
+    el.fire('wheel', { deltaX: -40, deltaY: -8, wheelDeltaX: 120, wheelDeltaY: 24, timeStamp: 1000 });
+    near(ctl.current().angleY, wrapAngle(330 + (40 / ORBIT_PX_PER_DEGREE) * speed), 1e-9, `turn at ${speed}x`);
+    near(ctl.current().angleX, 15 + (8 / ORBIT_PX_PER_DEGREE) * speed, 1e-9, `tilt at ${speed}x`);
+    // A mouse drag on the same controller still turns at the drag rate.
+    el.fire('pointerdown', { clientX: 100, clientY: 100, timeStamp: 2000 });
+    const before = ctl.current().angleY;
+    el.fire('pointermove', { clientX: 110, clientY: 100, timeStamp: 2016 });
+    near(ctl.current().angleY, wrapAngle(before + 10 * DEGREES_PER_PX), 1e-9, 'drag unchanged');
+  }
+});
+
+test('pinch speed scales the ctrl + wheel pinch and the Safari pinch in proportion; the touch pinch follows the fingers', () => {
+  for (const speed of [0.2, 0.5, 3, 4]) {
+    const gain = PINCH_GAIN * speed;
+    const w = rig({ ...OBLIQUE });
+    w.el.rect = RECT;
+    w.ctl.setRates(ratesWith({ pinchSpeed: speed }));
+    w.el.fire('wheel', { deltaY: -10, ctrlKey: true, clientX: 200, clientY: 500, timeStamp: 1000 });
+    near(w.ctl.current().zoom, OBLIQUE.zoom * Math.exp(-0.1 * gain), 1e-6, `ctrl + wheel at ${speed}x`);
+    assertStaysUnder(OBLIQUE, w.ctl.current(), 200, 500, 'still toward the pointer');
+    const g = rig({ ...OBLIQUE });
+    g.el.rect = RECT;
+    g.ctl.setRates(ratesWith({ pinchSpeed: speed }));
+    g.el.fire('gesturestart', { scale: 1, rotation: 0, clientX: 600, clientY: 200, timeStamp: 1000 });
+    g.el.fire('gesturechange', { scale: 2, rotation: 0, clientX: 600, clientY: 200, timeStamp: 1016 });
+    near(g.ctl.current().zoom, OBLIQUE.zoom / Math.pow(2, gain), 1e-6, `Safari at ${speed}x`);
+    // In log terms the zoom moved speed times as far as at the default.
+    near(Math.log(OBLIQUE.zoom / g.ctl.current().zoom), speed * Math.log(Math.pow(2, PINCH_GAIN)), 1e-5, 'proportional');
+  }
+  // Touch: two fingers twice as far apart zoom by 2 at any pinch speed.
+  const t = rig({ ...OBLIQUE });
+  t.el.rect = RECT;
+  t.ctl.setRates(ratesWith({ pinchSpeed: 4 }));
+  t.el.fire('pointerdown', { pointerType: 'touch', pointerId: 1, clientX: 300, clientY: 300 });
+  t.el.fire('pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 400, clientY: 300 });
+  t.el.fire('pointermove', { pointerType: 'touch', pointerId: 2, clientX: 500, clientY: 300 });
+  const touched = t.ctl.current().zoom;
+  const ref = rig({ ...OBLIQUE });
+  ref.el.rect = RECT;
+  ref.el.fire('pointerdown', { pointerType: 'touch', pointerId: 1, clientX: 300, clientY: 300 });
+  ref.el.fire('pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 400, clientY: 300 });
+  ref.el.fire('pointermove', { pointerType: 'touch', pointerId: 2, clientX: 500, clientY: 300 });
+  assert.equal(touched, ref.ctl.current().zoom);
+});
+
+test('the wheel notch setting is the zoom of one mouse notch, in and out, ctrl + line mode too', () => {
+  for (const percent of [2, 5, 20, 30]) {
+    const k = 1 - percent / 100;
+    const { el, ctl } = rig({ ...OBLIQUE });
+    el.rect = RECT;
+    ctl.setRates(ratesWith({ wheelPercent: percent }));
+    el.fire('wheel', { deltaY: -100, wheelDeltaY: 120, clientX: 650, clientY: 150, timeStamp: 1000 });
+    near(ctl.current().zoom, OBLIQUE.zoom * k, 1e-6, `one notch in at ${percent}%`);
+    el.fire('wheel', { deltaY: 100, wheelDeltaY: -120, clientX: 650, clientY: 150, timeStamp: 2000 });
+    near(ctl.current().zoom, OBLIQUE.zoom, 1e-6, 'and back out');
+    el.fire('wheel', { deltaMode: 1, deltaY: 3, ctrlKey: true, clientX: 200, clientY: 500, timeStamp: 3000 });
+    near(ctl.current().zoom, OBLIQUE.zoom / k, 1e-6, `ctrl + line-mode notch at ${percent}%`);
+  }
+});
+
+test('setRates applies at the next event, moves nothing, and keeps the rate for an unusable value', () => {
+  const { el, ctl, changes, interrupts } = rig({ ...OBLIQUE });
+  ctl.setRates({ degreesPerPx: 1 });
+  assert.equal(changes(), 0, 'no onChange');
+  assert.equal(interrupts(), 0, 'no interrupt');
+  assert.deepEqual(ctl.current(), { ...OBLIQUE }, 'the camera did not move');
+  // Mid-drag: the next move uses the new rate from the last position.
+  el.fire('pointerdown', { clientX: 100, clientY: 100 });
+  el.fire('pointermove', { clientX: 110, clientY: 100 });
+  assert.equal(ctl.current().angleY, 340);
+  ctl.setRates({ degreesPerPx: 2 });
+  el.fire('pointermove', { clientX: 120, clientY: 100 });
+  assert.equal(ctl.current().angleY, 0, '340 + 10 px at 2 degrees');
+  el.fire('pointerup', { clientX: 120, clientY: 100 });
+  for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    ctl.setRates({ pinchGain: bad, orbitPxPerDegree: bad, degreesPerPx: bad, notchZoom: bad });
+  }
+  ctl.setRates({ notchZoom: 1 });
+  ctl.setRates({ notchZoom: 1.2 });
+  assert.deepEqual(ctl.rates, { ...DEFAULT_CAMERA_RATES, degreesPerPx: 2 }, 'unusable values change nothing');
+  // The copy it returns is not the controller's own.
+  const r = ctl.rates;
+  r.notchZoom = 0.5;
+  assert.equal(ctl.rates.notchZoom, NOTCH_ZOOM);
 });

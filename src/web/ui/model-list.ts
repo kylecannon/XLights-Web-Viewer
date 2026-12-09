@@ -3,7 +3,8 @@
 // (test/model-list.test.ts); PlayerChrome.tsx draws it.
 
 import type { ModelInfo } from '../types.ts';
-import type { SceneStore } from '../scene.ts';
+import { readStored, writeStored } from '../stored.ts';
+import type { SettingsStore } from '../stored.ts';
 
 export type ModelSort = 'name' | 'nodes';
 export const MODEL_SORTS: readonly ModelSort[] = ['name', 'nodes'];
@@ -116,25 +117,12 @@ function isDefault(p: ModelListPrefs): boolean {
 }
 
 // The saved prefs, or the defaults when nothing is saved or it cannot be read.
-export function loadModelListPrefs(store: SceneStore | undefined): ModelListPrefs {
-  if (!store) return defaultModelListPrefs();
-  try {
-    const text = store.getItem(MODEL_LIST_STORAGE_KEY);
-    return text === null ? defaultModelListPrefs() : cleanModelListPrefs(JSON.parse(text));
-  } catch {
-    return defaultModelListPrefs();
-  }
+export function loadModelListPrefs(store: SettingsStore | undefined): ModelListPrefs {
+  return readStored(store, MODEL_LIST_STORAGE_KEY, cleanModelListPrefs, defaultModelListPrefs);
 }
 
-// Saves the prefs (cleaned); the defaults clear the saved copy. A full or
-// blocked storage is ignored: the prefs then last until the page closes.
-export function saveModelListPrefs(store: SceneStore | undefined, prefs: ModelListPrefs): void {
-  if (!store) return;
+// Saves the prefs (cleaned); the defaults clear the saved copy (stored.ts writeStored).
+export function saveModelListPrefs(store: SettingsStore | undefined, prefs: ModelListPrefs): void {
   const clean = cleanModelListPrefs(prefs);
-  try {
-    if (isDefault(clean)) store.removeItem(MODEL_LIST_STORAGE_KEY);
-    else store.setItem(MODEL_LIST_STORAGE_KEY, JSON.stringify(clean));
-  } catch {
-    // Private mode or quota: keep going without saving.
-  }
+  writeStored(store, MODEL_LIST_STORAGE_KEY, clean, isDefault(clean));
 }

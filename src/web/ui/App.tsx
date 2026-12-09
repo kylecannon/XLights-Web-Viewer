@@ -365,6 +365,7 @@ export function App(deps: AppDeps) {
           onCamera={chooseCamera}
           onLook={setLook}
           onScene={(changes) => player.setScene(changes)}
+          onControls={(changes) => player.setControls(changes)}
           onPickModel={pickModel}
           onClearSelection={clearSelection}
           onResetView={resetView}
