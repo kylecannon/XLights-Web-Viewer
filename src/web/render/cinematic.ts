@@ -36,6 +36,7 @@ export const DEFAULT_CINEMATIC: CinematicOptions = {
   minEnergy: 0.3,
   haloMaxK: 6,
   glass: [0.012, 0.012, 0.014],
+  controllerBrightness: true,
   exposure: 1.0,
   bloomStrength: 0.05,
   vignette: 0.25,
@@ -69,6 +70,7 @@ export interface CinematicScene {
   ranges: GlowRange[];
   colourTex: WebGLTexture | null;
   texWidth: number;
+  outputTex: WebGLTexture | null; // controller output table, 256 x rows RGBA32F
   meshes: MeshGpu[];
   shading: CinematicShading;
   ground: { y: number; cx: number; cz: number; radius: number } | null;
@@ -276,7 +278,7 @@ export class Cinematic {
     if (s.meshes.some((m) => m.hasTransparent)) this.mesh.draw(gl, s.meshes, view, proj, 'transparent', this.sampler, s.shading);
 
     // Lights
-    if (s.colourTex && s.ranges.length) this.glow.draw(gl, s.ranges, s.colourTex, s.texWidth, view, proj, w, h, o);
+    if (s.colourTex && s.ranges.length) this.glow.draw(gl, s.ranges, s.colourTex, s.texWidth, s.outputTex, view, proj, w, h, o);
 
     // Resolve, bloom, tonemap
     if (this.msaaFb !== this.resolveFb) {

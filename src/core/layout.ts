@@ -30,6 +30,8 @@ import { child, children } from './xml.ts';
 import type { BuiltModel, ModelBuilder, BuildContext } from './geometry/types.ts';
 import { UnsupportedModelError } from './geometry/types.ts';
 import { nodeChannelCount } from './strings.ts';
+import { resolveWiredOutputs } from './controller-output.ts';
+import type { ControllerDefaults, ControllerOutput, ModelConnection, WiredModel } from './controller-output.ts';
 
 export interface LayoutModel {
   name: string;
@@ -52,6 +54,11 @@ export interface LayoutModel {
   // gamma=1.0}; modelBrightness carries that value. At most one of the two is set.
   dimmingCurve?: XmlElement;
   modelBrightness?: number;
+  // The brightness and gamma the model's controller applies to it, for the
+  // cinematic look (src/core/controller-output.ts). The controller is the one
+  // its start channel lands on; a model whose start channel could not be
+  // computed is on none.
+  output: ControllerOutput;
   built: BuiltModel;
   element: XmlElement;
 }
@@ -245,6 +252,11 @@ interface ControllerInfo {
   name: string;
   protocol: string;
   outputs: OutputInfo[];
+  // Controller.cpp:121-122: DefaultBrightnessUnderFullControl as_int(100),
+  // DefaultGammaUnderFullControl as_float(1.0).
+  defaultBrightness: number;
+  defaultGamma: number;
+  vendor: string; // Controller.cpp:125 Vendor
 }
 
 const IP_OUTPUT_TYPES = new Set(['E131', 'ZCPP', 'ArtNet', 'KINET', 'DDP', 'OPC', 'xxx Ethernet', 'Twinkly']);
@@ -333,7 +345,14 @@ function loadControllers(networks: XmlElement | undefined): { controllers: Contr
     } else if (type === 'Serial' && outputs.length > 0) {
       outputs[0].universe = pugiInt(e, 'Id', 64001);
     }
-    controllers.push({ name, protocol, outputs });
+    controllers.push({
+      name,
+      protocol,
+      outputs,
+      defaultBrightness: pugiInt(e, 'DefaultBrightnessUnderFullControl', 100),
+      defaultGamma: pugiFloat(e, 'DefaultGammaUnderFullControl', 1.0),
+      vendor: pugiStr(e, 'Vendor', ''),
+    });
   }
   somethingChanged(controllers);
   return { controllers, legacy };
@@ -362,6 +381,80 @@ function controllerStartChannel(c: ControllerInfo): number {
 function getController(controllers: ControllerInfo[], name: string): ControllerInfo | undefined {
   const n = xlTrim(name);
   return controllers.find((c) => c.name === n);
+}
+
+// port of src-core/outputs/OutputManager.cpp:833 OutputManager::GetController(absoluteChannel)
+// with Controller.cpp:478 GetStartChannel / :485 GetEndChannel and Output.h:173
+// GetEndChannel: the first controller whose channels, first output's start to
+// last output's end, hold the 1-based channel. A controller with no outputs
+// spans 0..0 and holds none.
+function controllerForChannel(controllers: ControllerInfo[], channel1: number): ControllerInfo | undefined {
+  for (const c of controllers) {
+    if (c.outputs.length === 0) continue;
+    const last = c.outputs[c.outputs.length - 1];
+    if (channel1 >= c.outputs[0].start1 && channel1 <= last.start1 + last.channels - 1) return c;
+  }
+  return undefined;
+}
+
+// The brightness and gamma each model's controller applies to it, for the
+// cinematic look (src/core/controller-output.ts). Every built model takes
+// part, drawn or not, since the per-port rules look at the port's other
+// models. The controller is the one the start channel lands on; a model whose
+// start channel could not be computed is on none.
+function controllerOutputs(recs: readonly ModelRec[], controllers: ControllerInfo[]): Map<ModelRec, ControllerOutput> {
+  const defaults = new Map<ControllerInfo, ControllerDefaults>();
+  const wired: WiredModel[] = [];
+  const order: ModelRec[] = [];
+  const seen = new Set<ModelRec>();
+  for (const m of recs) {
+    if (m.built === undefined || seen.has(m)) continue;
+    seen.add(m);
+    const ctrl = m.couldCompute ? controllerForChannel(controllers, m.start1) : undefined;
+    let d: ControllerDefaults | undefined;
+    if (ctrl !== undefined) {
+      d = defaults.get(ctrl);
+      if (d === undefined) {
+        d = { name: ctrl.name, brightness: ctrl.defaultBrightness, gamma: ctrl.defaultGamma, vendor: ctrl.vendor };
+        defaults.set(ctrl, d);
+      }
+    }
+    wired.push({ connection: m.connection, start1: m.start1, end1: lastChannel0(m) + 1, controller: d });
+    order.push(m);
+  }
+  const resolved = resolveWiredOutputs(wired);
+  return new Map(order.map((m, i) => [m, resolved[i]]));
+}
+
+// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:301
+// DeserializeControllerConnection (Brightness with its legacy lowercase
+// fallback, ReadIntAttrWithLegacyFallback; gamma as_float) and the
+// BRIGHTNESS_ACTIVE / GAMMA_ACTIVE flags, set only when the attribute is
+// present. Port, Protocol and SmartRemote, and the other settings whose
+// presence splits a Falcon virtual string (src/core/controller-output.ts), are
+// read the same way. Every <ControllerConnection> child is read in turn, so the
+// last one wins.
+function readControllerConnection(el: XmlElement): ModelConnection {
+  let out: ModelConnection = { port: 0, protocol: '', smartRemote: 0 };
+  for (const cc of el.children) {
+    if (cc.name !== 'ControllerConnection') continue;
+    const has = (name: string): boolean => Object.hasOwn(cc.attrs, name);
+    // SetCtrlPort ignores -999 and keeps the default 0
+    const port = pugiInt(cc, 'Port', 0);
+    out = { port: port === -999 ? 0 : port, protocol: pugiStr(cc, 'Protocol', ''), smartRemote: pugiInt(cc, 'SmartRemote', 0) };
+    if (has('Brightness')) out.brightness = pugiInt(cc, 'Brightness', 100);
+    else if (has('brightness')) out.brightness = pugiInt(cc, 'brightness', 100);
+    if (has('gamma')) out.gamma = pugiFloat(cc, 'gamma', 1.0);
+    if (has('nullNodes')) out.startNulls = pugiInt(cc, 'nullNodes', 0);
+    if (has('endNullNodes')) out.endNulls = pugiInt(cc, 'endNullNodes', 0);
+    if (has('Reverse')) out.reverse = pugiInt(cc, 'Reverse', 0);
+    else if (has('reverse')) out.reverse = pugiInt(cc, 'reverse', 0);
+    if (has('colorOrder')) out.colourOrder = pugiStr(cc, 'colorOrder', 'RGB');
+    if (has('groupCount')) out.groupCount = pugiInt(cc, 'groupCount', 1);
+    if (has('ZigZag')) out.zigZag = pugiInt(cc, 'ZigZag', 0);
+    else if (has('zigZag')) out.zigZag = pugiInt(cc, 'zigZag', 0);
+  }
+  return out;
 }
 
 // port of src-core/outputs/OutputManager.cpp:1046 OutputManager::GetAbsoluteChannel
@@ -396,10 +489,11 @@ interface ModelRec {
   // Model::GetNumberFromChannelString for the model's start channel.
   couldCompute: boolean;
   start1: number;
+  connection: ModelConnection;
 }
 
 // The LayoutModel fields read straight from the <model> element.
-type ModelProps = Omit<LayoutModel, 'startChannel' | 'built' | 'name' | 'displayAs' | 'layoutGroup' | 'element'>;
+type ModelProps = Omit<LayoutModel, 'startChannel' | 'built' | 'name' | 'displayAs' | 'layoutGroup' | 'element' | 'output'>;
 
 interface GroupRec {
   name: string;
@@ -965,6 +1059,7 @@ export function loadLayout(
       subModels,
       couldCompute: false,
       start1: 1,
+      connection: readControllerConnection(el),
     };
     const earlier = models.get(name);
     if (earlier !== undefined) {
@@ -1046,6 +1141,7 @@ export function loadLayout(
   const resolver: Resolver = { models, controllers };
   recalcStartChannels(resolver, ordered);
   settleStartChannels(ordered, models);
+  const outputs = controllerOutputs(ordered, controllers);
 
   const layoutModels: LayoutModel[] = [];
   const visibleSkipped: { name: string; displayAs: string; reason: string }[] = [];
@@ -1060,6 +1156,7 @@ export function loadLayout(
       displayAs: m.displayAs,
       layoutGroup: m.layoutGroup,
       ...info,
+      output: outputs.get(m) as ControllerOutput,
       startChannel: m.start1 - 1,
       built: m.built,
       element: m.el,

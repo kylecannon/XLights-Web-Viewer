@@ -7,7 +7,16 @@ import type { CinematicOptions } from './render/cinematic.ts';
 
 export type SceneKey = 'bloomStrength' | 'haloGain' | 'haloScale' | 'coreGain' | 'bulbFloor' | 'exposure' | 'ambient' | 'lightGain' | 'vignette';
 
-export type SceneSettings = Pick<CinematicOptions, SceneKey>;
+// The on/off settings, drawn as switches under the sliders.
+export type SceneSwitchKey = 'controllerBrightness';
+
+export type SceneSettings = Pick<CinematicOptions, SceneKey | SceneSwitchKey>;
+
+export interface SceneSwitch {
+  key: SceneSwitchKey;
+  label: string;
+  hint: string;
+}
 
 export interface SceneControl {
   key: SceneKey;
@@ -35,14 +44,25 @@ export const SCENE_CONTROLS: readonly SceneControl[] = [
   { key: 'vignette', label: 'Vignette', hint: 'Darkening toward the corners', min: 0, max: 0.6, step: 0.01, format: percent },
 ];
 
-export const DEFAULT_SCENE: SceneSettings = Object.freeze(
-  Object.fromEntries(SCENE_CONTROLS.map((c) => [c.key, DEFAULT_CINEMATIC[c.key]])) as SceneSettings,
-);
+export const SCENE_SWITCHES: readonly SceneSwitch[] = [
+  {
+    key: 'controllerBrightness',
+    label: 'Use controller brightness',
+    hint: "Each prop on a pixel port shines at the brightness and gamma its controller drives it with: the prop's own setting, else its controller's default",
+  },
+];
+
+export const DEFAULT_SCENE: SceneSettings = Object.freeze({
+  ...(Object.fromEntries(SCENE_CONTROLS.map((c) => [c.key, DEFAULT_CINEMATIC[c.key]])) as Pick<CinematicOptions, SceneKey>),
+  ...(Object.fromEntries(SCENE_SWITCHES.map((c) => [c.key, DEFAULT_CINEMATIC[c.key]])) as Pick<CinematicOptions, SceneSwitchKey>),
+});
 
 export const SCENE_STORAGE_KEY = 'xlwv.scene.v1';
 
-// Settings from anything: each known key that is a finite number is clamped to
-// its slider's range, everything else takes its default. Unknown keys are dropped.
+// Settings from anything: each known slider key that is a finite number is
+// clamped to its slider's range and each switch key that is a boolean is kept;
+// everything else takes the base value (so a copy saved before a switch existed
+// loads with that switch at its default). Unknown keys are dropped.
 export function cleanScene(raw: unknown, base: SceneSettings = DEFAULT_SCENE): SceneSettings {
   const src = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const out = { ...base };
@@ -50,11 +70,15 @@ export function cleanScene(raw: unknown, base: SceneSettings = DEFAULT_SCENE): S
     const v = src[c.key];
     if (typeof v === 'number' && Number.isFinite(v)) out[c.key] = Math.min(c.max, Math.max(c.min, v));
   }
+  for (const c of SCENE_SWITCHES) {
+    const v = src[c.key];
+    if (typeof v === 'boolean') out[c.key] = v;
+  }
   return out;
 }
 
 export function sameScene(a: SceneSettings, b: SceneSettings): boolean {
-  return SCENE_CONTROLS.every((c) => a[c.key] === b[c.key]);
+  return SCENE_CONTROLS.every((c) => a[c.key] === b[c.key]) && SCENE_SWITCHES.every((c) => a[c.key] === b[c.key]);
 }
 
 // The part of Storage these use, so tests can pass a Map-backed stand-in.

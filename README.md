@@ -138,6 +138,31 @@ to every sequence and are kept in this browser's local storage
 default, removes the saved copy. Double-click a slider to reset it alone. The
 xLights look has no settings.
 
+Use controller brightness, a switch at the top of the Scene drawer and on by
+default, lights each prop the way its controller drives it. A controller
+applies a brightness and gamma to every byte it sends, which the `.fseq` and
+xLights' own preview leave out. Only pixel ports apply them: a prop with no
+port on its controller connection, or on a DMX, serial, matrix or PWM output,
+or on no controller, gets 100% and 1.0. A prop on a pixel port takes the
+Brightness and gamma on its controller connection when they are set, else the
+DefaultBrightnessUnderFullControl and DefaultGammaUnderFullControl of the
+controller its start channel lands on. Some controllers work per port, picked
+by the controller's vendor: on a Falcon, a prop that sets nothing and directly
+follows another on the same port runs at that prop's values, as xLights
+merges them into one virtual string; on HinksPix, SanDevices, HolidayCoro
+AlphaPix and Advatek PixLite the whole port takes its first prop's brightness.
+A light then gives brightness/100 × (byte/255)^gamma of full output per
+channel, as linear light, where the byte is the one the controller receives
+(a prop's dimming curve is put back first). A custom-colour or superstring
+bulb has one byte, so the controller changes how bright it is and keeps its
+colour. Off, the lights read their colour as sRGB, as before the switch
+existed. Even at 100% and 1.0 the switch changes the picture: a half byte
+gives half the light, where sRGB gives about a fifth, so props with no gamma
+set look paler, as such pixels do. The Status drawer counts how many models
+use their own brightness, another prop's on their port, their controller's,
+or none. The switch is kept with the sliders in `xlwv.scene.v1`; a copy saved
+before it existed loads with it on.
+
 Mouse: left drag orbits, half a degree a pixel; a drag that starts on a prop
 turns around the point pressed, which stays where it is on screen, and on
 empty space around the camera's orbit centre. Tilt stops 1 degree short of
@@ -264,6 +289,19 @@ Not done or not checked:
   tiling (every model's nodes cover its channels once, with no gap). They have
   not been compared pixel for pixel with an xLights screenshot.
 - The cinematic look is this viewer's own night rendering, not xLights'.
+- Controller brightness and gamma were checked on made-up layouts and on
+  `/dev/look.html` and `/dev/ui.html` only, not on a real show. Not modelled:
+  what a controller keeps when xLights uploads nothing for it (without
+  FullxLightsControl, or a per-port vendor port whose first prop sets
+  nothing), the older Falcon uploader (before V4), which gives an unset
+  string its port's first string's values, the Minleon uploader, which sends
+  no brightness, PWM port
+  settings, the extra ports of a prop with several strings, and the
+  controller's own gamma table. The light is worked out from the displayed
+  colour, not the channel bytes: exact for RGB, white and single red, green or
+  blue props, exact to within rounding for custom-colour and one-colour
+  superstring props with no dimming curve, close for RGBW props
+  in their mixed white modes and for superstrings of several colours.
 - Not yet run in a browser, only against test doubles or type-checked: the
   folder picker (`showDirectoryPicker`), the folder-input fallback, a real
   folder or file drop, touch, the Status drawer, drag scrubbing on the

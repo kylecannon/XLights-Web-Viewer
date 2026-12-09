@@ -29,7 +29,8 @@ import type { MeshBatch, MeshGpu } from './render/meshgpu.ts';
 import { Cinematic, DEFAULT_CINEMATIC } from './render/cinematic.ts';
 import type { CinematicOptions } from './render/cinematic.ts';
 import { bulbRadii, buildClusters, clusterColours } from './render/bulbs.ts';
-import type { LightClusters } from './render/bulbs.ts';
+import type { LightClusters, OutputLookup } from './render/bulbs.ts';
+import { DEFAULT_OUTPUT_BRIGHTNESS, DEFAULT_OUTPUT_GAMMA, outputTableRow } from '../core/controller-output.ts';
 import { MAX_SHADING_LIGHTS } from './render/meshgpu.ts';
 import type { CinematicShading } from './render/meshgpu.ts';
 
@@ -46,6 +47,12 @@ export interface PixelBatch {
   // the lights of each non-square model back to front (Model.cpp:3180); with no
   // modelStart the whole batch is sorted as one model.
   modelStart?: Uint32Array;
+  // Optional, cinematic look only: per light, its row of outputTable, the light
+  // its pixel gives per displayed byte and channel under its controller's
+  // brightness and gamma (src/core/show.ts). Without them every light uses
+  // brightness 100% and gamma 1.0.
+  outputRow?: Uint32Array;
+  outputTable?: Float32Array; // 256 * 4 floats per row
 }
 
 export interface RendererOptions {
@@ -155,6 +162,24 @@ interface PixelRange {
 
 const COLOR_TEX_MAX_WIDTH = 4096;
 
+// One output table row at brightness 100% and gamma 1.0, no dimming curve.
+function defaultOutputTable(): Float32Array {
+  const t = new Float32Array(256 * 4);
+  outputTableRow(t, 0, { brightness: DEFAULT_OUTPUT_BRIGHTNESS, gamma: DEFAULT_OUTPUT_GAMMA }, null);
+  return t;
+}
+
+// The batch's output rows and table when they agree with it, else every light
+// on the default row.
+function outputLookupFor(b: PixelBatch): OutputLookup {
+  const n = b.nodeIndex.length;
+  const t = b.outputTable;
+  const rows = t ? Math.floor(t.length / 1024) : 0;
+  const ok = b.outputRow !== undefined && b.outputRow.length >= n && t !== undefined && rows > 0 && b.outputRow.subarray(0, n).every((r) => r < rows);
+  if (ok) return { row: b.outputRow as Uint32Array, table: t as Float32Array };
+  return { row: new Uint32Array(n), table: defaultOutputTable() };
+}
+
 export class Renderer implements LookRenderer {
   private readonly canvas: HTMLCanvasElement;
   private gl: WebGL2RenderingContext;
@@ -178,6 +203,8 @@ export class Renderer implements LookRenderer {
   private clusters: LightClusters | null = null;
   private clusterSums: Float32Array = new Float32Array(MAX_SHADING_LIGHTS * 4);
   private clustersDirty = true;
+  // The controller output table and each light's row in it (see PixelBatch).
+  private output: OutputLookup = { row: new Uint32Array(0), table: defaultOutputTable() };
   private spacing = 4;
   private lightBox: { min: [number, number, number]; max: [number, number, number] } | null = null;
   private meshBoxes: ({ min: [number, number, number]; max: [number, number, number] } | null)[] = [];
@@ -205,6 +232,7 @@ export class Renderer implements LookRenderer {
   private instBufs: WebGLBuffer[] = [];
   private ranges: PixelRange[] = [];
   private colourTex: WebGLTexture | null = null;
+  private outputTex: WebGLTexture | null = null;
   private texWidth = 1;
   private texHeight = 1;
   private meshGpu: MeshGpu[] = [];
@@ -271,6 +299,7 @@ export class Renderer implements LookRenderer {
     this.instBufs = [];
     this.ranges = [];
     this.colourTex = null;
+    this.outputTex = null;
     this.meshGpu = [];
     if (this.pixels) this.uploadPixels();
     this.uploadMeshes();
@@ -288,7 +317,10 @@ export class Renderer implements LookRenderer {
 
   // Tuning for the cinematic look; unspecified fields keep their values.
   setCinematicOptions(o: Partial<CinematicOptions>): void {
+    const before = this.cinematicOptions.controllerBrightness;
     this.cinematicOptions = { ...this.cinematicOptions, ...o };
+    // The house light sums the lights' output: redo it, or a paused frame keeps the old spill.
+    if (this.cinematicOptions.controllerBrightness !== before) this.clustersDirty = true;
   }
 
   getCinematicOptions(): CinematicOptions {
@@ -312,9 +344,11 @@ export class Renderer implements LookRenderer {
     for (const r of this.ranges) gl.deleteVertexArray(r.vao);
     for (const b of this.instBufs) gl.deleteBuffer(b);
     if (this.colourTex) gl.deleteTexture(this.colourTex);
+    if (this.outputTex) gl.deleteTexture(this.outputTex);
     this.ranges = [];
     this.instBufs = [];
     this.colourTex = null;
+    this.outputTex = null;
   }
 
   private releaseMeshes(): void {
@@ -367,6 +401,7 @@ export class Renderer implements LookRenderer {
     this.spacing = bulbs.spacing;
     this.clusters = n > 0 ? buildClusters(b.positions, n, b.modelStart, bulbs.spacing) : null;
     this.clustersDirty = true;
+    this.output = outputLookupFor(b);
     let box: { min: [number, number, number]; max: [number, number, number] } | null = null;
     for (let i = 0; i < n; i++) {
       const x = b.positions[i * 3];
@@ -409,7 +444,8 @@ export class Renderer implements LookRenderer {
     const nodeBuf = mk();
     const styleBuf = mk();
     const radiusBuf = mk(); // cinematic bulb radius; the faithful program does not read it
-    this.instBufs = [posBuf, sizeBuf, nodeBuf, styleBuf, radiusBuf];
+    const rowBuf = mk(); // cinematic output table row; the faithful program does not read it
+    this.instBufs = [posBuf, sizeBuf, nodeBuf, styleBuf, radiusBuf, rowBuf];
     this.writeInstances();
 
     // WebGL2 has no base instance, so each range gets a VAO whose instance
@@ -441,6 +477,10 @@ export class Renderer implements LookRenderer {
       gl.enableVertexAttribArray(5);
       gl.vertexAttribPointer(5, 1, gl.FLOAT, false, 0, first * 4);
       gl.vertexAttribDivisor(5, 1);
+      gl.bindBuffer(gl.ARRAY_BUFFER, rowBuf);
+      gl.enableVertexAttribArray(6);
+      gl.vertexAttribIPointer(6, 1, gl.UNSIGNED_INT, 0, first * 4);
+      gl.vertexAttribDivisor(6, 1);
       gl.bindVertexArray(null);
       return { vao, first, count };
     };
@@ -463,20 +503,43 @@ export class Renderer implements LookRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.uploadColours();
+    this.uploadOutputTable(maxTex);
+  }
+
+  // The controller output table: 256 x rows, RGBA32F, read with texelFetch only.
+  // With more rows than a texture holds the cinematic look reads the lights as
+  // sRGB, as with the switch off.
+  private uploadOutputTable(maxTex: number): void {
+    const gl = this.gl;
+    const rows = Math.floor(this.output.table.length / 1024);
+    if (rows < 1 || rows > maxTex) return;
+    const tex = gl.createTexture();
+    if (!tex) return;
+    this.outputTex = tex;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 256, rows);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, rows, gl.RGBA, gl.FLOAT, this.output.table.subarray(0, rows * 1024));
   }
 
   // Fills the instance buffers in the current draw order.
   private writeInstances(): void {
     const gl = this.gl;
     const b = this.pixels;
-    if (!b || this.instBufs.length !== 5) return;
+    if (!b || this.instBufs.length !== 6) return;
     const n = this.order.length;
     const pos = new Float32Array(n * 3);
     const size = new Float32Array(n);
     const node = new Uint32Array(n);
     const style = new Uint8Array(n);
     const radius = new Float32Array(n);
+    const row = new Uint32Array(n);
     const radii = this.radii.length === b.nodeIndex.length ? this.radii : null;
+    const rows = this.output.row;
     for (let i = 0; i < n; i++) {
       const s = this.order[i];
       pos[i * 3] = b.positions[s * 3];
@@ -486,9 +549,10 @@ export class Renderer implements LookRenderer {
       node[i] = b.nodeIndex[s];
       style[i] = b.style[s];
       radius[i] = radii ? radii[s] : 1;
+      row[i] = rows[s];
     }
-    const data: ArrayBufferView[] = [pos, size, node, style, radius];
-    for (let i = 0; i < 5; i++) {
+    const data: ArrayBufferView[] = [pos, size, node, style, radius, row];
+    for (let i = 0; i < data.length; i++) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.instBufs[i]);
       gl.bufferData(gl.ARRAY_BUFFER, data[i], gl.DYNAMIC_DRAW);
     }
@@ -709,7 +773,8 @@ export class Renderer implements LookRenderer {
     s.ambient = [o.ambient * o.ambientTint[0], o.ambient * o.ambientTint[1], o.ambient * o.ambientTint[2]];
     const cl = this.clusters;
     if (cl && this.clustersDirty) {
-      clusterColours(cl, this.pixels ? this.pixels.nodeIndex : new Uint32Array(0), this.colourBytes, this.clusterSums);
+      const ctrl = o.controllerBrightness && this.outputTex !== null;
+      clusterColours(cl, this.pixels ? this.pixels.nodeIndex : new Uint32Array(0), this.colourBytes, this.clusterSums, undefined, ctrl ? this.output : undefined);
       for (let c = 0; c < cl.count; c++) {
         s.lightPos[c * 4] = cl.centre[c * 4];
         s.lightPos[c * 4 + 1] = cl.centre[c * 4 + 1];
@@ -755,6 +820,7 @@ export class Renderer implements LookRenderer {
         ranges: this.ranges,
         colourTex: this.colourTex,
         texWidth: this.texWidth,
+        outputTex: this.outputTex,
         meshes: this.meshGpu,
         shading: this.shading,
         ground,

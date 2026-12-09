@@ -7,7 +7,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from '
 import type { TimingMark } from '../../core/timing.ts';
 import { msOf, sectionIndexAt } from '../../core/timing.ts';
 import type { Look, ModelInfo, PlayerState } from '../types.ts';
-import { browserSceneStore, DEFAULT_SCENE, SCENE_CONTROLS, sameScene } from '../scene.ts';
+import { browserSceneStore, DEFAULT_SCENE, SCENE_CONTROLS, SCENE_SWITCHES, sameScene } from '../scene.ts';
 import type { SceneSettings } from '../scene.ts';
 import { SPEEDS, speedLabel } from '../speed.ts';
 import { clock } from './format.ts';
@@ -663,6 +663,34 @@ function SceneDrawer({
         </div>
       )}
       <ul className="scene-list">
+        {SCENE_SWITCHES.map((c) => {
+          const id = `scene-${c.key}`;
+          const on = scene[c.key];
+          return (
+            <li key={c.key} className="scene-row">
+              <div className="scene-head scene-head-switch">
+                <span className="scene-label" id={`${id}-label`}>
+                  {c.label}
+                </span>
+                <button
+                  type="button"
+                  id={id}
+                  className="scene-switch"
+                  role="switch"
+                  aria-checked={on}
+                  aria-labelledby={`${id}-label`}
+                  aria-describedby={`${id}-hint`}
+                  onClick={() => onScene({ [c.key]: !on })}
+                >
+                  <span className="scene-switch-knob" aria-hidden="true" />
+                </button>
+              </div>
+              <p className="scene-hint" id={`${id}-hint`}>
+                {c.hint}
+              </p>
+            </li>
+          );
+        })}
         {SCENE_CONTROLS.map((c, i) => {
           const id = `scene-${c.key}`;
           const v = scene[c.key];

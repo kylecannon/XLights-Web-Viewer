@@ -227,6 +227,7 @@ export class FakePlayer implements PlayerLike {
         summary: [
           `fseq 2.0, ${frameCount} frames of ${stepMs} ms, ${channels} channels stored (0+${channels})`,
           `${this.modelList.length} models drawn, ${nodes} nodes`,
+          "Controller brightness: its own on 3 models, its port's on 2 models, the controller's default on 7 models, 100% on 1 model not on a controller's pixel port",
         ],
         notStored: [{ name: 'Demo model 07 (Custom)', reason: 'channels 301–600' }],
         partlyStored: [],

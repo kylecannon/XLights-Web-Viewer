@@ -73,6 +73,11 @@ export interface NodeDecoder {
   // Beyond the contract: how many bytes from offset decode reads. Equals
   // channelsPerNode except for the quirks noted in makeNodeDecoder.
   readSpan: number;
+  // Beyond the contract, for the cinematic look only: for a node whose
+  // displayed colour is a fixed bulb colour scaled by its channel values
+  // (custom colour and superstring nodes), that colour at full scale, r,g,b;
+  // null for every other node. decode never reads it.
+  bulbColour: Uint8Array | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -585,10 +590,28 @@ export function makeNodeDecoder(spec: NodeColourSpec): NodeDecoder {
     }
   }
 
+  // A custom node's colour at value 255 (Node.h:459 NodeClassCustom::GetColor
+  // scales every component with the value). A superstring node shows, per
+  // component, the largest of its colours scaled by their bytes
+  // (Node.cpp:345), so its full scale is that per-component maximum: exact for
+  // one colour, and (255,255,255), the plain per-channel reading, for red,
+  // green and blue strings.
+  let bulbColour: Uint8Array | null = null;
+  if (nc.kind === 'custom') bulbColour = nc.lut.slice(255 * 3, 256 * 3);
+  else if (nc.kind === 'superstring') {
+    bulbColour = new Uint8Array(3);
+    for (const c of nc.colours) {
+      bulbColour[0] = Math.max(bulbColour[0], c.r);
+      bulbColour[1] = Math.max(bulbColour[1], c.g);
+      bulbColour[2] = Math.max(bulbColour[2], c.b);
+    }
+  }
+
   return {
     channelsPerNode: ncc,
     strobe,
     readSpan,
+    bulbColour,
     decode(bytes: Uint8Array, offset: number, out: Uint8Array): void {
       if (offset >= 0 && offset + readSpan <= bytes.length) {
         decodeAt(bytes, offset, out);
@@ -611,6 +634,13 @@ export interface ReverseCurve {
   r: Uint8Array;
   g: Uint8Array;
   b: Uint8Array;
+  // The forward tables (BaseDimmingCurve::data, identity for a channel a
+  // composite curve leaves alone): effect value -> the byte xLights writes to
+  // the .fseq (PixelBuffer.cpp:2788 GetColors, curve->apply). The faithful look
+  // never reads them; the cinematic look uses them to get back from the
+  // reversed colour to the byte a controller receives. forward[r[v]] === v for
+  // every byte v the curve can write, since r[v] is set from an x with data[x] === v.
+  forward: { r: Uint8Array; g: Uint8Array; b: Uint8Array };
 }
 
 // One BaseDimmingCurve: the forward table (data) and its reverse.
@@ -795,7 +825,7 @@ function createFromInfo(
     if (name === 'all') {
       const all = createCurve(v, -1, readCurveFile, warnings);
       if (all === null) return null;
-      return { r: all.reverseData, g: all.reverseData, b: all.reverseData };
+      return { r: all.reverseData, g: all.reverseData, b: all.reverseData, forward: { r: all.data, g: all.data, b: all.data } };
     } else if (name === 'red') {
       red = createCurve(v, 0, readCurveFile, warnings);
     } else if (name === 'green') {
@@ -811,6 +841,11 @@ function createFromInfo(
       r: red ? red.reverseData : identityTable(),
       g: green ? green.reverseData : identityTable(),
       b: blue ? blue.reverseData : identityTable(),
+      forward: {
+        r: red ? red.data : identityTable(),
+        g: green ? green.data : identityTable(),
+        b: blue ? blue.data : identityTable(),
+      },
     };
   }
   return null;

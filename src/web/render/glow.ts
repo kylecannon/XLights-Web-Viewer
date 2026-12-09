@@ -1,6 +1,6 @@
 // Cinematic look: the lights themselves. Each light is drawn twice from the
-// renderer's instance buffers (locations 0-5: corner, position, PixelSize,
-// node, style, bulb radius):
+// renderer's instance buffers (locations 0-6: corner, position, PixelSize,
+// node, style, bulb radius, output table row):
 //
 // 1. the bulb: a disc of the bulb's world radius, premultiplied-alpha blended.
 //    A lit bulb is a bright HDR core in its colour; an off bulb is a faint dark
@@ -27,6 +27,7 @@ layout(location = 1) in vec3 a_pos;
 layout(location = 2) in float a_size;    // the model's xLights PixelSize
 layout(location = 3) in uint a_node;
 layout(location = 5) in float a_radius;  // world units
+layout(location = 6) in uint a_outRow;   // row of u_output (controller brightness and gamma)
 uniform mat4 u_view;
 uniform mat4 u_proj;
 uniform vec2 u_viewport;
@@ -38,6 +39,8 @@ uniform float u_minCorePx;
 uniform float u_floorPx;     // smallest core radius per unit of PixelSize, drawing-buffer px (0: none)
 uniform float u_minEnergy;
 uniform float u_haloMaxK;    // no halo once the core is enlarged this many times
+uniform sampler2D u_output;  // 256 x rows, RGBA32F: light per displayed byte and channel
+uniform bool u_ctrl;         // use the controller's brightness and gamma
 out vec2 v_p;               // -1..1 over the sprite
 flat out vec3 v_color;       // linear, energy-scaled
 flat out float v_lit;        // 0 off .. 1 lit
@@ -46,7 +49,19 @@ ${GLSL_SRGB}
 void main() {
   int idx = int(a_node);
   vec4 c = texelFetch(u_colors, ivec2(idx % u_texWidth, idx / u_texWidth), 0);
-  vec3 lin = srgbToLinear(c.rgb) * c.a;
+  vec3 lin;
+  if (u_ctrl) {
+    // The light the pixel gives: the displayed byte through the model's row of
+    // the output table (src/core/controller-output.ts outputTableRow).
+    ivec3 v = ivec3(round(c.rgb * 255.0));
+    int row = int(a_outRow);
+    lin = vec3(
+      texelFetch(u_output, ivec2(v.r, row), 0).r,
+      texelFetch(u_output, ivec2(v.g, row), 0).g,
+      texelFetch(u_output, ivec2(v.b, row), 0).b) * c.a;
+  } else {
+    lin = srgbToLinear(c.rgb) * c.a;
+  }
   float peak = max(lin.r, max(lin.g, lin.b));
   v_lit = clamp(peak * 40.0, 0.0, 1.0);
   vec4 eye = u_view * vec4(a_pos, 1.0);
@@ -119,7 +134,7 @@ void main() {
 
 const UNIFORMS = [
   'u_view', 'u_proj', 'u_viewport', 'u_colors', 'u_texWidth', 'u_pass', 'u_haloScale', 'u_minCorePx', 'u_floorPx', 'u_minEnergy',
-  'u_coreGain', 'u_haloGain', 'u_glass', 'u_haloMaxK',
+  'u_coreGain', 'u_haloGain', 'u_glass', 'u_haloMaxK', 'u_output', 'u_ctrl',
 ];
 
 export interface GlowOptions {
@@ -131,6 +146,9 @@ export interface GlowOptions {
   minEnergy: number; // floor of the energy scale for enlarged distant bulbs
   haloMaxK: number; // halos fade out as a bulb is enlarged from 1x to this many times its size
   glass: [number, number, number]; // off bulb colour, linear
+  // Light each bulb with its controller's brightness and gamma (the output
+  // table) instead of reading its colour as sRGB.
+  controllerBrightness: boolean;
 }
 
 export interface GlowRange {
@@ -157,6 +175,7 @@ export class GlowPass {
     ranges: GlowRange[],
     colourTex: WebGLTexture,
     texWidth: number,
+    outputTex: WebGLTexture | null,
     view: Float64Array,
     proj: Float64Array,
     w: number,
@@ -174,6 +193,15 @@ export class GlowPass {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, colourTex);
     gl.uniform1i(u.u_colors, 0);
+    // Unit 2: unit 1 carries the mesh pass's mipmapping sampler object, which
+    // would make the mipless float table incomplete.
+    const ctrl = o.controllerBrightness && outputTex !== null;
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindSampler(2, null);
+    gl.bindTexture(gl.TEXTURE_2D, ctrl ? outputTex : null);
+    gl.uniform1i(u.u_output, 2);
+    gl.uniform1i(u.u_ctrl, ctrl ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE0);
     gl.uniform1f(u.u_haloScale, o.haloScale);
     gl.uniform1f(u.u_minCorePx, o.minCorePx);
     // PixelSize is a diameter in CSS pixels; the shader works in drawing-buffer

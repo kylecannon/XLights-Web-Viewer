@@ -1,7 +1,7 @@
 // The Scene panel's settings (src/web/scene.ts): clamping, saving and loading.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanScene, DEFAULT_SCENE, loadScene, SCENE_CONTROLS, SCENE_STORAGE_KEY, sameScene, saveScene } from '../src/web/scene.ts';
+import { cleanScene, DEFAULT_SCENE, loadScene, SCENE_CONTROLS, SCENE_STORAGE_KEY, SCENE_SWITCHES, sameScene, saveScene } from '../src/web/scene.ts';
 import type { SceneStore } from '../src/web/scene.ts';
 import { DEFAULT_CINEMATIC } from '../src/web/render/cinematic.ts';
 
@@ -96,6 +96,42 @@ test('no storage, or storage that throws, falls back without throwing', () => {
   assert.deepEqual(loadScene(new ThrowingStore()), DEFAULT_SCENE);
   saveScene(undefined, DEFAULT_SCENE);
   saveScene(new ThrowingStore(), { ...DEFAULT_SCENE, exposure: 2 });
+});
+
+test('"Use controller brightness" is a switch, on by default, matching the cinematic default', () => {
+  assert.deepEqual(
+    SCENE_SWITCHES.map((c) => c.key),
+    ['controllerBrightness'],
+  );
+  assert.equal(DEFAULT_SCENE.controllerBrightness, true);
+  assert.equal(DEFAULT_CINEMATIC.controllerBrightness, true);
+  assert.ok(!SCENE_CONTROLS.some((c) => (c.key as string) === 'controllerBrightness'), 'not a slider');
+});
+
+test('cleanScene keeps only a real boolean for the switch', () => {
+  assert.equal(cleanScene({ controllerBrightness: false }).controllerBrightness, false);
+  for (const v of ['false', 0, 1, null, 'yes']) assert.equal(cleanScene({ controllerBrightness: v }).controllerBrightness, true, String(v));
+  // a change that leaves it out keeps the base
+  assert.equal(cleanScene({ exposure: 2 }, { ...DEFAULT_SCENE, controllerBrightness: false }).controllerBrightness, false);
+  assert.ok(!sameScene({ ...DEFAULT_SCENE, controllerBrightness: false }, DEFAULT_SCENE));
+});
+
+test('the switch is saved; a copy saved before it existed loads with it on', () => {
+  const store = new MapStore();
+  saveScene(store, { ...DEFAULT_SCENE, controllerBrightness: false });
+  assert.ok(store.map.has(SCENE_STORAGE_KEY), 'switch off alone is not the defaults');
+  assert.equal(loadScene(store).controllerBrightness, false);
+  // an older saved copy: sliders only
+  const old: Record<string, number> = {};
+  for (const c of SCENE_CONTROLS) old[c.key] = DEFAULT_SCENE[c.key];
+  old.exposure = 1.5;
+  store.setItem(SCENE_STORAGE_KEY, JSON.stringify(old));
+  const s = loadScene(store);
+  assert.equal(s.controllerBrightness, true);
+  assert.equal(s.exposure, 1.5);
+  // back on with everything else default clears the saved copy
+  saveScene(store, { ...DEFAULT_SCENE });
+  assert.ok(!store.map.has(SCENE_STORAGE_KEY));
 });
 
 test('the loaded defaults are a copy, never the frozen defaults', () => {

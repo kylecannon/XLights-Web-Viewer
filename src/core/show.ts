@@ -26,6 +26,8 @@ import type { NodeColourPipeline } from './color.ts';
 import { buildReverseCurve, makeNodeColourPipeline, makeNodeDecoder, strobeLitStandIn } from './color.ts';
 import type { FseqFile } from './fseq.ts';
 import { msOf } from './timing.ts';
+import { outputTableRow } from './controller-output.ts';
+import type { ControllerOutput } from './controller-output.ts';
 
 // The renderer's light batch (src/web/renderer.ts PixelBatch). Repeated here so
 // that src/core does not import from src/web; the shapes are identical.
@@ -36,6 +38,11 @@ export interface ShowPixels {
   style: Uint8Array; // per light, the model's pixel style (Antialias)
   nodeCount: number;
   modelStart: Uint32Array; // index of the first light of each drawn model
+  // Cinematic look: per light, its row in outputTable (src/core/controller-output.ts
+  // outputTableRow); rows are shared by models with the same brightness, gamma,
+  // bulb colour and dimming curve.
+  outputRow: Uint32Array;
+  outputTable: Float32Array; // 256 * 4 floats per row
 }
 
 // The part of an FseqFile a show needs to map channels to stored bytes.
@@ -53,6 +60,7 @@ export interface ShowModel {
   nodeCount: number;
   firstLight: number;
   lightCount: number;
+  output: ControllerOutput; // the brightness and gamma its controller applies
 }
 
 export interface Show {
@@ -108,6 +116,9 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const sizePx = new Float32Array(lightCount);
   const style = new Uint8Array(lightCount);
   const modelStart = new Uint32Array(drawn.length);
+  const outputRow = new Uint32Array(lightCount);
+  const rowKeys = new Map<string, number>();
+  const rowFill: ((out: Float32Array) => void)[] = [];
 
   // Per node: where its bytes start in a stored frame, or -(1 + slow index)
   // when the bytes the decoder reads are not one contiguous stored run.
@@ -136,12 +147,26 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
       customColor: m.customColor,
       superStringColours: m.superStringColours,
     };
-    const span = makeNodeDecoder(spec).readSpan;
+    const decoder = makeNodeDecoder(spec);
+    const span = decoder.readSpan;
+    const bulb = decoder.bulbColour;
     if (span > maxSpan) maxSpan = span;
     pipelines.push(makeNodeColourPipeline(spec, curve, m.transparency, m.blackTransparency));
     spans.push(span);
     modelNodeStart[mi] = node;
     modelStart[mi] = light;
+
+    const o = m.output;
+    const curveKey = curve === null ? '' : `${curve.forward.r.join(',')}|${curve.forward.g.join(',')}|${curve.forward.b.join(',')}`;
+    const bulbKey = bulb === null ? '' : bulb.join(',');
+    const key = `${o.brightness}|${o.gamma}|${bulbKey}|${curveKey}`;
+    let row = rowKeys.get(key);
+    if (row === undefined) {
+      row = rowFill.length;
+      rowKeys.set(key, row);
+      const r = row;
+      rowFill.push((out) => outputTableRow(out, r, o, curve, bulb));
+    }
 
     const covered = new Set<number>();
     const firstNode = node;
@@ -172,6 +197,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
         nodeIndex[light] = node;
         sizePx[light] = ps;
         style[light] = st;
+        outputRow[light] = row;
         light++;
       }
       node++;
@@ -188,9 +214,12 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
       nodeCount: node - firstNode,
       firstLight,
       lightCount: light - firstLight,
+      output: o,
     });
   }
   modelNodeStart[drawn.length] = node;
+  const outputTable = new Float32Array(Math.max(1, rowFill.length) * 256 * 4);
+  for (const fill of rowFill) fill(outputTable);
 
   const slowTable = Int32Array.from(slowChannels);
   const slowAt = Int32Array.from(slowStart);
@@ -220,7 +249,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
 
   return {
     layout,
-    pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart },
+    pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart, outputRow, outputTable },
     nodeCount,
     models,
     inactive,

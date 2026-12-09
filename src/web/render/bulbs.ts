@@ -152,11 +152,26 @@ for (let i = 0; i < 256; i++) {
   SRGB_LUT[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
 
+// The controller's output per light (src/core/show.ts ShowPixels.outputRow and
+// outputTable): when given, a light's colour is read through its row of the
+// table, as the glow shader does with the switch on.
+export interface OutputLookup {
+  row: Uint32Array; // per light
+  table: Float32Array; // 256 * 4 floats per row
+}
+
 // Sums the linear light colour of each cluster from the node colours (RGBA
 // bytes, alpha scaling the light), sampling at most about maxSamples lights in
 // all and scaling up, so a 300k-light show costs the same as a small one.
 // out: 4 floats per cluster (rgb sum, lights counted).
-export function clusterColours(cl: LightClusters, nodeIndex: Uint32Array, colours: Uint8Array, out: Float32Array, maxSamples = 40000): void {
+export function clusterColours(
+  cl: LightClusters,
+  nodeIndex: Uint32Array,
+  colours: Uint8Array,
+  out: Float32Array,
+  maxSamples = 40000,
+  output?: OutputLookup,
+): void {
   const stride = Math.max(1, Math.ceil(cl.lights / maxSamples));
   for (let c = 0; c < cl.count; c++) {
     const [a, b] = cl.ranges[c];
@@ -168,9 +183,17 @@ export function clusterColours(cl: LightClusters, nodeIndex: Uint32Array, colour
       const o = nodeIndex[i] * 4;
       if (o + 3 >= colours.length) continue;
       const al = colours[o + 3] / 255;
-      r += SRGB_LUT[colours[o]] * al;
-      g += SRGB_LUT[colours[o + 1]] * al;
-      bl += SRGB_LUT[colours[o + 2]] * al;
+      if (output) {
+        const t = output.table;
+        const base = output.row[i] * 1024;
+        r += t[base + colours[o] * 4] * al;
+        g += t[base + colours[o + 1] * 4 + 1] * al;
+        bl += t[base + colours[o + 2] * 4 + 2] * al;
+      } else {
+        r += SRGB_LUT[colours[o]] * al;
+        g += SRGB_LUT[colours[o + 1]] * al;
+        bl += SRGB_LUT[colours[o + 2]] * al;
+      }
       k++;
     }
     const scale = k > 0 ? (b - a) / k : 0;

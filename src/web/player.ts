@@ -53,6 +53,7 @@ import { cleanSpeed } from './speed.ts';
 import type { FileResolver, Look, LookRenderer, ModelInfo, PlayerState, RecordingState, ShowInputs, ShowReport } from './types.ts';
 import { cleanScene, DEFAULT_SCENE, sameScene } from './scene.ts';
 import type { SceneSettings } from './scene.ts';
+import { outputSummary } from '../core/controller-output.ts';
 import { drawOutline, MAX_SEGMENTS, outlineSegments, SEGMENT_FLOATS } from './outline.ts';
 import type { OutlineCounts } from './outline.ts';
 
@@ -926,6 +927,7 @@ function report(f: FseqFile, s: Show, meshes: MeshBatch[], notes: string[]): Sho
     summary: [
       `fseq ${i.version}, ${i.frameCount} frames of ${i.stepMs} ms, ${i.channelCount} channels stored (${stored})`,
       `${s.models.length} models drawn, ${s.nodeCount} nodes, ${lights} lights, ${meshes.length} mesh${meshes.length === 1 ? '' : 'es'}`,
+      outputSummary(s.models.map((m) => m.output)),
     ],
     notStored: s.notStored.map((m) => ({ name: `${m.name} (${m.displayAs})`, reason: formatChannels(m.startChannel, m.channels) })),
     partlyStored: s.partlyStored.map((m) => ({ name: `${m.name} (${m.displayAs})`, reason: `${m.unstoredChannels} of ${m.channels} channels not stored` })),
