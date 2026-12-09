@@ -373,8 +373,8 @@ export const PINCH_PX_PER_E = 100;
 // ctrl + wheel pinch and Safari's gesture scale alike: zoom changes by the
 // finger scale to this power. At 1 (the scene following the fingers) the
 // person found it "way too sensitive" on a Mac trackpad, and at 1/3 "better
-// but still too sensitive".
-export const PINCH_GAIN = 1 / 6;
+// but still too sensitive", and at 1/6 asked for "60% more less sensitive".
+export const PINCH_GAIN = 1 / 15;
 // Two-finger swipe orbit: degrees per CSS pixel of scroll delta.
 export const ORBIT_PX_PER_DEGREE = 4;
 // Mouse and touch drag orbit: degrees per CSS pixel.
