@@ -37,6 +37,11 @@ import type { CinematicShading } from './render/meshgpu.ts';
 export type { MeshBatch, MeshGroup, MeshMaterial, MeshTexture } from './render/meshgpu.ts';
 export type { CinematicOptions } from './render/cinematic.ts';
 
+// The cinematic fog over the ground starts and ends this many scene radii
+// from the scene's centre (groundPlane).
+export const GROUND_FOG_START = 3;
+export const GROUND_FOG_END = 14;
+
 export interface PixelBatch {
   positions: Float32Array; // xyz per light, world space
   nodeIndex: Uint32Array; // per light, index into the colour texture
@@ -792,21 +797,29 @@ export class Renderer implements LookRenderer {
     s.fogColor = [o.horizon[0], o.horizon[1], o.horizon[2]];
   }
 
+  // The ground under the scene (lights and meshes): its height, centre and
+  // the scene's radius across it, or null with nothing loaded. The cinematic
+  // look draws it and fogs it from GROUND_FOG_START to GROUND_FOG_END radii
+  // out; a double-click glide (src/web/pick.ts spotAt) lands on it.
+  groundPlane(): { y: number; cx: number; cz: number; radius: number } | null {
+    const box = this.sceneBox();
+    if (!box) return null;
+    const cx = (box.min[0] + box.max[0]) / 2;
+    const cz = (box.min[2] + box.max[2]) / 2;
+    const radius = Math.max(Math.hypot(box.max[0] - box.min[0], box.max[2] - box.min[2]) / 2, this.spacing * 10);
+    // Just under everything, so a mesh's own terrain draws over it.
+    return { y: box.min[1] - Math.max(0.5, radius * 0.002), cx, cz, radius };
+  }
+
   private renderCinematic(view: Float64Array, proj: Float64Array): void {
     const gl = this.gl;
     if (!this.cinematic) this.cinematic = new Cinematic(gl);
     const w = gl.drawingBufferWidth;
     const h = gl.drawingBufferHeight;
     this.updateShading();
-    const box = this.sceneBox();
-    let ground: { y: number; cx: number; cz: number; radius: number } | null = null;
-    if (box) {
-      const cx = (box.min[0] + box.max[0]) / 2;
-      const cz = (box.min[2] + box.max[2]) / 2;
-      const radius = Math.max(Math.hypot(box.max[0] - box.min[0], box.max[2] - box.min[2]) / 2, this.spacing * 10);
-      // Just under everything, so a mesh's own terrain draws over it.
-      ground = { y: box.min[1] - Math.max(0.5, radius * 0.002), cx, cz, radius };
-      this.shading.fog = [cx, cz, radius * 3, radius * 14];
+    const ground = this.groundPlane();
+    if (ground) {
+      this.shading.fog = [ground.cx, ground.cz, ground.radius * GROUND_FOG_START, ground.radius * GROUND_FOG_END];
     } else {
       this.shading.fog = [0, 0, 1e9, 2e9];
     }

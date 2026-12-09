@@ -149,8 +149,9 @@ list or by double-clicking it in the scene, selects it and flies to it: a
 bracketed box outlines it in both looks, drawn on a separate layer so the
 xLights look and recordings never show it, and a bar under the title names it,
 with Back to camera and a clear button. Back to camera, Esc with no drawer open
-and a double-click on empty space all drop the pick and fly back; the clear
-button drops it where the camera is.
+and a double-click on the sky all drop the pick and fly back; a double-click on
+the house or the ground drops it and glides there; the clear button drops it
+where the camera is.
 
 The Scene drawer tunes the cinematic look: glow, bulb halo, halo size, bulb
 brightness, smallest bulb, exposure, house light, light spill and vignette.
@@ -200,24 +201,48 @@ settings: a saved value that is missing, damaged or outside its range loads as
 its default. Double-click a slider to reset it; Reset controls to defaults
 resets the four and removes the saved copy. The shortcut sheet links to them.
 
-Mouse: left drag orbits, half a degree a pixel by default; a drag that starts on a prop
-turns around the point pressed, which stays where it is on screen, and on
-empty space around the camera's orbit centre. Tilt stops 1 degree short of
+Mouse: left drag orbits, half a degree a pixel by default; a drag that starts
+on a prop or on a mesh (the house, a lawn) turns around the point pressed,
+which stays where it is on screen, and on empty space (the sky, or ground with
+no mesh on it) around the spot of the last glide, else the camera's orbit
+centre. Tilt stops 1 degree short of
 straight down and straight up, so the view never turns over; a saved camera
 already past that is left as it is and can only be dragged back. Right, middle,
 Shift + left or Ctrl + left drag pans (Ctrl-click is a Mac trackpad's
 secondary click; the canvas shows no context menu): the point pressed (the
-prop's light, else a point at the orbit centre's depth) stays under the cursor
-at any tilt and distance. A Ctrl-click never counts toward a double-click.
-The wheel zooms toward the pointer (10% a notch by default), Shift + wheel pans. A press
-becomes a drag after 4 px. Double-click a model to select it and fly to it; double-click empty space
-to fly back to the chosen camera. Any press, a new wheel or swipe, or a touch
-stops a flight; the momentum of a swipe begun before the double-click does not.
+prop's light or the mesh point, else a point at the orbit centre's depth)
+stays under the cursor at any tilt and distance. A Ctrl-click never counts
+toward a double-click. The wheel zooms toward the pointer (10% a notch by
+default), Shift + wheel pans. A press becomes a drag after 4 px. Double-click
+a model to select it and fly to it.
+
+Double-click anything that is not a model to glide toward it, as street-level
+map viewers do: the house or another mesh, else the ground plane under the
+scene, in both looks (the plane the cinematic look draws; the xLights look
+draws none): just under the lowest light or mesh, out to where the cinematic
+fog ends, 14 times the scene's radius from its centre. The camera keeps its
+angles and ends with that spot at the centre of the view at half its distance
+from the eye; each double-click halves it again, down to 2% of the scene's
+radius (at least 10 units), and a spot nearer than that is only centred. When
+the camera that centres the spot would not see it (a wall in the way, the eye
+across or within a unit of the face clicked, as with a side wall seen at an
+angle, or the eye on or under the ground, as when a level camera glides to the
+ground), the eye moves halfway along its line of sight instead, and the spot
+keeps its place on screen. A Mesh Only (wireframe) mesh is not a surface: a
+double-click or press on it goes through to what is behind it. A prop's
+padded box (a model picked by its box rather than a light) behind the house,
+or around the eye after a glide, does not catch a double-click or a press. After a glide a drag that presses on empty space turns
+around the spot, until a pan, a zoom, another flight or a camera change.
+Double-click the sky (no mesh, and the ground behind the camera, above the
+horizon or past the fog) to fly back to the chosen camera. Every double-click
+off a model drops the pick. Any press, a new wheel or swipe, or a touch stops a
+flight; the momentum of a swipe begun before the double-click does not.
 
 Trackpad: a two-finger swipe orbits (sideways turns around the scene, up and
 down tilts, diagonals both), a quarter degree a pixel by default, around the
-prop under the pointer when the swipe starts, with the same tilt stop as a
-drag; pinch zooms toward the pointer, at a fifth of the fingers' spread by
+prop or mesh under the pointer when the swipe starts, else the spot of the
+last glide, with the same tilt stop as a drag; pinch zooms toward the pointer,
+at a fifth of the fingers' spread by
 default (Scene > Controls changes all four rates), Shift + two-finger
 swipe pans, and in Safari a two-finger twist turns the view. Click-drag works as
 a mouse drag, Ctrl-click-drag pans. Wheel events do not say which device sent them: a stream of them
@@ -343,6 +368,15 @@ Playback speed was checked on made-up data only (Chromium, 48 kHz context,
   a line-mode wheel event zoomed by 10% and then 20% a notch. The gesture
   rates themselves were checked against test doubles only
   (`test/camera.test.ts`), not with a real trackpad, mouse or touch screen.
+- Double-click glides in Chromium (Playwright, macOS), paused and silent, on a
+  Player built on a dev page with a made-up scene (one two-light prop, one wall
+  mesh, no song), calling the controller's double-click handler: a prop
+  double-click selected it; a wall double-click dropped the pick and landed
+  with the spot at the centre (within 0.0001 px) at half the distance (359
+  to 180), angles unchanged, focus on the spot; a ground double-click and
+  seven more halved 50, 25, 12 and then held at the 10-unit minimum, centred,
+  the eye 3.4 units above the ground; the sky flew back. Real mouse and
+  touch clicks, and a real show, were not tried.
 - In Chromium, with a generated 3 s song in a 5 s TailClock: the song's end
   hands over to the silent tail and stops at 5 s; `pause()` called on the
   audio element mid-song (as a media key would) pauses the clock within two
@@ -394,8 +428,12 @@ Not done or not checked:
 - Remaining model types: Candy Canes, Circle, Cube, Icicles, Matrix in low
   definition, MultiPoint, Sphere, Spinner, Star, Wreath, DMX and others; the
   Gridlines view object.
-- Picking ignores the house mesh: a light behind a wall can be picked through
-  it.
+- Picking a light ignores the house mesh: a light behind a wall can be
+  picked through it. A prop's padded box behind a wall, or around the eye,
+  is passed over.
+- A glide or drag press tests every mesh triangle whose 64-triangle run's
+  box the ray enters. A mesh exported with its triangles in no spatial order
+  costs about 23 ms a press at a million triangles.
 - No GPU timing in the viewer itself; `/dev/look.html` measures ms/frame per
   look.
 

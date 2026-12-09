@@ -36,13 +36,15 @@ import { parseTimingTracks } from '../core/timing.ts';
 import type { TimingTrack } from '../core/timing.ts';
 import { parseXml } from '../core/xml.ts';
 import type { MeshBatch } from './renderer.ts';
-import { Renderer } from './renderer.ts';
+import { GROUND_FOG_END, Renderer } from './renderer.ts';
 import { cameraChoices, OrbitController, projectionMatrix, viewMatrix } from './camera.ts';
 import type { WheelDevice } from './camera.ts';
 import { loadObjMaterials, meshBatch, parseObj } from './mesh.ts';
 import type { ObjMaterials } from './mesh.ts';
 import { Picker } from './pick.ts';
-import { CameraFlight, frameBox } from './flyto.ts';
+import type { PickViewport } from './pick.ts';
+import { SurfaceHits } from './surface.ts';
+import { CameraFlight, frameBox, glideMinDistance, routeDoubleClick } from './flyto.ts';
 import { decompressEmbedded, zstdBlockDecoder } from './zstd.ts';
 import type { Clock, SongTap } from './audio.ts';
 import { AudioClock, openSongTap, TailClock, TimerClock } from './audio.ts';
@@ -172,6 +174,8 @@ export class Player {
   private modelInfos: ModelInfo[] = [];
   private tracks: TimingTrack[] = [];
   private picker: Picker | null = null;
+  // The nearest a double-click glide comes to its spot (glideMinDistance).
+  private glideMin = glideMinDistance(0);
   private readonly flight: CameraFlight;
   // Whether the look's own notes (lookInfo) have been added to the report since
   // the last load or look change.
@@ -490,7 +494,11 @@ export class Player {
     this.modelInfos = modelInfo(s);
     this.selectedInfo = undefined;
     this.outlineDirty = true;
-    this.picker = new Picker(s.pixels);
+    // The renderer has the lights and meshes by now, so its ground is this show's.
+    const ground = this.rendererImpl.groundPlane();
+    const surfaces = new SurfaceHits(meshes, ground ? { y: ground.y, cx: ground.cx, cz: ground.cz, reach: ground.radius * GROUND_FOG_END } : null);
+    this.picker = new Picker(s.pixels, surfaces);
+    this.glideMin = glideMinDistance(ground ? ground.radius : 0);
     this.resize();
     const cams = startCameras(s.layout.cameras, this.modelInfos, { width: Math.max(1, this.canvas.width), height: Math.max(1, this.canvas.height) });
     this.cameraList = cams.list;
@@ -742,39 +750,54 @@ export class Player {
     this.update({ selectedModel: m });
   }
 
-  // The model drawn at a point of the canvas (client coordinates), or undefined.
-  // The Picker works in drawing-buffer pixels, the units of canvas.width and
-  // this.proj; its index is the index into show.models (and modelInfos).
+  // The model drawn at a point of the canvas (client coordinates), or undefined
+  // (Picker.pickFront: a prop's padded box behind the house, or around the
+  // eye, does not count). The Picker works in drawing-buffer pixels, the units
+  // of canvas.width and this.proj; its index is the index into show.models
+  // (and modelInfos).
   pick(clientX: number, clientY: number): string | undefined {
     const s = this.loadedShow;
     const pk = this.picker;
-    if (!s || !pk) return undefined;
-    const r = this.canvas.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) return undefined;
-    const kx = this.canvas.width / r.width;
-    const ky = this.canvas.height / r.height;
-    const i = pk.pick((clientX - r.left) * kx, (clientY - r.top) * ky, this.view, this.proj, {
-      width: this.canvas.width,
-      height: this.canvas.height,
-      pixelRatio: kx,
-    });
+    const at = this.bufferPoint(clientX, clientY);
+    if (!s || !pk || !at) return undefined;
+    const i = pk.pickFront(at.x, at.y, this.view, this.proj, at.vp);
     return i >= 0 ? s.models[i].name : undefined;
   }
 
-  // The world position of the light or prop drawn at a point of the canvas
-  // (client coordinates), or null: where a drag pivots and grabs.
-  private pointAt(clientX: number, clientY: number): Vec3 | null {
-    const pk = this.picker;
-    if (!this.loadedShow || !pk) return null;
+  // A client position as drawing-buffer pixels and the viewport the Picker
+  // works in, or null while the canvas has no size.
+  private bufferPoint(clientX: number, clientY: number): { x: number; y: number; vp: PickViewport } | null {
     const r = this.canvas.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return null;
     const kx = this.canvas.width / r.width;
     const ky = this.canvas.height / r.height;
-    return pk.pickPoint((clientX - r.left) * kx, (clientY - r.top) * ky, this.view, this.proj, {
-      width: this.canvas.width,
-      height: this.canvas.height,
-      pixelRatio: kx,
-    });
+    return { x: (clientX - r.left) * kx, y: (clientY - r.top) * ky, vp: { width: this.canvas.width, height: this.canvas.height, pixelRatio: kx } };
+  }
+
+  // The world position of the light, prop or mesh drawn at a point of the
+  // canvas (client coordinates), or null: where a drag pivots and grabs.
+  private pointAt(clientX: number, clientY: number): Vec3 | null {
+    const pk = this.picker;
+    const at = this.bufferPoint(clientX, clientY);
+    if (!this.loadedShow || !pk || !at) return null;
+    return pk.pickPoint(at.x, at.y, this.view, this.proj, at.vp);
+  }
+
+  // The point of the house, a mesh or the ground at a point of the canvas
+  // (client coordinates), or null for the sky: where a double-click glides.
+  private spotAt(clientX: number, clientY: number): Vec3 | null {
+    const pk = this.picker;
+    const at = this.bufferPoint(clientX, clientY);
+    if (!this.loadedShow || !pk || !at) return null;
+    const hit = pk.spotAt(at.x, at.y, this.view, this.proj, at.vp);
+    return hit ? hit.point : null;
+  }
+
+  // Glides toward a spot (src/web/flyto.ts glideCamera): centred at half the
+  // distance where nothing is in the way, else along the line of sight.
+  private glideTo(spot: Vec3): void {
+    const surfaces = this.picker?.surfaces;
+    this.flight.glideTo(spot, this.glideMin, surfaces ? (from, to, eye): boolean => surfaces.clear(from, to, eye) : undefined);
   }
 
   // Flies the camera to frame a model. A model with no lights has no box and
@@ -791,16 +814,18 @@ export class Player {
     return this.tracks;
   }
 
-  // A double-click on a model selects it and flies to it; on empty space it
-  // flies back to the chosen camera.
+  // A double-click on a model selects it and flies to it; on the house, a
+  // mesh or the ground it drops the pick and glides toward the spot; on the
+  // sky it flies back to the chosen camera (src/web/flyto.ts routeDoubleClick).
   private doubleClick(clientX: number, clientY: number): void {
-    const name = this.pick(clientX, clientY);
-    if (name !== undefined) {
-      this.select(name);
-      this.flyTo(name);
-    } else {
-      this.resetView();
-    }
+    routeDoubleClick(clientX, clientY, {
+      pickModel: (x, y) => this.pick(x, y),
+      spotAt: (x, y) => this.spotAt(x, y),
+      select: (name) => this.select(name),
+      flyTo: (name) => this.flyTo(name),
+      glideTo: (spot) => this.glideTo(spot),
+      resetView: () => this.resetView(),
+    });
   }
 
   private cameraChanged(): void {

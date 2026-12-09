@@ -454,11 +454,13 @@ interface TouchPoint {
 //   (tiltBy). A camera already past that, as a saved camera or a fly-to can
 //   leave it, is not snapped by a drag: it may move back toward the band, never
 //   further out. Saved cameras, flights and set() write angles as given.
-// - A rotate that starts on a light or prop turns around that world point,
-//   which keeps its screen position (orbitBy); on empty space it turns around
-//   the orbit centre. pointAt is asked once per press, per touch rotate start
-//   and per trackpad swipe stream, never per move. A Safari twist always
-//   turns around the orbit centre.
+// - A rotate that starts on a light, prop or mesh turns around that world
+//   point, which keeps its screen position (orbitBy); on empty space it turns
+//   around the orbit focus when there is one (setOrbitFocus: the spot a
+//   double-click glided to), else the orbit centre. pointAt is asked once per
+//   press, per touch rotate start and per trackpad swipe stream, never per
+//   move. A Safari twist always turns around the orbit centre. set(), a pan
+//   that moves, a pinch and a zoom drop the focus.
 // - Wheel (classifyWheel tells the devices apart): a mouse wheel zooms toward
 //   the pointer, 10% per notch by default; a trackpad two-finger swipe orbits; a pinch
 //   (ctrl + wheel in Chrome and Firefox, gesture events in Safari, two
@@ -479,8 +481,8 @@ export class OrbitController {
   onChange: (() => void) | null = null;
   // A left double-click or a double tap, in client coordinates.
   onDoubleClick: ((clientX: number, clientY: number) => void) | null = null;
-  // The world position of the light or prop drawn at a client position, or null
-  // for empty space. Set by the player from its Picker; null means every press
+  // The world position of the light, prop or mesh drawn at a client position,
+  // or null for empty space. Set by the player from its Picker; null means every press
   // is on empty space.
   pointAt: ((clientX: number, clientY: number) => Vec3 | null) | null = null;
 
@@ -489,6 +491,9 @@ export class OrbitController {
   // around (null: the orbit centre), both fixed when the press starts.
   private grab: Vec3 | null = null;
   private pivot: Vec3 | null = null;
+  // What a rotate on empty space turns around instead of the orbit centre
+  // (setOrbitFocus), or null.
+  private focus: Vec3 | null = null;
   private el: HTMLElement | null = null;
   private mode: DragMode = 'none';
   private pointerId = -1;
@@ -607,8 +612,19 @@ export class OrbitController {
   set(cam: LayoutCamera): void {
     this.interrupt();
     this.cam = cloneCamera(cam);
+    this.focus = null;
     this.killWheelStream();
     this.changed();
+  }
+
+  // The world point a rotate that presses on nothing turns around, in place
+  // of the orbit centre; null drops it. Moves nothing.
+  setOrbitFocus(point: Vec3 | null): void {
+    this.focus = point ? [point[0], point[1], point[2]] : null;
+  }
+
+  get orbitFocus(): Vec3 | null {
+    return this.focus ? [this.focus[0], this.focus[1], this.focus[2]] : null;
   }
 
   // One step of an animation: replaces the camera without interrupting. A
@@ -695,14 +711,22 @@ export class OrbitController {
 
   // Draws the grabbed point at a client position.
   private grabTo(clientX: number, clientY: number): void {
+    this.focus = null;
     const g = this.ndcAt(clientX, clientY);
     if (this.grab && g) grabPan(this.cam, this.grab, g.nx, g.ny, g.p0, g.p5);
   }
 
+  // What a rotate pressed at a client position turns around: the point
+  // pointAt finds there, else the orbit focus, else null (the orbit centre).
+  private rotatePivot(clientX: number, clientY: number): Vec3 | null {
+    const hit = this.pointAt ? this.pointAt(clientX, clientY) : null;
+    if (hit) return [hit[0], hit[1], hit[2]];
+    return this.focus ? [this.focus[0], this.focus[1], this.focus[2]] : null;
+  }
+
   // Starts a rotate at a client position: asks pointAt once.
   private startRotate(clientX: number, clientY: number): void {
-    const hit = this.pointAt ? this.pointAt(clientX, clientY) : null;
-    this.pivot = hit ? [hit[0], hit[1], hit[2]] : null;
+    this.pivot = this.rotatePivot(clientX, clientY);
   }
 
   private changed(): void {
@@ -907,8 +931,7 @@ export class OrbitController {
     if (dx === 0 && dy === 0) return false;
     if (!this.orbitPivotSet) {
       this.orbitPivotSet = true;
-      const hit = this.pointAt ? this.pointAt(clientX, clientY) : null;
-      this.orbitPivot = hit ? [hit[0], hit[1], hit[2]] : null;
+      this.orbitPivot = this.rotatePivot(clientX, clientY);
     }
     orbitBy(this.cam, dy / this.rate.orbitPxPerDegree, dx / this.rate.orbitPxPerDegree, this.orbitPivot);
     return true;
@@ -918,6 +941,7 @@ export class OrbitController {
   // when the position or the element's size is unknown.
   private zoomToward(k: number, clientX: number, clientY: number): void {
     if (!this.el) return;
+    this.focus = null;
     const g = this.ndcAt(clientX, clientY);
     if (!g) {
       zoomAt(this.cam, k, 0, 0, 1, 1);
@@ -930,6 +954,7 @@ export class OrbitController {
   private panPixelsBy(dxPx: number, dyPx: number): boolean {
     const el = this.el;
     if (!el) return false;
+    this.focus = null;
     const r = el.getBoundingClientRect();
     return panPixels(this.cam, dxPx, dyPx, r.width, r.height);
   }

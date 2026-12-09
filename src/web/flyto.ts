@@ -11,6 +11,15 @@
 // sets `zoom` so the box's larger projected side is FRAME_FILL of the shorter
 // viewport side.
 //
+// A glide (a double-click on the house, a mesh or the ground, moving toward
+// the spot clicked as a street-level map viewer does) keeps the angles and ends with the spot at the
+// centre of the screen at half the eye's distance to it, never nearer than a
+// minimum (glideDistance). When the camera that centres the spot would not see
+// it (a wall or the ground in between, or the eye under the ground), the eye
+// moves along its line of sight to the spot instead, which keeps the spot
+// where it is on screen. Until another flight, set(), a pan or a zoom, a drag
+// that presses on nothing turns around the spot (OrbitController.setOrbitFocus).
+//
 // The maths is pure and node-tested (test/flyto.test.ts). CameraFlight drives it
 // from the animation-frame time the caller passes in; it has no timers of its own.
 // No xLights behaviour is matched here: xLights has no fly-to.
@@ -100,6 +109,75 @@ export function lookPoint(cam: LayoutCamera): V3 {
 // pos + pan that puts world point c at the centre of the screen for rotation r.
 function panFor(r: Float64Array, c: V3): V3 {
   return [-(r[0] + r[3]) - c[0], -(r[1] + r[4]) - c[1], -(r[2] + r[5]) - c[2]];
+}
+
+// The world position of the eye: the point drawn at eye (0, 0, 0), which is
+// R^T (-1, -1, -D) - (pos + pan), D = distance * zoom.
+export function eyePosition(cam: LayoutCamera): V3 {
+  const r = cameraRotation(cam.angleX, cam.angleY, cam.angleZ);
+  const d = f32(cam.distance) * f32(cam.zoom);
+  const px = f32(f32(cam.posX) + f32(cam.panX));
+  const py = f32(f32(cam.posY) + f32(cam.panY));
+  const pz = f32(f32(cam.posZ) + f32(cam.panZ));
+  return [-(r[0] + r[3] + r[6] * d) - px, -(r[1] + r[4] + r[7] * d) - py, -(r[2] + r[5] + r[8] * d) - pz];
+}
+
+// cam with rotation r (its own angles) moved so the look point is `look` at
+// `depth` (> 0) in front of the eye. Depth goes into zoom, as frameBox does;
+// a camera at distance 0 (or in front of its pivot) takes it as distance.
+function cameraLookingAt(cam: LayoutCamera, r: Float64Array, look: V3, depth: number): LayoutCamera {
+  let distance = cam.distance;
+  let zoom: number;
+  if (f32(distance) < -1e-3) {
+    zoom = -depth / f32(distance);
+  } else {
+    distance = -depth;
+    zoom = 1;
+  }
+  const p = panFor(r, look);
+  return { ...cam, distance, zoom, panX: p[0] - f32(cam.posX), panY: p[1] - f32(cam.posY), panZ: p[2] - f32(cam.posZ) };
+}
+
+// The glide's nearest end, in world units: GLIDE_MIN_FRACTION of the scene's
+// radius across the ground, at least GLIDE_MIN_UNITS (ten times the near
+// plane, so the spot is never clipped).
+export const GLIDE_MIN_FRACTION = 0.02;
+export const GLIDE_MIN_UNITS = 10;
+
+export function glideMinDistance(sceneRadius: number): number {
+  return Math.max(GLIDE_MIN_UNITS, Number.isFinite(sceneRadius) ? sceneRadius * GLIDE_MIN_FRACTION : 0);
+}
+
+// The eye's distance to the spot after a glide from distance d: half of it,
+// but not under minDistance, and never further than d (a glide never backs off).
+export function glideDistance(d: number, minDistance: number): number {
+  return Math.max(d / 2, Math.min(d, minDistance));
+}
+
+// Whether an eye at `from` sees `to` with nothing in between and from the
+// side of `to`'s surface that `eye` (the camera the spot was picked from)
+// sees it from (SurfaceHits.clear).
+export type GlideClear = (from: V3, to: V3, eye: V3) => boolean;
+
+// The camera a double-click glide ends on (see the top of the file). Without
+// `clear` the spot is always centred. Pure.
+export function glideCamera(cam: LayoutCamera, spot: V3, minDistance: number, clear?: GlideClear): LayoutCamera {
+  const eye = eyePosition(cam);
+  const d = Math.hypot(spot[0] - eye[0], spot[1] - eye[1], spot[2] - eye[2]);
+  if (!(d > 0) || !Number.isFinite(d)) return { ...cam };
+  const nd = glideDistance(d, minDistance);
+  const r = cameraRotation(cam.angleX, cam.angleY, cam.angleZ);
+  const v: V3 = [-r[6], -r[7], -r[8]];
+  const centred: V3 = [spot[0] - v[0] * nd, spot[1] - v[1] * nd, spot[2] - v[2] * nd];
+  if (!clear || clear(centred, spot, eye)) return cameraLookingAt(cam, r, spot, nd);
+  // Along the line of sight: the eye moves toward the spot, the angles stay,
+  // so the spot keeps its place on screen; the look point keeps its share of
+  // the distance.
+  const k = nd / d;
+  const e: V3 = [spot[0] + (eye[0] - spot[0]) * k, spot[1] + (eye[1] - spot[1]) * k, spot[2] + (eye[2] - spot[2]) * k];
+  const depth0 = -(f32(cam.distance) * f32(cam.zoom));
+  const depth = depth0 > 0 ? depth0 * k : nd;
+  return cameraLookingAt(cam, r, [e[0] + v[0] * depth, e[1] + v[1] * depth, e[2] + v[2] * depth], depth);
 }
 
 // The angles to frame a box from: the camera's own unless that sees the box
@@ -309,10 +387,13 @@ export function interpolateCamera(a: LayoutCamera, b: LayoutCamera, t: number, o
 }
 
 // What CameraFlight needs from the camera controller (OrbitController).
+// setOrbitFocus, where the controller has it, is told the point a drag on
+// nothing turns around after the flight (null: the orbit centre).
 export interface FlightController {
   current(): LayoutCamera;
   setAnimated(cam: LayoutCamera): void;
   addInterruptListener(fn: () => void): () => void;
+  setOrbitFocus?(point: V3 | null): void;
   readonly busy: boolean;
 }
 
@@ -354,11 +435,20 @@ export class CameraFlight {
     this.start(cam);
   }
 
-  start(target: LayoutCamera): void {
+  // Glide toward a world point on a surface (glideCamera). The point becomes
+  // the controller's orbit focus at once, so a press that stops the glide
+  // early already turns around it.
+  glideTo(spot: V3, minDistance: number, clear?: GlideClear): void {
+    this.start(glideCamera(this.controller.current(), spot, minDistance, clear), spot);
+  }
+
+  // Every flight but a glide drops the orbit focus.
+  start(target: LayoutCamera, focus: V3 | null = null): void {
     this.from = this.controller.current();
     this.to = { ...target };
     this.seconds = flightSeconds(this.from, this.to);
     this.startMs = NaN;
+    if (this.controller.setOrbitFocus) this.controller.setOrbitFocus(focus ? [focus[0], focus[1], focus[2]] : null);
   }
 
   // Moves the camera for the animation-frame time nowMs (ms). Returns true when
@@ -392,4 +482,36 @@ export class CameraFlight {
     this.cancel();
     this.removeInterrupt();
   }
+}
+
+// What a double-click (or double tap) at client (x, y) needs from the player.
+export interface DoubleClickHost {
+  pickModel(x: number, y: number): string | undefined; // Picker.pickFront
+  spotAt(x: number, y: number): V3 | null; // Picker.spotAt: a mesh or the ground, null for the sky
+  select(name: string | undefined): void;
+  flyTo(name: string): void;
+  glideTo(spot: V3): void;
+  resetView(): void; // drops the pick and flies back to the chosen camera
+}
+
+export type DoubleClickAction = 'model' | 'glide' | 'back';
+
+// A double-click on a model selects it and flies to it. Anywhere else drops
+// the pick: on the house, a mesh or the ground it glides toward the spot, on
+// the sky it flies back to the chosen camera.
+export function routeDoubleClick(x: number, y: number, host: DoubleClickHost): DoubleClickAction {
+  const name = host.pickModel(x, y);
+  if (name !== undefined) {
+    host.select(name);
+    host.flyTo(name);
+    return 'model';
+  }
+  const spot = host.spotAt(x, y);
+  if (!spot) {
+    host.resetView();
+    return 'back';
+  }
+  host.select(undefined);
+  host.glideTo(spot);
+  return 'glide';
 }

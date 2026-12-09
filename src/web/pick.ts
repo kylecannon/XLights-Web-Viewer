@@ -23,6 +23,11 @@
 // top of the canvas, the units of canvas.width/height and of the projection the
 // player draws with.
 //
+// pickPoint and spotAt go on past the props to the meshes (house, lawn,
+// driveway) and, for spotAt, the ground plane (src/web/surface.ts).
+// pickFront (double-click, drag pivots) lets a mesh in front of a prop's
+// padded box win over the box.
+//
 // Cost: nothing runs per animation frame. A pick projects 8 box corners per
 // chunk, then projects (first pick after a camera change) and scans only the
 // lights of the chunks near the point, in preallocated typed arrays.
@@ -32,6 +37,7 @@
 
 import type { Mat4 } from '../core/math.ts';
 import { mat4Inverse, mat4Multiply } from '../core/math.ts';
+import type { SurfaceHits, SurfaceKind } from './surface.ts';
 
 // The lights the renderer draws (src/web/renderer.ts PixelBatch, src/core/show.ts ShowPixels).
 export interface PickLights {
@@ -228,8 +234,13 @@ export class Picker {
   private cacheW = -1;
   private cacheH = -1;
   private readonly ray = new Float64Array(6);
+  // The ray of the last surface test (pick's own is left as the box pass set it).
+  private readonly surfaceRay = new Float64Array(6);
+  // The meshes and the ground, or null for none.
+  readonly surfaces: SurfaceHits | null;
 
-  constructor(lights: PickLights) {
+  constructor(lights: PickLights, surfaces: SurfaceHits | null = null) {
+    this.surfaces = surfaces;
     const n = Math.floor(lights.positions.length / 3);
     this.lightCount = n;
     this.positions = lights.positions;
@@ -466,23 +477,60 @@ export class Picker {
     return this.pickBox(x, y, view, proj, vp);
   }
 
-  // The world position of what pick() would pick at (x, y): the light's own
+  // pick(), with the padded-box fallback kept to boxes in sight: a box the ray
+  // starts inside (the eye is in a large prop's box, as a glide can leave it)
+  // is passed over, and a box entered behind a mesh (a prop behind the house
+  // wall) yields to the mesh. Light hits are pick()'s. What a double-click
+  // selects and a drag pivots on.
+  pickFront(x: number, y: number, view: Mat4, proj: Mat4, vp: PickViewport): number {
+    const m = this.pick(x, y, view, proj, vp);
+    if (this.lastVia !== 'box') return m;
+    return this.pickBox(x, y, view, proj, vp, true);
+  }
+
+  // The world position of what pickFront() picks at (x, y): the light's own
   // position, or for the padded-box fallback the point of the ray where it
-  // enters the box. Null where pick() finds nothing. The same search as pick(),
-  // so a click on a prop and a pivot on that prop agree.
+  // enters the box. The same search as a double-click's, so a click on a prop
+  // and a pivot on that prop agree. Where it finds nothing, the nearest mesh
+  // point under (x, y); the ground plane is left out, so a press on the open
+  // yard or the sky still falls back to the orbit centre. Null for none.
   pickPoint(x: number, y: number, view: Mat4, proj: Mat4, vp: PickViewport): [number, number, number] | null {
-    if (this.pick(x, y, view, proj, vp) < 0) return null;
-    if (this.lastVia === 'box') {
+    if (this.pickFront(x, y, view, proj, vp) >= 0) {
+      if (this.lastVia !== 'box') {
+        const i = this.lastLight * 3;
+        return [this.positions[i], this.positions[i + 1], this.positions[i + 2]];
+      }
       const r = this.ray;
       const t = this.lastDepth;
-      // A ray that starts inside the padded box (the camera is inside a large
-      // prop's box) enters it at t = 0, on the near plane: no point to grab or
-      // orbit about, so the caller falls back to the orbit centre.
-      if (!(t > 0)) return null;
       return [r[0] + r[3] * t, r[1] + r[4] * t, r[2] + r[5] * t];
     }
-    const i = this.lastLight * 3;
-    return [this.positions[i], this.positions[i + 1], this.positions[i + 2]];
+    const hit = this.surfaceAt(x, y, view, proj, vp, false);
+    return hit ? hit.point : null;
+  }
+
+  // The point of a mesh or the ground plane under (x, y), nearest first, and
+  // which it is; props are not tested (pick() first). Null for the sky: no
+  // mesh, and the ground is behind the camera, above the horizon or beyond its
+  // reach. What a double-click glides to.
+  spotAt(x: number, y: number, view: Mat4, proj: Mat4, vp: PickViewport): { point: [number, number, number]; kind: SurfaceKind } | null {
+    return this.surfaceAt(x, y, view, proj, vp, true);
+  }
+
+  private surfaceAt(
+    x: number,
+    y: number,
+    view: Mat4,
+    proj: Mat4,
+    vp: PickViewport,
+    withGround: boolean,
+  ): { point: [number, number, number]; kind: SurfaceKind } | null {
+    const s = this.surfaces;
+    if (!s) return null;
+    const r = this.surfaceRay;
+    screenRay(x, y, vp.width, vp.height, view, proj, r);
+    const hit = s.ray(r[0], r[1], r[2], r[3], r[4], r[5], withGround);
+    if (!hit) return null;
+    return { point: [r[0] + r[3] * hit.t, r[1] + r[4] * hit.t, r[2] + r[5] * hit.t], kind: hit.kind };
   }
 
   private found(light: number, via: PickVia, dist: number, depth: number): number {
@@ -495,8 +543,9 @@ export class Picker {
 
   // port of src-ui-wx/layout/LayoutPanel.cpp:5283 LayoutPanel::FindNearestModel3D
   // (nearest HitTest3D entry wins). Equal entries (the ray starts inside both
-  // boxes) go to the smaller box.
-  private pickBox(x: number, y: number, view: Mat4, proj: Mat4, vp: PickViewport): number {
+  // boxes) go to the smaller box. With `front` (pickFront), boxes the ray
+  // starts inside are skipped and a mesh nearer than the winner's entry wins.
+  private pickBox(x: number, y: number, view: Mat4, proj: Mat4, vp: PickViewport, front = false): number {
     const r = this.ray;
     screenRay(x, y, vp.width, vp.height, view, proj, r);
     let best = -1;
@@ -506,7 +555,7 @@ export class Picker {
       const at = m * 3;
       if (!(this.boxMin[at] <= this.boxMax[at])) continue; // a model with no lights
       const t = rayBoxDistance(r[0], r[1], r[2], r[3], r[4], r[5], this.boxMin, this.boxMax, at);
-      if (t < 0) continue;
+      if (t < 0 || (front && !(t > 0))) continue;
       const vol = (this.boxMax[at] - this.boxMin[at]) * (this.boxMax[at + 1] - this.boxMin[at + 1]) * (this.boxMax[at + 2] - this.boxMin[at + 2]);
       if (t < bestT - 1e-6 || (Math.abs(t - bestT) <= 1e-6 && vol < bestVol)) {
         best = m;
@@ -514,6 +563,8 @@ export class Picker {
         bestVol = vol;
       }
     }
+    // The ray is unit length (screenRay), so the box and mesh distances compare.
+    if (front && best >= 0 && this.surfaces && this.surfaces.meshRay(r[0], r[1], r[2], r[3], r[4], r[5], bestT) > 0) best = -1;
     this.lastLight = -1;
     this.lastVia = best >= 0 ? 'box' : 'none';
     this.lastDistancePx = 0;
