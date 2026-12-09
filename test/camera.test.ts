@@ -34,6 +34,7 @@ import {
   DRAG_SLOP_PX,
   MAC_NOTCH_PX,
   NOTCH_ZOOM,
+  PINCH_GAIN,
   OrbitController,
   ORBIT_PX_PER_DEGREE,
   pinchZoom,
@@ -685,7 +686,7 @@ test('pinch as ctrl + wheel zooms toward the pointer, smoothly and multiplicativ
   el.rect = RECT;
   // Fingers apart (Chrome reports deltaY < 0): closer.
   el.fire('wheel', { deltaY: -10, ctrlKey: true, clientX: 200, clientY: 500, timeStamp: 1000 });
-  near(ctl.current().zoom, start.zoom * Math.exp(-0.1), 1e-6, 'pinch out');
+  near(ctl.current().zoom, start.zoom * Math.exp(-0.1 * PINCH_GAIN), 1e-6, 'pinch out, at PINCH_GAIN of the finger spread');
   assertStaysUnder(start, ctl.current(), 200, 500, 'pinch');
   el.fire('wheel', { deltaY: -2.5, ctrlKey: true, clientX: 200, clientY: 500, timeStamp: 1016 });
   el.fire('wheel', { deltaY: 12.5, ctrlKey: true, clientX: 200, clientY: 500, timeStamp: 1032 });
@@ -704,7 +705,7 @@ test('Safari gestures: pinch zooms toward the pointer once, twist turns angleY, 
   el.fire('gesturestart', { scale: 1, rotation: 0, clientX: 600, clientY: 200, timeStamp: 1000 });
   assert.equal(interrupts(), 1, 'a gesture stops a flight');
   el.fire('gesturechange', { scale: 2, rotation: 0, clientX: 600, clientY: 200, timeStamp: 1016 });
-  near(ctl.current().zoom, start.zoom / 2, 1e-6, 'fingers twice as far apart: half the zoom');
+  near(ctl.current().zoom, start.zoom / Math.pow(2, PINCH_GAIN), 1e-6, 'fingers twice as far apart: zoom divided by 2 to the PINCH_GAIN');
   assertStaysUnder(start, ctl.current(), 600, 200, 'gesture pinch');
   // Safari's ctrl + wheel for the same pinch is ignored.
   const z = ctl.current().zoom;
@@ -755,7 +756,7 @@ test('Safari gestures blocked by a held button resume from where the fingers are
   assert.equal(ctl.current().zoom, start.zoom, 'ignored while the button is held');
   el.fire('pointerup', { button: 2, clientX: 400, clientY: 300, timeStamp: 1020 });
   g('gesturechange', 3.03, 0, 1032);
-  near(ctl.current().zoom, start.zoom / 1.01, 1e-6, 'one percent, not threefold');
+  near(ctl.current().zoom, start.zoom / Math.pow(1.01, PINCH_GAIN), 1e-6, 'a 1% spread, not threefold');
   g('gestureend', 3.03, 0, 1048);
   // Twist: live at 10 degrees, then held through 90, then one more degree.
   g('gesturestart', 1, 0, 2000);

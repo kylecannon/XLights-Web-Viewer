@@ -369,6 +369,11 @@ export const NOTCH_ZOOM = 0.9;
 // A trackpad pinch (ctrl + wheel) zooms by e per this many pixels of deltaY,
 // smoothly and multiplicatively, so in and out by the same amount cancel.
 export const PINCH_PX_PER_E = 100;
+// How much of the fingers' own spread a pinch turns into zoom, for the
+// ctrl + wheel pinch and Safari's gesture scale alike: zoom changes by the
+// finger scale to this power. At 1 (the scene following the fingers) the
+// person found it "way too sensitive" on a Mac trackpad.
+export const PINCH_GAIN = 1 / 3;
 // Two-finger swipe orbit: degrees per CSS pixel of scroll delta.
 export const ORBIT_PX_PER_DEGREE = 4;
 // Mouse and touch drag orbit: degrees per CSS pixel.
@@ -899,7 +904,7 @@ export class OrbitController {
         // the same pinch would zoom twice.
         if (this.sawGesture) return;
         // Fingers apart: deltaY < 0, closer.
-        const x = Math.max(-0.7, Math.min(0.7, s.deltaY / PINCH_PX_PER_E));
+        const x = Math.max(-0.7, Math.min(0.7, s.deltaY / PINCH_PX_PER_E)) * PINCH_GAIN;
         this.zoomToward(Math.exp(x), e.clientX, e.clientY);
       }
     } else if (e.shiftKey) {
@@ -969,7 +974,7 @@ export class OrbitController {
       if (scale !== this.gestureScale) {
         const x = Number.isFinite(e.clientX) ? (e.clientX as number) : this.hoverX;
         const y = Number.isFinite(e.clientY) ? (e.clientY as number) : this.hoverY;
-        this.zoomToward(this.gestureScale / scale, x, y);
+        this.zoomToward(Math.pow(this.gestureScale / scale, PINCH_GAIN), x, y);
         moved = true;
       }
       this.gestureScale = scale;
