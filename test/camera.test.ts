@@ -24,13 +24,23 @@ import {
 } from '../src/web/camera.ts';
 import type { LayoutCamera } from '../src/core/layout.ts';
 import {
+  classifyWheel,
   DOUBLE_CLICK_MS,
   DOUBLE_CLICK_SLOP_PX,
   DOUBLE_TAP_SLOP_PX,
   DRAG_SLOP_PX,
+  MAC_NOTCH_PX,
+  NOTCH_ZOOM,
   OrbitController,
+  ORBIT_PX_PER_DEGREE,
   pinchZoom,
+  projectionMatrix,
+  viewMatrix,
+  WHEEL_STREAM_GAP_MS,
+  wheelNotches,
+  zoomAt,
 } from '../src/web/camera.ts';
+import { CameraFlight, FLY_SECONDS } from '../src/web/flyto.ts';
 
 type V3 = [number, number, number];
 
@@ -273,13 +283,35 @@ class FakeElement {
   releasePointerCapture(id: number): void {
     this.captured.delete(id);
   }
+  rect = { left: 50, top: 20, width: 800, height: 600 };
+  getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
+    return this.rect;
+  }
   count(): number {
     let n = 0;
     for (const s of this.listeners.values()) n += s.size;
     return n;
   }
+  prevented = 0;
   fire(type: string, init: Record<string, unknown>): void {
-    const e = { type, pointerId: 1, pointerType: 'mouse', button: 0, shiftKey: false, ctrlKey: false, clientX: 0, clientY: 0, timeStamp: 0, deltaX: 0, deltaY: 0, deltaMode: 0, preventDefault() {}, ...init };
+    const e = {
+      type,
+      pointerId: 1,
+      pointerType: 'mouse',
+      button: 0,
+      shiftKey: false,
+      ctrlKey: false,
+      clientX: 0,
+      clientY: 0,
+      timeStamp: 0,
+      deltaX: 0,
+      deltaY: 0,
+      deltaMode: 0,
+      preventDefault: () => {
+        this.prevented++;
+      },
+      ...init,
+    };
     for (const fn of this.listeners.get(type) ?? []) fn(e);
   }
 }
@@ -465,4 +497,436 @@ test('detach removes every listener and releases captured touches', () => {
   assert.equal(el.count(), 0);
   assert.equal(el.captured.size, 0);
   assert.equal(ctl.busy, false);
+});
+
+// ------------------------------------------------------------------ wheel and trackpad
+//
+// The sample events are typical shapes, not recordings: a continuous device
+// (trackpad) with wheelDelta = -3 * delta in Chrome and Safari (assumed),
+// Chrome's notched wheel with wheelDelta 120 per notch (MDN), a macOS mouse
+// notch of 4.000244140625 px times the acceleration (MapLibre), Firefox's
+// wheel in lines.
+
+const RECT = { left: 50, top: 20, width: 800, height: 600 };
+
+// Where a world point is drawn, in client coordinates, for the rig's element.
+function toClient(cam: LayoutCamera, p: V3): [number, number] {
+  const e = apply(viewMatrix(cam), p);
+  const c = apply(projectionMatrix(RECT.width, RECT.height), [e[0], e[1], e[2]]);
+  return [RECT.left + ((c[0] / c[3] + 1) / 2) * RECT.width, RECT.top + ((1 - c[1] / c[3]) / 2) * RECT.height];
+}
+
+// The world point under a client position at the depth of the orbit centre,
+// by inverting the view: eye (nx * -D / p0, ny * -D / p5, D), minus the
+// (1, 1, D) translate, through R^T, minus pos + pan.
+function underPointer(cam: LayoutCamera, x: number, y: number): V3 {
+  const proj = projectionMatrix(RECT.width, RECT.height);
+  const nx = ((x - RECT.left) / RECT.width) * 2 - 1;
+  const ny = 1 - ((y - RECT.top) / RECT.height) * 2;
+  const d = Math.fround(cam.distance) * Math.fround(cam.zoom);
+  const ex = (nx * -d) / proj[0] - 1;
+  const ey = (ny * -d) / proj[5] - 1;
+  const v = viewMatrix({ ...cam, posX: 0, posY: 0, posZ: 0, panX: 0, panY: 0, panZ: 0, distance: 0 });
+  return [
+    v[0] * ex + v[1] * ey - (cam.posX + cam.panX),
+    v[4] * ex + v[5] * ey - (cam.posY + cam.panY),
+    v[8] * ex + v[9] * ey - (cam.posZ + cam.panZ),
+  ];
+}
+
+function assertStaysUnder(before: LayoutCamera, after: LayoutCamera, x: number, y: number, what: string): void {
+  const p = underPointer(before, x, y);
+  const [bx, by] = toClient(before, p);
+  // viewMatrix rounds the camera fields to float32: a few millionths of a pixel.
+  near(bx, x, 1e-3, `${what}: inverse check x`);
+  near(by, y, 1e-3, `${what}: inverse check y`);
+  const [ax, ay] = toClient(after, p);
+  near(ax, x, 0.05, `${what}: x after`);
+  near(ay, y, 0.05, `${what}: y after`);
+}
+
+test('classifyWheel: typical mouse and trackpad events of Chrome, Safari and Firefox', () => {
+  const s = (over: Partial<Parameters<typeof classifyWheel>[0]>) => ({ deltaMode: 0, deltaX: 0, deltaY: 0, ...over });
+  // Mouse wheels.
+  assert.equal(classifyWheel(s({ deltaY: 100, wheelDeltaY: -120 })), 'mouse', 'Chrome, notched wheel');
+  assert.equal(classifyWheel(s({ deltaY: -200, wheelDeltaY: 240 })), 'mouse', 'Chrome, two notches');
+  assert.equal(classifyWheel(s({ deltaY: MAC_NOTCH_PX, wheelDeltaY: -12 })), 'mouse', 'Safari, one notch');
+  assert.equal(classifyWheel(s({ deltaY: -3 * MAC_NOTCH_PX, wheelDeltaY: 36 })), 'mouse', 'Safari, accelerated notch');
+  assert.equal(classifyWheel(s({ deltaX: MAC_NOTCH_PX, wheelDeltaX: -12 })), 'mouse', 'Safari, shift + wheel arrives as deltaX');
+  assert.equal(classifyWheel(s({ deltaMode: 1, deltaY: 3 })), 'mouse', 'Firefox, lines');
+  assert.equal(classifyWheel(s({ deltaMode: 2, deltaY: 1 })), 'mouse', 'pages');
+  assert.equal(classifyWheel(s({ deltaY: 57 })), 'mouse', 'pixels, no wheelDelta, notch-sized');
+  // Trackpads.
+  assert.equal(classifyWheel(s({ deltaX: -2, deltaY: 5, wheelDeltaX: 6, wheelDeltaY: -15 })), 'trackpad', 'Chrome, diagonal');
+  assert.equal(classifyWheel(s({ deltaY: 40, wheelDeltaY: -120 })), 'trackpad', 'Chrome, fast: -3 ratio wins over 120');
+  assert.equal(classifyWheel(s({ deltaY: 3, wheelDeltaY: -9 })), 'trackpad', 'Safari, vertical');
+  assert.equal(classifyWheel(s({ deltaX: -7, wheelDeltaX: 21 })), 'trackpad', 'Safari, horizontal');
+  assert.equal(classifyWheel(s({ deltaY: 1.5 })), 'trackpad', 'Firefox, small pixels');
+  assert.equal(classifyWheel(s({ deltaX: 30, deltaY: 50 })), 'trackpad', 'Firefox, both axes');
+  assert.equal(classifyWheel(s({ deltaY: -2.5 })), 'trackpad', 'a pinch (ctrl + wheel)');
+});
+
+test('wheelNotches: one notch is 1 in every browser shape; capped at 4', () => {
+  const s = (over: Partial<Parameters<typeof wheelNotches>[0]>) => ({ deltaMode: 0, deltaX: 0, deltaY: 0, ...over });
+  near(wheelNotches(s({ deltaY: 100, wheelDeltaY: -120 })), 1, 1e-12, 'Chrome');
+  near(wheelNotches(s({ deltaY: 3 * MAC_NOTCH_PX, wheelDeltaY: -120 })), 1, 1e-12, 'Chrome on macOS: the unaccelerated 120 counts');
+  near(wheelNotches(s({ deltaY: MAC_NOTCH_PX, wheelDeltaY: -12 })), 1, 1e-12, 'Safari');
+  near(wheelNotches(s({ deltaY: -3 * MAC_NOTCH_PX, wheelDeltaY: 36 })), -3, 1e-12, 'Safari, accelerated');
+  near(wheelNotches(s({ deltaY: 2 * MAC_NOTCH_PX, wheelDeltaY: -24 })), 2, 1e-12, 'Safari: wheelDelta -3 * delta is not 120 per notch');
+  near(wheelNotches(s({ deltaY: 40, wheelDeltaY: -120 })), 0.4, 1e-12, 'wheelDelta -3 * delta is accelerated, not a notch');
+  near(wheelNotches(s({ deltaMode: 1, deltaY: 3 })), 1, 1e-12, 'Firefox lines');
+  near(wheelNotches(s({ deltaY: 50 })), 0.5, 1e-12, 'plain pixels: 100 to a notch');
+  assert.equal(wheelNotches(s({ deltaY: 5000 })), 4);
+  assert.equal(wheelNotches(s({ deltaY: -30 * MAC_NOTCH_PX })), -4);
+  assert.equal(wheelNotches(s({ deltaX: 100 })), 0, 'a horizontal wheel does not zoom');
+});
+
+test('zoomAt keeps the point under the pointer at the orbit depth, and undoes itself', () => {
+  const proj = projectionMatrix(RECT.width, RECT.height);
+  const at = (x: number, y: number): [number, number] => [((x - RECT.left) / RECT.width) * 2 - 1, 1 - ((y - RECT.top) / RECT.height) * 2];
+  for (const start of [OBLIQUE, OVERHEAD, camera({ angleX: 20, angleY: 5, angleZ: 10, distance: -2000, posX: 30, panY: -40 })]) {
+    const cam = { ...start };
+    const [nx, ny] = at(700, 120);
+    zoomAt(cam, 0.8, nx, ny, proj[0], proj[5]);
+    near(cam.zoom, start.zoom * 0.8, 1e-6, 'zoom');
+    assertStaysUnder(start, cam, 700, 120, start.name);
+    zoomAt(cam, 1 / 0.8, nx, ny, proj[0], proj[5]);
+    near(cam.zoom, start.zoom, 1e-6, 'back');
+    near(cam.panX, start.panX, 1e-3, 'panX back');
+    near(cam.panY, start.panY, 1e-3, 'panY back');
+    near(cam.panZ, start.panZ, 1e-3, 'panZ back');
+  }
+  // At the centre nothing pans.
+  const c = { ...OBLIQUE };
+  zoomAt(c, 0.5, 0, 0, proj[0], proj[5]);
+  assert.deepEqual([c.panX, c.panY, c.panZ], [OBLIQUE.panX, OBLIQUE.panY, OBLIQUE.panZ]);
+});
+
+test('mouse wheel: 10% per notch toward the pointer; shift + wheel still pans', () => {
+  const start = { ...OBLIQUE };
+  const { el, ctl, changes } = rig(start);
+  el.rect = RECT;
+  // Chrome, one notch up (toward the screen): closer by 10%.
+  el.fire('wheel', { deltaY: -100, wheelDeltaY: 120, clientX: 650, clientY: 150, timeStamp: 1000 });
+  near(ctl.current().zoom, start.zoom * NOTCH_ZOOM, 1e-6, 'one notch in');
+  assert.deepEqual([ctl.current().angleX, ctl.current().angleY], [start.angleX, start.angleY], 'no orbit');
+  assertStaysUnder(start, ctl.current(), 650, 150, 'Chrome notch');
+  assert.equal(changes(), 1);
+  // Safari, one notch down, a new stream: back out.
+  const mid = ctl.current();
+  el.fire('wheel', { deltaY: MAC_NOTCH_PX, wheelDeltaY: -12, clientX: 300, clientY: 400, timeStamp: 2000 });
+  near(ctl.current().zoom, start.zoom, 1e-6, 'one notch out');
+  assertStaysUnder(mid, ctl.current(), 300, 400, 'Safari notch');
+  // Firefox, 3 lines down.
+  el.fire('wheel', { deltaMode: 1, deltaY: 3, clientX: 450, clientY: 320, timeStamp: 3000 });
+  near(ctl.current().zoom, start.zoom / NOTCH_ZOOM, 1e-6, 'Firefox notch out');
+
+  // Shift + wheel pans as before (xLights' shift-wheel): a 100 px Chrome
+  // notch is a 100 px pan along y.
+  const before = ctl.current();
+  el.fire('wheel', { deltaY: 100, wheelDeltaY: -120, shiftKey: true, timeStamp: 4000 });
+  const d = panDelta(before, 0, -100);
+  nearVec([ctl.current().panX - before.panX, ctl.current().panY - before.panY, ctl.current().panZ - before.panZ], d, 1e-3, 'shift pan');
+  assert.equal(ctl.current().zoom, before.zoom);
+});
+
+test('trackpad two-finger swipe orbits with the fingers, both axes, a quarter degree per pixel, latched', () => {
+  const { el, ctl, changes } = rig({ ...OBLIQUE }); // angleX 15, angleY 330
+  let t = 1000;
+  const swipe = (deltaX: number, deltaY: number): void => {
+    el.fire('wheel', { deltaX, deltaY, wheelDeltaX: -3 * deltaX, wheelDeltaY: -3 * deltaY, timeStamp: t });
+    t += 16;
+  };
+  // Fingers 40 px right: the browser reports deltaX -40 (scrolling follows the
+  // fingers with natural scrolling). Turns angleY the same way as a rightward
+  // mouse drag does.
+  swipe(-40, 0);
+  assert.equal(ctl.current().angleY, 340);
+  assert.equal(ctl.current().angleX, 15);
+  assert.equal(ORBIT_PX_PER_DEGREE, 4);
+  const drag = camera({ angleX: 15, angleY: 330 });
+  rotateDrag(drag, rotateReset(drag), 20, 0);
+  assert.ok(drag.angleY > 330, 'a rightward drag also raises angleY');
+  // Fingers 20 px down: tilt, as a downward drag.
+  swipe(0, -20);
+  assert.deepEqual([ctl.current().angleX, ctl.current().angleY], [20, 340]);
+  // A diagonal uses both deltas of the one event.
+  swipe(8, 12);
+  assert.deepEqual([ctl.current().angleX, ctl.current().angleY], [17, 338]);
+  // Under a degree is kept, not lost: three 1 px events do nothing, the fourth turns.
+  const n = changes();
+  swipe(-1, 0);
+  swipe(-1, 0);
+  swipe(-1, 0);
+  assert.equal(changes(), n);
+  swipe(-1, 0);
+  assert.equal(ctl.current().angleY, 339);
+  // A big flick wraps into 0..360 and stays whole degrees.
+  swipe(-2000, 0); // 500 degrees: 339 + 500 = 839 -> 119
+  assert.equal(ctl.current().angleY, 119);
+  for (let i = 0; i < 50; i++) swipe(-37, 23);
+  const a = ctl.current();
+  assert.ok(a.angleX >= 0 && a.angleX < 360 && Number.isInteger(a.angleX));
+  assert.ok(a.angleY >= 0 && a.angleY < 360 && Number.isInteger(a.angleY));
+  assert.equal(a.zoom, OBLIQUE.zoom, 'a swipe does not zoom');
+  // A drag afterwards starts from the swiped angles, without a jump.
+  el.fire('pointerdown', { clientX: 100, clientY: 100, timeStamp: t + 500 });
+  el.fire('pointermove', { clientX: 110, clientY: 100, timeStamp: t + 520 });
+  assert.equal(ctl.current().angleY, wrapAngle(a.angleY + 5));
+  assert.equal(ctl.current().angleX, a.angleX);
+  el.fire('pointerup', { clientX: 110, clientY: 100, timeStamp: t + 540 });
+});
+
+test('shift + two-finger swipe pans with the fingers on both axes', () => {
+  const start = { ...OBLIQUE };
+  const { el, ctl } = rig(start);
+  el.fire('wheel', { deltaX: -30, deltaY: 20, wheelDeltaX: 90, wheelDeltaY: -60, shiftKey: true, timeStamp: 1000 });
+  // Fingers moved 30 px right and 20 px up: a middle drag of (30, -20).
+  const d = panDelta(start, 30, -20);
+  const c = ctl.current();
+  nearVec([c.panX - start.panX, c.panY - start.panY, c.panZ - start.panZ], d, 1e-3, 'pan');
+  assert.deepEqual([c.angleX, c.angleY, c.zoom], [start.angleX, start.angleY, start.zoom]);
+});
+
+test('pinch as ctrl + wheel zooms toward the pointer, smoothly and multiplicatively', () => {
+  const start = { ...OBLIQUE };
+  const { el, ctl } = rig(start);
+  el.rect = RECT;
+  // Fingers apart (Chrome reports deltaY < 0): closer.
+  el.fire('wheel', { deltaY: -10, ctrlKey: true, clientX: 200, clientY: 500, timeStamp: 1000 });
+  near(ctl.current().zoom, start.zoom * Math.exp(-0.1), 1e-6, 'pinch out');
+  assertStaysUnder(start, ctl.current(), 200, 500, 'pinch');
+  el.fire('wheel', { deltaY: -2.5, ctrlKey: true, clientX: 200, clientY: 500, timeStamp: 1016 });
+  el.fire('wheel', { deltaY: 12.5, ctrlKey: true, clientX: 200, clientY: 500, timeStamp: 1032 });
+  near(ctl.current().zoom, start.zoom, 1e-6, 'in and out by the same amount cancel');
+  assert.deepEqual([ctl.current().angleX, ctl.current().angleY], [start.angleX, start.angleY], 'a pinch never orbits');
+  // Ctrl + a real mouse wheel is a 10% notch, not e^1.
+  el.fire('wheel', { deltaY: 100, wheelDeltaY: -120, ctrlKey: true, clientX: 200, clientY: 500, timeStamp: 3000 });
+  near(ctl.current().zoom, start.zoom / NOTCH_ZOOM, 1e-6, 'ctrl + notch');
+});
+
+test('Safari gestures: pinch zooms toward the pointer once, twist turns angleY, every gesture event is cancelled', () => {
+  const start = { ...OBLIQUE };
+  const { el, ctl, interrupts } = rig(start);
+  el.rect = RECT;
+  const p0 = el.prevented;
+  el.fire('gesturestart', { scale: 1, rotation: 0, clientX: 600, clientY: 200, timeStamp: 1000 });
+  assert.equal(interrupts(), 1, 'a gesture stops a flight');
+  el.fire('gesturechange', { scale: 2, rotation: 0, clientX: 600, clientY: 200, timeStamp: 1016 });
+  near(ctl.current().zoom, start.zoom / 2, 1e-6, 'fingers twice as far apart: half the zoom');
+  assertStaysUnder(start, ctl.current(), 600, 200, 'gesture pinch');
+  // Safari's ctrl + wheel for the same pinch is ignored.
+  const z = ctl.current().zoom;
+  el.fire('wheel', { deltaY: -8, ctrlKey: true, clientX: 600, clientY: 200, timeStamp: 1020 });
+  assert.equal(ctl.current().zoom, z, 'not zoomed twice');
+  el.fire('gesturechange', { scale: 1, rotation: 0, clientX: 600, clientY: 200, timeStamp: 1032 });
+  near(ctl.current().zoom, start.zoom, 1e-6, 'back to the start scale');
+  // A pinch's small twist does nothing; past the threshold it turns from
+  // where the fingers are, clockwise down in angleY.
+  el.fire('gesturechange', { scale: 1, rotation: 4, clientX: 600, clientY: 200, timeStamp: 1048 });
+  assert.equal(ctl.current().angleY, 330);
+  el.fire('gesturechange', { scale: 1, rotation: 10, clientX: 600, clientY: 200, timeStamp: 1064 });
+  assert.equal(ctl.current().angleY, 330, 'no jump when the twist starts');
+  el.fire('gesturechange', { scale: 1, rotation: 25.5, clientX: 600, clientY: 200, timeStamp: 1080 });
+  assert.equal(ctl.current().angleY, 315);
+  el.fire('gesturechange', { scale: 1, rotation: 5, clientX: 600, clientY: 200, timeStamp: 1096 });
+  assert.equal(ctl.current().angleY, 335, 'counter-clockwise turns back up');
+  assert.equal(ctl.current().angleX, 15, 'a twist does not tilt');
+  el.fire('gestureend', { scale: 1, rotation: 5, timeStamp: 1112 });
+  assert.equal(el.prevented - p0, 9, 'every gesture event and the wheel are cancelled');
+  // No position on the event: the last hover position is the pivot.
+  el.fire('pointermove', { clientX: 250, clientY: 450, timeStamp: 2000 });
+  el.fire('gesturestart', { scale: 1, rotation: 0, clientX: undefined, clientY: undefined, timeStamp: 2100 });
+  const before = ctl.current();
+  el.fire('gesturechange', { scale: 1.25, rotation: 0, clientX: undefined, clientY: undefined, timeStamp: 2116 });
+  assertStaysUnder(before, ctl.current(), 250, 450, 'gesture at the hover position');
+  // On a touch screen the fingers are touch pointers; their gestures are ignored.
+  const z2 = ctl.current().zoom;
+  el.fire('pointerdown', { pointerType: 'touch', pointerId: 5, clientX: 100, clientY: 100, timeStamp: 3000 });
+  el.fire('gesturechange', { scale: 3, rotation: 0, clientX: 100, clientY: 100, timeStamp: 3016 });
+  assert.equal(ctl.current().zoom, z2);
+  el.fire('pointerup', { pointerType: 'touch', pointerId: 5, clientX: 100, clientY: 100, timeStamp: 3032 });
+  ctl.detach();
+  assert.equal(el.count(), 0, 'gesture listeners removed too');
+});
+
+test('Safari gestures blocked by a held button resume from where the fingers are', () => {
+  const start = { ...OBLIQUE };
+  const { el, ctl } = rig(start);
+  el.rect = RECT;
+  const g = (type: string, scale: number, rotation: number, t: number): void =>
+    el.fire(type, { scale, rotation, clientX: 600, clientY: 200, timeStamp: t });
+  // Scale: the pinch goes on while a right-button pan is held; once it is
+  // released the next 1% spread is a 1% zoom, not a jump.
+  g('gesturestart', 1, 0, 1000);
+  el.fire('pointerdown', { button: 2, clientX: 400, clientY: 300, timeStamp: 1010 });
+  g('gesturechange', 3, 0, 1016);
+  assert.equal(ctl.current().zoom, start.zoom, 'ignored while the button is held');
+  el.fire('pointerup', { button: 2, clientX: 400, clientY: 300, timeStamp: 1020 });
+  g('gesturechange', 3.03, 0, 1032);
+  near(ctl.current().zoom, start.zoom / 1.01, 1e-6, 'one percent, not threefold');
+  g('gestureend', 3.03, 0, 1048);
+  // Twist: live at 10 degrees, then held through 90, then one more degree.
+  g('gesturestart', 1, 0, 2000);
+  g('gesturechange', 1, 10, 2016);
+  assert.equal(ctl.current().angleY, 330);
+  el.fire('pointerdown', { button: 2, clientX: 400, clientY: 300, timeStamp: 2020 });
+  g('gesturechange', 1, 90, 2032);
+  el.fire('pointerup', { button: 2, clientX: 400, clientY: 300, timeStamp: 2040 });
+  assert.equal(ctl.current().angleY, 330, 'ignored while the button is held');
+  g('gesturechange', 1, 91, 2048);
+  assert.equal(ctl.current().angleY, 329, 'one degree, not 81');
+  // A twist that passes the threshold while blocked starts from there too.
+  g('gesturestart', 1, 0, 3000);
+  el.fire('pointerdown', { button: 2, clientX: 400, clientY: 300, timeStamp: 3010 });
+  g('gesturechange', 1, 40, 3016);
+  el.fire('pointerup', { button: 2, clientX: 400, clientY: 300, timeStamp: 3020 });
+  g('gesturechange', 1, 42, 3032);
+  assert.equal(ctl.current().angleY, 329, 'the twist goes live here, without a jump');
+  g('gesturechange', 1, 44, 3048);
+  assert.equal(ctl.current().angleY, 327);
+});
+
+test('a wheel stream keeps its first classification; a gap starts a new one', () => {
+  const start = { ...OBLIQUE };
+  const { el, ctl } = rig(start);
+  // A Safari mouse notch, then in the same stream an event that alone would
+  // read as a trackpad (both axes): still a mouse, so it zooms and does not orbit.
+  el.fire('wheel', { deltaY: MAC_NOTCH_PX, wheelDeltaY: -12, timeStamp: 1000 });
+  el.fire('wheel', { deltaX: 2, deltaY: 3, timeStamp: 1000 + WHEEL_STREAM_GAP_MS - 10 });
+  assert.deepEqual([ctl.current().angleX, ctl.current().angleY], [start.angleX, start.angleY]);
+  assert.ok(ctl.current().zoom > start.zoom / NOTCH_ZOOM, 'the second event zoomed out a little more');
+  // After a gap the same event is a trackpad: it orbits (by under a degree,
+  // so add another).
+  const t = 1000 + 3 * WHEEL_STREAM_GAP_MS;
+  el.fire('wheel', { deltaX: -2, deltaY: 3, timeStamp: t });
+  el.fire('wheel', { deltaX: -2, deltaY: 0, timeStamp: t + 16 });
+  assert.equal(ctl.current().angleY, 331);
+});
+
+test('momentum: a wheel stream begun before a fly-to neither stops nor moves it; a new stream does', () => {
+  const start = { ...OBLIQUE };
+  const target = camera({ angleX: 40, angleY: 100, distance: -3000, zoom: 0.5, panX: 10, panY: 20, panZ: 30 });
+  const { el, ctl, interrupts } = rig(start);
+  const f = new CameraFlight(ctl);
+  ctl.onDoubleClick = () => f.start(target);
+  const swipe = (t: number): void => el.fire('wheel', { deltaX: -12, wheelDeltaX: 36, timeStamp: t });
+
+  // A swipe, then the fingers lift and momentum keeps coming every 16 ms.
+  for (let t = 1000; t <= 1064; t += 16) swipe(t);
+  assert.notEqual(ctl.current().angleY, start.angleY, 'the swipe orbited');
+  assert.equal(interrupts(), 1, 'only the stream start interrupts');
+  // A double-click (a trackpad click) in the middle of the momentum.
+  el.fire('pointerdown', { clientX: 400, clientY: 300, timeStamp: 1070 });
+  el.fire('pointerup', { clientX: 400, clientY: 300, timeStamp: 1075 });
+  swipe(1080);
+  swipe(1096);
+  el.fire('pointerdown', { clientX: 400, clientY: 300, timeStamp: 1100 });
+  el.fire('pointerup', { clientX: 400, clientY: 300, timeStamp: 1105 });
+  assert.ok(f.active, 'the double-click started the flight');
+  // Momentum before the flight's first frame: ignored.
+  const atStart = ctl.current();
+  swipe(1112);
+  assert.ok(f.active, 'momentum before the first frame does not stop it');
+  assert.deepEqual(ctl.current(), atStart, 'nor move the camera');
+  // Momentum between frames, all the way to landing.
+  let t = 1128;
+  for (let frame = 1120; frame <= 1120 + FLY_SECONDS * 1000 + 20; frame += 16) {
+    f.step(frame);
+    swipe(t);
+    t += 16;
+  }
+  assert.equal(f.active, false);
+  assert.deepEqual(ctl.current(), { ...target }, 'landed exactly on the target');
+  // Momentum after landing (same stream): still nothing.
+  swipe(t);
+  swipe(t + 16);
+  assert.deepEqual(ctl.current(), { ...target });
+  // A new swipe after a gap is the user again: it moves the camera.
+  const fresh = t + 16 + WHEEL_STREAM_GAP_MS + 50;
+  swipe(fresh);
+  assert.equal(ctl.current().angleY, wrapAngle(target.angleY + 3));
+
+  // A new stream during a flight stops it where it is.
+  f.start(start);
+  f.step(fresh + 1000);
+  f.step(fresh + 1100);
+  assert.ok(f.active);
+  swipe(fresh + 1100 + WHEEL_STREAM_GAP_MS + 50);
+  assert.equal(f.active, false, 'a new stream interrupts');
+
+  // A flight started without a press (the F key) during a stream: the stream
+  // does not stop it, and once it is under way the stream is ignored.
+  const s0 = fresh + 5000;
+  swipe(s0);
+  swipe(s0 + 16);
+  f.start(target);
+  swipe(s0 + 32);
+  assert.ok(f.active, 'not stopped by the stream that was already running');
+  f.step(s0 + 40);
+  const flying = ctl.current();
+  swipe(s0 + 48);
+  assert.deepEqual(ctl.current(), flying, 'and not moved by it');
+
+  // Ctrl pressed during killed momentum (a ctrl-click on a Mac) does not
+  // revive the stream: the flight goes on and nothing pinch-zooms.
+  const c0 = s0 + 5000;
+  swipe(c0);
+  el.fire('pointerdown', { clientX: 400, clientY: 300, timeStamp: c0 + 5 });
+  el.fire('pointerup', { clientX: 400, clientY: 300, timeStamp: c0 + 10 });
+  swipe(c0 + 16);
+  el.fire('pointerdown', { clientX: 400, clientY: 300, timeStamp: c0 + 20 });
+  el.fire('pointerup', { clientX: 400, clientY: 300, timeStamp: c0 + 25 });
+  f.step(c0 + 30);
+  assert.ok(f.active, 'the double-click started a flight');
+  const mid = ctl.current();
+  el.fire('wheel', { deltaX: -12, deltaY: 8, wheelDeltaX: 36, ctrlKey: true, timeStamp: c0 + 32 });
+  el.fire('wheel', { deltaX: -12, deltaY: 8, wheelDeltaX: 36, ctrlKey: true, timeStamp: c0 + 48 });
+  assert.ok(f.active, 'a ctrl flip in the same stream does not stop the flight');
+  assert.deepEqual(ctl.current(), mid, 'nor zoom or orbit');
+  // After a real gap a ctrl + wheel is a new stream: a pinch that stops it.
+  el.fire('wheel', { deltaY: 8, ctrlKey: true, timeStamp: c0 + 48 + WHEEL_STREAM_GAP_MS + 50 });
+  assert.equal(f.active, false, 'a pinch after a gap interrupts');
+  assert.notEqual(ctl.current().zoom, mid.zoom, 'and zooms');
+  f.dispose();
+});
+
+test('a press that starts no fly-to leaves a running wheel stream live', () => {
+  const start = { ...OBLIQUE };
+  const { el, ctl, doubles } = rig(start);
+  el.rect = RECT;
+  // A trackpad swipe every 16 ms: 12 px is 3 degrees of angleY per event.
+  const swipe = (t: number): void => el.fire('wheel', { deltaX: -12, wheelDeltaX: 36, timeStamp: t });
+  for (let t = 1000; t <= 1064; t += 16) swipe(t);
+  const a0 = ctl.current().angleY;
+  // A single click mid-stream: not a double-click, no flight.
+  el.fire('pointerdown', { clientX: 400, clientY: 300, timeStamp: 1070 });
+  el.fire('pointerup', { clientX: 400, clientY: 300, timeStamp: 1075 });
+  assert.equal(doubles.length, 0);
+  swipe(1080);
+  swipe(1096);
+  assert.equal(ctl.current().angleY, wrapAngle(a0 + 6), 'the swipe keeps orbiting after a click');
+  // A right-button press pans; the wheel waits while it is held and resumes after.
+  el.fire('pointerdown', { button: 2, clientX: 400, clientY: 300, timeStamp: 1100 });
+  swipe(1112);
+  assert.equal(ctl.current().angleY, wrapAngle(a0 + 6), 'not while the button is held');
+  el.fire('pointerup', { button: 2, clientX: 400, clientY: 300, timeStamp: 1120 });
+  swipe(1128);
+  assert.equal(ctl.current().angleY, wrapAngle(a0 + 9), 'resumes after the press');
+  // A touch tap mid-stream leaves it live too.
+  el.fire('pointerdown', { pointerType: 'touch', pointerId: 9, clientX: 100, clientY: 100, timeStamp: 1130 });
+  el.fire('pointerup', { pointerType: 'touch', pointerId: 9, clientX: 100, clientY: 100, timeStamp: 1135 });
+  swipe(1144);
+  assert.equal(ctl.current().angleY, wrapAngle(a0 + 12), 'resumes after a touch');
+
+  // A mouse wheel spun continuously keeps zooming across a click.
+  const z0 = ctl.current().zoom;
+  const notch = (t: number): void => el.fire('wheel', { deltaY: 100, wheelDeltaY: -120, clientX: 450, clientY: 320, timeStamp: t });
+  const m0 = 1144 + 3 * WHEEL_STREAM_GAP_MS;
+  notch(m0);
+  notch(m0 + 40);
+  el.fire('pointerdown', { clientX: 450, clientY: 320, timeStamp: m0 + 50 });
+  el.fire('pointerup', { clientX: 450, clientY: 320, timeStamp: m0 + 55 });
+  notch(m0 + 80);
+  near(ctl.current().zoom, z0 / Math.pow(NOTCH_ZOOM, 3), 1e-6, 'three notches, the one after the click included');
 });

@@ -1,6 +1,8 @@
 // The xLights 3D house-preview camera: view and projection matrices built the
 // way ModelPreview::StartDrawing builds them, and a mouse controller that moves
-// the camera the way ModelPreview's mouse handlers do.
+// the camera the way ModelPreview's mouse handlers do. Trackpad gestures (two
+// finger orbit, pinch to the pointer, Safari's twist) and the wheel's zoom to
+// the pointer are this viewer's own: xLights has none of them.
 //
 // Matrices are glm-style column-major Float64Arrays (see src/core/math.ts).
 // Camera fields are stored as C++ float in PreviewCamera, so they are rounded
@@ -194,6 +196,138 @@ export function pinchZoom(cam: LayoutCamera, prevDistance: number, distance: num
   zoomDelta(cam, prevDistance / distance - 1);
 }
 
+// Multiplies zoom by k (below 1 moves closer) and pans so that the point at the
+// orbit centre's depth under (nx, ny), in normalised device coordinates (-1..1,
+// y up), stays under it. p0 and p5 are projectionMatrix [0] and [5].
+//
+// The orbit centre sits at eye (0, 0, D), D = distance * zoom, and the point
+// under the pointer at that depth at eye (xe, ye, D), xe = nx * -D / p0. Scaling
+// D by k alone would move it to nx / k on screen; shifting the eye by
+// ((k - 1) xe, (k - 1) ye, 0), which is R^T of that in pos + pan, puts it back.
+// The (1, 1) translate of viewMatrix moves both alike and cancels. A camera at
+// or in front of its pivot (D >= 0) just zooms.
+export function zoomAt(cam: LayoutCamera, k: number, nx: number, ny: number, p0: number, p5: number): void {
+  if (!(k > 0) || k === 1) return;
+  const before = f32(cam.distance) * f32(cam.zoom);
+  cam.zoom = f32(f32(cam.zoom) * k);
+  const after = f32(cam.distance) * f32(cam.zoom);
+  if (!(before < 0) || !(p0 > 0) || !(p5 > 0)) return;
+  const s = after / before - 1;
+  const ex = (s * nx * -before) / p0;
+  const ey = (s * ny * -before) / p5;
+  // R's rows from the view matrix (column-major v[col * 4 + row]); R^T e is
+  // e.x * row0 + e.y * row1.
+  const v = viewMatrix({ ...cam, posX: 0, posY: 0, posZ: 0, panX: 0, panY: 0, panZ: 0, distance: 0 });
+  applyPan(cam, [ex * v[0] + ey * v[1], ex * v[4] + ey * v[5], ex * v[8] + ey * v[9]]);
+}
+
+// ------------------------------------------------------------------ wheel input
+//
+// A browser does not say whether a wheel event came from a mouse wheel or a
+// trackpad, and the two want different things: a notch is a zoom step, a
+// two-finger swipe is a drag. classifyWheel guesses from one event; the
+// controller asks it once per stream (events under WHEEL_STREAM_GAP_MS apart)
+// and keeps the answer, so a trackpad's momentum tail, which can look like
+// anything, stays a trackpad.
+
+export type WheelDevice = 'mouse' | 'trackpad';
+
+// The fields classifyWheel and wheelNotches read. wheelDeltaX/Y are the
+// non-standard (but Chrome, Safari and Edge) mousewheel deltas: 120 per notch,
+// positive for up/left, so the opposite sign of deltaX/Y.
+export interface WheelSample {
+  deltaMode: number;
+  deltaX: number;
+  deltaY: number;
+  wheelDeltaX?: number;
+  wheelDeltaY?: number;
+}
+
+// Wheel events closer together than this belong to one gesture stream, which
+// includes the momentum events macOS keeps sending after the fingers lift.
+export const WHEEL_STREAM_GAP_MS = 180;
+// A mouse notch on macOS is this many pixels, or a whole multiple of it with
+// the system's acceleration. MapLibre GL JS identifies a mouse wheel by the
+// same value in every browser (scroll_zoom.ts wheelZoomDelta); which browsers
+// send it was not checked here.
+export const MAC_NOTCH_PX = 4.000244140625;
+// A pixel delta this large on a stream's first event, with nothing else to go
+// on, is a wheel notch (Chrome on Windows sends 100, Firefox ~50); a trackpad
+// stream starts with a few pixels.
+const MOUSE_MIN_PX = 40;
+
+function multipleOf(value: number, step: number): boolean {
+  const n = Math.abs(value) / step;
+  return n >= 1 && Math.abs(n - Math.round(n)) < 1e-6;
+}
+
+// The guess, in order:
+// 1. deltaMode lines or pages: a wheel (trackpads always report pixels).
+// 2. a whole multiple of MAC_NOTCH_PX: a mouse on macOS.
+// 3. wheelDelta exactly -3 times delta: a continuous device (trackpad, Magic
+//    Mouse). MDN says Chrome on macOS reports a continuous device's
+//    wheelDelta from the accelerated amount, as Safari does; the factor of
+//    -3 is a widely used assumption, not checked against a source.
+// 4. wheelDelta a whole multiple of 120: a notched wheel (MDN: Chrome reports
+//    the unaccelerated 120 per notch for one).
+// 5. motion on both axes at once: a trackpad (a wheel turns one axis; a
+//    Shift + wheel on macOS arrives as deltaX alone, which is one axis).
+// 6. otherwise the size: MOUSE_MIN_PX and over is a notch.
+// The axis read is deltaY, or deltaX when deltaY is 0.
+export function classifyWheel(s: WheelSample): WheelDevice {
+  if (s.deltaMode !== 0) return 'mouse';
+  const useY = s.deltaY !== 0;
+  const d = useY ? s.deltaY : s.deltaX;
+  const wd = useY ? s.wheelDeltaY : s.wheelDeltaX;
+  if (d === 0) return 'trackpad';
+  if (multipleOf(d, MAC_NOTCH_PX)) return 'mouse';
+  if (typeof wd === 'number' && wd !== 0) {
+    if (wd === -3 * d) return 'trackpad';
+    if (multipleOf(wd, 120)) return 'mouse';
+  }
+  if (s.deltaX !== 0 && s.deltaY !== 0) return 'trackpad';
+  return Math.abs(d) >= MOUSE_MIN_PX ? 'mouse' : 'trackpad';
+}
+
+// How many notches a mouse wheel event is, positive for scrolling down (away
+// from the screen's top: zoom out), at most MAX_NOTCHES either way. Lines count
+// 3 to a notch, as wx does. A wheelDelta of 120 per notch is the unaccelerated
+// count and wins, except where it is just -3 * delta (an accelerated value that
+// happens to be a multiple of 120); then the MAC_NOTCH_PX multiple counts,
+// with the system's acceleration in it.
+export function wheelNotches(s: WheelSample): number {
+  const d = s.deltaY;
+  if (d === 0) return 0;
+  const wd = s.wheelDeltaY;
+  let n: number;
+  if (s.deltaMode === 1) n = d / 3;
+  else if (s.deltaMode === 2) n = d;
+  else if (typeof wd === 'number' && multipleOf(wd, 120) && Math.abs(wd + 3 * d) > 0.05) n = -wd / 120;
+  else if (multipleOf(d, MAC_NOTCH_PX)) n = d / MAC_NOTCH_PX;
+  else n = d / 100;
+  return Math.max(-MAX_NOTCHES, Math.min(MAX_NOTCHES, n));
+}
+const MAX_NOTCHES = 4;
+
+// One mouse notch zooms by 10%: zoom times 0.9 in, divided by 0.9 out.
+export const NOTCH_ZOOM = 0.9;
+// A trackpad pinch (ctrl + wheel) zooms by e per this many pixels of deltaY,
+// smoothly and multiplicatively, so in and out by the same amount cancel.
+export const PINCH_PX_PER_E = 100;
+// Two-finger swipe orbit: degrees per CSS pixel of scroll delta.
+export const ORBIT_PX_PER_DEGREE = 4;
+// A Safari twist turns the scene only once the fingers have turned this far.
+export const TWIST_START_DEGREES = 6;
+
+// The Safari (WebKit) gesture event: scale and rotation (degrees, clockwise
+// positive) are cumulative since gesturestart. Not in TypeScript's DOM types.
+interface GestureLikeEvent extends Event {
+  scale: number;
+  rotation: number;
+  clientX?: number;
+  clientY?: number;
+}
+
 // A press becomes a drag once the pointer has moved this far (CSS pixels) from
 // where it went down. Below it the press is a click: it does not move the
 // camera, so a double-click never also rotates it.
@@ -215,17 +349,28 @@ interface TouchPoint {
 // - left drag rotates (angleX from vertical motion, angleY from horizontal,
 //   half a degree per pixel, latched to whole degrees on release);
 // - middle drag pans (xLights), and so do right drag and shift + left drag;
-// - wheel zooms by 10% per notch; ctrl + wheel (a trackpad pinch in browsers)
-//   zooms by deltaY / 100, as xLights' trackpad path does;
-// - shift + wheel pans;
 // - touch: one finger rotates as a left drag does, two fingers pinch to zoom
 //   and move together to pan (as a middle drag does).
+// The wheel and trackpad are this viewer's own, as a Mac 3D viewer does them
+// (classifyWheel tells the devices apart):
+// - mouse wheel: zooms toward the point under the pointer, 10% per notch;
+//   shift + wheel pans;
+// - trackpad two-finger swipe: orbits, following the fingers (angleY from
+//   horizontal, angleX from vertical, ORBIT_PX_PER_DEGREE, whole-degree
+//   latching as the drag does); shift + swipe pans with the fingers;
+// - pinch (ctrl + wheel in Chrome and Firefox, gesture events in Safari):
+//   zooms toward the pointer; Safari's two-finger twist turns angleY.
 // A press that moves less than DRAG_SLOP_PX is a click and leaves the camera
 // alone. Two left clicks or two taps close together call onDoubleClick.
 //
 // Animation (src/web/flyto.ts CameraFlight) writes through setAnimated() and
-// listens with addInterruptListener(): any press, wheel or touch on the
-// element, and any set(), interrupts it.
+// listens with addInterruptListener(): any press, touch or Safari gesture on
+// the element, the first event of a wheel stream, and any set(), interrupt it.
+// A wheel stream that was already running when a double-click, set() or
+// setAnimated() happened is dead: its later events (macOS momentum after the
+// fingers lift) are swallowed until a gap ends it, so they neither stop a
+// fly-to nor move the camera once it lands. A press that starts no fly-to
+// leaves the stream running.
 export class OrbitController {
   onChange: (() => void) | null = null;
   // A left double-click or a double tap, in client coordinates.
@@ -256,6 +401,30 @@ export class OrbitController {
   private tapY = 0;
   private tapTouch = false;
 
+  // The current wheel stream: when its last event came, the ctrlKey it was
+  // started with, the device it was classified as (null until an event that
+  // moves), whether a double-click, set() or setAnimated() has killed it, and the
+  // orbit pixels not yet turned into a whole degree.
+  private wheelLast = -Infinity;
+  private wheelCtrl = false;
+  private wheelDevice: WheelDevice | null = null;
+  private wheelDead = false;
+  private orbitRestX = 0;
+  private orbitRestY = 0;
+
+  // Safari gestures: the last cumulative scale and rotation, the twist not
+  // yet a whole degree, and whether this browser has sent one (it then pinches
+  // through gestures, and its ctrl + wheel for the same pinch is ignored).
+  private gestureScale = 1;
+  private gestureRotation = 0;
+  private twistRest = 0;
+  private twistLive = false;
+  private sawGesture = false;
+  // The last pointer position over the element, for a gesture event that
+  // carries none.
+  private hoverX = NaN;
+  private hoverY = NaN;
+
   private readonly interruptListeners = new Set<() => void>();
 
   private readonly onPointerDown = (e: PointerEvent): void => this.pointerDown(e);
@@ -263,6 +432,9 @@ export class OrbitController {
   private readonly onPointerUp = (e: PointerEvent): void => this.pointerUp(e);
   private readonly onWheel = (e: WheelEvent): void => this.wheel(e);
   private readonly onContextMenu = (e: Event): void => e.preventDefault();
+  private readonly onGestureStart = (e: Event): void => this.gestureStart(e as GestureLikeEvent);
+  private readonly onGestureChange = (e: Event): void => this.gestureChange(e as GestureLikeEvent);
+  private readonly onGestureEnd = (e: Event): void => e.preventDefault();
 
   constructor(start: LayoutCamera) {
     this.cam = cloneCamera(start);
@@ -279,6 +451,9 @@ export class OrbitController {
     el.addEventListener('pointercancel', this.onPointerUp);
     el.addEventListener('wheel', this.onWheel, { passive: false });
     el.addEventListener('contextmenu', this.onContextMenu);
+    el.addEventListener('gesturestart', this.onGestureStart, { passive: false });
+    el.addEventListener('gesturechange', this.onGestureChange, { passive: false });
+    el.addEventListener('gestureend', this.onGestureEnd, { passive: false });
     if (!el.style.touchAction) el.style.touchAction = 'none';
   }
 
@@ -300,6 +475,12 @@ export class OrbitController {
     el.removeEventListener('pointercancel', this.onPointerUp);
     el.removeEventListener('wheel', this.onWheel);
     el.removeEventListener('contextmenu', this.onContextMenu);
+    el.removeEventListener('gesturestart', this.onGestureStart);
+    el.removeEventListener('gesturechange', this.onGestureChange);
+    el.removeEventListener('gestureend', this.onGestureEnd);
+    this.wheelLast = -Infinity;
+    this.wheelDevice = null;
+    this.killWheelStream();
     this.el = null;
   }
 
@@ -313,13 +494,17 @@ export class OrbitController {
     this.interrupt();
     this.cam = cloneCamera(cam);
     this.rot = rotateReset(this.cam);
+    this.killWheelStream();
     this.changed();
   }
 
-  // One step of an animation: replaces the camera without interrupting.
+  // One step of an animation: replaces the camera without interrupting. A
+  // wheel stream already running (momentum) is killed, so it cannot stop or
+  // move the animation.
   setAnimated(cam: LayoutCamera): void {
     this.cam = cloneCamera(cam);
     this.rot = rotateReset(this.cam);
+    this.killWheelStream();
     this.changed();
   }
 
@@ -341,6 +526,15 @@ export class OrbitController {
     for (const fn of this.interruptListeners) fn();
   }
 
+  // The rest of the current wheel stream is ignored, and the orbit and twist
+  // remainders are dropped (the angles they were relative to are gone).
+  private killWheelStream(): void {
+    this.wheelDead = true;
+    this.orbitRestX = 0;
+    this.orbitRestY = 0;
+    this.twistRest = 0;
+  }
+
   private changed(): void {
     if (this.onChange) this.onChange();
   }
@@ -351,6 +545,9 @@ export class OrbitController {
     const slop = touch ? DOUBLE_TAP_SLOP_PX : DOUBLE_CLICK_SLOP_PX;
     if (touch === this.tapTouch && time - this.tapTime <= DOUBLE_CLICK_MS && Math.hypot(x - this.tapX, y - this.tapY) <= slop) {
       this.tapTime = -Infinity; // a third click starts a new pair
+      // A double-click may start a fly-to, so momentum already coming must
+      // not stop or move it.
+      this.killWheelStream();
       if (this.onDoubleClick) this.onDoubleClick(x, y);
       return;
     }
@@ -383,6 +580,8 @@ export class OrbitController {
   }
 
   private pointerMove(e: PointerEvent): void {
+    this.hoverX = e.clientX;
+    this.hoverY = e.clientY;
     if (this.touches.has(e.pointerId)) {
       this.touchMove(e);
       return;
@@ -532,33 +731,179 @@ export class OrbitController {
     }
   }
 
-  // port of src-ui-wx/layout/ModelPreview.cpp:673 ModelPreview::mouseWheelMoved (3D)
-  // The browser cannot tell a trackpad from a mouse, so the trackpad-only
-  // branch (two-finger scroll rotates the camera) is not reproduced.
+  // ---------------------------------------------------------------- wheel and trackpad
+
+  // Whole degrees of turn (angleX from vertical, angleY from horizontal),
+  // through the drag's rotateDrag and latched at once, so the angles stay
+  // whole degrees, wrap once and a later drag starts from them without a jump.
+  // A fast flick can be more than a turn in one event; wrapAngle only wraps
+  // once, so whole turns are dropped first.
+  private turn(degX: number, degY: number): void {
+    rotateDrag(this.cam, this.rot, (degY % 360) * 2, (degX % 360) * 2);
+    rotateLatch(this.cam, this.rot);
+  }
+
+  // A two-finger swipe, as finger motion in CSS pixels. Sub-degree motion is
+  // kept for the next event. False when the angles did not change.
+  private orbit(dx: number, dy: number): boolean {
+    this.orbitRestX += dx;
+    this.orbitRestY += dy;
+    const degY = Math.trunc(this.orbitRestX / ORBIT_PX_PER_DEGREE);
+    const degX = Math.trunc(this.orbitRestY / ORBIT_PX_PER_DEGREE);
+    this.orbitRestX -= degY * ORBIT_PX_PER_DEGREE;
+    this.orbitRestY -= degX * ORBIT_PX_PER_DEGREE;
+    if (degX === 0 && degY === 0) return false;
+    this.turn(degX, degY);
+    return true;
+  }
+
+  // Zoom by k toward the point under (clientX, clientY); toward the centre
+  // when the position or the element's size is unknown.
+  private zoomToward(k: number, clientX: number, clientY: number): void {
+    const el = this.el;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0) || !(r.height > 0) || !Number.isFinite(clientX) || !Number.isFinite(clientY)) {
+      zoomAt(this.cam, k, 0, 0, 1, 1);
+      return;
+    }
+    const proj = projectionMatrix(r.width, r.height);
+    const nx = ((clientX - r.left) / r.width) * 2 - 1;
+    const ny = 1 - ((clientY - r.top) / r.height) * 2;
+    zoomAt(this.cam, k, nx, ny, proj[0], proj[5]);
+  }
+
   private wheel(e: WheelEvent): void {
     e.preventDefault();
+    const t = e.timeStamp;
+    // A gap, or the ctrl key changing (a pinch after a swipe), starts a new
+    // stream: it is classified afresh and stops an animation. A dead stream
+    // only ends at a gap: ctrl pressed during momentum (a ctrl-click on a Mac)
+    // must not revive it and stop the fly-to it was killed for. The cost is
+    // that a pinch begun with no pause after killed momentum waits for one.
+    const gap = !(t - this.wheelLast <= WHEEL_STREAM_GAP_MS);
+    if (gap || (!this.wheelDead && e.ctrlKey !== this.wheelCtrl)) {
+      this.wheelCtrl = e.ctrlKey;
+      this.wheelDevice = null;
+      this.wheelDead = false;
+      this.orbitRestX = 0;
+      this.orbitRestY = 0;
+      this.interrupt();
+    }
+    this.wheelLast = t;
+    if (this.wheelDead) return;
     if (this.mode === 'pan') return; // m_wheel_down: xLights ignores the wheel while panning
-    this.interrupt();
-    const horizontal = e.deltaY === 0 && e.deltaX !== 0;
-    const rotation = horizontal ? wheelRotation(e, 'x') : wheelRotation(e, 'y');
-    if (rotation === 0) return;
-    if (e.shiftKey && !e.ctrlKey) {
-      let newX = horizontal ? -rotation : 0;
-      let newY = horizontal ? 0 : rotation;
-      if (Math.abs(rotation) >= WX_WHEEL_DELTA) {
-        newX /= 4;
-        newY /= 4;
+    // deltaMode is read before the deltas: MDN warns that some browsers change
+    // the deltas' units by whether the page has read deltaMode.
+    const legacy = e as WheelEvent & { wheelDeltaX?: number; wheelDeltaY?: number };
+    const s: WheelSample = { deltaMode: e.deltaMode, deltaX: e.deltaX, deltaY: e.deltaY, wheelDeltaX: legacy.wheelDeltaX, wheelDeltaY: legacy.wheelDeltaY };
+    if (s.deltaX === 0 && s.deltaY === 0) return;
+    if (!this.wheelDevice) this.wheelDevice = classifyWheel(s);
+    const mouse = this.wheelDevice === 'mouse';
+    if (e.ctrlKey) {
+      if (mouse) {
+        this.zoomToward(Math.pow(NOTCH_ZOOM, -wheelNotches(s)), e.clientX, e.clientY);
+      } else {
+        // Safari pinches through gesture events; a ctrl + wheel it sends for
+        // the same pinch would zoom twice.
+        if (this.sawGesture) return;
+        // Fingers apart: deltaY < 0, closer.
+        const x = Math.max(-0.7, Math.min(0.7, s.deltaY / PINCH_PX_PER_E));
+        this.zoomToward(Math.exp(x), e.clientX, e.clientY);
       }
-      applyPan(this.cam, panDelta(this.cam, newX, newY));
-    } else if (e.ctrlKey) {
-      zoomDelta(this.cam, -rotation / 100);
+    } else if (e.shiftKey) {
+      if (mouse) {
+        // port of src-ui-wx/layout/ModelPreview.cpp:673 ModelPreview::mouseWheelMoved (3D, shift)
+        const horizontal = e.deltaY === 0 && e.deltaX !== 0;
+        const rotation = horizontal ? wheelRotation(e, 'x') : wheelRotation(e, 'y');
+        if (rotation === 0) return;
+        let newX = horizontal ? -rotation : 0;
+        let newY = horizontal ? 0 : rotation;
+        if (Math.abs(rotation) >= WX_WHEEL_DELTA) {
+          newX /= 4;
+          newY /= 4;
+        }
+        applyPan(this.cam, panDelta(this.cam, newX, newY));
+      } else {
+        // The browser reports scroll, the opposite of the fingers' motion
+        // (natural scrolling moves the page with them); pan follows the
+        // fingers as a middle drag follows the mouse.
+        applyPan(this.cam, panDelta(this.cam, -s.deltaX, -s.deltaY));
+      }
+    } else if (mouse) {
+      const n = wheelNotches(s);
+      if (n === 0) return;
+      this.zoomToward(Math.pow(NOTCH_ZOOM, -n), e.clientX, e.clientY);
     } else {
-      // xLights: a mouse notch is +-0.1. Browsers deliver trackpad and smooth
-      // mice as many small events, so the step scales with the delta and a full
-      // notch (~100 px or 120 wx units) still gives 0.1.
-      const step = Math.max(-1, Math.min(1, rotation / 100));
-      zoomDelta(this.cam, -0.1 * step);
+      // Not while a mouse drag or a touch is rotating the same angles.
+      if (this.mode !== 'none' || this.touches.size > 0) return;
+      if (!this.orbit(-s.deltaX, -s.deltaY)) return;
     }
     this.changed();
+  }
+
+  // ---------------------------------------------------------------- Safari gestures
+  //
+  // Safari on a Mac sends gesturestart / gesturechange / gestureend for a
+  // trackpad pinch or twist. Each is cancelled so the page does not zoom. On a
+  // touch screen (iPad) the same fingers also arrive as touch pointers, which
+  // the touch code above handles, so gestures are ignored while a touch is
+  // down.
+
+  private gestureStart(e: GestureLikeEvent): void {
+    e.preventDefault();
+    this.sawGesture = true;
+    this.gestureScale = 1;
+    this.gestureRotation = 0;
+    this.twistLive = false;
+    this.twistRest = 0;
+    if (!this.el || this.touches.size > 0) return;
+    this.interrupt();
+  }
+
+  private gestureChange(e: GestureLikeEvent): void {
+    e.preventDefault();
+    if (!this.el) return;
+    const scale = e.scale;
+    const rotation = e.rotation;
+    if (this.mode !== 'none' || this.touches.size > 0) {
+      // Blocked by a held button or a touch: keep up with the fingers, so the
+      // gesture resumes from where they are instead of jumping by everything
+      // that happened meanwhile.
+      if (scale > 0 && Number.isFinite(scale)) this.gestureScale = scale;
+      if (this.twistLive && Number.isFinite(rotation)) this.gestureRotation = rotation;
+      return;
+    }
+    let moved = false;
+    if (scale > 0 && Number.isFinite(scale)) {
+      if (scale !== this.gestureScale) {
+        const x = Number.isFinite(e.clientX) ? (e.clientX as number) : this.hoverX;
+        const y = Number.isFinite(e.clientY) ? (e.clientY as number) : this.hoverY;
+        this.zoomToward(this.gestureScale / scale, x, y);
+        moved = true;
+      }
+      this.gestureScale = scale;
+    }
+    if (Number.isFinite(rotation)) {
+      // A pinch always twists a little; the twist only turns the scene once it
+      // passes TWIST_START_DEGREES, and then from where it is, so it does not jump.
+      if (!this.twistLive && Math.abs(rotation) >= TWIST_START_DEGREES) {
+        this.twistLive = true;
+        this.gestureRotation = rotation;
+      }
+      if (this.twistLive) {
+        // Clockwise fingers (rotation up) turn the scene clockwise as seen
+        // from above, which is angleY down.
+        this.twistRest -= rotation - this.gestureRotation;
+        this.gestureRotation = rotation;
+        const deg = Math.trunc(this.twistRest);
+        if (deg !== 0) {
+          this.twistRest -= deg;
+          this.turn(0, deg);
+          moved = true;
+        }
+      }
+    }
+    if (moved) this.changed();
   }
 }

@@ -341,6 +341,10 @@ class FakeCanvas {
   releasePointerCapture(id: number): void {
     this.captured.delete(id);
   }
+  // The wheel zooms toward the pointer, which needs the element's box.
+  getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
+    return { left: 0, top: 0, width: 800, height: 600 };
+  }
   fire(type: string, init: Record<string, unknown>): void {
     const e = { type, pointerId: 1, pointerType: 'mouse', button: 0, shiftKey: false, ctrlKey: false, clientX: 0, clientY: 0, timeStamp: 0, deltaX: 0, deltaY: 0, deltaMode: 0, preventDefault() {}, ...init };
     for (const fn of this.listeners.get(type) ?? []) fn(e);
