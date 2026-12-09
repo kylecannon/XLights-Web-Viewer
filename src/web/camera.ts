@@ -898,7 +898,11 @@ export class OrbitController {
     if (!this.wheelDevice) this.wheelDevice = classifyWheel(s);
     const mouse = this.wheelDevice === 'mouse';
     if (e.ctrlKey) {
-      if (mouse) {
+      // A pixel-mode ctrl + wheel is a pinch, whatever the stream was classed
+      // as: on a Mac, ctrl + a mouse wheel goes to the system's screen zoom,
+      // and a pinch whose first event looked like a notch zoomed 10% an event,
+      // where PINCH_GAIN never reached it. Line or page mode is a real wheel.
+      if (mouse && s.deltaMode !== 0) {
         this.zoomToward(Math.pow(NOTCH_ZOOM, -wheelNotches(s)), e.clientX, e.clientY);
       } else {
         // Safari pinches through gesture events; a ctrl + wheel it sends for

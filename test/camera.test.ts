@@ -692,9 +692,15 @@ test('pinch as ctrl + wheel zooms toward the pointer, smoothly and multiplicativ
   el.fire('wheel', { deltaY: 12.5, ctrlKey: true, clientX: 200, clientY: 500, timeStamp: 1032 });
   near(ctl.current().zoom, start.zoom, 1e-6, 'in and out by the same amount cancel');
   assert.deepEqual([ctl.current().angleX, ctl.current().angleY], [start.angleX, start.angleY], 'a pinch never orbits');
-  // Ctrl + a real mouse wheel is a 10% notch, not e^1.
+  // A pixel-mode ctrl + wheel that looks like a notch is still a pinch, at
+  // PINCH_GAIN (clamped to 0.7 e a event), never a 10% step.
+  const z0 = ctl.current().zoom;
   el.fire('wheel', { deltaY: 100, wheelDeltaY: -120, ctrlKey: true, clientX: 200, clientY: 500, timeStamp: 3000 });
-  near(ctl.current().zoom, start.zoom / NOTCH_ZOOM, 1e-6, 'ctrl + notch');
+  near(ctl.current().zoom, z0 * Math.exp(0.7 * PINCH_GAIN), 1e-6, 'notch-like ctrl + wheel is a pinch');
+  // Ctrl + a line-mode wheel (a real wheel, as Firefox reports it) is a 10% notch.
+  const z1 = ctl.current().zoom;
+  el.fire('wheel', { deltaMode: 1, deltaY: 3, ctrlKey: true, clientX: 200, clientY: 500, timeStamp: 4000 });
+  near(ctl.current().zoom, z1 / NOTCH_ZOOM, 1e-6, 'ctrl + line-mode notch');
 });
 
 test('Safari gestures: pinch zooms toward the pointer once, twist turns angleY, every gesture event is cancelled', () => {

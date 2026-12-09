@@ -11,6 +11,7 @@
 //               and .xsq came from, its song, its meshes and its problems
 //   catalogue() the open folder's sequence count and song matches
 
+import { startInputLog } from './dev/input-log.ts';
 import { Player } from './player.ts';
 import { browserSceneStore, loadScene, saveScene, SCENE_STORAGE_KEY } from './scene.ts';
 import { mountApp } from './ui/mount.tsx';
@@ -35,6 +36,12 @@ try {
   throw err;
 }
 const player = created;
+
+// ?debug=input: a readout of raw wheel and gesture events and the zoom each
+// one made, for tuning trackpad input on the person's own device.
+if (new URLSearchParams(location.search).get('debug') === 'input') {
+  startInputLog(() => player.camera.current().zoom);
+}
 
 // The Scene panel's settings last from visit to visit in this browser, and a
 // change in one tab reaches the others (the storage event), so a tab never
