@@ -22,12 +22,12 @@
 //   plays on (or starts) from the buffer at 1x, and the picture with it. The
 //   WAV is kept until the next load.
 //
-// 1x went back to the buffer source after recordings of one show put the
-// sound 25 to 30 ms further behind the picture with the element at 1x than
-// before speeds came in. That was not reproduced on made-up data (dev/sync.html
-// and click-track recordings put the element at 1x within a few ms of the
-// buffer source), so the cause is not settled; the buffer source is the path
-// that was measured good.
+// 1x plays from the buffer source because the element at 1x put the sound
+// about 45 ms further behind the picture on a real show (three recordings
+// each: 96 to 107 ms with the element, 57 to 59 ms with the buffer source,
+// the same as before speeds came in). Made-up data does not show it
+// (dev/sync.html and click-track recordings put the element at 1x within a
+// few ms of the buffer source); why is not known.
 //
 // A speed change while playing hands over between the two without a gap.
 // To the element: the buffer plays on at 1x and the line with it, while the

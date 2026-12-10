@@ -119,11 +119,13 @@ element's `currentTime` when the two drift more than 8 ms of song apart. A
 song with more than two channels is folded to stereo in the WAV as the
 speakers fold it at 1x (quad and 5.1; other layouts keep the first two).
 
-1x went back to the buffer source after recordings of one show measured
-sound 72 and 85 ms after picture with the element at 1x, against 39, 43 and
-67 ms before speeds were added. On made-up data the element at 1x was not
-late (see below), so what caused that difference is not settled, and the show
-has not been recorded again with this change.
+1x went back to the buffer source because the element at 1x put the sound
+late on a real show. Three 42 s recordings of each build, taken in turn on
+the same show and passage, measured sound after picture at 96, 107 and
+105 ms with the element at 1x, 58, 57 and 57 ms before speeds were added,
+and 59, 58 and 57 ms with the buffer source back. On made-up data the
+element at 1x was not late (see below), so the click track does not show
+this; the show does.
 
 A speed change while playing hands over between the two with no gap and no
 hold. To another speed: the buffer and the picture carry on at 1x while the
@@ -467,8 +469,8 @@ Not done or not checked:
   quad and 5.1 fold was checked on numbers only (`test/wav.test.ts`).
 - The song-position jump at a hand-over (12 to 49 ms of song, above) is not
   corrected. Each figure is one run averaged over four clicks.
-- The show whose recordings started this has not been recorded again with
-  1x on the buffer source.
+- Why the element at 1x is late on a real show but not on the made-up click
+  track is not known.
 
 - Light positions follow xLights' geometry code and are tested against channel
   tiling (every model's nodes cover its channels once, with no gap). They have
