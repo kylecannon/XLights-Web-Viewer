@@ -7,7 +7,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from '
 import type { TimingMark } from '../../core/timing.ts';
 import { msOf, sectionIndexAt } from '../../core/timing.ts';
 import type { Look, ModelInfo, PlayerState } from '../types.ts';
-import { DEFAULT_SCENE, SCENE_CONTROLS, SCENE_SWITCHES, sameScene } from '../scene.ts';
+import { DEFAULT_SCENE, SCENE_CONTROLS, SCENE_SWITCHES, TIME_OF_DAY, sameScene } from '../scene.ts';
 import { browserStore } from '../stored.ts';
 import type { SceneSettings } from '../scene.ts';
 import { CONTROL_SLIDERS, DEFAULT_CONTROLS, sameControls } from '../controls.ts';
@@ -736,6 +736,72 @@ function SliderRow({
   );
 }
 
+// The time of day: a slider with Night, Dusk and Day marked under it, each
+// mark a button that moves the slider there.
+function TimeOfDayRow({
+  value,
+  inputRef,
+  onChange,
+  onReset,
+}: {
+  value: number;
+  inputRef: RefObject<HTMLInputElement | null>;
+  onChange(v: number): void;
+  onReset(): void;
+}) {
+  const c = TIME_OF_DAY;
+  const id = `scene-${c.key}`;
+  const text = c.format(value);
+  return (
+    <li className="scene-row">
+      <div className="scene-head">
+        <label className="scene-label" htmlFor={id}>
+          {c.label}
+        </label>
+        <output className="scene-value" htmlFor={id}>
+          {text}
+        </output>
+      </div>
+      <input
+        ref={inputRef}
+        id={id}
+        className="scene-range"
+        type="range"
+        min={c.min}
+        max={c.max}
+        step={c.step}
+        value={value}
+        list={`${id}-marks`}
+        aria-valuetext={text}
+        aria-describedby={`${id}-hint`}
+        onChange={(e) => onChange(Number(e.currentTarget.value))}
+        onDoubleClick={onReset}
+      />
+      <datalist id={`${id}-marks`}>
+        {c.marks.map((m) => (
+          <option key={m.value} value={m.value} label={m.label} />
+        ))}
+      </datalist>
+      <div className="scene-marks">
+        {c.marks.map((m) => (
+          <button
+            key={m.value}
+            type="button"
+            className="scene-mark"
+            aria-pressed={Math.abs(value - m.value) < 1e-6}
+            onClick={() => onChange(m.value)}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+      <p className="scene-hint" id={`${id}-hint`}>
+        {c.hint}
+      </p>
+    </li>
+  );
+}
+
 // The gesture speeds, for both looks, with their own Reset.
 function ControlsSection({
   controls,
@@ -806,7 +872,10 @@ function SceneDrawer({
   onLook(look: Look): void;
   onClose(): void;
 }) {
-  const isDefault = sameScene(scene, DEFAULT_SCENE);
+  // Reset sits under the night settings and resets those: the time of day
+  // stays where it is.
+  const nightDefaults: SceneSettings = { ...DEFAULT_SCENE, timeOfDay: scene.timeOfDay };
+  const isDefault = sameScene(scene, nightDefaults);
   const firstSlider = useRef<HTMLInputElement>(null);
   const controlsRef = useRef<HTMLElement>(null);
   // Opened from the shortcut sheet: Controls at the top of the drawer, with
@@ -839,6 +908,15 @@ function SceneDrawer({
         </div>
       )}
       <ul className="scene-list">
+        <TimeOfDayRow
+          value={scene.timeOfDay}
+          inputRef={firstSlider}
+          onChange={(v) => onScene({ timeOfDay: v })}
+          onReset={() => onScene({ timeOfDay: DEFAULT_SCENE.timeOfDay })}
+        />
+      </ul>
+      <p className="drawer-note scene-night-note">The settings below tune the night; toward Day they give way to daylight.</p>
+      <ul className="scene-list">
         {SCENE_SWITCHES.map((c) => {
           const id = `scene-${c.key}`;
           const on = scene[c.key];
@@ -867,7 +945,7 @@ function SceneDrawer({
             </li>
           );
         })}
-        {SCENE_CONTROLS.map((c, i) => (
+        {SCENE_CONTROLS.map((c) => (
           <SliderRow
             key={c.key}
             id={`scene-${c.key}`}
@@ -878,7 +956,6 @@ function SceneDrawer({
             max={c.max}
             step={c.step}
             position={scene[c.key]}
-            inputRef={i === 0 ? firstSlider : undefined}
             onPosition={(p) => onScene({ [c.key]: p })}
             onReset={() => onScene({ [c.key]: DEFAULT_SCENE[c.key] })}
           />
@@ -892,7 +969,7 @@ function SceneDrawer({
           className="btn"
           aria-disabled={isDefault}
           onClick={() => {
-            if (!isDefault) onScene(DEFAULT_SCENE);
+            if (!isDefault) onScene(nightDefaults);
           }}
         >
           Reset look to defaults

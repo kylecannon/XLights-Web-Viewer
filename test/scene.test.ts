@@ -1,7 +1,7 @@
 // The Scene panel's settings (src/web/scene.ts): clamping, saving and loading.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanScene, DEFAULT_SCENE, loadScene, SCENE_CONTROLS, SCENE_STORAGE_KEY, SCENE_SWITCHES, sameScene, saveScene } from '../src/web/scene.ts';
+import { cleanScene, DEFAULT_SCENE, loadScene, SCENE_CONTROLS, SCENE_STORAGE_KEY, SCENE_SWITCHES, sameScene, saveScene, TIME_OF_DAY } from '../src/web/scene.ts';
 import type { SettingsStore } from '../src/web/stored.ts';
 import { DEFAULT_CINEMATIC } from '../src/web/render/cinematic.ts';
 
@@ -138,4 +138,57 @@ test('the loaded defaults are a copy, never the frozen defaults', () => {
   const s = loadScene(new MapStore());
   s.exposure = 2;
   assert.equal(DEFAULT_SCENE.exposure, DEFAULT_CINEMATIC.exposure);
+});
+
+test('Time of day starts at Night and marks Night, Dusk and Day', () => {
+  assert.equal(DEFAULT_SCENE.timeOfDay, 0);
+  assert.equal(TIME_OF_DAY.min, 0);
+  assert.equal(TIME_OF_DAY.max, 1);
+  assert.deepEqual(
+    TIME_OF_DAY.marks.map((m) => [m.value, m.label]),
+    [[0, 'Night'], [0.5, 'Dusk'], [1, 'Day']],
+  );
+  // every mark is a slider position
+  for (const m of TIME_OF_DAY.marks) assert.ok(Math.abs(Math.round(m.value / TIME_OF_DAY.step) * TIME_OF_DAY.step - m.value) < 1e-9);
+  assert.equal(TIME_OF_DAY.format(0), 'Night');
+  assert.equal(TIME_OF_DAY.format(0.5), 'Dusk');
+  assert.equal(TIME_OF_DAY.format(1), 'Day');
+  assert.equal(TIME_OF_DAY.format(0.25), 'Night to dusk');
+  assert.equal(TIME_OF_DAY.format(0.75), 'Dusk to day');
+  assert.ok(!SCENE_CONTROLS.some((c) => (c.key as string) === 'timeOfDay'), 'not one of the night sliders');
+});
+
+test('cleanScene clamps the time of day to 0..1 and keeps the base for anything else', () => {
+  assert.equal(cleanScene({ timeOfDay: 2 }).timeOfDay, 1);
+  assert.equal(cleanScene({ timeOfDay: -1 }).timeOfDay, 0);
+  assert.equal(cleanScene({ timeOfDay: 0.5 }).timeOfDay, 0.5);
+  for (const v of ['0.5', null, Number.NaN, Number.POSITIVE_INFINITY, true]) assert.equal(cleanScene({ timeOfDay: v }).timeOfDay, 0, String(v));
+  assert.equal(cleanScene({ exposure: 2 }, { ...DEFAULT_SCENE, timeOfDay: 0.75 }).timeOfDay, 0.75);
+});
+
+test('a time of day alone is saved and survives a reload; Night clears the saved copy', () => {
+  const store = new MapStore();
+  const dusk = { ...DEFAULT_SCENE, timeOfDay: 0.5 };
+  assert.ok(!sameScene(dusk, DEFAULT_SCENE), 'dusk is not the defaults');
+  saveScene(store, dusk);
+  assert.ok(store.map.has(SCENE_STORAGE_KEY));
+  const back = loadScene(store);
+  assert.equal(back.timeOfDay, 0.5);
+  assert.ok(sameScene(back, dusk));
+  saveScene(store, { ...back, timeOfDay: 0 });
+  assert.ok(!store.map.has(SCENE_STORAGE_KEY));
+});
+
+test('a Scene saved before Time of day existed loads at Night with its own settings', () => {
+  const store = new MapStore();
+  const old: Record<string, number | boolean> = {};
+  for (const c of SCENE_CONTROLS) old[c.key] = DEFAULT_SCENE[c.key];
+  for (const c of SCENE_SWITCHES) old[c.key] = DEFAULT_SCENE[c.key];
+  old.haloGain = 0.9;
+  old.controllerBrightness = false;
+  store.setItem(SCENE_STORAGE_KEY, JSON.stringify(old));
+  const s = loadScene(store);
+  assert.equal(s.timeOfDay, 0);
+  assert.equal(s.haloGain, 0.9);
+  assert.equal(s.controllerBrightness, false);
 });

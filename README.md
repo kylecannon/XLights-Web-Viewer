@@ -192,9 +192,27 @@ xLights pixel size across, at full brightness, so dense props such as
 snowflakes stay readable from a distance; at 0 bulbs keep their physical size
 and spread their light when enlarged to one pixel. The settings apply
 to every sequence and are kept in this browser's local storage
-(`xlwv.scene.v1`), shared by its open tabs; Reset, or every slider back at its
-default, removes the saved copy. Double-click a slider to reset it alone. The
-xLights look has no settings.
+(`xlwv.scene.v1`), shared by its open tabs; every slider back at its default,
+Time of day at Night included, removes the saved copy. Reset brings back the
+defaults of the sliders and switch under Time of day and leaves Time of day
+where it is. Double-click a slider to reset it alone. The xLights look has no
+settings.
+
+Time of day, the slider at the top of the Scene drawer, runs from Night
+through Dusk to Day, with a mark under each that moves it there. It starts at
+Night, which draws exactly the picture the viewer drew before the slider
+existed. The other sliders tune the night end only; moving toward Day blends
+them toward fixed daylight values (`src/web/render/daylight.ts`). At Dusk the
+sky is a warm gradient, a low sun warms the front of the house and the lights
+still glow with their halos and spill. At Day the sky is blue and a sun 40°
+up lights the house and the yard by each face's angle to it. The sun stands
+behind and to the left of the camera the show opens on (its first saved 3D
+camera) and stays there in the world while the camera moves. House light,
+exposure and glow move to daylight values. Lit bulbs keep their coloured
+cores while their halos and the light they spill on the house fade out, and
+unlit bulbs are pale plastic. Nothing casts a shadow yet. Time of day is kept with
+the other settings in `xlwv.scene.v1` as `timeOfDay` (0 Night, 0.5 Dusk,
+1 Day); a copy saved before it existed loads at Night.
 
 Use controller brightness, a switch at the top of the Scene drawer and on by
 default, lights each prop the way its controller drives it. A controller
@@ -453,6 +471,17 @@ Playback speed was checked on made-up data only (Chromium, 48 kHz context,
   undone and the time does not move. That was checked when 1x also played
   through the element; since 1x went back to the buffer source those cases
   are covered at other speeds by stand-in tests only (`test/clock.test.ts`).
+- Time of day in Chromium (Playwright, macOS), paused and silent, on a real
+  show with a textured house at its first saved camera: at Night the
+  1400x860 page was identical, pixel for pixel, to the same frame drawn
+  before the slider existed; Dusk and Day were looked at by eye. The slider
+  started at Night, the Dusk and Day marks moved it, Day survived a reload,
+  Reset at Day put the exposure back and kept Day, and Night cleared the
+  saved copy. The house shader's sun term was run in WebGL on a wall with
+  ScaleX 5 and gave N·L 0.60, the value the inverse transpose gives. The
+  blend and the sun's place for opening cameras at angleY 0, 5, 30, 90, 180
+  and 325 are tested in `test/daylight.test.ts`, the saved value in
+  `test/scene.test.ts`.
 
 Not done or not checked:
 
@@ -476,6 +505,12 @@ Not done or not checked:
   tiling (every model's nodes cover its channels once, with no gap). They have
   not been compared pixel for pixel with an xLights screenshot.
 - The cinematic look is this viewer's own night rendering, not xLights'.
+- By day nothing casts a shadow. The sun follows only the opening camera's
+  heading, so a layout whose first saved camera looks at the back of the
+  house is lit from the back.
+- Time of day was not tried without `EXT_color_buffer_float`. There the HDR
+  target is RGBA8, and by day sunlit walls brighter than 1.0 clip to one flat
+  colour before tonemapping.
 - Controller brightness and gamma were checked on made-up layouts and on
   `/dev/look.html` and `/dev/ui.html` only, not on a real show. Not modelled:
   what a controller keeps when xLights uploads nothing for it (without

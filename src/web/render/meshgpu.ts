@@ -336,25 +336,42 @@ uniform mat4 u_viewModel;
 out vec3 v_world;
 out vec3 v_nWorld;
 out vec3 v_nView;
+out vec3 v_eye;
+out vec3 v_nSun;
+out vec3 v_nSunView;
 out vec2 v_uv;
+// The cofactor matrix: the inverse transpose times the determinant, so it
+// carries normals right under a mesh's non-uniform ScaleX/Y/Z and never
+// divides. v_nWorld and v_nView keep the plain matrix: the night look was
+// tuned with them, and the sun alone uses these.
+mat3 cofactor(mat3 m) {
+  return mat3(cross(m[1], m[2]), cross(m[2], m[0]), cross(m[0], m[1]));
+}
 void main() {
   gl_Position = u_mvp * vec4(a_pos, 1.0);
   v_world = (u_model * vec4(a_pos, 1.0)).xyz;
+  v_eye = (u_viewModel * vec4(a_pos, 1.0)).xyz;
   v_nWorld = (u_model * vec4(a_normal, 0.0)).xyz;
   v_nView = (u_viewModel * vec4(a_normal, 0.0)).xyz;
+  v_nSun = cofactor(mat3(u_model)) * a_normal;
+  v_nSunView = cofactor(mat3(u_viewModel)) * a_normal;
   v_uv = a_uv;
 }`;
 
 // Night shading: the faithful light (a lamp at the camera, 25% ambient) scaled
 // down to a dim, cool ambient, plus the show's own light: up to 32 clusters of
 // lights, each a soft point source of the summed linear colour of its lights.
-// Textures and colours are sRGB and are linearised here. Far geometry fades to
-// the horizon colour.
+// By dusk and day a sun adds directional light (N.L, the face turned toward the
+// camera, so a mesh with flipped normals still lights). Textures and colours
+// are sRGB and are linearised here. Far geometry fades to the horizon colour.
 const CINEMATIC_FS = `#version 300 es
 precision highp float;
 in vec3 v_world;
 in vec3 v_nWorld;
 in vec3 v_nView;
+in vec3 v_eye;
+in vec3 v_nSun;
+in vec3 v_nSunView;
 in vec2 v_uv;
 uniform vec4 u_color;
 uniform bool u_textured;
@@ -367,8 +384,15 @@ uniform vec4 u_lightCol[${MAX_SHADING_LIGHTS}];   // linear rgb flux
 uniform float u_lightGain;
 uniform vec3 u_fogColor;
 uniform vec4 u_fog;                // centre xz, start, end
+uniform vec3 u_sunDir;             // toward the sun, world, unit
+uniform vec3 u_sunColor;           // linear; zero at night
 out vec4 o_color;
 ${GLSL_SRGB}
+// How much of the sun reaches this point: all of it, until a shadow map is
+// looked up here.
+float sunVisibility(vec3 world) {
+  return 1.0;
+}
 void main() {
   vec4 base = u_textured ? texture(u_tex, v_uv) : u_color;
   vec3 albedo = srgbToLinear(base.rgb);
@@ -386,6 +410,12 @@ void main() {
     spill += u_lightCol[i].rgb * wrap / (d2 + r0 * r0);
   }
   light += spill * u_lightGain;
+  if (u_sunColor != vec3(0.0)) {
+    // A zero normal (a mesh scaled flat) gets no sun rather than a NaN.
+    vec3 ns = v_nSun * inversesqrt(max(dot(v_nSun, v_nSun), 1e-30));
+    if (dot(v_nSunView, v_eye) > 0.0) ns = -ns;
+    light += u_sunColor * (max(dot(ns, u_sunDir), 0.0) * sunVisibility(v_world));
+  }
   vec3 c = albedo * light * u_brightness;
   float f = smoothstep(u_fog.z, u_fog.w, distance(v_world.xz, u_fog.xy));
   c = mix(c, u_fogColor, f);
@@ -394,7 +424,7 @@ void main() {
 
 const CINEMATIC_UNIFORMS = [
   'u_mvp', 'u_model', 'u_viewModel', 'u_color', 'u_textured', 'u_tex', 'u_brightness', 'u_ambient', 'u_nLights',
-  'u_lightPos', 'u_lightCol', 'u_lightGain', 'u_fogColor', 'u_fog',
+  'u_lightPos', 'u_lightCol', 'u_lightGain', 'u_fogColor', 'u_fog', 'u_sunDir', 'u_sunColor',
 ];
 
 export interface CinematicShading {
@@ -405,6 +435,8 @@ export interface CinematicShading {
   lightGain: number;
   fogColor: [number, number, number];
   fog: [number, number, number, number];
+  sunDir: [number, number, number]; // toward the sun, world, unit
+  sunColour: [number, number, number]; // linear; zero at night
 }
 
 export class CinematicMeshProgram {
@@ -434,6 +466,8 @@ export class CinematicMeshProgram {
     gl.uniform1f(u.u_lightGain, s.lightGain);
     gl.uniform3f(u.u_fogColor, s.fogColor[0], s.fogColor[1], s.fogColor[2]);
     gl.uniform4f(u.u_fog, s.fog[0], s.fog[1], s.fog[2], s.fog[3]);
+    gl.uniform3f(u.u_sunDir, s.sunDir[0], s.sunDir[1], s.sunDir[2]);
+    gl.uniform3f(u.u_sunColor, s.sunColour[0], s.sunColour[1], s.sunColour[2]);
   }
 
   // Draws the opaque groups (pass 'solid', depth writes) or the translucent ones

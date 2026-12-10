@@ -985,6 +985,32 @@ html.xlwv-idle * {
   color: var(--faint);
 }
 
+.scene-marks {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 6px;
+}
+
+.scene-mark {
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.scene-mark:hover,
+.scene-mark[aria-pressed='true'] {
+  color: var(--filament);
+}
+
+.scene-night-note {
+  margin-top: 10px;
+}
+
 .scene-switch {
   position: relative;
   flex: none;

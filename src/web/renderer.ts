@@ -27,6 +27,7 @@ import { link } from './render/gl.ts';
 import { FaithfulMeshProgram, meshWorldBox, releaseMesh, uploadMesh } from './render/meshgpu.ts';
 import type { MeshBatch, MeshGpu } from './render/meshgpu.ts';
 import { Cinematic, DEFAULT_CINEMATIC } from './render/cinematic.ts';
+import { atTimeOfDay, sunColour, sunDirection } from './render/daylight.ts';
 import type { CinematicOptions } from './render/cinematic.ts';
 import { bulbRadii, buildClusters, clusterColours } from './render/bulbs.ts';
 import type { LightClusters, OutputLookup } from './render/bulbs.ts';
@@ -213,7 +214,12 @@ export class Renderer implements LookRenderer {
   private spacing = 4;
   private lightBox: { min: [number, number, number]; max: [number, number, number] } | null = null;
   private meshBoxes: ({ min: [number, number, number]; max: [number, number, number] } | null)[] = [];
+  // The options as set (the night settings and the time of day), and what a
+  // frame is drawn with: those blended to the time of day (daylight.ts).
   private cinematicOptions: CinematicOptions = { ...DEFAULT_CINEMATIC };
+  private drawnOptions: CinematicOptions = atTimeOfDay(this.cinematicOptions);
+  // angleY of the camera the show opened on; the sun stands behind-left of it.
+  private sunHeading = 0;
   private readonly shading: CinematicShading = {
     ambient: [0, 0, 0],
     lightCount: 0,
@@ -222,6 +228,8 @@ export class Renderer implements LookRenderer {
     lightGain: 0,
     fogColor: [0, 0, 0],
     fog: [0, 0, 0, 0],
+    sunDir: [0, 1, 0],
+    sunColour: [0, 0, 0],
   };
   readonly meshWarnings: string[] = [];
   // Scratch matrices, so render() allocates nothing.
@@ -324,8 +332,16 @@ export class Renderer implements LookRenderer {
   setCinematicOptions(o: Partial<CinematicOptions>): void {
     const before = this.cinematicOptions.controllerBrightness;
     this.cinematicOptions = { ...this.cinematicOptions, ...o };
+    this.drawnOptions = atTimeOfDay(this.cinematicOptions);
     // The house light sums the lights' output: redo it, or a paused frame keeps the old spill.
     if (this.cinematicOptions.controllerBrightness !== before) this.clustersDirty = true;
+  }
+
+  // Places the sun behind and to the left of a camera at this angleY. Set once
+  // per show, from the camera it opens on, so the sun stays put as the person
+  // moves the camera.
+  setSunHeading(angleYDegrees: number): void {
+    this.sunHeading = angleYDegrees;
   }
 
   getCinematicOptions(): CinematicOptions {
@@ -773,7 +789,7 @@ export class Renderer implements LookRenderer {
   }
 
   private updateShading(): void {
-    const o = this.cinematicOptions;
+    const o = this.drawnOptions;
     const s = this.shading;
     s.ambient = [o.ambient * o.ambientTint[0], o.ambient * o.ambientTint[1], o.ambient * o.ambientTint[2]];
     const cl = this.clusters;
@@ -795,6 +811,8 @@ export class Renderer implements LookRenderer {
     s.lightCount = cl ? cl.count : 0;
     s.lightGain = o.lightGain * this.spacing * this.spacing;
     s.fogColor = [o.horizon[0], o.horizon[1], o.horizon[2]];
+    s.sunDir = sunDirection(o.timeOfDay, this.sunHeading);
+    s.sunColour = sunColour(o.timeOfDay);
   }
 
   // The ground under the scene (lights and meshes): its height, centre and
@@ -838,7 +856,7 @@ export class Renderer implements LookRenderer {
         shading: this.shading,
         ground,
       },
-      this.cinematicOptions,
+      this.drawnOptions,
     );
   }
 

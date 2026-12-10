@@ -504,6 +504,8 @@ export class Player {
     this.cameraList = cams.list;
     this.cameraIndex = cams.index;
     this.controller.set(this.cameraList[this.cameraIndex]);
+    // Time of day's sun stands behind-left of this opening camera, for the show.
+    this.rendererImpl.setSunHeading(this.cameraList[this.cameraIndex].angleY);
     this.liveTime = 0;
     this.liveFrame = -1;
     this.liveWant = 0;

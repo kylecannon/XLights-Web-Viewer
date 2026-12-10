@@ -1,11 +1,12 @@
-// Cinematic look: a night photograph of the show. The scene is drawn into an
+// Cinematic look: a night photograph of the show, or with the time of day
+// moved, a dusk or daylight one (daylight.ts). The scene is drawn into an
 // HDR target (RGBA16F, 4x MSAA where the GPU allows; RGBA8 when
 // EXT_color_buffer_float is missing), then bloomed, tonemapped and written to
 // the canvas.
 //
-// Order: night sky -> ground and house (dim ambient plus the show's own light)
-// -> translucent house materials -> bulbs -> glow halos -> MSAA resolve ->
-// bloom -> ACES tonemap, vignette, sRGB.
+// Order: sky -> ground and house (ambient, the sun by day, plus the show's own
+// light) -> translucent house materials -> bulbs -> glow halos -> MSAA resolve
+// -> bloom -> ACES tonemap, vignette, sRGB.
 
 import { Bloom } from './bloom.ts';
 import { FULLSCREEN_VS, framebufferFor, makeTexture2D, program } from './gl.ts';
@@ -25,6 +26,10 @@ export interface CinematicOptions extends GlowOptions, ToneOptions {
   zenith: [number, number, number]; // sky, linear
   horizon: [number, number, number];
   groundAlbedo: [number, number, number]; // sRGB 0..1
+  // 0 night, 0.5 dusk, 1 day. The other settings describe the night; the frame
+  // is drawn with atTimeOfDay (daylight.ts), which blends them toward day. The
+  // sun it brings is in CinematicShading, set by the renderer.
+  timeOfDay: number;
 }
 
 export const DEFAULT_CINEMATIC: CinematicOptions = {
@@ -47,6 +52,7 @@ export const DEFAULT_CINEMATIC: CinematicOptions = {
   zenith: [0.0008, 0.0012, 0.0035],
   horizon: [0.006, 0.008, 0.016],
   groundAlbedo: [0.25, 0.25, 0.23],
+  timeOfDay: 0,
 };
 
 const SKY_FS = `#version 300 es
@@ -108,7 +114,7 @@ export class Cinematic {
     } else {
       this.hdrFormat = 'RGBA8';
       this.internal = gl.RGBA8;
-      this.notes.push('EXT_color_buffer_float is not available: the night look renders to RGBA8, so bright lights clip before bloom and tonemapping.');
+      this.notes.push('EXT_color_buffer_float is not available: the cinematic look renders to RGBA8, so bright lights clip before bloom and tonemapping, and toward Day sunlit walls clip to one flat colour.');
     }
     this.sky = program(gl, FULLSCREEN_VS, SKY_FS, ['u_view', 'u_projScale', 'u_zenith', 'u_horizon']);
     const vao = gl.createVertexArray();
