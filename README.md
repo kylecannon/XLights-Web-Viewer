@@ -210,7 +210,15 @@ behind and to the left of the camera the show opens on (its first saved 3D
 camera) and stays there in the world while the camera moves. House light,
 exposure and glow move to daylight values. Lit bulbs keep their coloured
 cores while their halos and the light they spill on the house fade out, and
-unlit bulbs are pale plastic. Nothing casts a shadow yet. Time of day is kept with
+unlit bulbs are pale plastic. The house meshes cast the sun's shadows: the
+eaves shade the walls and window reveals under them, and the house throws a shadow on
+the yard and the ground round it, long and faint at Dusk, short and dark at
+Day, gone at Night with the sun. The shadow map (`src/web/render/shadow.ts`)
+is a 2048x2048 depth texture drawn from the sun over the meshes' footprint,
+redrawn only when the sun or the meshes move, and looked up with 16 filtered
+taps for a soft edge. Props and their bulbs cast none. A GPU that cannot
+render into a depth texture keeps the cinematic look without shadows, and the
+look's notes say so. Time of day is kept with
 the other settings in `xlwv.scene.v1` as `timeOfDay` (0 Night, 0.5 Dusk,
 1 Day); a copy saved before it existed loads at Night.
 
@@ -482,6 +490,14 @@ Playback speed was checked on made-up data only (Chromium, 48 kHz context,
   blend and the sun's place for opening cameras at angleY 0, 5, 30, 90, 180
   and 325 are tested in `test/daylight.test.ts`, the saved value in
   `test/scene.test.ts`.
+- Sun shadows in the same setup: at Night both the opening camera and a
+  closer one gave pages identical, pixel for pixel, to the frame drawn before
+  shadows existed. Dusk and Day were looked at by eye from both, with 2x
+  crops of a wall under its eaves and of the lawn (the Dusk ones brightened
+  4 to 5x) showing no acne or striping. Thirty camera moves and a seek at Day drew
+  31 frames and the shadow map once; each move of the sun redrew it once.
+  The sun's frame and the once-per-version drawing are tested in
+  `test/shadow.test.ts`.
 
 Not done or not checked:
 
@@ -505,9 +521,13 @@ Not done or not checked:
   tiling (every model's nodes cover its channels once, with no gap). They have
   not been compared pixel for pixel with an xLights screenshot.
 - The cinematic look is this viewer's own night rendering, not xLights'.
-- By day nothing casts a shadow. The sun follows only the opening camera's
-  heading, so a layout whose first saved camera looks at the back of the
-  house is lit from the back.
+- By day only the house meshes cast shadows; props, bulbs and the ground plane
+  cast none, and translucent materials let the sun through whole. The sun
+  follows only the opening camera's heading, so a layout whose first saved
+  camera looks at the back of the house is lit from the back.
+- The sun's shadow map covers the meshes as the sun sees them, so its texels
+  grow with the meshes: a house with a large yard mesh gets softer, blurrier
+  shadow edges than a house alone. It was looked at on one show only.
 - Time of day was not tried without `EXT_color_buffer_float`. There the HDR
   target is RGBA8, and by day sunlit walls brighter than 1.0 clip to one flat
   colour before tonemapping.

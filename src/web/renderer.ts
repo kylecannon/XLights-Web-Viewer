@@ -28,6 +28,8 @@ import { FaithfulMeshProgram, meshWorldBox, releaseMesh, uploadMesh } from './re
 import type { MeshBatch, MeshGpu } from './render/meshgpu.ts';
 import { Cinematic, DEFAULT_CINEMATIC } from './render/cinematic.ts';
 import { atTimeOfDay, sunColour, sunDirection } from './render/daylight.ts';
+import { sunShadowFrame } from './render/shadow.ts';
+import type { ShadowFrame } from './render/shadow.ts';
 import type { CinematicOptions } from './render/cinematic.ts';
 import { bulbRadii, buildClusters, clusterColours } from './render/bulbs.ts';
 import type { LightClusters, OutputLookup } from './render/bulbs.ts';
@@ -220,6 +222,12 @@ export class Renderer implements LookRenderer {
   private drawnOptions: CinematicOptions = atTimeOfDay(this.cinematicOptions);
   // angleY of the camera the show opened on; the sun stands behind-left of it.
   private sunHeading = 0;
+  // Counts setMeshes calls, so the sun's shadow frame knows the casters changed.
+  private meshVersion = 0;
+  // The sun's shadow frame and what it was worked out from (sunShadowFor).
+  private sunShadow: { version: number; frame: ShadowFrame } | null = null;
+  private sunShadowVersion = 0;
+  private readonly sunShadowFrom = { meshes: -1, dir: [NaN, NaN, NaN], groundY: NaN as number | null };
   private readonly shading: CinematicShading = {
     ambient: [0, 0, 0],
     lightCount: 0,
@@ -645,6 +653,7 @@ export class Renderer implements LookRenderer {
   setMeshes(m: MeshBatch[]): void {
     this.meshes = m.slice();
     this.meshBoxes = this.meshes.map((mb) => meshWorldBox(mb));
+    this.meshVersion++;
     if (!this.lost && !this.gl.isContextLost()) this.uploadMeshes();
   }
 
@@ -855,9 +864,33 @@ export class Renderer implements LookRenderer {
         meshes: this.meshGpu,
         shading: this.shading,
         ground,
+        sunShadow: this.sunShadowFor(ground),
       },
       this.drawnOptions,
     );
+  }
+
+  // The sun's shadow frame for this frame's shading: null at night or with no
+  // solid mesh. It is worked out again, under a new version, only when the
+  // sun's direction, the meshes or the ground height change; the map is drawn
+  // only for a new version.
+  private sunShadowFor(ground: { y: number } | null): { version: number; frame: ShadowFrame } | null {
+    const s = this.shading;
+    if (s.sunColour[0] === 0 && s.sunColour[1] === 0 && s.sunColour[2] === 0) return null;
+    const from = this.sunShadowFrom;
+    const d = s.sunDir;
+    const gy = ground ? ground.y : null;
+    if (from.meshes !== this.meshVersion || from.dir[0] !== d[0] || from.dir[1] !== d[1] || from.dir[2] !== d[2] || from.groundY !== gy) {
+      from.meshes = this.meshVersion;
+      from.dir[0] = d[0];
+      from.dir[1] = d[1];
+      from.dir[2] = d[2];
+      from.groundY = gy;
+      const casters = this.meshBoxes.filter((_, i) => this.meshes[i].meshOnly !== true);
+      const frame = sunShadowFrame(d, casters, gy);
+      this.sunShadow = frame ? { version: ++this.sunShadowVersion, frame } : null;
+    }
+    return this.sunShadow;
   }
 
   dispose(): void {

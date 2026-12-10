@@ -13,6 +13,7 @@
 import type { Mat4 } from '../../core/math.ts';
 import { GLSL_SRGB, program } from './gl.ts';
 import type { Program } from './gl.ts';
+import { GLSL_SHADOW } from './shadow.ts';
 
 // A decoded texture image. ImageBitmap from loadObjMaterials; the other forms
 // let pages hand in generated images.
@@ -362,7 +363,8 @@ void main() {
 // down to a dim, cool ambient, plus the show's own light: up to 32 clusters of
 // lights, each a soft point source of the summed linear colour of its lights.
 // By dusk and day a sun adds directional light (N.L, the face turned toward the
-// camera, so a mesh with flipped normals still lights). Textures and colours
+// camera, so a mesh with flipped normals still lights), cut by the sun's shadow
+// map (shadow.ts) where the house stands between. Textures and colours
 // are sRGB and are linearised here. Far geometry fades to the horizon colour.
 const CINEMATIC_FS = `#version 300 es
 precision highp float;
@@ -386,12 +388,17 @@ uniform vec3 u_fogColor;
 uniform vec4 u_fog;                // centre xz, start, end
 uniform vec3 u_sunDir;             // toward the sun, world, unit
 uniform vec3 u_sunColor;           // linear; zero at night
+uniform highp sampler2DShadow u_shadowMap;
+uniform mat4 u_shadowVP;
+uniform vec4 u_shadow;             // x 1 with a map; yz one texel, uv; w lift per clip w (shadow.ts)
 out vec4 o_color;
 ${GLSL_SRGB}
-// How much of the sun reaches this point: all of it, until a shadow map is
-// looked up here.
-float sunVisibility(vec3 world) {
-  return 1.0;
+${GLSL_SHADOW}
+// How much of the sun reaches this point, n its unit normal turned toward the
+// camera: the sun's shadow map, looked up from a point lifted off the surface.
+float sunVisibility(vec3 world, vec3 n) {
+  if (u_shadow.x == 0.0) return 1.0;
+  return shadowPcf(u_shadowMap, u_shadowVP, world, n, u_shadow.w, u_shadow.yz);
 }
 void main() {
   vec4 base = u_textured ? texture(u_tex, v_uv) : u_color;
@@ -414,7 +421,8 @@ void main() {
     // A zero normal (a mesh scaled flat) gets no sun rather than a NaN.
     vec3 ns = v_nSun * inversesqrt(max(dot(v_nSun, v_nSun), 1e-30));
     if (dot(v_nSunView, v_eye) > 0.0) ns = -ns;
-    light += u_sunColor * (max(dot(ns, u_sunDir), 0.0) * sunVisibility(v_world));
+    float sunCos = max(dot(ns, u_sunDir), 0.0);
+    if (sunCos > 0.0) light += u_sunColor * (sunCos * sunVisibility(v_world, ns));
   }
   vec3 c = albedo * light * u_brightness;
   float f = smoothstep(u_fog.z, u_fog.w, distance(v_world.xz, u_fog.xy));
@@ -425,7 +433,19 @@ void main() {
 const CINEMATIC_UNIFORMS = [
   'u_mvp', 'u_model', 'u_viewModel', 'u_color', 'u_textured', 'u_tex', 'u_brightness', 'u_ambient', 'u_nLights',
   'u_lightPos', 'u_lightCol', 'u_lightGain', 'u_fogColor', 'u_fog', 'u_sunDir', 'u_sunColor',
+  'u_shadowMap', 'u_shadowVP', 'u_shadow',
 ];
+
+// The sun's shadow map as the house shader reads it. texture is always a depth
+// texture with compare mode on (an empty 1 x 1 one before the first map), so
+// the sampler on unit 2 is never left unbound; on false skips the lookup.
+export interface SunShadowBinding {
+  texture: WebGLTexture | null;
+  on: boolean;
+  viewProj: Float32Array; // world -> the sun's clip space
+  texel: number; // one texel, uv
+  lift: number; // how far the lookup point is lifted off its surface (shadowLift)
+}
 
 export interface CinematicShading {
   ambient: [number, number, number];
@@ -481,11 +501,18 @@ export class CinematicMeshProgram {
     pass: 'solid' | 'transparent',
     sampler: WebGLSampler | null,
     s: CinematicShading,
+    shadow: SunShadowBinding,
     extra?: { vao: WebGLVertexArrayObject; count: number; color: [number, number, number, number] },
   ): void {
     const u = this.p.u;
     gl.useProgram(this.p.prog);
     this.setShading(gl, s);
+    gl.uniform1i(u.u_shadowMap, 2);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindSampler(2, null);
+    gl.bindTexture(gl.TEXTURE_2D, shadow.texture);
+    gl.uniformMatrix4fv(u.u_shadowVP, false, shadow.viewProj);
+    gl.uniform4f(u.u_shadow, shadow.on ? 1 : 0, shadow.texel, shadow.texel, shadow.lift);
     gl.uniform1i(u.u_tex, 1);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindSampler(1, sampler);
@@ -549,6 +576,8 @@ export class CinematicMeshProgram {
     }
     gl.bindVertexArray(null);
     gl.bindSampler(1, null);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE0);
     gl.depthMask(true);
   }

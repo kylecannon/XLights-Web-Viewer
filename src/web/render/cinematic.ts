@@ -4,9 +4,10 @@
 // EXT_color_buffer_float is missing), then bloomed, tonemapped and written to
 // the canvas.
 //
-// Order: sky -> ground and house (ambient, the sun by day, plus the show's own
-// light) -> translucent house materials -> bulbs -> glow halos -> MSAA resolve
-// -> bloom -> ACES tonemap, vignette, sRGB.
+// Order: the sun's shadow map when the meshes or the sun moved (shadow.ts) ->
+// sky -> ground and house (ambient, the sun by day in and out of the house's
+// shadows, plus the show's own light) -> translucent house materials -> bulbs
+// -> glow halos -> MSAA resolve -> bloom -> ACES tonemap, vignette, sRGB.
 
 import { Bloom } from './bloom.ts';
 import { FULLSCREEN_VS, framebufferFor, makeTexture2D, program } from './gl.ts';
@@ -14,7 +15,9 @@ import type { Program } from './gl.ts';
 import { GlowPass } from './glow.ts';
 import type { GlowOptions, GlowRange } from './glow.ts';
 import { CinematicMeshProgram } from './meshgpu.ts';
-import type { CinematicShading, MeshGpu } from './meshgpu.ts';
+import type { CinematicShading, MeshGpu, SunShadowBinding } from './meshgpu.ts';
+import { SUN_SHADOW_SIZE, ShadowDepthPass, ShadowMap, shadowLift } from './shadow.ts';
+import type { ShadowFrame } from './shadow.ts';
 import { Tonemap } from './tonemap.ts';
 import type { ToneOptions } from './tonemap.ts';
 
@@ -80,6 +83,9 @@ export interface CinematicScene {
   meshes: MeshGpu[];
   shading: CinematicShading;
   ground: { y: number; cx: number; cz: number; radius: number } | null;
+  // The sun's shadow frame, null when the sun is down or nothing casts. The
+  // map is drawn again only when version changes.
+  sunShadow: { version: number; frame: ShadowFrame } | null;
 }
 
 export class Cinematic {
@@ -93,6 +99,11 @@ export class Cinematic {
   private readonly glow: GlowPass;
   private readonly bloom: Bloom;
   private readonly tone: Tonemap;
+  // The sun's shadow map: allocated full size on the first sunlit frame.
+  private readonly depthPass: ShadowDepthPass;
+  readonly sunMap: ShadowMap;
+  private sunMapNoted = false;
+  private readonly sunBinding: SunShadowBinding = { texture: null, on: false, viewProj: new Float32Array(16), texel: 0, lift: 0 };
   private readonly sampler: WebGLSampler | null;
   private w = 0;
   private h = 0;
@@ -124,6 +135,9 @@ export class Cinematic {
     this.glow = new GlowPass(gl);
     this.bloom = new Bloom(gl, this.internal);
     this.tone = new Tonemap(gl);
+    this.depthPass = new ShadowDepthPass(gl);
+    this.sunMap = new ShadowMap(gl, this.depthPass, SUN_SHADOW_SIZE);
+    this.noteSunMap();
     this.sampler = gl.createSampler();
     if (this.sampler) {
       gl.samplerParameteri(this.sampler, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -206,6 +220,13 @@ export class Cinematic {
     this.h = h;
   }
 
+  // Says once, in notes, that the sun's shadow map failed and why.
+  private noteSunMap(): void {
+    if (this.sunMap.failed === null || this.sunMapNoted) return;
+    this.sunMapNoted = true;
+    this.notes.push(`The sun casts no shadows: ${this.sunMap.failed}.`);
+  }
+
   private ensureGround(gl: WebGL2RenderingContext, g: { y: number; cx: number; cz: number; radius: number }): void {
     const key = `${g.y}|${g.cx}|${g.cz}|${g.radius}`;
     if (key === this.groundKey && this.groundVao) return;
@@ -250,6 +271,24 @@ export class Cinematic {
   render(gl: WebGL2RenderingContext, view: Float64Array, proj: Float64Array, w: number, h: number, s: CinematicScene, o: CinematicOptions): void {
     this.ensureTargets(gl, w, h);
     if (!this.msaaFb || !this.resolveFb || !this.resolveTex) return;
+
+    // The sun's shadow map, drawn again only when the meshes or the sun moved.
+    // A map the GPU could not draw leaves the sun unshadowed, nothing more.
+    const sun = this.sunBinding;
+    sun.on = s.sunShadow !== null && s.meshes.length > 0 && this.sunMap.failed === null;
+    if (s.sunShadow && sun.on) {
+      const f = s.sunShadow.frame;
+      this.sunMap.update(gl, s.sunShadow.version, f.viewProj, s.meshes);
+      if (this.sunMap.failed !== null) {
+        sun.on = false;
+        this.noteSunMap();
+      }
+      sun.viewProj.set(f.viewProj);
+      sun.texel = 1 / this.sunMap.size;
+      sun.lift = shadowLift(f, this.sunMap.size);
+    }
+    sun.texture = this.sunMap.texture;
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.msaaFb);
     gl.viewport(0, 0, w, h);
     gl.disable(gl.SCISSOR_TEST);
@@ -280,8 +319,8 @@ export class Cinematic {
       this.ensureGround(gl, s.ground);
       if (this.groundVao) extra = { vao: this.groundVao, count: 6, color: [o.groundAlbedo[0], o.groundAlbedo[1], o.groundAlbedo[2], 1] };
     }
-    this.mesh.draw(gl, s.meshes, view, proj, 'solid', this.sampler, s.shading, extra);
-    if (s.meshes.some((m) => m.hasTransparent)) this.mesh.draw(gl, s.meshes, view, proj, 'transparent', this.sampler, s.shading);
+    this.mesh.draw(gl, s.meshes, view, proj, 'solid', this.sampler, s.shading, sun, extra);
+    if (s.meshes.some((m) => m.hasTransparent)) this.mesh.draw(gl, s.meshes, view, proj, 'transparent', this.sampler, s.shading, sun);
 
     // Lights
     if (s.colourTex && s.ranges.length) this.glow.draw(gl, s.ranges, s.colourTex, s.texWidth, s.outputTex, view, proj, w, h, o);
@@ -305,6 +344,8 @@ export class Cinematic {
     this.tone.dispose(gl);
     this.glow.dispose(gl);
     this.mesh.dispose(gl);
+    this.sunMap.dispose(gl);
+    this.depthPass.dispose(gl);
     gl.deleteProgram(this.sky.prog);
     gl.deleteVertexArray(this.skyVao);
     if (this.sampler) gl.deleteSampler(this.sampler);
