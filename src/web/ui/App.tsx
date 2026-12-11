@@ -15,7 +15,7 @@
 // the arrows, Home, End and the page keys to itself. While the shortcut sheet
 // is open only Esc and ? act, and both close it.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Look } from '../types.ts';
 import { stepSpeed } from '../speed.ts';
 import { useIdle, usePlayerState, useShowData } from './hooks.ts';
@@ -45,7 +45,23 @@ export interface AppDeps {
   // What the show source could not find for the sequence loaded (its song, the
   // house mesh). Shown over the player until dismissed; a new array shows again.
   notices?: string[];
+  // How saving the per-prop settings went (app.tsx settingsNotes), one note
+  // per folder with something to say. A new object shows again after Dismiss.
+  settingsNotes?: SettingsNote[];
 }
+
+// 'saved' shows for SAVED_NOTE_MS; the others stay until acted on, dismissed
+// or replaced. dismiss replaces the Dismiss button's plain hiding (a folder
+// opened before: its unsaved changes are let go).
+export interface SettingsNote {
+  key: string; // which folder's note, for React
+  kind: 'saved' | 'offer' | 'problem';
+  text: string;
+  action?: { label: string; run(): void };
+  dismiss?: { label: string; run(): void };
+}
+
+export const SAVED_NOTE_MS = 1600;
 
 export const IDLE_MS = 3000;
 
@@ -76,11 +92,23 @@ export function App(deps: AppDeps) {
   const [dismissed, setDismissed] = useState<string | undefined>(undefined);
   const [noticesDismissed, setNoticesDismissed] = useState<string[] | undefined>(undefined);
   const [recordNoticeDismissed, setRecordNoticeDismissed] = useState<{ text: string } | undefined>(undefined);
+  const [notesGone, setNotesGone] = useState<ReadonlySet<SettingsNote>>(new Set());
   const idle = useIdle(IDLE_MS);
   // "Free" is either chosen in the menu or the player's report that the view
   // has moved off the saved camera.
   const freeCamera = free || s.cameraMoved;
   const rootRef = useRef<HTMLDivElement>(null);
+
+  // "Saved" goes by itself. Only the notes shown now are remembered as gone.
+  const notes = useMemo(() => deps.settingsNotes ?? [], [deps.settingsNotes]);
+  const hideNote = useCallback((n: SettingsNote) => setNotesGone((gone) => new Set([...gone].filter((g) => notes.includes(g)).concat(n))), [notes]);
+  useEffect(() => {
+    const saved = notes.filter((n) => n.kind === 'saved');
+    if (saved.length === 0) return;
+    const t = setTimeout(() => saved.forEach(hideNote), SAVED_NOTE_MS);
+    return () => clearTimeout(t);
+  }, [notes, hideNote]);
+  const shownNotes = notes.filter((n) => !notesGone.has(n));
 
   // A new load starts on its first saved camera with nothing open.
   const loadKey = s.report ?? s.label;
@@ -319,7 +347,7 @@ export function App(deps: AppDeps) {
   if (!hasShow) screen = catalogue.length > 0 ? 'list' : 'open';
 
   return (
-    <div ref={rootRef} className="xlwv" data-screen={screen}>
+    <div ref={rootRef} className="xlwv" data-screen={screen} data-drawer={panel === 'models' || panel === 'scene' || panel === 'status' ? '' : undefined}>
       {screen === 'open' && (
         <OpenScreen
           dragging={dragging}
@@ -406,6 +434,25 @@ export function App(deps: AppDeps) {
           >
             Dismiss
           </button>
+        </div>
+      )}
+      {screen === 'player' && shownNotes.length > 0 && (
+        <div className="settings-notes">
+          {shownNotes.map((note) => (
+            <div key={note.key} className={`settings-note is-${note.kind}`} role="status">
+              <span className="settings-note-text">{note.text}</span>
+              {note.action && (
+                <button type="button" className="btn" onClick={note.action.run}>
+                  {note.action.label}
+                </button>
+              )}
+              {note.kind !== 'saved' && (
+                <button type="button" className="btn btn-quiet" onClick={note.dismiss?.run ?? (() => hideNote(note))}>
+                  {note.dismiss?.label ?? 'Dismiss'}
+                </button>
+              )}
+            </div>
+          ))}
         </div>
       )}
       {screen === 'player' && errorText && errorText !== dismissed && (

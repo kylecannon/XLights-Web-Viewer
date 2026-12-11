@@ -1389,6 +1389,68 @@ html.xlwv-idle * {
   white-space: pre-line;
 }
 
+/* How saving the per-prop settings went: a short "Saved", or a standing offer;
+   one per folder with something to say, stacked. */
+.settings-notes {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  max-width: min(420px, calc(100% - 36px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.settings-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  border-radius: 12px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+/* Beside an open drawer (.drawer: right 16px, width min(380px, 100% - 32px)), not over it. */
+.xlwv[data-drawer] .settings-notes {
+  right: calc(min(380px, 100% - 32px) + 28px);
+  max-width: min(420px, calc(100% - 380px - 64px));
+}
+
+@media (max-width: 720px) {
+  .xlwv[data-drawer] .settings-notes {
+    right: 18px;
+    max-width: calc(100% - 36px);
+  }
+}
+
+.settings-note.is-saved {
+  padding: 6px 14px;
+  color: var(--muted);
+  animation: settings-saved 1.6s ease forwards;
+}
+
+.settings-note.is-problem .settings-note-text {
+  color: var(--alert);
+}
+
+.settings-note .btn {
+  flex: none;
+}
+
+@keyframes settings-saved {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 .drop-veil {
   position: absolute;
   inset: 0;
@@ -1457,7 +1519,8 @@ html.xlwv-idle * {
   .xlwv *::before {
     transition: none !important;
   }
-  .record-dot {
+  .record-dot,
+  .settings-note.is-saved {
     animation: none;
   }
 }

@@ -2,7 +2,7 @@
 // (showDirectoryPicker, Chrome and Edge), a folder or files dropped on the
 // page, and a plain file input. Touches window only inside the functions.
 
-import type { DirectoryEntryLike, DirectoryHandleLike, EntryLike, FileHandleLike, ShowFolder } from './folder.ts';
+import type { DirectoryEntryLike, DirectoryHandleLike, EntryLike, FileHandleLike, ShowFolder, WritableDirectoryLike } from './folder.ts';
 import { directoryEntryFolder, directoryHandleFolder, filesFolder } from './folder.ts';
 import { ShowSourceError } from './catalogue.ts';
 
@@ -20,7 +20,9 @@ function isAbort(err: unknown): boolean {
 }
 
 // Asks for a show folder with the browser's folder picker. Undefined when the
-// person cancels. Must be called from a user gesture (a click).
+// person cancels. Must be called from a user gesture (a click). The folder is
+// opened for reading; write access is asked for once, when the settings file
+// is first saved (settings-file.ts handleWriter).
 export async function pickShowFolder(): Promise<ShowFolder | undefined> {
   const w = globalThis as PickerWindow;
   if (typeof w.showDirectoryPicker !== 'function') {
@@ -30,7 +32,8 @@ export async function pickShowFolder(): Promise<ShowFolder | undefined> {
     );
   }
   try {
-    return directoryHandleFolder(await w.showDirectoryPicker({ mode: 'read', id: 'xlwv-show' }));
+    const handle = await w.showDirectoryPicker({ mode: 'read', id: 'xlwv-show' });
+    return { ...directoryHandleFolder(handle), writable: handle as unknown as WritableDirectoryLike };
   } catch (err) {
     if (isAbort(err)) return undefined;
     throw err;

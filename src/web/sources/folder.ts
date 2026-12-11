@@ -39,6 +39,12 @@ export interface SourceFile {
 export interface ShowFolder {
   name: string; // the folder's own name, '' when unknown
   kind: 'directory' | 'entry' | 'files' | 'http';
+  // Set only for a folder chosen with the folder picker: its handle, through
+  // which the settings file is written (settings-file.ts). A dropped folder has
+  // none; the person is offered the file as a download instead.
+  writable?: WritableDirectoryLike;
+  // The dev server's show route ('/__show/'), for the http kind only.
+  routeBase?: string;
   // The entries of a folder ('' is the root), or undefined when there is none.
   list(dir: string): Promise<FolderEntry[] | undefined>;
   // The file at exactly this path (case as given), or undefined.
@@ -170,6 +176,18 @@ export interface DirectoryHandleLike {
   values(): AsyncIterable<FileHandleLike | DirectoryHandleLike>;
   getDirectoryHandle(name: string): Promise<DirectoryHandleLike>;
   getFileHandle(name: string): Promise<FileHandleLike>;
+}
+
+// The writing half of a FileSystemDirectoryHandle, for the one file the viewer
+// writes. Permission calls are optional: a handle without them may write.
+export interface WritableFileLike {
+  createWritable(): Promise<{ write(data: string): Promise<void>; close(): Promise<void>; abort?(): Promise<void> }>;
+}
+
+export interface WritableDirectoryLike {
+  queryPermission?(descriptor: { mode: 'readwrite' }): Promise<PermissionState>;
+  requestPermission?(descriptor: { mode: 'readwrite' }): Promise<PermissionState>;
+  getFileHandle(name: string, options: { create: boolean }): Promise<WritableFileLike>;
 }
 
 export function directoryHandleFolder(root: DirectoryHandleLike): ShowFolder {

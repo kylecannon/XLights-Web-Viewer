@@ -968,7 +968,7 @@ function modelInfo(s: Show): ModelInfo[] {
         if (i === 0 || v > max[k]) max[k] = v;
       }
     }
-    return { name: m.name, displayAs: m.displayAs, nodeCount: m.nodeCount, bboxMin: min, bboxMax: max };
+    return { name: m.name, xlId: m.xlId, displayAs: m.displayAs, nodeCount: m.nodeCount, bboxMin: min, bboxMax: max };
   });
 }
 

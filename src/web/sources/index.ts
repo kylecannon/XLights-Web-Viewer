@@ -14,3 +14,5 @@ export { SHOW_ROUTE, httpAccess, openShowRoute, showRouteFolder } from './http.t
 export type { Catalogue, MeshMatch, OpenedSequence, SequenceEntry, SongMatch, SourceErrorCode, SourceProblem, SourceShowInputs } from './catalogue.ts';
 export { ShowSourceError, catalogueShow, matchPath, matchSongs, meshObjects, openSequence, openSequenceFile, showResolver } from './catalogue.ts';
 export { canPickFolder, fromFileInput, pickShowFolder, takeDrop } from './browser.ts';
+export type { WritableDirectoryLike, WritableFileLike } from './folder.ts';
+export { handleWriter, readSettingsText, routeWriter, settingsTarget } from './settings-file.ts';

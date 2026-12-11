@@ -52,6 +52,7 @@ export interface StoredChannels {
 
 export interface ShowModel {
   name: string;
+  xlId: string; // LayoutModel.xlId: '' when the layout has none
   displayAs: string;
   startChannel: number; // 0-based absolute
   channels: number; // distinct channels the model's nodes cover
@@ -206,6 +207,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     for (const c of covered) if (stored.storedOffset(c) < 0) unstored++;
     models.push({
       name: m.name,
+      xlId: m.xlId,
       displayAs: m.displayAs,
       startChannel: m.startChannel,
       channels: covered.size,

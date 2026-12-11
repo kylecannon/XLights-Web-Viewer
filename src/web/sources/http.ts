@@ -7,7 +7,10 @@ import type { FolderEntry, ShowFolder, SourceFile } from './folder.ts';
 import { baseName, joinPath, splitPath } from './folder.ts';
 
 // The subset of fetch used here; tests pass their own.
-export type FetchLike = (url: string, init?: { method?: string; headers?: Record<string, string> }) => Promise<Response>;
+export type FetchLike = (
+  url: string,
+  init?: { method?: string; headers?: Record<string, string>; body?: string; keepalive?: boolean },
+) => Promise<Response>;
 
 export const SHOW_ROUTE = '/__show/';
 
@@ -172,6 +175,7 @@ export function showRouteFolder(base: string = SHOW_ROUTE, options: HttpAccessOp
   return {
     name: '',
     kind: 'http',
+    routeBase: root,
     async list(dir) {
       const parts = splitPath(dir);
       if (!parts) return undefined;

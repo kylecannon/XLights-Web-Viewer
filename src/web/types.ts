@@ -92,6 +92,9 @@ export interface RecordingState {
 
 export interface ModelInfo {
   name: string;
+  // xLights' id for the model, kept through renames; '' when the layout has
+  // none. Per-prop settings (prop-settings.ts) are filed under it.
+  xlId: string;
   displayAs: string;
   nodeCount: number;
   bboxMin: [number, number, number]; // world space, over the model's lights

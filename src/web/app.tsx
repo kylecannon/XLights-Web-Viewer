@@ -10,6 +10,9 @@
 //   opened()    how the last sequence was opened: where its layout, networks
 //               and .xsq came from, its song, its meshes and its problems
 //   catalogue() the open folder's sequence count and song matches
+//   settings    the open folder's per-prop settings (prop-settings.ts), by xlId:
+//               get(xlId), set(xlId, settings), ids(), status(), flush(),
+//               owner (the SettingsOwner)
 
 import { startInputLog } from './dev/input-log.ts';
 import { Player } from './player.ts';
@@ -18,8 +21,21 @@ import { CONTROLS_STORAGE_KEY, loadControls, saveControls } from './controls.ts'
 import { browserStore, keepStored } from './stored.ts';
 import { mountApp } from './ui/mount.tsx';
 import type { CatalogueEntry } from './ui/player-like.ts';
-import { canPickFolder, catalogueShow, fromFileInput, openSequence, openShowRoute, pickShowFolder, takeDrop } from './sources/index.ts';
+import type { SettingsNote } from './ui/App.tsx';
+import {
+  canPickFolder,
+  catalogueShow,
+  fromFileInput,
+  openSequence,
+  openShowRoute,
+  pickShowFolder,
+  readSettingsText,
+  settingsTarget,
+  takeDrop,
+} from './sources/index.ts';
 import type { Catalogue, OpenedSequence, SequenceEntry, ShowFolder } from './sources/index.ts';
+import { PropSettingsStore, SETTINGS_FILE, SettingsOwner, SettingsSaver } from './prop-settings.ts';
+import type { PropSettings, SaveState } from './prop-settings.ts';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement | null;
 const uiRoot = document.getElementById('ui');
@@ -77,7 +93,7 @@ function errorText(err: unknown): string {
 
 const ACCEPT = [
   '.fseq', '.xml', '.xsq', '.mp3', '.m4a', '.ogg', '.oga', '.wav', '.aac', '.flac',
-  '.obj', '.mtl', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.tga',
+  '.obj', '.mtl', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.tga', '.json',
 ].join(',');
 
 function hiddenInput(folder: boolean): HTMLInputElement {
@@ -109,8 +125,11 @@ function addPicked(files: File[]): File[] {
 fileInput.addEventListener('change', () => {
   const files = fileInput.files ? Array.from(fileInput.files) : [];
   fileInput.value = '';
+  // A later go adds to the same show, so its settings stay as they are, with
+  // any changes not yet downloaded, unless this go brings a settings file.
+  const adding = picked.length > 0 && !files.some((f) => f.name === SETTINGS_FILE);
   const folder = fromFileInput(addPicked(files));
-  if (folder) void openFolder(folder);
+  if (folder) void openFolder(folder, { picks: true, addingPicks: adding });
 });
 
 folderInput.addEventListener('change', () => {
@@ -133,13 +152,135 @@ function entryOf(e: SequenceEntry): CatalogueEntry {
   return { id: e.path, name: e.title, folder: e.folder, size: e.size, hasAudio: e.song.status === 'found', noSong: e.song.status === 'none' };
 }
 
-async function openFolder(folder: ShowFolder): Promise<void> {
+// ------------------------------------------------------------------ per-prop settings
+
+// The open folder's settings file, read when the folder opens and saved a
+// second after each change: into the folder (the dev server's route, or a
+// picked folder once it allows writing), else offered as a download. One
+// owner for the page's life; each open puts a new saver in it.
+const settings = new SettingsOwner();
+// The saver of the last show opened with Choose files, which a later go keeps.
+let pickedSaver: SettingsSaver | null = null;
+
+// Notes are kept per state object (and whether the show is the one open), so
+// a note dismissed stays dismissed until its saver's state changes.
+const noteCache = { open: new WeakMap<SaveState, SettingsNote>(), before: new WeakMap<SaveState, SettingsNote>() };
+const noteKeys = new WeakMap<SettingsSaver, string>();
+let nextNoteKey = 1;
+
+function noteFor(saver: SettingsSaver, before: boolean): SettingsNote | undefined {
+  const s = saver.state;
+  const cache = before ? noteCache.before : noteCache.open;
+  const cached = cache.get(s);
+  if (cached) return cached;
+  let key = noteKeys.get(saver);
+  if (key === undefined) noteKeys.set(saver, (key = `settings-${nextNoteKey++}`));
+  const allow = { label: 'Allow', run: () => void saver.allow() };
+  // A show opened before: dismissing lets its changes go, and says so.
+  const dismiss = before ? { label: 'Discard', run: () => settings.discard(saver) } : undefined;
+  let note: SettingsNote | undefined;
+  switch (s.state) {
+    case 'saved':
+      if (!before) note = { key, kind: 'saved', text: 'Saved' };
+      break;
+    case 'offer-download':
+      note = {
+        key,
+        kind: 'offer',
+        text: before
+          ? `Settings changed in the show you had open before. To keep them, download ${SETTINGS_FILE} and put it in that show's folder.`
+          : `Settings changed. To keep them, download ${SETTINGS_FILE} and put it in the show folder.`,
+        action: { label: 'Download', run: () => downloadSettings(saver) },
+        dismiss,
+      };
+      break;
+    case 'needs-permission':
+      note = {
+        key,
+        kind: 'offer',
+        text: before
+          ? 'Settings changed in the show you had open before need your permission to be saved to its folder.'
+          : 'Saving settings to the show folder needs your permission.',
+        action: allow,
+        dismiss,
+      };
+      break;
+    case 'failed':
+      note = {
+        key,
+        kind: 'problem',
+        text: `${before ? 'Settings for the show you had open before' : 'Settings'} not saved: ${s.reason}`,
+        action: { label: 'Try again', run: allow.run },
+        dismiss,
+      };
+      break;
+    case 'blocked':
+      note = {
+        key,
+        kind: 'problem',
+        text:
+          s.why === 'broken'
+            ? `This show's ${SETTINGS_FILE} could not be read, so changes made here are not saved. Fix or remove the file, then open the show again.`
+            : `This show's ${SETTINGS_FILE} was written by another version of the viewer, so changes made here are not saved.`,
+      };
+      break;
+    default:
+      break;
+  }
+  if (note) cache.set(s, note);
+  return note;
+}
+
+function settingsNotes(): SettingsNote[] {
+  const notes = [settings.saver && noteFor(settings.saver, false), ...settings.left().map((s) => noteFor(s, true))];
+  return notes.filter((n): n is SettingsNote => n !== undefined && n !== null);
+}
+
+settings.onState(() => ui.update({ settingsNotes: settingsNotes() }));
+
+function downloadSettings(saver: SettingsSaver): void {
+  const url = URL.createObjectURL(new Blob([saver.takeDownload()], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = SETTINGS_FILE;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+// The folder's settings, read and ready to put in use.
+async function openSettings(folder: ShowFolder): Promise<SettingsSaver> {
+  return new SettingsSaver(new PropSettingsStore(await readSettingsText(folder)), settingsTarget(folder));
+}
+
+// Closing the page with changes that would not land (a download not taken, a
+// click to allow, a picked folder's write) asks first. A change waiting on
+// the dev route is sent as the page goes, as a keepalive request.
+window.addEventListener('beforeunload', (e) => {
+  if (settings.atRisk) e.preventDefault();
+});
+window.addEventListener('pagehide', () => void settings.flush());
+
+// from.picks: the folder is the files picked so far; addingPicks: this go
+// added to them, so the show's settings stay.
+async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPicks?: boolean } = {}): Promise<void> {
   const token = ++openToken;
   ui.update({ sourceBusy: folder.name !== '' ? `Reading ${folder.name}…` : 'Reading the show…', sourceError: undefined });
   try {
-    const cat = await catalogueShow(folder);
-    if (token !== openToken) return;
+    // Changes still waiting go to the folder first, so reopening the same
+    // folder reads them. Changes that cannot go yet stay with their folder's
+    // saver, which the owner holds and the notes show.
+    await settings.flush();
+    const kept = from.addingPicks === true && pickedSaver !== null && settings.saver === pickedSaver ? pickedSaver : null;
+    const [cat, saver] = await Promise.all([catalogueShow(folder), kept ? Promise.resolve(kept) : openSettings(folder)]);
+    if (token !== openToken) {
+      if (saver !== kept) saver.dispose();
+      return;
+    }
     catalogue = cat;
+    settings.adopt(saver);
+    pickedSaver = from.picks === true ? saver : null;
     ui.update({ catalogue: cat.sequences.map(entryOf), currentId: undefined, sourceBusy: undefined });
     if (cat.sequences.length === 1) await openEntry(cat.sequences[0], token);
   } catch (err) {
@@ -162,6 +303,7 @@ async function openEntry(entry: SequenceEntry, token = ++openToken): Promise<voi
       catalogue: cat.sequences.map(entryOf), // the song match may have changed
     });
     await player.load(opened.inputs);
+    if (token === openToken) settings.store?.setNames(player.models());
   } catch (err) {
     if (token !== openToken) return;
     ui.update({ sourceBusy: undefined, sourceError: errorText(err) });
@@ -247,4 +389,27 @@ fetch('/__show/__info.json')
       sequences: catalogue.sequences.length,
       songFound: catalogue.sequences.filter((s) => s.song.status === 'found').length,
     },
+  settings: {
+    file: SETTINGS_FILE,
+    owner: settings,
+    get: (xlId: string): PropSettings => settings.get(xlId),
+    // False with no folder open, for an unusable xlId, or when nothing changed.
+    set: (xlId: string, value: PropSettings | undefined): boolean =>
+      settings.set(xlId, value, player.models().find((m) => m.xlId === xlId)?.name),
+    ids: (): string[] => settings.ids(),
+    status: () => {
+      const s = settings.saver;
+      return (
+        s && {
+          file: s.store.status,
+          save: s.state,
+          target: s.kind,
+          unsaved: s.unsaved,
+          atRisk: settings.atRisk,
+          left: settings.left().map((l) => ({ save: l.state, target: l.kind })),
+        }
+      );
+    },
+    flush: (): Promise<void> => settings.flush(),
+  },
 };

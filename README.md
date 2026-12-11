@@ -56,19 +56,26 @@ types when it runs them.
 
 ### The show folder on the dev server
 
-With `XLWV_SHOW` set, either server serves that folder, read only, under
-`/__show/` (`tools/show-route.ts`):
+With `XLWV_SHOW` set, either server serves that folder under `/__show/`
+(`tools/show-route.ts`). It writes one file there and nothing else:
 
 | path | answer |
 | --- | --- |
 | `/__show/__info.json` | `{"available":true}`, or `{"available":false}` when `XLWV_SHOW` is unset |
 | `/__show/__index.json` | `{"files":[{"path","size","mtime"}]}`: every file at most 4 folders below the root, leaving out `Backup/`, `RenderCache/` and names starting with `.`; `mtime` in ms |
 | `/__show/<path>` | the file, with single byte ranges (206) |
+| `PUT /__show/xlights-web-viewer.json` | saves the viewer's settings file at the folder root (204) |
 
-GET and HEAD only. A path that leaves the folder, directly or through a
-symlink, is 403; a directory is 404. With `XLWV_SHOW` unset everything under
-`/__show/` except `__info.json` is 404. Sequences are read over byte ranges:
-opening one and showing 3 frames of a 15 MB sequence fetched about 650 KB.
+GET and HEAD for every file; PUT only for `xlights-web-viewer.json` at the
+root, spelled exactly so (no escapes, folders or other case): a PUT to any
+other path is 403, and so is one from another site's page or over a settings
+file that is a symlink or folder. The body must be a JSON object of at most
+4 MB (else 400 or 413); it goes to a dot-named temporary file and is renamed
+into place. Other methods are 405. A path that leaves the folder, directly or
+through a symlink, is 403; a directory is 404. With `XLWV_SHOW` unset
+everything under `/__show/` except `__info.json` is 404. Sequences are read
+over byte ranges: opening one and showing 3 frames of a 15 MB sequence
+fetched about 650 KB.
 
 ## Using the page
 
@@ -79,7 +86,8 @@ The open screen offers four ways in:
 - **Drop** the show folder, or files, anywhere on the page.
 - **Choose files**: a `.fseq` alone plays from the layout embedded in it, with
   no song and no house; add the song, the layout XMLs, the `.obj`, its `.mtl`
-  and textures if you have them, at once or in several goes.
+  and textures, and `xlights-web-viewer.json`, if you have them, at once or in
+  several goes.
 - **Open the show this server was started with**, when the dev server has
   `XLWV_SHOW`.
 
@@ -91,6 +99,52 @@ XMLs (else the copies embedded in the `.fseq`), the timing tracks from the
 saves, and the house from the layout's Mesh object, matched by file name the
 way xLights' FixFile does. What cannot be found is said in a notice over the
 player, and the sequence plays without it.
+
+### Per-prop settings: `xlights-web-viewer.json`
+
+Settings that belong to one prop live in the show folder, in
+`xlights-web-viewer.json` at its root, so they travel with the show:
+
+```json
+{ "version": 1,
+  "props": { "<xlId>": { "name": "…", "lamp": "flood", "beamDegrees": 120,
+                         "aim": [[0, 0, 0], …] } } }
+```
+
+Props are filed under the `xlId` xLights gives each model, so renaming a prop
+keeps its settings; `name` is written for a person reading the file and is
+never read back. A model from a layout saved before xLights wrote `xlId`s
+cannot have settings. The file is read when a show opens. A missing,
+unreadable or other-`version` file, or an entry or field that does not check
+out, is passed over and the show opens with the defaults. An unreadable file
+or one of another version is never written over: changes made then last until
+the page closes, and a note says so. An empty file counts as none. Keys this
+viewer does not know, and values it cannot read under keys it does (a lamp
+kind or beam width from a later viewer), are written back as they were read;
+such a value goes only when a change here sets that key of that prop.
+
+A change is saved about a second after the last one, and "Saved" shows at the
+top right. Where it goes depends on how the show was opened:
+
+- the dev server's show: through the route above;
+- a folder chosen with the folder picker: into the folder, after the browser
+  asks once for permission to save there (from a click: an Allow button when
+  the save itself cannot ask);
+- a dropped folder, or picked or dropped files: the page offers the file as a
+  download (one button, until the next change); put it in the show folder and
+  it is read the next time the show opens. Files picked in a later go join the
+  same show and keep its settings.
+
+Opening another show while changes wait on a download or an Allow keeps them:
+the note stays, now for "the show you had open before", until they are
+downloaded or allowed, or Discard lets them go. Closing the page with changes
+that would not land asks first; a change waiting on the dev route is sent as
+the page closes.
+
+There is no control for these settings yet. `window.__xlwv.settings` has
+`get(xlId)`, `set(xlId, settings)`, `ids()`, `status()` and `flush()` for
+checks. The store is `src/web/prop-settings.ts`; code that uses the settings
+subscribes to its `SettingsOwner`, which outlasts opening another show.
 
 A sequence starts in the cinematic look on the layout's first saved 3D camera;
 a layout with none gets a camera framing every drawn model. The bar has
@@ -588,7 +642,9 @@ Tests that read a real show folder run only when `XLWV_SHOW` names it.
 `test/real-show.test.ts` is the channel check; `test/sources.test.ts` opens
 the real folder through a directory-handle stand-in and through the dev
 route; `test/privacy.test.ts` fails if any name, path or camera value from the
-show folder appears in a file git would commit.
+show folder appears in a file git would commit. Tests that save the settings
+file (`test/prop-settings.test.ts`, `test/show-route.test.ts`) write only to
+temporary folders, never to `XLWV_SHOW`.
 
 `local/` holds show data and screenshots and is gitignored, as are `.fseq`,
 `.xsq`, audio and mesh files. Real show data never enters git.

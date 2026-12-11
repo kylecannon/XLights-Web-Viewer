@@ -76,6 +76,7 @@ function syntheticModels(count: number): ModelInfo[] {
     const y = Math.floor(i / 6) * 250;
     out.push({
       name: `Demo model ${String(i + 1).padStart(2, '0')}`,
+      xlId: `demo-${i + 1}`,
       displayAs: TYPES[i % TYPES.length],
       nodeCount: 50 + ((i * 37) % 400),
       bboxMin: [x, y, 0],

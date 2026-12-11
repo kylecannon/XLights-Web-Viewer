@@ -35,6 +35,9 @@ import type { ControllerDefaults, ControllerOutput, ModelConnection, WiredModel 
 
 export interface LayoutModel {
   name: string;
+  // The id xLights gives each model (its xlId attribute), which survives a
+  // rename. '' for a layout saved before xLights wrote one.
+  xlId: string;
   displayAs: string;
   layoutGroup: string;
   active: boolean;
@@ -493,7 +496,7 @@ interface ModelRec {
 }
 
 // The LayoutModel fields read straight from the <model> element.
-type ModelProps = Omit<LayoutModel, 'startChannel' | 'built' | 'name' | 'displayAs' | 'layoutGroup' | 'element' | 'output'>;
+type ModelProps = Omit<LayoutModel, 'startChannel' | 'built' | 'name' | 'xlId' | 'displayAs' | 'layoutGroup' | 'element' | 'output'>;
 
 interface GroupRec {
   name: string;
@@ -1153,6 +1156,7 @@ export function loadLayout(
     const info = extra.get(m) as ModelProps;
     layoutModels.push({
       name: m.name,
+      xlId: pugiStr(m.el, 'xlId', '').trim(),
       displayAs: m.displayAs,
       layoutGroup: m.layoutGroup,
       ...info,

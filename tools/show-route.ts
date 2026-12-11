@@ -10,11 +10,22 @@
 //                             starts with "."
 //   GET /__show/<path>        the file, with single byte ranges (206)
 //
-// GET and HEAD only. A path that leaves the folder, directly or through a
+//   PUT /__show/xlights-web-viewer.json
+//                             the viewer's settings file (src/web/prop-settings.ts):
+//                             a JSON object of at most SETTINGS_MAX_BYTES, written
+//                             to a temporary file in the root and renamed over
+//                             the old one; 204
+//
+// GET and HEAD read; PUT writes that one file at the root and nothing else:
+// a PUT to any other path, however spelled, is 403, and so is a PUT from
+// another site (an Origin that is not this server) or over a settings file
+// that is a symlink or folder. Too large is 413, not a JSON object 400. Other
+// methods are 405. A path that leaves the folder, directly or through a
 // symlink, is 403; directories are 404 (no listings). With XLWV_SHOW unset,
 // everything under /__show/ except __info.json is 404. Runs under Node's type
 // stripping too (test/show-route.test.ts), so it imports only node: modules.
 
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -22,6 +33,9 @@ import type { Plugin } from 'vite';
 
 export const SHOW_PREFIX = '/__show/';
 export const INDEX_MAX_DEPTH = 4;
+// src/web/prop-settings.ts SETTINGS_FILE; test/show-route.test.ts checks they agree.
+export const SETTINGS_FILE = 'xlights-web-viewer.json';
+export const SETTINGS_MAX_BYTES = 4 * 1024 * 1024;
 const SKIP_DIRS = new Set(['Backup', 'RenderCache']);
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -174,6 +188,89 @@ async function sendFile(req: IncomingMessage, res: ServerResponse, file: string)
   stream.pipe(res);
 }
 
+// Whether a request comes from a page of this server, or names no origin
+// (curl, Node). Cross-site PUTs are already stopped by the browser's preflight,
+// which this server never answers; this is the second lock.
+function sameOrigin(req: IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  if (origin === undefined) return true;
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false;
+  }
+}
+
+// The request body, or undefined once it passes max bytes (the rest is drained).
+function readBody(req: IncomingMessage, max: number): Promise<Buffer | undefined> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let over = false;
+    req.on('data', (c: Buffer) => {
+      if (over) return;
+      size += c.length;
+      if (size > max) {
+        over = true;
+        chunks.length = 0;
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(over ? undefined : Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+// PUT /__show/xlights-web-viewer.json. rel is the path as sent, not decoded,
+// so only the exact name passes: no %-escapes, folders, dots or case variants.
+async function putSettings(req: IncomingMessage, res: ServerResponse, root: string, rel: string): Promise<void> {
+  if (rel !== SETTINGS_FILE || !sameOrigin(req)) {
+    req.resume();
+    sendText(res, 403, 'forbidden\n');
+    return;
+  }
+  const declared = Number(req.headers['content-length'] ?? '0');
+  if (declared > SETTINGS_MAX_BYTES) {
+    req.resume(); // drained, not kept
+    sendText(res, 413, 'too large\n');
+    return;
+  }
+  const body = await readBody(req, SETTINGS_MAX_BYTES);
+  if (body === undefined) {
+    sendText(res, 413, 'too large\n');
+    return;
+  }
+  let doc: unknown;
+  try {
+    doc = JSON.parse(body.toString('utf8'));
+  } catch {
+    doc = undefined;
+  }
+  if (typeof doc !== 'object' || doc === null || Array.isArray(doc)) {
+    sendText(res, 400, 'not a JSON object\n');
+    return;
+  }
+  const target = path.join(root, SETTINGS_FILE);
+  const st = await fs.promises.lstat(target).catch(() => undefined);
+  if (st && !st.isFile()) {
+    sendText(res, 403, 'forbidden\n');
+    return;
+  }
+  // A dot name: the index and the page's folder walk both pass it over. Unique
+  // per request, so two saves at once (two tabs) never share one.
+  const tmp = path.join(root, `.${SETTINGS_FILE}.${randomUUID()}.tmp`);
+  try {
+    await fs.promises.writeFile(tmp, body, { flag: 'wx' });
+    await fs.promises.rename(tmp, target);
+  } catch (err) {
+    await fs.promises.unlink(tmp).catch(() => {});
+    throw err;
+  }
+  res.writeHead(204, { 'Cache-Control': 'no-cache' });
+  res.end();
+}
+
 // Connect-style middleware for /__show/. showDir undefined or empty: the show
 // is unavailable. It matches the prefix itself, so mount it without a path.
 export function createShowMiddleware(showDir: string | undefined): ShowMiddleware {
@@ -194,12 +291,25 @@ export function createShowMiddleware(showDir: string | undefined): ShowMiddlewar
       next();
       return;
     }
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      res.setHeader('Allow', 'GET, HEAD');
+    const rel = urlPath.slice(SHOW_PREFIX.length);
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'PUT') {
+      req.resume();
+      res.setHeader('Allow', rel === SETTINGS_FILE ? 'GET, HEAD, PUT' : 'GET, HEAD');
       sendText(res, 405, 'method not allowed\n');
       return;
     }
-    const rel = urlPath.slice(SHOW_PREFIX.length);
+    if (req.method === 'PUT') {
+      if (root === undefined) {
+        req.resume();
+        sendText(res, 404, 'not found\n');
+        return;
+      }
+      putSettings(req, res, root, rel).catch(() => {
+        if (res.headersSent) res.destroy();
+        else sendText(res, 500, 'server error\n');
+      });
+      return;
+    }
     if (rel === '__info.json') {
       sendJson(req, res, { available: root !== undefined });
       return;
