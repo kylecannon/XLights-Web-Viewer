@@ -16,7 +16,16 @@ import type { BuildContext, ModelBuilder } from '../src/core/geometry/types.ts';
 import { PropSettingsStore, SaveRefused, SettingsOwner, SettingsSaver, SETTINGS_FILE, cleanSettings } from '../src/web/prop-settings.ts';
 import { KEEPALIVE_MAX_BYTES } from '../src/web/sources/settings-file.ts';
 import type { PropSettings, SaveTarget, Timers } from '../src/web/prop-settings.ts';
-import { catalogueShow, directoryHandleFolder, filesFolder, handleWriter, readSettingsText, settingsTarget, showRouteFolder } from '../src/web/sources/index.ts';
+import {
+  catalogueShow,
+  directoryHandleFolder,
+  filesFolder,
+  handleWriter,
+  readSettingsText,
+  sameShowFolder,
+  settingsTarget,
+  showRouteFolder,
+} from '../src/web/sources/index.ts';
 import type { FetchLike, ShowFolder, WritableDirectoryLike } from '../src/web/sources/index.ts';
 import { createShowMiddleware } from '../tools/show-route.ts';
 import { nodeDirectoryHandle } from './fixtures/fs-handle.ts';
@@ -427,9 +436,33 @@ test('the file is read from a picked folder, dropped files and the dev route; no
       t.done();
     }
   }
-  // A route that is down, or a folder that throws, is no file.
+  // A route that is down, or a file that throws when read, may hide a file:
+  // the show opens with the defaults and nothing is written over it.
   const down: FetchLike = async () => Promise.reject(new Error('offline'));
-  assert.equal(await readSettingsText(showRouteFolder('/__show/', { fetch: down })), undefined);
+  assert.equal(await readSettingsText(showRouteFolder('/__show/', { fetch: down })), null);
+  const throwing: ShowFolder = {
+    ...filesFolder([new File(['x'], 'a.fseq')]),
+    file: async () => ({
+      path: SETTINGS_FILE,
+      name: SETTINGS_FILE,
+      size: 1,
+      access: () => {
+        throw new Error('not used');
+      },
+      blob: async () => Promise.reject(new Error('NotReadableError')),
+    }),
+  };
+  const unread = await readSettingsText(throwing);
+  assert.equal(unread, null);
+  const store = new PropSettingsStore(unread);
+  assert.equal(store.status, 'broken');
+  let writes = 0;
+  const saver = new SettingsSaver(store, { kind: 'write', write: async () => void writes++ }, { delayMs: 1 });
+  store.set('id-1', FLOOD);
+  await new Promise((r) => setTimeout(r, 10));
+  await saver.flush();
+  assert.deepEqual(saver.state, { state: 'blocked', why: 'broken' });
+  assert.equal(writes, 0);
 });
 
 test('a save through the dev route lands in the folder, and the next open reads it', async () => {
@@ -512,9 +545,14 @@ test('the dev route sends a small file as a keepalive request, so a save as the 
 });
 
 // A picked folder's handle with permission calls, writing to a temp folder.
+const handleDirs = new WeakMap<WritableDirectoryLike, string>();
+
 function writableHandle(dir: string, permission: { query: PermissionState; request: PermissionState | 'throw' }) {
   const asked: string[] = [];
   const handle: WritableDirectoryLike = {
+    async isSameEntry(other) {
+      return handleDirs.get(other) === dir;
+    },
     async queryPermission() {
       asked.push('query');
       return permission.query;
@@ -543,6 +581,7 @@ function writableHandle(dir: string, permission: { query: PermissionState; reque
       };
     },
   };
+  handleDirs.set(handle, dir);
   return { handle, asked };
 }
 
@@ -668,6 +707,51 @@ test('a folder left with a save not yet due still saves it, then is let go; one 
   owner.set('id-1', FLOOD);
   owner.adopt(new SettingsSaver(new PropSettingsStore(), { kind: 'download' }, { timers }));
   assert.deepEqual(owner.left(), []);
+});
+
+test('the same folder reopened while Allow is pending keeps its changes; Allow then saves them and later ones', async () => {
+  const t = tempShow({ [SETTINGS_FILE]: '{"version":1,"props":{"id-0":{"name":"z","lamp":"flood"}}}\n' });
+  try {
+    // One folder picked twice gives two handles to the same entry.
+    const perm = { query: 'prompt' as PermissionState, request: 'throw' as PermissionState | 'throw' };
+    const first = writableHandle(t.dir, perm).handle;
+    const again = writableHandle(t.dir, perm).handle;
+    const other = writableHandle(os.tmpdir(), perm).handle;
+    const folderOf = (h: WritableDirectoryLike): ShowFolder => ({ ...directoryHandleFolder(nodeDirectoryHandle(t.dir)), writable: h });
+    assert.equal(await sameShowFolder(folderOf(first), folderOf(again)), true);
+    assert.equal(await sameShowFolder(folderOf(first), folderOf(other)), false);
+    assert.equal(await sameShowFolder(folderOf(first), directoryHandleFolder(nodeDirectoryHandle(t.dir))), false); // dropped: no handle
+    assert.equal(await sameShowFolder(showRouteFolder('/__show/'), showRouteFolder('/__show/')), true);
+    assert.equal(await sameShowFolder(showRouteFolder('/__show/'), folderOf(first)), false);
+
+    // What openFolder does: the saver is kept when the folder is the same and it has changes to save.
+    const timers = manualTimers();
+    const owner = new SettingsOwner();
+    const folder = folderOf(first);
+    const saver = new SettingsSaver(new PropSettingsStore(await readSettingsText(folder)), settingsTarget(folder), { timers });
+    owner.adopt(saver);
+    owner.set('id-1', FLOOD);
+    timers.tick(1000);
+    await settle();
+    assert.equal(saver.state.state, 'needs-permission');
+    await owner.flush();
+    const reopened = folderOf(again);
+    const keep = saver.unsaved && (await sameShowFolder(folder, reopened));
+    assert.equal(keep, true);
+    owner.adopt(keep ? saver : new SettingsSaver(new PropSettingsStore(await readSettingsText(reopened)), settingsTarget(reopened), { timers }));
+    assert.deepEqual(owner.left(), []);
+    perm.request = 'granted';
+    await saver.allow(); // the click
+    owner.set('id-2', { lamp: 'flood' });
+    timers.tick(1000);
+    await settle();
+    await settle();
+    const onDisk = new PropSettingsStore(fs.readFileSync(path.join(t.dir, SETTINGS_FILE), 'utf8'));
+    assert.deepEqual(onDisk.ids(), ['id-0', 'id-1', 'id-2']);
+    assert.deepEqual(onDisk.get('id-1'), FLOOD);
+  } finally {
+    t.done();
+  }
 });
 
 test('only the dev route and a picked folder are written; a dropped folder or loose files get the download', () => {

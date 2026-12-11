@@ -15,4 +15,4 @@ export type { Catalogue, MeshMatch, OpenedSequence, SequenceEntry, SongMatch, So
 export { ShowSourceError, catalogueShow, matchPath, matchSongs, meshObjects, openSequence, openSequenceFile, showResolver } from './catalogue.ts';
 export { canPickFolder, fromFileInput, pickShowFolder, takeDrop } from './browser.ts';
 export type { WritableDirectoryLike, WritableFileLike } from './folder.ts';
-export { handleWriter, readSettingsText, routeWriter, settingsTarget } from './settings-file.ts';
+export { handleWriter, readSettingsText, routeWriter, sameShowFolder, settingsTarget } from './settings-file.ts';

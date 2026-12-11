@@ -12,16 +12,31 @@ import type { ShowFolder, WritableDirectoryLike } from './folder.ts';
 import { SETTINGS_FILE, SaveRefused } from '../prop-settings.ts';
 import type { SaveTarget } from '../prop-settings.ts';
 
-// The file's text, or undefined when there is none or it cannot be read (the
-// show then opens with the defaults). Read once per opened folder: the dev
+// The file's text, undefined when there is none, or null when there may be
+// one that could not be read (the store then never writes over it). The show
+// opens with the defaults either way. Read once per opened folder: the dev
 // server's folder lists its files once (http.ts showRouteFolder), so a file
 // saved since is seen by the next open, which makes a new folder.
-export async function readSettingsText(folder: ShowFolder): Promise<string | undefined> {
+export async function readSettingsText(folder: ShowFolder): Promise<string | undefined | null> {
   try {
     const f = await folder.file(SETTINGS_FILE);
     return f ? await (await f.blob()).text() : undefined;
   } catch {
-    return undefined;
+    return null;
+  }
+}
+
+// Whether two opened folders are the same show folder on disk: the dev
+// server's, or one folder picked twice. Reopening it keeps the open settings
+// while they have changes to save, so the file read anew never hides them.
+export async function sameShowFolder(a: ShowFolder, b: ShowFolder): Promise<boolean> {
+  if (a.kind === 'http' || b.kind === 'http') return a.kind === b.kind && a.routeBase !== undefined && a.routeBase === b.routeBase;
+  if (!a.writable || !b.writable) return false;
+  if (a.writable === b.writable) return true;
+  try {
+    return (await a.writable.isSameEntry?.(b.writable)) === true;
+  } catch {
+    return false;
   }
 }
 

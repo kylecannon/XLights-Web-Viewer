@@ -30,6 +30,7 @@ import {
   openShowRoute,
   pickShowFolder,
   readSettingsText,
+  sameShowFolder,
   settingsTarget,
   takeDrop,
 } from './sources/index.ts';
@@ -161,6 +162,8 @@ function entryOf(e: SequenceEntry): CatalogueEntry {
 const settings = new SettingsOwner();
 // The saver of the last show opened with Choose files, which a later go keeps.
 let pickedSaver: SettingsSaver | null = null;
+// The folder whose settings are open, so reopening it can keep them.
+let settingsFolder: ShowFolder | null = null;
 
 // Notes are kept per state object (and whether the show is the one open), so
 // a note dismissed stays dismissed until its saver's state changes.
@@ -271,8 +274,17 @@ async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPic
     // Changes still waiting go to the folder first, so reopening the same
     // folder reads them. Changes that cannot go yet stay with their folder's
     // saver, which the owner holds and the notes show.
+    // The open settings stay as they are for a later go of picked files, and
+    // for the same folder reopened while they still have changes to save (a
+    // click to allow, a failed write): the file read anew would lack them,
+    // and its next save would write over them.
     await settings.flush();
-    const kept = from.addingPicks === true && pickedSaver !== null && settings.saver === pickedSaver ? pickedSaver : null;
+    const open = settings.saver;
+    const keep =
+      open !== null &&
+      ((from.addingPicks === true && open === pickedSaver) ||
+        (open.unsaved && settingsFolder !== null && (await sameShowFolder(settingsFolder, folder))));
+    const kept = keep ? open : null;
     const [cat, saver] = await Promise.all([catalogueShow(folder), kept ? Promise.resolve(kept) : openSettings(folder)]);
     if (token !== openToken) {
       if (saver !== kept) saver.dispose();
@@ -280,6 +292,7 @@ async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPic
     }
     catalogue = cat;
     settings.adopt(saver);
+    settingsFolder = kept ? settingsFolder : folder; // a kept saver writes where it always did
     pickedSaver = from.picks === true ? saver : null;
     ui.update({ catalogue: cat.sequences.map(entryOf), currentId: undefined, sourceBusy: undefined });
     if (cat.sequences.length === 1) await openEntry(cat.sequences[0], token);

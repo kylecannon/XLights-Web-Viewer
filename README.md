@@ -137,7 +137,8 @@ top right. Where it goes depends on how the show was opened:
 
 Opening another show while changes wait on a download or an Allow keeps them:
 the note stays, now for "the show you had open before", until they are
-downloaded or allowed, or Discard lets them go. Closing the page with changes
+downloaded or allowed, or Discard lets them go. Reopening the same folder
+keeps them in use instead, so Allow there saves them. Closing the page with changes
 that would not land asks first; a change waiting on the dev route is sent as
 the page closes.
 

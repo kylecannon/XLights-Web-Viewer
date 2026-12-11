@@ -188,6 +188,7 @@ export interface WritableDirectoryLike {
   queryPermission?(descriptor: { mode: 'readwrite' }): Promise<PermissionState>;
   requestPermission?(descriptor: { mode: 'readwrite' }): Promise<PermissionState>;
   getFileHandle(name: string, options: { create: boolean }): Promise<WritableFileLike>;
+  isSameEntry?(other: WritableDirectoryLike): Promise<boolean>;
 }
 
 export function directoryHandleFolder(root: DirectoryHandleLike): ShowFolder {

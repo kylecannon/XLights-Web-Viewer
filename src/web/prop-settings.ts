@@ -46,7 +46,7 @@ const SETTINGS_KEYS = ['lamp', 'beamDegrees', 'aim'] as const;
 export type LoadStatus =
   | 'missing' // no file, or an empty one
   | 'read' // a version-1 file
-  | 'broken' // not JSON, or not an object with a numeric version: never written over
+  | 'broken' // unreadable, not JSON, or not an object with a numeric version: never written over
   | 'other-version'; // another version, most likely a later viewer's: never written over
 
 interface Entry {
@@ -104,8 +104,13 @@ export class PropSettingsStore {
   private readonly listeners = new Set<(xlId: string) => void>();
   private revisionCount = 0;
 
-  // The settings in a file's text; undefined text is no file.
-  constructor(text?: string) {
+  // The settings in a file's text; undefined text is no file, null a file
+  // that could not be read.
+  constructor(text?: string | null) {
+    if (text === null) {
+      this.status = 'broken';
+      return;
+    }
     // An empty file holds nothing a save could lose.
     if (text === undefined || text.trim() === '') {
       this.status = 'missing';
