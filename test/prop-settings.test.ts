@@ -128,6 +128,21 @@ test("a later viewer's values under known keys survive a save, until a change he
   assert.deepEqual(new PropSettingsStore(s.toText()).get('C'), {});
 });
 
+test('watts: read, saved, and a value this viewer cannot use is kept as read until set here', () => {
+  const s = new PropSettingsStore(
+    JSON.stringify({ version: 1, props: { A: { name: 'a', lamp: 'flood', watts: 20 }, B: { name: 'b', lamp: 'flood', watts: 5000 } } }),
+  );
+  assert.deepEqual(s.get('A'), { lamp: 'flood', watts: 20 });
+  assert.deepEqual(s.get('B'), { lamp: 'flood' }, 'past the most: the lamp gets the default');
+  assert.equal(s.set('A', { ...s.get('A'), aim: [[1, 2, 3]] }), true);
+  let back = (JSON.parse(s.toText()) as { props: Record<string, unknown> }).props;
+  assert.deepEqual(back.A, { name: 'a', lamp: 'flood', watts: 20, aim: [[1, 2, 3]] });
+  assert.deepEqual(back.B, { name: 'b', lamp: 'flood', watts: 5000 });
+  assert.equal(s.set('B', { lamp: 'flood', watts: 40 }), true);
+  back = (JSON.parse(s.toText()) as { props: Record<string, unknown> }).props;
+  assert.deepEqual(back.B, { name: 'b', lamp: 'flood', watts: 40 });
+});
+
 test('keys this viewer does not know are written back as they were', () => {
   // Written as text: in an object literal "__proto__" would set the prototype.
   const text = `{"version": 1, "later": {"haze": 0.4}, "props": {

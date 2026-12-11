@@ -375,9 +375,10 @@ const FLOOD_LOOKUPS = Array.from(
 // By dusk and day a sun adds directional light (N.L, the face turned toward the
 // camera, so a mesh with flipped normals still lights), cut by the sun's shadow
 // map (shadow.ts) where the house stands between. Flood lamps (floods.ts) add
-// spot lights: a cone with a soft edge, lighting only a face turned toward
-// the lamp (the camera-turned normal, as the sun uses), falling off with
-// distance, cut by each lamp's own shadow map. Textures and colours
+// spot lights on the spill's scale: cos^m of the angle off the beam's axis,
+// faded to nothing at the cut, by Lambert's cosine at a face turned toward
+// the lamp (the camera-turned normal, as the sun uses), over the distance
+// squared, cut by each lamp's own shadow map. Textures and colours
 // are sRGB and are linearised here. Far geometry fades to the horizon colour.
 const CINEMATIC_FS = `#version 300 es
 precision highp float;
@@ -405,9 +406,10 @@ uniform highp sampler2DShadow u_shadowMap;
 uniform mat4 u_shadowVP;
 uniform vec4 u_shadow;             // x 1 with a map; yz one texel, uv; w lift per clip w (shadow.ts)
 uniform int u_nFloods;
-uniform vec4 u_floodPos[${MAX_FLOODS}];   // lamp xyz, softening radius
-uniform vec4 u_floodDir[${MAX_FLOODS}];   // unit axis, cos of the outer half-angle
-uniform vec4 u_floodCol[${MAX_FLOODS}];   // linear rgb times throw^2, cos of the core's half-angle
+uniform vec4 u_floodPos[${MAX_FLOODS}];   // lamp xyz, softening radius (the lens)
+uniform vec4 u_floodDir[${MAX_FLOODS}];   // unit axis, cos of the cut
+uniform vec4 u_floodCol[${MAX_FLOODS}];   // linear rgb on the axis, cos of the fade's start
+uniform float u_floodExp[${MAX_FLOODS}];  // the profile's exponent m
 uniform mat4 u_floodVP[${MAX_FLOODS}];
 uniform vec4 u_floodShadow[${MAX_FLOODS}]; // as u_shadow, per flood
 ${FLOOD_SAMPLERS}
@@ -460,11 +462,12 @@ void main() {
       vec3 d = u_floodPos[i].xyz - v_world;
       float d2 = dot(d, d);
       vec3 l = d * inversesqrt(max(d2, 1e-12));
-      float cone = smoothstep(u_floodDir[i].w, u_floodCol[i].w, -dot(l, u_floodDir[i].xyz));
+      float c = -dot(l, u_floodDir[i].xyz);
       float facing = dot(ns, l);
-      if (cone <= 0.0 || facing <= 0.0) continue;
+      if (c <= u_floodDir[i].w || facing <= 0.0) continue;
+      float beam = pow(c, u_floodExp[i]) * smoothstep(u_floodDir[i].w, u_floodCol[i].w, c);
       float r0 = u_floodPos[i].w;
-      wash += u_floodCol[i].rgb * (cone * facing * floodVisibility(i, v_world, ns) / (d2 + r0 * r0));
+      wash += u_floodCol[i].rgb * (beam * facing * floodVisibility(i, v_world, ns) / (d2 + r0 * r0));
     }
     light += wash;
   }
@@ -478,7 +481,7 @@ const CINEMATIC_UNIFORMS = [
   'u_mvp', 'u_model', 'u_viewModel', 'u_color', 'u_textured', 'u_tex', 'u_brightness', 'u_ambient', 'u_nLights',
   'u_lightPos', 'u_lightCol', 'u_lightGain', 'u_fogColor', 'u_fog', 'u_sunDir', 'u_sunColor',
   'u_shadowMap', 'u_shadowVP', 'u_shadow',
-  'u_nFloods', 'u_floodPos', 'u_floodDir', 'u_floodCol', 'u_floodVP', 'u_floodShadow',
+  'u_nFloods', 'u_floodPos', 'u_floodDir', 'u_floodCol', 'u_floodExp', 'u_floodVP', 'u_floodShadow',
   ...Array.from({ length: MAX_FLOODS }, (_, i) => `u_floodMap${i}`),
 ];
 
@@ -549,6 +552,7 @@ export class CinematicMeshProgram {
       gl.uniform4fv(u.u_floodPos, f.pos, 0, f.count * 4);
       gl.uniform4fv(u.u_floodDir, f.dir, 0, f.count * 4);
       gl.uniform4fv(u.u_floodCol, f.col, 0, f.count * 4);
+      gl.uniform1fv(u.u_floodExp, f.exp, 0, f.count);
     }
   }
 

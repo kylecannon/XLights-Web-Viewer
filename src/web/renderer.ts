@@ -166,21 +166,17 @@ function f32Into(out: Float32Array, m: Mat4): Float32Array {
   return out;
 }
 
-// Whether two flood lamp lists draw the same: same lamps, places, aims, beams
-// and lights, in the same order.
+// Whether two flood lamp lists draw the same: every field of every lamp equal,
+// in the same order. Field by field whatever FloodLamp holds, so a field added
+// to it is compared without being named here.
 function sameLamps(a: readonly FloodLamp[], b: readonly FloodLamp[]): boolean {
   if (a.length !== b.length) return false;
-  const same = (x: readonly number[], y: readonly number[]): boolean => x.length === y.length && x.every((v, k) => v === y[k]);
+  const same = (x: unknown, y: unknown): boolean =>
+    Array.isArray(x) && Array.isArray(y) ? x.length === y.length && x.every((v, k) => v === y[k]) : x === y;
   return a.every((f, i) => {
     const g = b[i];
-    return (
-      f.node === g.node &&
-      f.throw === g.throw &&
-      f.beamDegrees === g.beamDegrees &&
-      same(f.position, g.position) &&
-      same(f.direction, g.direction) &&
-      same(f.lights, g.lights)
-    );
+    const keys = Object.keys(f) as (keyof FloodLamp)[];
+    return keys.length === Object.keys(g).length && keys.every((k) => same(f[k], g[k]));
   });
 }
 
@@ -910,9 +906,9 @@ export class Renderer implements LookRenderer {
     s.fogColor = [o.horizon[0], o.horizon[1], o.horizon[2]];
     s.sunDir = sunDirection(o.timeOfDay, this.sunHeading);
     s.sunColour = sunColour(o.timeOfDay);
-    // The floods' wash scales with the light spill setting at this time of
-    // day, so by day it has gone as the spill has.
-    fillFloodUniforms(s.floods, this.floodLamps, o.lightGain, this.floodColour);
+    // The floods light on the spill's scale, with the light spill setting at
+    // this time of day, so by day they have gone as the spill has.
+    fillFloodUniforms(s.floods, this.floodLamps, o.lightGain, this.spacing, this.floodColour);
   }
 
   // Flood lamp i's linear colour now, read as the bulbs read theirs.

@@ -28,7 +28,7 @@
 
 import type { AimPoint, PropSettings, Vec3 } from './prop-settings.ts';
 import type { SurfaceHits } from './surface.ts';
-import { DEFAULT_BEAM_DEGREES, MAX_FLOODS, clampBeam } from './render/floods.ts';
+import { DEFAULT_BEAM_DEGREES, DEFAULT_WATTS, MAX_FLOODS, clampBeam } from './render/floods.ts';
 import type { FloodLamp } from './render/floods.ts';
 
 // The parts of a model and of the light batch this needs (src/core/show.ts
@@ -162,6 +162,7 @@ export function floodLamps(
     const s = settings(m.xlId);
     if (s.lamp !== 'flood') continue;
     const beam = clampBeam(s.beamDegrees ?? DEFAULT_BEAM_DEGREES);
+    const watts = s.watts ?? DEFAULT_WATTS;
     // The model's lights by node, in node order.
     const byNode = new Map<number, number[]>();
     for (let i = m.firstLight; i < m.firstLight + m.lightCount; i++) {
@@ -190,7 +191,7 @@ export function floodLamps(
       // Nothing to aim at: no meshes, no aim stored. A flood still stands
       // there, aimed level toward -z (where xLights' default camera looks).
       aim ??= { direction: [0, 0, -1], throw: 100 };
-      out.push({ position: p, direction: aim.direction, throw: aim.throw, beamDegrees: beam, node, lights: ls });
+      out.push({ position: p, direction: aim.direction, throw: aim.throw, beamDegrees: beam, watts, node, lights: ls });
     }
   }
   return { lamps: out, leftOver };

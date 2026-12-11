@@ -8,7 +8,22 @@ import { AIM, aimAt, aimListWith, aimPointOf, autoAim, floodLamps, lampsOf } fro
 import { cleanSettings } from '../src/web/prop-settings.ts';
 import type { FloodModel } from '../src/web/floods.ts';
 import { SurfaceHits } from '../src/web/surface.ts';
-import { DEFAULT_BEAM_DEGREES, FLOOD, MAX_BEAM_DEGREES, MAX_FLOODS, emptyFloodUniforms, fillFloodUniforms, floodCone, floodShadowFrame, lampBasis } from '../src/web/render/floods.ts';
+import {
+  DEFAULT_BEAM_DEGREES,
+  DEFAULT_WATTS,
+  FLOOD,
+  MAX_BEAM_DEGREES,
+  MAX_FLOODS,
+  PIXEL_WATTS,
+  emptyFloodUniforms,
+  fillFloodUniforms,
+  floodBeam,
+  floodOnAxis,
+  floodShadowFrame,
+  floodWash,
+  hazeColour,
+  lampBasis,
+} from '../src/web/render/floods.ts';
 import type { FloodLamp } from '../src/web/render/floods.ts';
 import { buildClusters, clusterColours, lightColour } from '../src/web/render/bulbs.ts';
 import { mat4Identity, mat4MulVec4 } from '../src/core/math.ts';
@@ -120,17 +135,28 @@ test('floodLamps: one lamp per node of a flood prop, at the mean of its lights; 
   assert.deepEqual(lamps[1].position, [0, 10, 60]);
   for (const f of lamps) {
     assert.equal(f.beamDegrees, DEFAULT_BEAM_DEGREES);
+    assert.equal(f.watts, DEFAULT_WATTS);
     assert.ok(f.direction[2] < 0 && f.direction[1] > 0, 'auto-aimed at the wall, up it');
   }
 });
 
-test('floodLamps: a stored aim wins for its node; nodes past the end of the list are auto-aimed; beam width is read', () => {
-  const settings = (id: string): PropSettings => (id === 'floods' ? { lamp: 'flood', beamDegrees: 40, aim: [[-100, 110, 60]] } : {});
+test('floodLamps: a stored aim wins for its node; nodes past the end of the list are auto-aimed; beam width and watts are read', () => {
+  const settings = (id: string): PropSettings => (id === 'floods' ? { lamp: 'flood', beamDegrees: 40, watts: 30, aim: [[-100, 110, 60]] } : {});
   const { lamps } = floodLamps(MODELS, LIGHTS, settings, house());
   assert.deepEqual(lamps[0].direction, [0, 1, 0]);
   assert.equal(lamps[0].throw, 100);
   assert.ok(lamps[1].direction[2] < 0, 'the next node aims itself');
-  assert.ok(lamps.every((f) => f.beamDegrees === 40));
+  assert.ok(lamps.every((f) => f.beamDegrees === 40 && f.watts === 30));
+});
+
+test('watts in a settings file: a positive number up to the most is kept; anything else is passed over and the lamp gets 10', () => {
+  assert.equal(cleanSettings({ lamp: 'flood', watts: 25 }).watts, 25);
+  assert.equal(cleanSettings({ watts: 0.5 }).watts, 0.5);
+  assert.equal(cleanSettings({ watts: 1000 }).watts, 1000);
+  for (const bad of [0, -10, 1001, Infinity, NaN, '10', null, [10]]) assert.equal(cleanSettings({ lamp: 'flood', watts: bad }).watts, undefined, `watts ${String(bad)}`);
+  const settings = (id: string): PropSettings => (id === 'floods' ? cleanSettings({ lamp: 'flood', watts: -3 }) : {});
+  const { lamps } = floodLamps(MODELS, LIGHTS, settings, house());
+  assert.ok(lamps.length > 0 && lamps.every((f) => f.watts === DEFAULT_WATTS));
 });
 
 test('floodLamps: auto-aims are cached by lamp position and reused', () => {
@@ -174,17 +200,31 @@ test('floodLamps: a beam wider than the widest drawn is drawn at the widest', ()
   const settings = (id: string): PropSettings => (id === 'floods' ? { lamp: 'flood', beamDegrees: 180 } : {});
   const { lamps } = floodLamps(MODELS, LIGHTS, settings, house());
   assert.ok(lamps.length > 0 && lamps.every((f) => f.beamDegrees === MAX_BEAM_DEGREES));
-  assert.deepEqual(floodCone(180), floodCone(MAX_BEAM_DEGREES));
-  // Every point the widest beam lights, out to the end of its soft edge, is
-  // inside its shadow map, so the house shadows all of it.
-  const f = lamp({ beamDegrees: 180 });
-  const frame = floodShadowFrame(f, { min: [-300, 0, -300], max: [300, 180, 500] });
-  const { right, up } = lampBasis(f.direction);
-  const half = (MAX_BEAM_DEGREES / 2) * (Math.PI / 180);
-  for (const side of [right, up, right.map((v, k) => (v + up[k]) / Math.SQRT2)]) {
-    const p = [0, 1, 2].map((k) => f.position[k] + (f.direction[k] * Math.cos(half) + side[k] * Math.sin(half)) * 50);
-    const c = mat4MulVec4(frame.viewProj, [p[0], p[1], p[2], 1]);
-    assert.ok(c[3] > 0 && Math.abs(c[0] / c[3]) < 1 && Math.abs(c[1] / c[3]) < 1, `beam edge inside the map: ${c}`);
+  assert.deepEqual(floodBeam(180), floodBeam(MAX_BEAM_DEGREES));
+});
+
+test('every beam, the widest too, is dark from its cut on, and everything short of the cut is inside its shadow map', () => {
+  const box = { min: [-300, 0, -300] as Vec3, max: [300, 180, 500] as Vec3 };
+  for (const beamDegrees of [1, 40, 120, 156, 180]) {
+    const f = lamp({ beamDegrees });
+    const b = floodBeam(beamDegrees);
+    const u = emptyFloodUniforms();
+    fillFloodUniforms(u, [f], 1, 2, (_, out, at) => out.set([1, 1, 1], at));
+    const frame = floodShadowFrame(f, box);
+    const { right, up } = lampBasis(f.direction);
+    const cut = Math.acos(b.cosCut);
+    assert.ok(b.cosFade > b.cosCut && b.cosFade <= b.cosHalf + 1e-12, `${beamDegrees}: the fade starts at or past the half-angle, short of the cut`);
+    for (const side of [right, up, right.map((v, k) => (v + up[k]) / Math.SQRT2) as Vec3]) {
+      const at = (theta: number): Vec3 => [0, 1, 2].map((k) => f.position[k] + (f.direction[k] * Math.cos(theta) + side[k] * Math.sin(theta)) * 50) as Vec3;
+      // Facing the lamp, so only the profile can darken it.
+      const facing = (p: Vec3): Vec3 => [0, 1, 2].map((k) => (f.position[k] - p[k]) / 50) as Vec3;
+      const past = at(cut * 1.01);
+      assert.deepEqual(floodWash(u, 0, past, facing(past)), [0, 0, 0], `${beamDegrees}: dark past the cut`);
+      const inside = at(cut * 0.999);
+      assert.ok(floodWash(u, 0, inside, facing(inside))[0] < 0.01 * floodWash(u, 0, at(0), facing(at(0)))[0], `${beamDegrees}: next to nothing just short of the cut`);
+      const c = mat4MulVec4(frame.viewProj, [inside[0], inside[1], inside[2], 1]);
+      assert.ok(c[3] > 0 && Math.abs(c[0] / c[3]) < 1 && Math.abs(c[1] / c[3]) < 1, `${beamDegrees}: the cut inside the map: ${c}`);
+    }
   }
 });
 
@@ -212,23 +252,122 @@ test('the spill and the flood wash read a light the same way', () => {
 });
 
 function lamp(over: Partial<FloodLamp> = {}): FloodLamp {
-  return { position: [0, 10, 60], direction: [0, Math.SQRT1_2, -Math.SQRT1_2], throw: 80, beamDegrees: 120, node: 0, lights: [0], ...over };
+  return { position: [0, 10, 60], direction: [0, Math.SQRT1_2, -Math.SQRT1_2], throw: 80, beamDegrees: 120, watts: 10, node: 0, lights: [0], ...over };
 }
 
-test('flood uniforms: colour times gain and throw squared, the cone in w; none at scale 0; at most MAX_FLOODS', () => {
+// The point dist from f's lamp, theta off its axis toward side, and the unit
+// normal of a face there turned straight at the lamp.
+function offAxis(f: FloodLamp, theta: number, dist: number, side: Vec3): { p: Vec3; n: Vec3 } {
+  const ray = [0, 1, 2].map((k) => f.direction[k] * Math.cos(theta) + side[k] * Math.sin(theta));
+  return { p: [0, 1, 2].map((k) => f.position[k] + ray[k] * dist) as Vec3, n: ray.map((v) => -v) as Vec3 };
+}
+
+const white = (_: number, out: Float32Array, at: number): void => out.set([1, 1, 1], at);
+
+test('flood uniforms: the on-axis colour on the spill scale, the profile in w and exp; none at Light spill 0; at most MAX_FLOODS', () => {
   const u = emptyFloodUniforms();
   const lamps = Array.from({ length: MAX_FLOODS + 3 }, (_, i) => lamp({ node: i }));
-  fillFloodUniforms(u, lamps, 0.5, (i, out, at) => out.set([1, 0.5, 0], at));
+  fillFloodUniforms(u, lamps, 0.5, 3, (i, out, at) => out.set([1, 0.5, 0], at));
   assert.equal(u.count, MAX_FLOODS);
-  const k = FLOOD.gain * 0.5 * 80 * 80;
-  assert.ok(near(u.col[0], k, 1e-3) && near(u.col[1], k / 2, 1e-3) && u.col[2] === 0);
-  const cone = floodCone(120);
-  assert.ok(near(u.dir[3], cone.cosOuter, 1e-6) && near(u.col[3], cone.cosInner, 1e-6));
-  assert.ok(near(cone.cosOuter, 0.5, 1e-9), 'half of 120 degrees');
-  assert.ok(cone.cosInner > cone.cosOuter, 'the soft edge lies inside the beam');
-  assert.ok(near(u.pos[3], 80 * FLOOD.soften, 1e-5));
-  fillFloodUniforms(u, lamps, 0, () => assert.fail('no colour read at scale 0'));
+  // Light spill 0.5 times spacing 3 squared, times 2 (m + 1) watts / PIXEL_WATTS = 80.
+  assert.ok(near(floodOnAxis(120, 10), 80, 1e-9), 'a 10 W 120-degree flood is 80 pixels on its axis');
+  const k = 0.5 * 9 * 80;
+  assert.ok(near(u.col[0], k, 1e-3) && near(u.col[1], k / 2, 1e-3) && u.col[2] === 0, `${u.col.slice(0, 3)}`);
+  const b = floodBeam(120);
+  assert.ok(near(b.m, 1, 1e-9), 'a 120-degree beam is Lambertian');
+  assert.ok(near(u.exp[0], 1, 1e-6) && near(u.dir[3], b.cosCut, 1e-6) && near(u.col[3], b.cosFade, 1e-6));
+  assert.ok(near(b.cosFade, FLOOD.fadeFrom, 1e-9), 'the fade starts where the profile is 0.4');
+  assert.ok(near(b.cosCut, FLOOD.cutAt, 1e-9), 'and it is cut where the profile is a quarter, 75.5 degrees');
+  assert.ok(near(b.mapDegrees, 2 * ((Math.acos(0.25) * 180) / Math.PI + FLOOD.mapMarginDegrees), 1e-9) && b.mapDegrees < 154, `a ${b.mapDegrees}-degree map`);
+  assert.ok(near(u.pos[3], 3 * FLOOD.lensOfSpacing, 1e-6), 'softened by the lens alone');
+  fillFloodUniforms(u, lamps, 0, 3, () => assert.fail('no colour read at Light spill 0'));
   assert.equal(u.count, 0, 'by day the floods light nothing');
+});
+
+test('beam profile: half the on-axis light at the half-angle, whatever the beam', () => {
+  for (const beamDegrees of [10, 40, 90, 120, 156]) {
+    const f = lamp({ beamDegrees });
+    const u = emptyFloodUniforms();
+    fillFloodUniforms(u, [f], 1, 2, white);
+    const half = ((beamDegrees / 2) * Math.PI) / 180;
+    const { right, up } = lampBasis(f.direction);
+    const axis = offAxis(f, 0, 70, right);
+    const on = floodWash(u, 0, axis.p, axis.n)[0];
+    for (const side of [right, up]) {
+      const edge = offAxis(f, half, 70, side);
+      const r = floodWash(u, 0, edge.p, edge.n)[0] / on;
+      assert.ok(near(r, 0.5, 2e-4), `${beamDegrees} degrees: ${r} of the on-axis light at the half-angle`);
+      // cos^m between: at half the half-angle, cos(half / 2)^m.
+      const mid = offAxis(f, half / 2, 70, side);
+      const want = Math.pow(Math.cos(half / 2), floodBeam(beamDegrees).m);
+      assert.ok(near(floodWash(u, 0, mid.p, mid.n)[0] / on, want, 2e-4), `${beamDegrees} degrees: cos^m inside the beam`);
+    }
+  }
+});
+
+test('the wash falls off as the inverse square of the distance, softened only by the lens', () => {
+  const f = lamp();
+  const u = emptyFloodUniforms();
+  const spacing = 2.7;
+  fillFloodUniforms(u, [f], 1, spacing, white);
+  const { up } = lampBasis(f.direction);
+  for (const theta of [0, 0.4, 0.9]) {
+    const a = offAxis(f, theta, 50, up);
+    const b = offAxis(f, theta, 100, up);
+    const r = floodWash(u, 0, a.p, a.n)[0] / floodWash(u, 0, b.p, b.n)[0];
+    const lens = spacing * FLOOD.lensOfSpacing;
+    assert.ok(near(r, (100 * 100 + lens * lens) / (50 * 50 + lens * lens), 1e-4), `${theta} rad: ${r}`);
+    assert.ok(near(r, 4, 2e-3), `${theta} rad: about 4 at twice the distance`);
+  }
+  // Lambert at the face: turned 60 degrees from the lamp, half the light.
+  const a = offAxis(f, 0, 60, up);
+  const { right } = lampBasis(f.direction);
+  const tilted = a.n.map((v, k) => v * 0.5 + right[k] * Math.sqrt(0.75)) as Vec3;
+  assert.ok(near(floodWash(u, 0, a.p, tilted)[0] / floodWash(u, 0, a.p, a.n)[0], 0.5, 1e-5));
+  // A face turned away from the lamp gets none.
+  assert.deepEqual(floodWash(u, 0, a.p, a.n.map((v) => -v) as Vec3), [0, 0, 0]);
+});
+
+test('on its axis a flood is 2 (m + 1) watts / PIXEL_WATTS times a bulb of the same colour at the same distance', () => {
+  // The spill's term for one bulb of linear colour c, d away, on a face
+  // turned to it (CINEMATIC_FS: wrap 1 there; a lone bulb has no cluster
+  // spread): lightGain * spacing^2 * c / d^2.
+  const lightGain = 0.8;
+  const spacing = 2.7;
+  const c = [0.6, 0.3, 0.1];
+  const d = 400;
+  const bulb = c.map((v) => (lightGain * spacing * spacing * v) / (d * d));
+  for (const [beamDegrees, watts] of [[120, 10], [120, 25], [40, 10], [156, 3]]) {
+    const f = lamp({ beamDegrees, watts });
+    const u = emptyFloodUniforms();
+    fillFloodUniforms(u, [f], lightGain, spacing, (_, out, at) => out.set(c, at));
+    const { right } = lampBasis(f.direction);
+    const at = offAxis(f, 0, d, right);
+    const wash = floodWash(u, 0, at.p, at.n);
+    const m = floodBeam(beamDegrees).m;
+    const want = (2 * (m + 1) * watts) / PIXEL_WATTS;
+    for (let k = 0; k < 3; k++) assert.ok(near(wash[k] / bulb[k], want, want * 1e-4), `${beamDegrees} degrees, ${watts} W, channel ${k}: ${wash[k] / bulb[k]} bulbs, want ${want}`);
+  }
+});
+
+test('haze: the same for a lamp aimed near or far, with the lamp’s watts, the haze and Light spill, whatever the spacing', () => {
+  const haze = (over: Partial<FloodLamp>, lightGain = 1, spacing = 2.7, h = 1): Vec3 => {
+    const u = emptyFloodUniforms();
+    fillFloodUniforms(u, [lamp(over)], lightGain, spacing, white);
+    return hazeColour(u, 0, h);
+  };
+  const base = haze({ throw: 80 });
+  assert.deepEqual(haze({ throw: 25 }), base);
+  assert.deepEqual(haze({ throw: 150 }), base);
+  // The colours are float32: equal to about 1 part in 10^7.
+  assert.ok(near(haze({ watts: 20 })[0], 2 * base[0], 1e-5), 'twice the watts, twice the haze');
+  assert.ok(near(haze({}, 0.5)[0], base[0] / 2, 1e-5), 'it fades with Light spill');
+  assert.ok(near(haze({}, 1, 2.7, 0.25)[0], base[0] / 4, 1e-5), 'and with the haze');
+  assert.ok(near(haze({}, 1, 9)[0], base[0], 1e-5), 'the spacing cancels');
+  // The light a face hazeOfSpacing spacings down the axis gets: for a 10 W,
+  // 120-degree lamp 80 / 36 of the node's colour, near the 2 drawn before
+  // floods had watts.
+  assert.ok(near(base[0], 80 / (FLOOD.hazeOfSpacing * FLOOD.hazeOfSpacing), 1e-6), `${base[0]}`);
 });
 
 test("a flood's shadow frame holds its beam and the scene box in depth", () => {
@@ -295,7 +434,7 @@ test('clusters: flood lights are in no cluster, their colour counts nowhere, and
 function aimed(node: number, light: number, position: Vec3, aim: Vec3): FloodLamp {
   const a = aimAt(position, aim);
   assert.ok(a);
-  return { position, direction: a.direction, throw: a.throw, beamDegrees: 120, node, lights: [light] };
+  return { position, direction: a.direction, throw: a.throw, beamDegrees: 120, watts: 10, node, lights: [light] };
 }
 
 test('lampsOf: the lamps whose lights are the model’s, in node order', () => {

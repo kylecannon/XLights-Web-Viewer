@@ -3,7 +3,7 @@
 //
 //   { "version": 1,
 //     "props": { "<xlId>": { "name": "…", "lamp": "flood", "beamDegrees": 120,
-//                            "aim": [[x, y, z], null, …one per node] } } }
+//                            "watts": 10, "aim": [[x, y, z], null, …one per node] } } }
 //
 // An aim entry of null (or a list that ends early) leaves that node to the
 // viewer's auto-aim, so aiming one light by hand does not pin the others.
@@ -17,7 +17,7 @@
 // this viewer does not use is kept and written back as it was read, so a later
 // viewer's settings survive a save from this one: keys it does not know, in an
 // entry or at the top, and a known key whose value it cannot read (a lamp kind
-// or a beam width a later viewer allows). Such a value goes when this viewer
+// or a beam width or wattage a later viewer allows). Such a value goes when this viewer
 // sets that prop. A file it cannot read at all, or of another version, is
 // never written over (the saver reports it); an empty file counts as none.
 //
@@ -41,6 +41,7 @@ export type Vec3 = [number, number, number];
 export interface PropSettings {
   lamp?: Lamp; // what each light is drawn as; 'bulb' when absent
   beamDegrees?: number; // a flood's beam width, (0, 180]
+  watts?: number; // the output of each of a flood prop's lamps, (0, MAX_WATTS]
   // Per node from the prop's first, the world point a flood aims at; a node
   // with null, or past the end, is auto-aimed, and so is every node when absent.
   aim?: AimPoint[];
@@ -48,7 +49,11 @@ export interface PropSettings {
 
 export type AimPoint = Vec3 | null;
 
-const SETTINGS_KEYS = ['lamp', 'beamDegrees', 'aim'] as const;
+const SETTINGS_KEYS = ['lamp', 'beamDegrees', 'watts', 'aim'] as const;
+
+// The most watts a flood may be given: a stadium-sized wash, well past any
+// pixel flood. A larger value is read as a mistake and left out.
+export const MAX_WATTS = 1000;
 
 export type LoadStatus =
   | 'missing' // no file, or an empty one
@@ -82,6 +87,8 @@ export function cleanSettings(raw: unknown): PropSettings {
   if (raw.lamp === 'flood') out.lamp = 'flood'; // 'bulb' is the default and is not stored
   const b = raw.beamDegrees;
   if (typeof b === 'number' && Number.isFinite(b) && b > 0 && b <= 180) out.beamDegrees = b;
+  const w = raw.watts;
+  if (typeof w === 'number' && Number.isFinite(w) && w > 0 && w <= MAX_WATTS) out.watts = w;
   const aim = raw.aim;
   if (Array.isArray(aim) && aim.some(isVec3) && aim.every((p) => p === null || isVec3(p))) {
     let end = aim.length;

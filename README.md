@@ -108,7 +108,7 @@ Settings that belong to one prop live in the show folder, in
 ```json
 { "version": 1,
   "props": { "<xlId>": { "name": "…", "lamp": "flood", "beamDegrees": 120,
-                         "aim": [[0, 0, 0], null, …] } } }
+                         "watts": 10, "aim": [[0, 0, 0], null, …] } } }
 ```
 
 Props are filed under the `xlId` xLights gives each model, so renaming a prop
@@ -120,7 +120,7 @@ out, is passed over and the show opens with the defaults. An unreadable file
 or one of another version is never written over: changes made then last until
 the page closes, and a note says so. An empty file counts as none. Keys this
 viewer does not know, and values it cannot read under keys it does (a lamp
-kind or beam width from a later viewer), are written back as they were read;
+kind, beam width or wattage from a later viewer), are written back as they were read;
 such a value goes only when a change here sets that key of that prop.
 
 A change is saved about a second after the last one, and "Saved" shows at the
@@ -143,11 +143,15 @@ that would not land asks first; a change waiting on the dev route is sent as
 the page closes.
 
 `lamp: "flood"` turns a prop into flood lamps in the cinematic look (Flood
-lamps, below); `beamDegrees` and `aim` shape them. `aim` holds one entry
+lamps, below); `beamDegrees`, `watts` and `aim` shape them. `beamDegrees`
+is the full beam angle, over 0 and up to 180 (120 when absent). `watts` is
+each lamp's output, over 0 and up to 1000 (10 when absent, the common RGB
+pixel flood); a value outside that, or not a number, is passed over and the
+lamp gets 10. `aim` holds one entry
 per node from the prop's first: the world point that lamp aims at, or `null`
 for one the viewer aims (as is every node past the list's end). The Models drawer sets
-`lamp` and `aim` (its Lamp choice and Aim, below); `beamDegrees` has no
-control yet. `window.__xlwv.settings` has
+`lamp` and `aim` (its Lamp choice and Aim, below); `beamDegrees` and `watts`
+have no control yet. `window.__xlwv.settings` has
 `get(xlId)`, `set(xlId, settings)`, `ids()`, `status()` and `flush()` for
 checks. The store is `src/web/prop-settings.ts`; code that uses the settings
 subscribes to its `SettingsOwner`, which outlasts opening another show.
@@ -315,16 +319,30 @@ the other settings in `xlwv.scene.v1` as `timeOfDay` (0 Night, 0.5 Dusk,
 
 Flood lamps: a prop whose settings say `lamp: "flood"` draws each node as a
 small dark lamp head, its lens lit in the node's colour and facing where the
-lamp aims, instead of a bulb. Each throws a cone of that colour, 120° across
-unless `beamDegrees` says otherwise, with a soft edge, onto the house and the
-yard, frame by frame from the sequence. A beam is drawn at most 156° across,
-the widest whose soft edge still fits a lamp's shadow map. A face lights only
-on the side turned toward the lamp, the light falls off with distance, and
-the house shadows it through a 1024x1024 shadow map per lamp
-(`src/web/render/floods.ts`), drawn again only when a lamp's aim or the
-meshes change. A layout has no unit, so a lamp's strength is set by its
-throw: at the point it aims at, the light is about twice the node's colour
-before the wall's angle to the beam takes its share. A node with no point in
+lamp aims, instead of a bulb. Each throws a beam of that colour onto the
+house and the yard, frame by frame from the sequence, on the same scale as
+the bulbs' own spill on the house (`src/web/render/floods.ts`). The spill
+lights a face at distance d from a lone bulb of colour c with Light spill x
+spacing² x c / d², the light spacing standing in for the unit a layout lacks.
+(The spill lights through clusters of bulbs, softened by half a cluster's
+size, so within that distance of a string the bulbs light less than this and
+a flood outshines them by more than the ratio below.)
+A bulb counts as 0.5 W given out evenly in every direction, and a flood as
+its `watts` (10 by default) poured into its beam, whose intensity falls off
+the axis as cos^m, with m set so it is half at the edge of `beamDegrees`
+(m = 1 at 120°). On its axis a flood is then 2(m + 1) x watts / 0.5 bulbs of
+its colour, 80 for a 10 W, 120° lamp. The light falls off as 1/d² from a
+lamp the size of its lens (0.4 light spacings, 3 to 4 cm) and by the cosine
+of the face's angle to it, so a lamp at the foot of a wall lights a bright
+band low down that fades up to the eaves. The node's colour is read through
+its controller as the bulbs' is (Use controller brightness, below). The
+profile fades out from where it is 0.4 of its peak and is cut where it is a
+quarter (75.5° off the axis for 120°, never past 84°), inside a shadow map
+just wider than the cut (153° for 120°), so no light reaches a face the map
+cannot shadow. A beam is drawn at most 156° across, the widest whose
+half-angle stays 6° inside the 84° cut. A face lights only on the side turned toward the lamp, and
+the house shadows it through a 1024x1024 shadow map per lamp, drawn again
+only when a lamp's aim or the meshes change. A node with no point in
 the prop's `aim` list is aimed by the viewer (`src/web/floods.ts`):
 horizontal rays round the lamp, a quarter of the way up from it to the top
 of the meshes, find the nearest near-vertical face, so a curb, step or low
@@ -334,7 +352,10 @@ top, and the lamp aims a little above half way up it, never steeper than
 height, and with no wall in reach at all it heads for the middle of the
 meshes, 20° up. The wash scales with Light spill at the time of day, so it
 is gone at Day while the heads stay. Haze, off by default, adds a faint beam
-in the air along each lit cone. At most 8 flood nodes light the house, in
+in the air along each lit cone, as bright as the light 6 light spacings
+down the beam's axis times Haze: it follows the lamp's watts, beam and
+colour and Light spill, and not how far away the lamp is aimed. At most 8
+flood nodes light the house, in
 layout order, and only those are aimed; past 8 the others stay bulbs and the
 Status drawer says so. The xLights look draws flood props as it always did.
 
@@ -634,6 +655,32 @@ Playback speed was checked on made-up data only (Chromium, 48 kHz context,
   for pixel, and Haze back at 0 the same as before it moved. The aim, the
   uniforms, the shadow frame and the clusters that leave flood lights out
   are tested in `test/floods.test.ts`.
+- Flood strength on the spill's scale, in the same setup: `floodWash`, the
+  JavaScript copy of the house shader's flood term, run on the uniforms read
+  back from the page, gave the light on the wall straight ahead of a lamp 51
+  units (19 light spacings) in front of it, per unit of node colour and
+  without shadows: 0.12 at the foot, 0.17 a little above the lamp, 0.08 at
+  the aim point and 0.03 under the eaves, where the light set by the throw
+  had given 0.37, 3.4, 1.4 and 0.54. At that frame the bulbs' spill there
+  was 0.03 to 0.07. Night from the opening camera and two closer ones was
+  looked at by eye before and after: a dim tint of the node's colour low on
+  the wall, fading up, in place of a wall lit nearly evenly to the eaves;
+  at 1x it is faint, and plain only in a crop brightened 3 times. Set to
+  `watts: 100` through `window.__xlwv.settings`, the lamps read 100 W, their
+  colour uniforms were 10 times the 10 W ones and the wall's lower part lit
+  plainly, with no striping; set to 100 W and back in one page, the colour
+  uniforms followed each change. `watts: -5` written into the file gave
+  10 W. Drawn again with the lamps' maps off, the gable above the eaves lit
+  up, so the eaves still shade it through the wider maps. At Haze 100% the
+  front view showed a plain shaft over each lamp, as it did before floods
+  had watts. With no prop set to
+  Flood the page at Night was identical, pixel for pixel, to the same frame
+  drawn before the change, but for the fading "Saved" note. Half the light at
+  the half-angle, cos^m inside the beam, 1/d² between two distances, the
+  ratio to a bulb's spill, the cut inside the shadow map, haze that does not
+  change with the throw and `watts` in the settings file are tested in
+  `test/floods.test.ts` and
+  `test/prop-settings.test.ts`.
 - The Lamp choice and Aim in the same setup, driven through the drawer's
   buttons by role and name from a settings file that did not exist: Flood
   drew the four lamps and their washes in the next frame and Bulb took them
@@ -689,7 +736,24 @@ Not done or not checked:
   camera looks at the back of the house is lit from the back.
 - Flood lamps were looked at on one show only, where the lamps stand close to
   a flat wall whose windows are texture, so no window frame casts a shadow
-  there. Beam width has no control. Aiming by touch and with a screen
+  there. Beam width and watts have no control. A flood's strength rests on
+  two assumptions, not measurements: a pixel bulb gives out 0.5 W (a 12 V
+  WS2811 bullet pixel at full white) evenly in every direction, and floods
+  and pixels turn watts into light alike. The wash has not been compared
+  with a photograph of a real flood on a wall. The profile is cut where it
+  falls to a quarter, 75.5° off the axis at 120°, where a real lamp's
+  housing may cut it sooner or later; the fade and cut keep 89% of a
+  120° lamp's light. Its shadow map opens to 153° to hold that cut where it
+  was 130°, so its texels are twice as wide: on a wall 51 units from the
+  lamp the lookup lifts 0.6 units off the wall (it was 0.3) and the shadow
+  edge blurs over about 1.7 (it was 0.85), so trim standing less than that
+  off the wall casts no flood shadow. The light spacing that sets the
+  spill's and the floods' scale is the median over every model's, the
+  flood props' lamp spacing included; one flood prop barely moves it on a
+  show of many models, and it moves the bulbs' light with the floods'.
+  The tests check `floodWash`, the JavaScript copy of the shader's flood
+  term; the shader itself was checked only by eye and by the uniforms read
+  back from the page. Aiming by touch and with a screen
   reader running was not tried; the roles and names were checked in
   Chromium's accessibility tree. Props, bulbs and the lamp heads cast no flood
   shadows, a lamp does not light its own head, and translucent materials let
