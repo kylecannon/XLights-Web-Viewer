@@ -130,6 +130,9 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { kind: 'key', group: 'Models', id: 'flyTo', combos: [{ key: 'f' }], what: 'Fly to the selected model again' },
   { kind: 'pointer', group: 'Models', device: 'Mouse', gesture: 'Double-click a model', what: 'Select it and fly to it' },
   { kind: 'pointer', group: 'Models', device: 'Touch', gesture: 'Double tap a model', what: 'Select it and fly to it' },
+  { kind: 'pointer', group: 'Models', device: 'Mouse', gesture: 'Click the house, after Aim', what: 'Point the next flood light there' },
+  { kind: 'pointer', group: 'Models', device: 'Touch', gesture: 'Tap the house, after Aim', what: 'Point the next flood light there' },
+  { kind: 'key', group: 'Models', combos: [{ key: 'Escape' }], what: 'While aiming flood lights: stop' },
 
   // ---------------------------------------------------------------- scene and recording
   { kind: 'key', group: 'Scene and recording', id: 'look', combos: [{ key: 'l' }], what: 'Switch between the Cinematic and xLights looks' },

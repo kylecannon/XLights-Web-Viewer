@@ -5,7 +5,7 @@
 //
 // A prop whose settings say lamp 'flood' turns each of its nodes into a lamp
 // at the mean of the node's lights. A node aims at its point in the prop's
-// aim list when it has one; otherwise it is auto-aimed:
+// aim list when it has one (not null); otherwise it is auto-aimed:
 //
 // 1. Horizontal rays round the compass, a quarter of the way up from the
 //    lamp to the top of the meshes, find the nearest near-vertical face: the
@@ -26,7 +26,7 @@
 // Only the first MAX_FLOODS lamps light the house (render/floods.ts), so
 // only those are aimed; the nodes past them are counted.
 
-import type { PropSettings, Vec3 } from './prop-settings.ts';
+import type { AimPoint, PropSettings, Vec3 } from './prop-settings.ts';
 import type { SurfaceHits } from './surface.ts';
 import { DEFAULT_BEAM_DEGREES, MAX_FLOODS, clampBeam } from './render/floods.ts';
 import type { FloodLamp } from './render/floods.ts';
@@ -194,4 +194,38 @@ export function floodLamps(
     }
   }
   return { lamps: out, leftOver };
+}
+
+// ------------------------------------------------------------------ aiming by hand
+
+// The point a lamp is aimed at.
+export function aimPointOf(f: Pick<FloodLamp, 'position' | 'direction' | 'throw'>): Vec3 {
+  return [f.position[0] + f.direction[0] * f.throw, f.position[1] + f.direction[1] * f.throw, f.position[2] + f.direction[2] * f.throw];
+}
+
+// The lamps drawn for one model, in node order: those whose lights are the
+// model's.
+export function lampsOf(lamps: readonly FloodLamp[], m: Pick<FloodModel, 'firstLight' | 'lightCount'>): FloodLamp[] {
+  return lamps.filter((f) => f.lights.length > 0 && f.lights[0] >= m.firstLight && f.lights[0] < m.firstLight + m.lightCount);
+}
+
+// The prop's aim list after its index'th lamp drawn (0 for the first) is
+// aimed at point: per node from the model's first, the list stored before
+// kept as it was but for that lamp's node. A node with no point stays null,
+// auto-aimed, so a lamp never aimed by hand keeps following its auto-aim (a
+// prop moved in xLights, a mesh found later). Null when there is no such lamp.
+export function aimListWith(
+  lamps: readonly FloodLamp[],
+  firstNode: number,
+  stored: readonly AimPoint[] | undefined,
+  index: number,
+  point: Vec3,
+): AimPoint[] | null {
+  const target = lamps[index];
+  if (!target) return null;
+  const out: AimPoint[] = (stored ?? []).map((p) => (p ? [p[0], p[1], p[2]] : null));
+  const at = target.node - firstNode;
+  while (out.length <= at) out.push(null);
+  out[at] = [point[0], point[1], point[2]];
+  return out;
 }

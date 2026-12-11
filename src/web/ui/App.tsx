@@ -16,7 +16,8 @@
 // is open only Esc and ? act, and both close it.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Look } from '../types.ts';
+import type { Look, ModelInfo } from '../types.ts';
+import type { Lamp } from '../prop-settings.ts';
 import { stepSpeed } from '../speed.ts';
 import { useIdle, usePlayerState, useShowData } from './hooks.ts';
 import { OpenScreen } from './OpenScreen.tsx';
@@ -26,6 +27,8 @@ import type { CatalogueEntry, PlayerLike } from './player-like.ts';
 import { SequenceList } from './SequenceList.tsx';
 import { matchKey, seekTarget, sheetKey } from './shortcuts.ts';
 import type { KeyId } from './shortcuts.ts';
+import { withAutoAim, withLamp } from './lamps.ts';
+import type { PropSettingsView } from './lamps.ts';
 
 export interface AppDeps {
   player: PlayerLike;
@@ -48,6 +51,10 @@ export interface AppDeps {
   // How saving the per-prop settings went (app.tsx settingsNotes), one note
   // per folder with something to say. A new object shows again after Dismiss.
   settingsNotes?: SettingsNote[];
+  // The open show's per-prop settings, a new object after each change: the
+  // Models drawer's Lamp choice and Aim read and change them. Absent, the
+  // drawer has neither.
+  props?: PropSettingsView;
 }
 
 // 'saved' shows for SAVED_NOTE_MS; the others stay until acted on, dismissed
@@ -154,6 +161,25 @@ export function App(deps: AppDeps) {
     setFree(false);
   };
   const clearSelection = (): void => player.select(undefined);
+  // Lamp and Aim, in the Models drawer. Choosing Flood draws the prop's
+  // floods at once (the player hears every settings change); Auto-aim
+  // drops the aim set by hand and ends aiming that prop.
+  const props = deps.props;
+  const lamps = props && {
+    props,
+    floodLampCount: (name: string) => player.floodLampCount(name),
+    onLamp: (m: ModelInfo, lamp: Lamp) => {
+      props.set(m.xlId, withLamp(props.get(m.xlId), lamp), m.name);
+    },
+    onAim: (name: string) => {
+      player.startAim(name);
+    },
+    onStopAim: () => player.stopAim(),
+    onAutoAim: (m: ModelInfo) => {
+      if (s.aiming?.model === m.name) player.stopAim();
+      props.set(m.xlId, withAutoAim(props.get(m.xlId)), m.name);
+    },
+  };
   // "/": the Models drawer, open, with its filter focused. The effect runs after
   // the drawer's own (which focuses the drawer), so the filter keeps focus. The
   // filter sits above the scrolling list; preventScroll keeps the selected row
@@ -399,6 +425,7 @@ export function App(deps: AppDeps) {
           onResetView={resetView}
           filterRef={filterRef}
           onHover={setHoverChrome}
+          lamps={lamps}
         />
       )}
       {screen === 'player' && panel === 'sequences' && (

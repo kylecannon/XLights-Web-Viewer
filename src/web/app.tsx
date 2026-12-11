@@ -22,6 +22,7 @@ import { browserStore, keepStored } from './stored.ts';
 import { mountApp } from './ui/mount.tsx';
 import type { CatalogueEntry } from './ui/player-like.ts';
 import type { SettingsNote } from './ui/App.tsx';
+import type { PropSettingsView } from './ui/lamps.ts';
 import {
   canPickFolder,
   catalogueShow,
@@ -246,7 +247,35 @@ settings.onState(() => ui.update({ settingsNotes: settingsNotes() }));
 // another folder's settings taking their place.
 const propSettings = (xlId: string): PropSettings => settings.get(xlId);
 player.setPropSettings(propSettings);
-settings.subscribe(() => player.setPropSettings(propSettings));
+// The settings saver in use when the show on screen loaded. Another folder
+// opened since, before one of its sequences loads, has other props: the old
+// show stays on screen meanwhile, and nothing of it may be written into the
+// new folder's file. So the Models drawer offers neither Lamp nor Aim until
+// a sequence of the open folder has loaded, and aiming stops.
+let shownSaver: SettingsSaver | null = null;
+const settingsShown = (): boolean => settings.saver !== null && settings.saver === shownSaver;
+// The Models drawer reads the settings through a new view after each change,
+// so it draws again; the player has moved the floods by then.
+const propsView = (): PropSettingsView | undefined =>
+  settingsShown()
+    ? {
+        get: (xlId) => settings.get(xlId),
+        set: (xlId, value, name) => settingsShown() && settings.set(xlId, value, name),
+      }
+    : undefined;
+function showProps(): void {
+  if (!settingsShown()) player.stopAim();
+  ui.update({ props: propsView() });
+}
+settings.subscribe(() => {
+  player.setPropSettings(propSettings);
+  showProps();
+});
+// A lamp aimed by clicking the house: the prop's whole aim list, saved with
+// the rest of its settings.
+player.onAim = (xlId, name, aim) => {
+  if (settingsShown()) settings.set(xlId, { ...settings.get(xlId), aim }, name);
+};
 
 function downloadSettings(saver: SettingsSaver): void {
   const url = URL.createObjectURL(new Blob([saver.takeDownload()], { type: 'application/json' }));
@@ -323,7 +352,11 @@ async function openEntry(entry: SequenceEntry, token = ++openToken): Promise<voi
       catalogue: cat.sequences.map(entryOf), // the song match may have changed
     });
     await player.load(opened.inputs);
-    if (token === openToken) settings.store?.setNames(player.models());
+    if (token === openToken) {
+      settings.store?.setNames(player.models());
+      shownSaver = settings.saver;
+      showProps();
+    }
   } catch (err) {
     if (token !== openToken) return;
     ui.update({ sourceBusy: undefined, sourceError: errorText(err) });
@@ -362,6 +395,7 @@ const ui = mountApp(uiRoot, {
   catalogue: [],
   currentId: undefined,
   devShowAvailable: false,
+  props: undefined,
   onPickFolder: pickFolder,
   onPickFiles: () => fileInput.click(),
   // Runs inside the drop event: takeDrop reads every item before returning.

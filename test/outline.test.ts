@@ -3,7 +3,7 @@
 // the near plane or dropped, nothing without a model with lights.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BRACKET_FRACTION, MAX_SEGMENTS, outlineSegments, SEGMENT_FLOATS } from '../src/web/outline.ts';
+import { aimGuide, BRACKET_FRACTION, MAX_SEGMENTS, outlineSegments, SEGMENT_FLOATS } from '../src/web/outline.ts';
 import { cameraMatrices, projectionMatrix } from '../src/web/camera.ts';
 import { padBox } from '../src/web/pick.ts';
 import { mat4Identity, mat4Multiply, mat4MulVec4 } from '../src/core/math.ts';
@@ -173,4 +173,35 @@ test('the counts object passed in is reused and reset', () => {
   assert.equal(counts.edges, 12);
   outlineSegments(undefined, view, proj, W, H, segs, counts);
   assert.deepEqual(counts, { edges: 0, brackets: 0 });
+});
+
+test('aim guide: each lamp numbered in order, the current one marked, a line from it to its aim point', () => {
+  const { view, proj } = cameraMatrices(camera({}), W, H);
+  const lamps: V3[] = [[-200, 0, 100], [0, 0, 100], [200, 0, 100]];
+  const aim: V3 = [0, 150, -50];
+  const g = aimGuide(lamps, 1, aim, view, proj, W, H);
+  assert.ok(g);
+  assert.deepEqual(g.lamps.map((l) => [l.n, l.current]), [[1, false], [2, true], [3, false]]);
+  g.lamps.forEach((l, i) => assert.ok(near([l.x, l.y], project(view, proj, lamps[i]), 1e-6), `lamp ${l.n}`));
+  assert.ok(g.aim && near(g.aim, project(view, proj, aim), 1e-6));
+  assert.ok(g.line);
+  assert.ok(near([g.line[0], g.line[1]], project(view, proj, lamps[1]), 1e-6));
+  assert.ok(near([g.line[2], g.line[3]], project(view, proj, aim), 1e-6));
+  // Past the last lamp (no current), and nothing at all.
+  const done = aimGuide(lamps, 3, null, view, proj, W, H);
+  assert.ok(done && done.line === null && done.aim === null && done.lamps.every((l) => !l.current));
+  assert.equal(aimGuide([], 0, null, view, proj, W, H), null);
+  assert.equal(aimGuide(lamps, 0, aim, view, proj, 0, H), null);
+});
+
+test('aim guide: a lamp behind the camera is left out, and its line is cut at the near plane', () => {
+  // Identity view: the camera at the origin looking down -z.
+  const view = mat4Identity();
+  const proj = projectionMatrix(W, H);
+  const behind: V3 = [0, 0, 50];
+  const g = aimGuide([behind, [10, 0, -100]], 0, [0, 0, -200], view, proj, W, H);
+  assert.ok(g);
+  assert.deepEqual(g.lamps.map((l) => l.n), [2]);
+  assert.ok(g.line, 'the part in front is drawn');
+  assert.ok(g.aim && near(g.aim, project(view, proj, [0, 0, -200]), 1e-6));
 });

@@ -490,6 +490,45 @@ test('touch: a double tap calls onDoubleClick; a pinch is never a tap', () => {
   assert.equal(doubles.length, 1);
 });
 
+test('onClick hears every click and tap that is not a drag; a click it takes is never half of a double-click', () => {
+  const { el, doubles, ctl } = rig({ ...OBLIQUE });
+  const clicks: [number, number][] = [];
+  let take = true;
+  ctl.onClick = (x, y) => {
+    clicks.push([x, y]);
+    return take;
+  };
+  const click = (x: number, y: number, t: number): void => {
+    el.fire('pointerdown', { clientX: x, clientY: y, timeStamp: t });
+    el.fire('pointerup', { clientX: x, clientY: y, timeStamp: t + 60 });
+  };
+  // Taken (aiming a flood): two quick clicks are two clicks, no double-click.
+  click(200, 150, 1000);
+  click(201, 150, 1200);
+  assert.deepEqual(clicks, [[200, 150], [201, 150]]);
+  assert.equal(doubles.length, 0);
+  // A drag is not a click, and still moves the camera.
+  const before = ctl.current().angleY;
+  el.fire('pointerdown', { clientX: 300, clientY: 300, timeStamp: 2000 });
+  el.fire('pointermove', { clientX: 340, clientY: 300, timeStamp: 2010 });
+  el.fire('pointerup', { clientX: 340, clientY: 300, timeStamp: 2020 });
+  assert.equal(clicks.length, 2);
+  assert.notEqual(ctl.current().angleY, before);
+  // A tap counts too.
+  el.fire('pointerdown', { pointerType: 'touch', pointerId: 7, clientX: 50, clientY: 60, timeStamp: 3000 });
+  el.fire('pointerup', { pointerType: 'touch', pointerId: 7, clientX: 50, clientY: 60, timeStamp: 3050 });
+  assert.deepEqual(clicks[2], [50, 60]);
+  // Not taken: double-clicks work as before.
+  take = false;
+  click(400, 150, 5000);
+  click(401, 150, 5200);
+  assert.deepEqual(doubles, [[401, 150]]);
+  // A right click is no click.
+  el.fire('pointerdown', { button: 2, clientX: 10, clientY: 10, timeStamp: 6400 });
+  el.fire('pointerup', { button: 2, clientX: 10, clientY: 10, timeStamp: 6450 });
+  assert.equal(clicks.length, 5);
+});
+
 test('detach removes every listener and releases captured touches', () => {
   const { el, ctl } = rig({ ...OBLIQUE });
   assert.ok(el.count() > 0);

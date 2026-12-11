@@ -73,6 +73,22 @@ export interface PlayerState {
   hasAudio: boolean;
   report?: ShowReport; // set when status is 'ready'
   recording: RecordingState;
+  aiming?: AimingState; // set while a flood prop is being aimed by clicking the house
+}
+
+// Aiming a flood prop (Player.startAim): each click on the house aims its next
+// lamp there, until the last one, Esc or stopAim().
+export interface AimingState {
+  model: string; // the prop's name
+  light: number; // the lamp the next click aims, from 1
+  count: number; // the prop's lamps that light the house
+  missed: boolean; // the last click hit neither the house nor the ground
+}
+
+// A prop's lights drawn as flood lamps (Player.floodLampCount).
+export interface FloodCount {
+  lit: number; // its lights lighting the house as floods now
+  full: boolean; // some flood light in the show stays a bulb, past the most that light the house
 }
 
 // The Record button's state (src/web/recorder.ts records).

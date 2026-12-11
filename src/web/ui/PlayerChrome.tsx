@@ -6,7 +6,10 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
 import type { TimingMark } from '../../core/timing.ts';
 import { msOf, sectionIndexAt } from '../../core/timing.ts';
-import type { Look, ModelInfo, PlayerState } from '../types.ts';
+import type { AimingState, FloodCount, Look, ModelInfo, PlayerState } from '../types.ts';
+import type { Lamp } from '../prop-settings.ts';
+import { aimingText, LAMP_NOTE, LAMP_OPTIONS, lampOf, lampRow, NO_FLOODS } from './lamps.ts';
+import type { PropSettingsView } from './lamps.ts';
 import { DEFAULT_SCENE, SCENE_CONTROLS, SCENE_SWITCHES, TIME_OF_DAY, sameScene } from '../scene.ts';
 import { browserStore } from '../stored.ts';
 import type { SceneSettings } from '../scene.ts';
@@ -339,7 +342,8 @@ function Drawer({ title, onClose, top, children }: { title: string; onClose(): v
       aria-label={title}
       tabIndex={-1}
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && !e.defaultPrevented) {
+        // A held Esc acts once: its repeats after stopping an aim do not close the drawer.
+        if (e.key === 'Escape' && !e.defaultPrevented && !e.repeat) {
           e.preventDefault();
           e.stopPropagation();
           onClose();
@@ -370,14 +374,113 @@ function nodes(n: number): string {
   return `${n} ${n === 1 ? 'node' : 'nodes'}`;
 }
 
+// What the Models drawer needs for each prop's Lamp choice and Aim; absent,
+// the drawer has none (no show folder's settings to keep them in).
+export interface LampControls {
+  props: PropSettingsView;
+  look: Look;
+  aiming?: AimingState;
+  floodLampCount(name: string): FloodCount; // PlayerLike.floodLampCount
+  onLamp(model: ModelInfo, lamp: Lamp): void;
+  onAim(name: string): void;
+  onStopAim(): void;
+  onAutoAim(model: ModelInfo): void;
+  onLook(look: Look): void;
+}
+
 interface ModelsDrawerProps {
   models: ModelInfo[];
   selected?: string;
   canReset: boolean; // the view is off the chosen camera
   filterRef: RefObject<HTMLInputElement | null>;
+  lamps?: LampControls;
   onPick(name: string): void; // selects and flies to it
   onResetView(): void;
   onClose(): void;
+}
+
+// A prop's Lamp choice, and for a flood its Aim and Auto-aim with a line
+// saying how it is aimed or why it cannot be. Beside and under the row's
+// own button, never inside it.
+function LampTools({ model, c }: { model: ModelInfo; c: LampControls }) {
+  const id = useId();
+  const settings = c.props.get(model.xlId);
+  const row = lampRow(model, settings, c.look, lampOf(settings) === 'flood' ? c.floodLampCount(model.name) : NO_FLOODS, c.aiming);
+  const blocked = row.blocked;
+  const aim = row.aim;
+  const aiming = aim?.status === 'aiming';
+  const canAim = aim?.status === 'ready' || aiming;
+  // Switch to Cinematic goes once pressed: keyboard focus moves to Aim.
+  const aimRef = useRef<HTMLButtonElement>(null);
+  const switchToCinematic = (): void => {
+    c.onLook('cinematic');
+    requestAnimationFrame(() => aimRef.current?.focus({ preventScroll: true }));
+  };
+  return (
+    <>
+      <div className="seg seg-small lamp-seg" role="group" aria-label={`Lamp for ${model.name}`} aria-describedby={blocked ? `${id}-why` : undefined} title={blocked}>
+        {LAMP_OPTIONS.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            className="seg-btn"
+            aria-pressed={row.lamp === o.value}
+            aria-disabled={blocked !== undefined}
+            onClick={() => {
+              if (blocked === undefined && row.lamp !== o.value) c.onLamp(model, o.value);
+            }}
+          >
+            {o.text}
+          </button>
+        ))}
+      </div>
+      {blocked && (
+        <p className="sr-only" id={`${id}-why`}>
+          {blocked}
+        </p>
+      )}
+      {aim && (
+        <div className="lamp-tools">
+          {/* aria-disabled, not disabled: the line saying why stays reachable. */}
+          <button
+            ref={aimRef}
+            type="button"
+            data-aim-for={model.name}
+            className={aiming ? 'btn btn-small is-aiming' : 'btn btn-small'}
+            aria-label={aiming ? `Stop aiming ${model.name}` : `Aim ${model.name}`}
+            aria-disabled={!canAim}
+            aria-describedby={`${id}-aim`}
+            onClick={() => {
+              if (aiming) c.onStopAim();
+              else if (canAim) c.onAim(model.name);
+            }}
+          >
+            {aiming ? 'Stop aiming' : 'Aim'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-small"
+            aria-label={`Auto-aim ${model.name}`}
+            aria-disabled={!aim.byHand}
+            title={aim.byHand ? 'Drop the aim set by hand; the viewer aims each light up the wall it faces' : 'Already auto-aimed'}
+            onClick={() => {
+              if (aim.byHand) c.onAutoAim(model);
+            }}
+          >
+            Auto-aim
+          </button>
+          {aim.status === 'faithful' && (
+            <button type="button" className="btn btn-small" onClick={switchToCinematic}>
+              Switch to Cinematic
+            </button>
+          )}
+          <p className="lamp-hint" id={`${id}-aim`}>
+            {aim.hint}
+          </p>
+        </div>
+      )}
+    </>
+  );
 }
 
 // The models, filtered by name and type, grouped by type under headers that
@@ -390,7 +493,7 @@ interface ModelsDrawerProps {
 // Enter picks the highlighted (selected) model or the first one shown. On a
 // model, Down, Up, Home and End move and pick; on a group header, Right and
 // Left open and fold it. None of them reach the timeline.
-function ModelsDrawer({ models, selected, canReset, filterRef, onPick, onResetView, onClose }: ModelsDrawerProps) {
+function ModelsDrawer({ models, selected, canReset, filterRef, lamps, onPick, onResetView, onClose }: ModelsDrawerProps) {
   const [q, setQ] = useState('');
   const [prefs, setPrefs] = useState<ModelListPrefs>(() => loadModelListPrefs(browserStore()));
   // Groups folded while a filter is typed; forgotten when the filter changes.
@@ -554,6 +657,7 @@ function ModelsDrawer({ models, selected, canReset, filterRef, onPick, onResetVi
         Pick a model, or double-click one in the scene, to select it and fly to it. {keys('filter')} jumps to the filter; ↑, ↓ and {MAC ? 'Return' : 'Enter'} pick from the list.{' '}
         {keys('flyTo')} flies to the selected model again.
       </p>
+      {lamps && <p className="drawer-note lamp-note">{LAMP_NOTE}</p>}
       <p className="sr-only" aria-live="polite">
         {selected !== undefined ? `${selected} selected` : ''}
       </p>
@@ -574,20 +678,27 @@ function ModelsDrawer({ models, selected, canReset, filterRef, onPick, onResetVi
               </h3>
               {open && (
                 <ul id={listId} className="model-group-list">
-                  {g.models.map((m) => (
-                    <li key={m.name}>
-                      <button
-                        type="button"
-                        data-model={m.name}
-                        className={m.name === selected ? 'model is-selected' : 'model'}
-                        aria-current={m.name === selected ? 'true' : undefined}
-                        onClick={() => onPick(m.name)}
-                      >
-                        <span className="model-name">{m.name}</span>
-                        <span className="model-meta">{nodes(m.nodeCount)}</span>
-                      </button>
-                    </li>
-                  ))}
+                  {g.models.map((m) => {
+                    const flood = lamps !== undefined && lampOf(lamps.props.get(m.xlId)) === 'flood';
+                    return (
+                      <li key={m.name} className={lamps ? `model-row${flood ? ' is-flood' : ''}` : undefined}>
+                        <button
+                          type="button"
+                          data-model={m.name}
+                          className={m.name === selected ? 'model is-selected' : 'model'}
+                          aria-current={m.name === selected ? 'true' : undefined}
+                          onClick={() => onPick(m.name)}
+                        >
+                          <span className="model-name">{m.name}</span>
+                          <span className="model-meta">
+                            {nodes(m.nodeCount)}
+                            {flood && <span className="model-flood">, flood lamps</span>}
+                          </span>
+                        </button>
+                        {lamps && <LampTools model={m} c={lamps} />}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </section>
@@ -1059,6 +1170,74 @@ export interface PlayerChromeProps {
   // The Models drawer's filter, for the / key.
   filterRef: RefObject<HTMLInputElement | null>;
   onHover(inside: boolean): void;
+  // Each prop's Lamp choice and Aim in the Models drawer; absent, none.
+  lamps?: Omit<LampControls, 'look' | 'aiming' | 'onLook'>;
+}
+
+// While a flood prop is being aimed: which light the next click aims, over
+// the scene whatever drawer is open, with Stop. Esc stops it ahead of the
+// drawer closing or the view flying back (a capture listener), but what sits
+// inside those keeps its own Esc: the shortcut sheet and a menu close first,
+// and a search or filter with text clears first.
+//
+// The bar goes when aiming ends: with focus in it, focus moves first to the
+// prop's Aim button in the Models drawer, else to the Models button. What a
+// screen reader hears comes from AimingAnnouncer, which is always there.
+function AimingBar({ aiming, onStop, focusAfter }: { aiming: AimingState; onStop(): void; focusAfter(model: string): HTMLElement | null | undefined }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const stop = (): void => {
+    if (ref.current?.contains(document.activeElement)) focusAfter(aiming.model)?.focus({ preventScroll: true });
+    onStop();
+  };
+  const stopRef = useRef(stop);
+  stopRef.current = stop;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (escTakenInside(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      stopRef.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+  return (
+    <div ref={ref} className={aiming.missed ? 'aiming-bar is-missed' : 'aiming-bar'} role="group" aria-label="Aiming flood lamps">
+      <p className="aiming-text">{aimingText(aiming)}</p>
+      <button type="button" className="btn btn-small" onClick={stop} aria-keyshortcuts="Escape">
+        Stop
+      </button>
+    </div>
+  );
+}
+
+// Whether Esc belongs to something open inside the page before aiming: a
+// modal dialog (the shortcut sheet, wherever focus is), a menu, or a text
+// field with text to clear.
+function escTakenInside(target: EventTarget | null): boolean {
+  if (document.querySelector('[role="dialog"][aria-modal="true"]')) return true;
+  const t = target instanceof Element ? target : null;
+  if (t?.closest('[role="menu"]')) return true;
+  if (t instanceof HTMLTextAreaElement) return t.value !== '';
+  return t instanceof HTMLInputElement && t.type !== 'range' && t.type !== 'checkbox' && t.type !== 'radio' && t.value !== '';
+}
+
+// Says each step of aiming, and its end, in a live region that is there
+// before aiming starts, so the first line is read too.
+function AimingAnnouncer({ aiming }: { aiming: AimingState | undefined }) {
+  const [said, setSaid] = useState('');
+  const last = useRef<AimingState | undefined>(undefined);
+  useEffect(() => {
+    if (aiming) setSaid(aimingText(aiming));
+    else if (last.current) setSaid(`Done aiming ${last.current.model}.`);
+    last.current = aiming;
+  }, [aiming]);
+  return (
+    <p className="sr-only" role="status" aria-live="polite">
+      {said}
+    </p>
+  );
 }
 
 export function PlayerChrome(p: PlayerChromeProps) {
@@ -1247,12 +1426,24 @@ export function PlayerChrome(p: PlayerChromeProps) {
       {/* The bar hides while playing; the recording indicator stays. Stop comes back with the bar on any pointer move, and R works throughout. */}
       {p.hidden && s.recording.active && <RecordStatus state={s} extra="record-float" />}
 
+      {p.lamps && <AimingAnnouncer aiming={s.aiming} />}
+      {s.aiming && p.lamps && (
+        <AimingBar
+          aiming={s.aiming}
+          onStop={p.lamps.onStopAim}
+          focusAfter={(model) =>
+            Array.from(document.querySelectorAll<HTMLElement>('[data-aim-for]')).find((b) => b.dataset.aimFor === model) ?? modelsButton.current
+          }
+        />
+      )}
+
       {p.panel === 'models' && (
         <ModelsDrawer
           models={p.models}
           selected={s.selectedModel}
           canReset={p.freeCamera || s.selectedModel !== undefined}
           filterRef={p.filterRef}
+          lamps={p.lamps && { ...p.lamps, look: s.look, aiming: s.aiming, onLook: p.onLook }}
           onPick={p.onPickModel}
           onResetView={p.onResetView}
           onClose={() => p.onPanel('none')}

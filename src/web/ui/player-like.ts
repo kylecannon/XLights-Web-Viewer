@@ -16,7 +16,7 @@
 //   nothing was saved).
 
 import type { TimingTrack } from '../../core/timing.ts';
-import type { Look, ModelInfo, PlayerState, ShowInputs } from '../types.ts';
+import type { FloodCount, Look, ModelInfo, PlayerState, ShowInputs } from '../types.ts';
 import type { SceneSettings } from '../scene.ts';
 import type { ControlSettings } from '../controls.ts';
 import type { WheelDevice } from '../camera.ts';
@@ -54,6 +54,15 @@ export interface PlayerLike {
   load(inputs: ShowInputs): Promise<void>;
   startRecording(): void;
   stopRecording(): void;
+  // Aiming a flood prop by clicking the house (Player.startAim): false when
+  // it cannot start (not the cinematic look, no lamps lit). state.aiming
+  // follows each click and is cleared when it ends.
+  startAim(name: string): boolean;
+  stopAim(): void;
+  // How many of the prop's lights are drawn as flood lamps lighting the house
+  // now (0 for a bulb prop and for one past the most that are lit), and
+  // whether that most is reached.
+  floodLampCount(name: string): FloodCount;
 }
 
 // One sequence the page can open, as the integration lists them.

@@ -16,7 +16,7 @@
 // Contract notes for code built on it:
 // - getState() returns the same object until something changes, then a new
 //   one (React's useSyncExternalStore needs exactly that). Status, play,
-//   speed, camera, look, scene, controls and selection changes notify at once; time and frame at most
+//   speed, camera, look, scene, controls, selection and aiming changes notify at once; time and frame at most
 //   every 100 ms.
 // - dispose() leaves the canvas reusable: a new Player on the same canvas works
 //   (no context loss, every listener, the animation frame and the
@@ -54,17 +54,18 @@ import type { StopReason } from './recorder.ts';
 import { cleanSpeed } from './speed.ts';
 import { stepClock } from './frame-step.ts';
 import type { StepDirection } from './frame-step.ts';
-import type { FileResolver, Look, LookRenderer, ModelInfo, PlayerState, RecordingState, ShowInputs, ShowReport } from './types.ts';
+import type { AimingState, FileResolver, FloodCount, Look, LookRenderer, ModelInfo, PlayerState, RecordingState, ShowInputs, ShowReport } from './types.ts';
 import { cleanScene, DEFAULT_SCENE, sameScene } from './scene.ts';
 import type { SceneSettings } from './scene.ts';
 import { applyControls, DEFAULT_CONTROLS } from './controls.ts';
 import type { ControlSettings } from './controls.ts';
 import { outputSummary } from '../core/controller-output.ts';
-import { drawOutline, MAX_SEGMENTS, outlineSegments, SEGMENT_FLOATS } from './outline.ts';
+import { aimGuide, drawAimGuide, drawOutline, MAX_SEGMENTS, outlineSegments, SEGMENT_FLOATS } from './outline.ts';
 import type { OutlineCounts } from './outline.ts';
-import { floodLamps } from './floods.ts';
+import { aimListWith, aimPointOf, floodLamps, lampsOf } from './floods.ts';
 import type { Aim } from './floods.ts';
-import type { PropSettings } from './prop-settings.ts';
+import type { FloodLamp } from './render/floods.ts';
+import type { AimPoint, PropSettings } from './prop-settings.ts';
 
 export interface PlayerOptions {
   // A 2D canvas over the WebGL one, the same size on the page and taking no
@@ -181,6 +182,17 @@ export class Player {
   // by lamp position, kept until another show loads.
   private propSettings: (xlId: string) => PropSettings = () => ({});
   private autoAims = new Map<string, Aim | null>();
+  // Aiming a flood prop by hand (startAim): its xlId and name, and which of
+  // its lamps drawn (lampsOf) the next click aims, and whether the last click
+  // missed.
+  private aimSession: { xlId: string; name: string; index: number; missed: boolean } | null = null;
+  // Where a lamp aimed by hand goes: the page writes the prop's new aim list
+  // (per node, null for one left auto-aimed) into its settings (app.tsx),
+  // which come back through setPropSettings and move the wash. Aiming cannot
+  // start without it.
+  onAim: ((xlId: string, name: string, aim: AimPoint[]) => void) | null = null;
+  // Flood lights set but left bulbs, past the most that light the house.
+  private floodsPastMax = 0;
   // The nearest a double-click glide comes to its spot (glideMinDistance).
   private glideMin = glideMinDistance(0);
   private readonly flight: CameraFlight;
@@ -250,6 +262,7 @@ export class Player {
     this.flight = new CameraFlight(this.controller);
     this.controller.onDoubleClick = (x, y): void => this.doubleClick(x, y);
     this.controller.pointAt = (x, y): Vec3 | null => this.pointAt(x, y);
+    this.controller.onClick = (x, y): boolean => this.aimClick(x, y);
     this.view = viewMatrix(this.controller.current());
     this.proj = projectionMatrix(canvas.width, canvas.height);
     this.resizeObserver = new ResizeObserver(this.onResize);
@@ -506,6 +519,7 @@ export class Player {
     const surfaces = new SurfaceHits(meshes, ground ? { y: ground.y, cx: ground.cx, cz: ground.cz, reach: ground.radius * GROUND_FOG_END } : null);
     this.picker = new Picker(s.pixels, surfaces);
     this.autoAims = new Map();
+    this.endAim();
     this.applyPropSettings();
     this.glideMin = glideMinDistance(ground ? ground.radius : 0);
     this.resize();
@@ -533,6 +547,7 @@ export class Player {
       cameraMoved: false,
       cameras: this.cameraList.map((c) => c.name),
       selectedModel: undefined,
+      aiming: undefined,
       skipped: s.layout.skipped.map((m) => ({ name: m.name, reason: `${m.displayAs}: ${m.reason}` })),
       notStored: s.notStored.map((m) => m.name),
       hasAudio: song !== null,
@@ -726,7 +741,9 @@ export class Player {
     if (typeof r.setLook === 'function') r.setLook(look);
     this.lookNotesRead = false;
     this.dirty = true;
-    this.update({ look });
+    // Floods are drawn only in the cinematic look, so aiming ends with it.
+    if (look !== 'cinematic') this.endAim();
+    this.update({ look, aiming: this.aimingState() });
   }
 
   // Changes the cinematic look's settings; each value is clamped to its slider's
@@ -764,6 +781,7 @@ export class Player {
     const s = this.loadedShow;
     if (!s) return;
     const { lamps, leftOver } = floodLamps(s.models, s.pixels, this.propSettings, this.picker?.surfaces ?? null, this.autoAims);
+    this.floodsPastMax = leftOver;
     const was = this.rendererImpl.floodNote();
     this.rendererImpl.setFloods(lamps, leftOver);
     // A note about lamps left over goes when they do; the next frame adds the new one.
@@ -773,6 +791,93 @@ export class Player {
     }
     this.lookNotesRead = false;
     this.dirty = true;
+    // Aiming ends when the prop has no lamp left to aim (set back to Bulb,
+    // its settings gone with another folder's); its guide follows the aims.
+    const a = this.aimSession;
+    if (a) {
+      if (a.index >= this.aimLamps().length) this.endAim();
+      this.outlineDirty = true;
+      const aiming = this.aimingState();
+      if (!sameAiming(aiming, this.snapshot.aiming)) this.update({ aiming });
+    }
+  }
+
+  // ---------------------------------------------------------------- aiming floods
+
+  // Starts aiming a flood prop by hand. Each click on the house or the ground
+  // (a drag still moves the camera) aims its next lamp there, from the first,
+  // and goes to onAim; a click on the sky aims nothing. Clicks while aiming
+  // never make a double-click, so they neither glide nor fly. It ends after
+  // the last lamp, on stopAim(), on a load, in the xLights look, and when the
+  // prop has no lamps left. Only in the cinematic look, for a prop whose
+  // lamps light the house (render/floods.ts MAX_FLOODS); false when it cannot
+  // start. Starting again starts over from the first lamp.
+  startAim(name: string): boolean {
+    const m = this.loadedShow?.models.find((x) => x.name === name);
+    if (!m || m.xlId === '' || !this.onAim || this.snapshot.look !== 'cinematic') return false;
+    if (lampsOf(this.rendererImpl.floods(), m).length === 0) return false;
+    this.aimSession = { xlId: m.xlId, name: m.name, index: 0, missed: false };
+    this.canvas.style.cursor = 'crosshair';
+    this.outlineDirty = true;
+    this.update({ aiming: this.aimingState() });
+    return true;
+  }
+
+  // How many of the prop's lights are flood lamps lighting the house now, and
+  // whether any flood light in the show was left a bulb past the most that do.
+  floodLampCount(name: string): FloodCount {
+    const m = this.loadedShow?.models.find((x) => x.name === name);
+    return { lit: m ? lampsOf(this.rendererImpl.floods(), m).length : 0, full: this.floodsPastMax > 0 };
+  }
+
+  stopAim(): void {
+    if (!this.aimSession) return;
+    this.endAim();
+    this.update({ aiming: undefined });
+  }
+
+  private endAim(): void {
+    if (!this.aimSession) return;
+    this.aimSession = null;
+    this.canvas.style.cursor = '';
+    this.outlineDirty = true;
+  }
+
+  // The lamps drawn for the prop being aimed, in node order; [] when none.
+  private aimLamps(): FloodLamp[] {
+    const a = this.aimSession;
+    const m = a ? this.loadedShow?.models.find((x) => x.xlId === a.xlId) : undefined;
+    return m ? lampsOf(this.rendererImpl.floods(), m) : [];
+  }
+
+  private aimingState(): AimingState | undefined {
+    const a = this.aimSession;
+    return a ? { model: a.name, light: a.index + 1, count: this.aimLamps().length, missed: a.missed } : undefined;
+  }
+
+  // A click while aiming (OrbitController.onClick): aims the next lamp at the
+  // house or ground under it. True takes the click.
+  private aimClick(clientX: number, clientY: number): boolean {
+    const a = this.aimSession;
+    const m = a ? this.loadedShow?.models.find((x) => x.xlId === a.xlId) : undefined;
+    if (!a) return false;
+    const lamps = m ? lampsOf(this.rendererImpl.floods(), m) : [];
+    const spot = this.spotAt(clientX, clientY);
+    const aim = m && spot ? aimListWith(lamps, m.firstNode, this.propSettings(a.xlId).aim, a.index, spot) : null;
+    if (!m || !aim || !this.onAim) {
+      a.missed = true;
+      this.update({ aiming: this.aimingState() });
+      return true;
+    }
+    a.index++;
+    a.missed = false;
+    if (a.index >= lamps.length) this.endAim();
+    // Comes back through setPropSettings, which moves the wash; an aim the
+    // same as before changes no setting, and the guide still moves on.
+    this.onAim(a.xlId, a.name, aim);
+    this.outlineDirty = true;
+    this.update({ aiming: this.aimingState() });
+    return true;
   }
 
   // Selects a model by name, or clears the selection (undefined, or a name no
@@ -897,12 +1002,29 @@ export class Player {
     const w = this.canvas.width;
     const h = this.canvas.height;
     const counts = outlineSegments(this.selectedInfo, this.view, this.proj, w, h, this.outlineSegs, this.outlineCounts);
-    const any = counts.edges + counts.brackets > 0;
+    // While aiming, the prop's lamps and where the next one aims now.
+    let guide = null;
+    if (this.aimSession) {
+      const lamps = this.aimLamps();
+      const current = lamps[this.aimSession.index];
+      guide = aimGuide(
+        lamps.map((f) => f.position),
+        this.aimSession.index,
+        current ? aimPointOf(current) : null,
+        this.view,
+        this.proj,
+        w,
+        h,
+      );
+    }
+    const any = counts.edges + counts.brackets > 0 || guide !== null;
     if (!any && !this.outlineShown) return;
     if (o.width !== w) o.width = w;
     if (o.height !== h) o.height = h;
     const cssWidth = this.canvas.clientWidth;
-    drawOutline(g, this.outlineSegs, counts, cssWidth > 0 ? w / cssWidth : 1);
+    const scale = cssWidth > 0 ? w / cssWidth : 1;
+    drawOutline(g, this.outlineSegs, counts, scale);
+    if (guide) drawAimGuide(g, guide, scale);
     this.outlineShown = any;
   }
 
@@ -967,7 +1089,10 @@ export class Player {
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     this.flight.dispose();
     this.controller.onDoubleClick = null;
+    this.controller.onClick = null;
     this.controller.pointAt = null;
+    this.endAim();
+    this.onAim = null;
     this.picker = null;
     this.selectedInfo = undefined;
     if (this.overlay && this.overlay2d) this.overlay2d.clearRect(0, 0, this.overlay.width, this.overlay.height);
@@ -982,6 +1107,10 @@ export class Player {
     this.rendererImpl.dispose();
     this.listeners.clear();
   }
+}
+
+function sameAiming(a: AimingState | undefined, b: AimingState | undefined): boolean {
+  return a === b || (!!a && !!b && a.model === b.model && a.light === b.light && a.count === b.count && a.missed === b.missed);
 }
 
 function idleRecording(unavailable: string | undefined): RecordingState {

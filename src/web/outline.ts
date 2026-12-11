@@ -9,7 +9,8 @@
 // into drawing-buffer pixels, each edge clipped to the near plane in clip
 // space first, so a box partly behind the camera draws only what is in front.
 // drawOutline paints them; Player calls it when the view, the size or the
-// selection changes.
+// selection changes. While a flood prop is aimed the same layer carries the
+// aim guide (aimGuide, drawAimGuide below).
 
 import type { Mat4 } from '../core/math.ts';
 import { padBox } from './pick.ts';
@@ -173,6 +174,111 @@ export function drawOutline(g: CanvasRenderingContext2D, segs: Float64Array, cou
   g.strokeStyle = 'rgb(255, 189, 90)';
   g.lineWidth = 2.5 * scale;
   stroke(g, segs, counts.edges, all);
+  g.restore();
+}
+
+// ------------------------------------------------------------------ aiming
+
+// While a flood prop is being aimed (Player.startAim), the same layer marks
+// its lamps: a ring and the lamp's number at each, the one the next click
+// aims brighter, with a dashed line from it to the point it aims at now. In
+// drawing-buffer pixels; anything behind the camera is left out.
+export interface AimGuide {
+  lamps: { x: number; y: number; n: number; current: boolean }[];
+  line: [number, number, number, number] | null; // the current lamp to its aim point
+  aim: [number, number] | null; // the current lamp's aim point
+}
+
+// A world point in drawing-buffer pixels, or null behind the near plane.
+function project(m: Mat4, p: readonly number[], width: number, height: number): [number, number] | null {
+  toClip(m, p[0], p[1], p[2], clipA);
+  if (clipA[2] + clipA[3] - NEAR_EPS < 0) return null;
+  return [(1 + clipA[0] / clipA[3]) * (width / 2), (1 - clipA[1] / clipA[3]) * (height / 2)];
+}
+
+// The guide for lamps (in aiming order) whose current'th the next click aims,
+// at aim. Null when there is nothing to draw.
+export function aimGuide(
+  lamps: readonly (readonly number[])[],
+  current: number,
+  aim: readonly number[] | null,
+  view: Mat4,
+  proj: Mat4,
+  width: number,
+  height: number,
+): AimGuide | null {
+  if (lamps.length === 0 || width <= 0 || height <= 0) return null;
+  multiplyInto(proj, view, pv);
+  const out: AimGuide = { lamps: [], line: null, aim: null };
+  lamps.forEach((p, i) => {
+    const s = project(pv, p, width, height);
+    if (s) out.lamps.push({ x: s[0], y: s[1], n: i + 1, current: i === current });
+  });
+  const from = lamps[current];
+  if (from && aim) {
+    const seg = new Float64Array(SEGMENT_FLOATS);
+    if (segment(pv, from[0], from[1], from[2], aim[0], aim[1], aim[2], width, height, seg, 0)) out.line = [seg[0], seg[1], seg[2], seg[3]];
+    out.aim = project(pv, aim, width, height);
+  }
+  return out;
+}
+
+// Paints the guide over whatever drawOutline left. scale is drawing-buffer
+// pixels per CSS pixel.
+export function drawAimGuide(g: CanvasRenderingContext2D, guide: AimGuide, scale: number): void {
+  g.save();
+  g.lineCap = 'round';
+  if (guide.line) {
+    const [x0, y0, x1, y1] = guide.line;
+    g.setLineDash([6 * scale, 5 * scale]);
+    g.strokeStyle = 'rgba(6, 9, 18, 0.6)';
+    g.lineWidth = 4 * scale;
+    g.beginPath();
+    g.moveTo(x0, y0);
+    g.lineTo(x1, y1);
+    g.stroke();
+    g.strokeStyle = 'rgb(255, 189, 90)';
+    g.lineWidth = 1.5 * scale;
+    g.stroke();
+    g.setLineDash([]);
+  }
+  if (guide.aim) {
+    const [x, y] = guide.aim;
+    const r = 7 * scale;
+    g.beginPath();
+    g.moveTo(x - r, y);
+    g.lineTo(x + r, y);
+    g.moveTo(x, y - r);
+    g.lineTo(x, y + r);
+    g.strokeStyle = 'rgba(6, 9, 18, 0.6)';
+    g.lineWidth = 4 * scale;
+    g.stroke();
+    g.strokeStyle = 'rgb(255, 189, 90)';
+    g.lineWidth = 1.5 * scale;
+    g.stroke();
+  }
+  g.font = `600 ${12 * scale}px system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  for (const l of guide.lamps) {
+    const r = (l.current ? 13 : 9) * scale;
+    g.beginPath();
+    g.arc(l.x, l.y, r, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(6, 9, 18, 0.6)';
+    g.lineWidth = (l.current ? 5 : 3) * scale;
+    g.stroke();
+    g.strokeStyle = l.current ? 'rgb(255, 189, 90)' : 'rgba(255, 189, 90, 0.55)';
+    g.lineWidth = (l.current ? 2.5 : 1) * scale;
+    g.stroke();
+    // The lamp's number above its ring, on a dark plate so it reads over light.
+    const ty = l.y - r - 9 * scale;
+    g.fillStyle = 'rgba(6, 9, 18, 0.7)';
+    g.beginPath();
+    g.arc(l.x, ty, 8 * scale, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = l.current ? 'rgb(255, 189, 90)' : 'rgba(255, 220, 170, 0.8)';
+    g.fillText(String(l.n), l.x, ty + 0.5 * scale);
+  }
   g.restore();
 }
 

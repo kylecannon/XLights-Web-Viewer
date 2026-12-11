@@ -108,7 +108,7 @@ Settings that belong to one prop live in the show folder, in
 ```json
 { "version": 1,
   "props": { "<xlId>": { "name": "…", "lamp": "flood", "beamDegrees": 120,
-                         "aim": [[0, 0, 0], …] } } }
+                         "aim": [[0, 0, 0], null, …] } } }
 ```
 
 Props are filed under the `xlId` xLights gives each model, so renaming a prop
@@ -143,8 +143,11 @@ that would not land asks first; a change waiting on the dev route is sent as
 the page closes.
 
 `lamp: "flood"` turns a prop into flood lamps in the cinematic look (Flood
-lamps, below); `beamDegrees` and `aim` shape them. There is no control for
-these settings yet. `window.__xlwv.settings` has
+lamps, below); `beamDegrees` and `aim` shape them. `aim` holds one entry
+per node from the prop's first: the world point that lamp aims at, or `null`
+for one the viewer aims (as is every node past the list's end). The Models drawer sets
+`lamp` and `aim` (its Lamp choice and Aim, below); `beamDegrees` has no
+control yet. `window.__xlwv.settings` has
 `get(xlId)`, `set(xlId, settings)`, `ids()`, `status()` and `flush()` for
 checks. The store is `src/web/prop-settings.ts`; code that uses the settings
 subscribes to its `SettingsOwner`, which outlasts opening another show.
@@ -241,6 +244,36 @@ with Back to camera and a clear button. Back to camera, Esc with no drawer open
 and a double-click on the sky all drop the pick and fly back; a double-click on
 the house or the ground drops it and glides there; the clear button drops it
 where the camera is.
+
+Each prop in the Models drawer has a Lamp choice beside its name, Bulb or
+Flood, and a note above the list says what Flood does. Flood draws the prop's
+lights as flood lamps at once (Flood lamps, below), its row is tinted and
+says "flood lamps", and under it are Aim, Auto-aim and a line saying how many
+of its lights are floods and whether they are auto-aimed or aimed by hand.
+Aim starts aiming: a bar over the scene says which light the next click
+aims, and the overlay rings and numbers the prop's lamps, the next one
+brighter, with a dashed line to where it points now. Each click on the house
+or the ground points that light there and moves its wash at once; after the
+last light, or on Esc or Stop, aiming ends. Only the lights clicked are
+stored; the others stay auto-aimed. A drag still turns and pans the
+view, a click on the sky aims nothing and says so, and clicks while aiming
+never make a double-click, so they neither glide nor fly. Esc stops aiming
+ahead of closing a drawer, but an open menu or the shortcut sheet closes
+first, and a filter or search with text clears first. Auto-aim drops the
+aim set by hand and the viewer aims the lights again. Setting a prop back to
+Bulb keeps its aim in the file, so Flood brings it back. Every change goes to
+`xlights-web-viewer.json` by itself (Per-prop settings, above). Aim works in
+the cinematic look only; in the xLights look it is unavailable, the line
+says why and a Switch to Cinematic button sits beside it, and switching to
+the xLights look while aiming ends it. Aim is also unavailable for a flood
+prop past the 8 lamps that light the house, and a prop partly past them
+says how many of its lights are floods. Opening another show folder takes
+Lamp and Aim out of the drawer until one of its sequences loads, so the show
+still on screen is never written into the new folder's file. A prop from a layout without
+`xlId`s cannot change its lamp, and says so. The rows are buttons with names
+a screen reader reads: "Lamp for <prop>" groups Bulb and Flood (each
+`aria-pressed`), Aim and Auto-aim are named "Aim <prop>" and "Auto-aim
+<prop>", and the aiming bar's line is a live status.
 
 The Scene drawer tunes the cinematic look: glow, bulb halo, halo size, bulb
 brightness, smallest bulb, exposure, house light, light spill, haze and
@@ -414,7 +447,8 @@ one frame back and forward (held, they keep stepping), < and >
 slower and faster (one step of the speed menu, stopping at 0.25x and 4x), C
 next camera, L look, F fly to the selected model, R record or stop, / opens
 the Models drawer at its filter (then Up/Down pick and fly through the list,
-Enter picks), ? opens the shortcut sheet, Esc closes a menu, drawer or the
+Enter picks), ? opens the shortcut sheet, Esc stops aiming a flood prop,
+else closes a menu, drawer or the
 sheet, else drops the pick and flies back to the camera (a held Esc or ? acts
 once). 0 also matches with Shift, as French layouts type it. Every seek has a key
 a Mac laptop has (no Home, End or Page keys there). Ctrl and Cmd combinations
@@ -600,6 +634,32 @@ Playback speed was checked on made-up data only (Chromium, 48 kHz context,
   for pixel, and Haze back at 0 the same as before it moved. The aim, the
   uniforms, the shadow frame and the clusters that leave flood lights out
   are tested in `test/floods.test.ts`.
+- The Lamp choice and Aim in the same setup, driven through the drawer's
+  buttons by role and name from a settings file that did not exist: Flood
+  drew the four lamps and their washes in the next frame and Bulb took them
+  away, each saved to the file within about a second. Aim then four clicks
+  on the house (the garage door, beside a window, between the windows, the
+  end of the wall) pointed lamps 1 to 4 there in order, each wash moving as
+  it was clicked, the bar counting the light, and the camera unmoved; the
+  file then held the four points. Auto-aim drew the same aims as before
+  Aim and removed `aim` from the file. Esc after one click stopped aiming
+  with the drawer still open, and a double-click on the house glided again
+  afterwards. While aiming, a drag turned the view and aimed nothing, a
+  double-click aimed two lamps and did not glide, and a click on the sky
+  aimed nothing and said so. A fresh page read Flood and the four aims back
+  from the file and drew them. By keyboard: Tab from the filter reached the
+  prop's row, Bulb and Flood (Enter and Space), Aim (Enter started aiming)
+  and Esc on the focused button stopped it. Enter on the bar's Stop, Esc
+  with focus in the bar and Enter on Switch to Cinematic each left focus on
+  the row's Aim, and a held Esc stopped aiming and left the drawer open.
+  Each click's aim point, projected back, landed on the pixel clicked. With
+  two 48-node props after it also set to Flood, the first said 4 of its 48
+  lights were floods and aimed 4, and the second's Aim was unavailable with
+  the reason. The xLights look ended aiming
+  and left Aim unavailable with its reason as the button's description. The
+  pure parts are tested in `test/lamps.test.ts`, `test/floods.test.ts`
+  (the aim list), `test/outline.test.ts` (the guide) and
+  `test/camera.test.ts` (clicks taken for aiming).
 
 Not done or not checked:
 
@@ -629,8 +689,9 @@ Not done or not checked:
   camera looks at the back of the house is lit from the back.
 - Flood lamps were looked at on one show only, where the lamps stand close to
   a flat wall whose windows are texture, so no window frame casts a shadow
-  there. There is no control for them in the Models drawer yet, and no way to
-  aim one by clicking the house. Props, bulbs and the lamp heads cast no flood
+  there. Beam width has no control. Aiming by touch and with a screen
+  reader running was not tried; the roles and names were checked in
+  Chromium's accessibility tree. Props, bulbs and the lamp heads cast no flood
   shadows, a lamp does not light its own head, and translucent materials let
   the light through whole. Haze is a cone drawn over the scene, not light
   scattered in the air: where a beam runs into a wall at a slant, part of it

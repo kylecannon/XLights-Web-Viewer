@@ -4,7 +4,8 @@
 // (src/web/render/bulbs.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AIM, aimAt, autoAim, floodLamps } from '../src/web/floods.ts';
+import { AIM, aimAt, aimListWith, aimPointOf, autoAim, floodLamps, lampsOf } from '../src/web/floods.ts';
+import { cleanSettings } from '../src/web/prop-settings.ts';
 import type { FloodModel } from '../src/web/floods.ts';
 import { SurfaceHits } from '../src/web/surface.ts';
 import { DEFAULT_BEAM_DEGREES, FLOOD, MAX_BEAM_DEGREES, MAX_FLOODS, emptyFloodUniforms, fillFloodUniforms, floodCone, floodShadowFrame, lampBasis } from '../src/web/render/floods.ts';
@@ -12,7 +13,7 @@ import type { FloodLamp } from '../src/web/render/floods.ts';
 import { buildClusters, clusterColours, lightColour } from '../src/web/render/bulbs.ts';
 import { mat4Identity, mat4MulVec4 } from '../src/core/math.ts';
 import type { Vec3 } from '../src/core/math.ts';
-import type { PropSettings } from '../src/web/prop-settings.ts';
+import type { AimPoint, PropSettings } from '../src/web/prop-settings.ts';
 
 // Two triangles over the corners a, b, c, d in order.
 function quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3): number[] {
@@ -287,4 +288,78 @@ test('clusters: flood lights are in no cluster, their colour counts nowhere, and
   const plain = buildClusters(pos, n, modelStart, 4);
   assert.deepEqual(plain.counts, plain.ranges.map(([a, b]) => b - a));
   assert.equal(plain.skip, undefined);
+});
+
+// ------------------------------------------------------------------ aiming by hand
+
+function aimed(node: number, light: number, position: Vec3, aim: Vec3): FloodLamp {
+  const a = aimAt(position, aim);
+  assert.ok(a);
+  return { position, direction: a.direction, throw: a.throw, beamDegrees: 120, node, lights: [light] };
+}
+
+test('lampsOf: the lamps whose lights are the model’s, in node order', () => {
+  const all = [aimed(0, 0, [0, 0, 0], [0, 0, -1]), aimed(2, 2, [1, 0, 0], [1, 0, -1]), aimed(3, 4, [2, 0, 0], [2, 0, -1]), aimed(5, 6, [3, 0, 0], [3, 0, -1])];
+  assert.deepEqual(lampsOf(all, MODELS[1]).map((f) => f.node), [2, 3]);
+  assert.deepEqual(lampsOf(all, MODELS[0]).map((f) => f.node), [0]);
+  assert.deepEqual(lampsOf([], MODELS[1]), []);
+});
+
+test('aimPointOf: the lamp plus its throw along its direction', () => {
+  const f = aimed(0, 0, [1, 2, 3], [1, 12, 3]);
+  const p = aimPointOf(f);
+  assert.ok(p.every((v, k) => near(v, [1, 12, 3][k], 1e-9)), `${p}`);
+});
+
+test('aimListWith: per node from the first, the clicked lamp at the spot, the nodes before it left auto-aimed', () => {
+  // The prop's nodes 10..13; all four drawn.
+  const ls = [aimed(10, 0, [0, 0, 0], [0, 5, -50]), aimed(11, 1, [10, 0, 0], [10, 5, -50]), aimed(12, 2, [20, 0, 0], [20, 5, -50]), aimed(13, 3, [30, 0, 0], [30, 5, -50])];
+  const list = aimListWith(ls, 10, undefined, 2, [99, 40, -60]);
+  assert.deepEqual(list, [null, null, [99, 40, -60]], 'no point for a lamp never aimed by hand');
+  assert.deepEqual(cleanSettings({ lamp: 'flood', aim: list }).aim, list, 'a settings file keeps it');
+  // Out of range: nothing to aim.
+  assert.equal(aimListWith(ls, 10, undefined, 4, [0, 0, 0]), null);
+  assert.equal(aimListWith([], 10, undefined, 0, [0, 0, 0]), null);
+});
+
+test('aimListWith: a stored list is kept exactly but for the clicked lamp, its nulls staying auto-aimed', () => {
+  // Nodes 0..4; node 1 has no lamp (its lights at no finite place), nodes 3
+  // and 4 are past the most drawn. The stored list covers all five.
+  const ls = [aimed(0, 0, [0, 0, 0], [0, 5, -50]), aimed(2, 2, [20, 0, 0], [20, 5, -50])];
+  const stored: AimPoint[] = [[1, 1, 1], [2, 2, 2], null, [4, 4, 4], [5, 5, 5]];
+  const list = aimListWith(ls, 0, stored, 0, [7, 7, 7]);
+  assert.ok(list);
+  assert.deepEqual(list, [[7, 7, 7], [2, 2, 2], null, [4, 4, 4], [5, 5, 5]], 'the clicked lamp, the rest as stored, to the bit');
+  // A stored list shorter than the lamp clicked grows to it, with nulls.
+  const short = aimListWith(ls, 0, [[1, 1, 1]], 1, [8, 8, 8]);
+  assert.deepEqual(short, [[1, 1, 1], null, [8, 8, 8]]);
+  // The list is a copy: changing it leaves the stored one alone.
+  (list[1] as Vec3)[0] = 42;
+  assert.deepEqual(stored[1], [2, 2, 2]);
+});
+
+test('aimListWith then floodLamps: one light aimed by hand, the others keep following the auto-aim', () => {
+  const settings0 = (id: string): PropSettings => (id === 'floods' ? { lamp: 'flood' } : {});
+  const before = lampsOf(floodLamps(MODELS, LIGHTS, settings0, house()).lamps, MODELS[1]);
+  const aim = aimListWith(before, MODELS[1].firstNode, undefined, 0, [50, 60, 0]);
+  assert.ok(aim);
+  assert.equal(aim.filter((p) => p !== null).length, 1, 'only the clicked light is stored');
+  // The others are auto-aimed again, so a house that changes moves them: here
+  // with no meshes at all, they take the level fallback, not a stored point.
+  const settings1 = (id: string): PropSettings => (id === 'floods' ? { lamp: 'flood', aim } : {});
+  const bare = lampsOf(floodLamps(MODELS, LIGHTS, settings1, null).lamps, MODELS[1]);
+  assert.ok(aimPointOf(bare[0]).every((v, k) => near(v, [50, 60, 0][k], 1e-6)), 'the clicked light');
+  for (const f of bare.slice(1)) assert.deepEqual(f.direction, [0, 0, -1], `light at node ${f.node} auto-aimed`);
+});
+
+test('floodLamps: an aim list made by aimListWith points each lamp where it says', () => {
+  const settings0 = (id: string): PropSettings => (id === 'floods' ? { lamp: 'flood' } : {});
+  const before = floodLamps(MODELS, LIGHTS, settings0, house()).lamps;
+  const ours = lampsOf(before, MODELS[1]);
+  const aim = aimListWith(ours, MODELS[1].firstNode, undefined, 1, [50, 60, 0]);
+  assert.ok(aim);
+  const settings1 = (id: string): PropSettings => (id === 'floods' ? { lamp: 'flood', aim } : {});
+  const after = lampsOf(floodLamps(MODELS, LIGHTS, settings1, house()).lamps, MODELS[1]);
+  assert.ok(aimPointOf(after[1]).every((v, k) => near(v, [50, 60, 0][k], 1e-6)), 'the clicked lamp');
+  for (const i of [0, 2]) assert.ok(aimPointOf(after[i]).every((v, k) => near(v, aimPointOf(ours[i])[k], 1e-6)), `lamp ${i} unmoved`);
 });

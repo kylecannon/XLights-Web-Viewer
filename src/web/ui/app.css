@@ -1177,6 +1177,98 @@ html.xlwv-idle * {
   color: var(--muted);
 }
 
+/* A row with the Lamp choice: the model's button, Bulb | Flood beside it,
+   and for a flood Aim, Auto-aim and a line under both. */
+.model-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 6px;
+}
+
+.model-row.is-flood {
+  border-radius: 8px;
+  background: linear-gradient(to right, rgba(255, 189, 90, 0.08), transparent 70%);
+  margin: 2px 0;
+}
+
+.model-flood {
+  color: var(--filament);
+}
+
+.lamp-seg .seg-btn {
+  font-size: 12px;
+  padding: 3px 9px;
+}
+
+.lamp-seg .seg-btn[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.lamp-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 8px 13px;
+}
+
+.lamp-tools .btn.is-aiming {
+  border-color: var(--filament);
+  color: var(--filament);
+}
+
+.lamp-hint {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.lamp-note {
+  margin-top: 6px;
+}
+
+/* While a flood prop is aimed: which light the next click aims, top centre
+   over the scene (beside an open drawer, not under it). */
+.aiming-bar {
+  position: absolute;
+  top: 108px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(560px, calc(100% - 56px));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 16px;
+  background: rgba(6, 9, 18, 0.72);
+  border: 1px solid var(--filament);
+  border-radius: 14px;
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  font-size: 14px;
+  pointer-events: auto;
+}
+
+.xlwv[data-drawer] .aiming-bar {
+  left: calc((100% - min(380px, 100% - 32px) - 16px) / 2);
+  max-width: min(560px, calc(100% - 380px - 64px));
+}
+
+.aiming-bar.is-missed .aiming-text {
+  color: var(--filament);
+}
+
+@media (max-width: 720px) {
+  .xlwv[data-drawer] .aiming-bar {
+    left: 50%;
+    max-width: calc(100% - 36px);
+  }
+}
+
 .status-group {
   margin-top: 16px;
 }

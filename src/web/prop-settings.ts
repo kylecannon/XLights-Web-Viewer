@@ -3,7 +3,10 @@
 //
 //   { "version": 1,
 //     "props": { "<xlId>": { "name": "…", "lamp": "flood", "beamDegrees": 120,
-//                            "aim": [[x, y, z], …one per node] } } }
+//                            "aim": [[x, y, z], null, …one per node] } } }
+//
+// An aim entry of null (or a list that ends early) leaves that node to the
+// viewer's auto-aim, so aiming one light by hand does not pin the others.
 //
 // Props are filed under xLights' xlId, so a renamed prop keeps its settings;
 // "name" is written for a person reading the file and never read back. A prop
@@ -38,8 +41,12 @@ export type Vec3 = [number, number, number];
 export interface PropSettings {
   lamp?: Lamp; // what each light is drawn as; 'bulb' when absent
   beamDegrees?: number; // a flood's beam width, (0, 180]
-  aim?: Vec3[]; // per node, the world point a flood aims at; auto-aimed when absent
+  // Per node from the prop's first, the world point a flood aims at; a node
+  // with null, or past the end, is auto-aimed, and so is every node when absent.
+  aim?: AimPoint[];
 }
+
+export type AimPoint = Vec3 | null;
 
 const SETTINGS_KEYS = ['lamp', 'beamDegrees', 'aim'] as const;
 
@@ -66,14 +73,21 @@ function isVec3(v: unknown): v is Vec3 {
 }
 
 // The fields of raw this viewer understands, each checked; a bad one is left
-// out. aim is all or nothing, since its points pair with the prop's nodes.
+// out. aim is all or nothing, since its points pair with the prop's nodes:
+// each entry a point or null, at least one a point. Nulls at its end are
+// dropped, so equal aims compare alike.
 export function cleanSettings(raw: unknown): PropSettings {
   if (!isObject(raw)) return {};
   const out: PropSettings = {};
   if (raw.lamp === 'flood') out.lamp = 'flood'; // 'bulb' is the default and is not stored
   const b = raw.beamDegrees;
   if (typeof b === 'number' && Number.isFinite(b) && b > 0 && b <= 180) out.beamDegrees = b;
-  if (Array.isArray(raw.aim) && raw.aim.length > 0 && raw.aim.every(isVec3)) out.aim = raw.aim.map((p) => [p[0], p[1], p[2]] as Vec3);
+  const aim = raw.aim;
+  if (Array.isArray(aim) && aim.some(isVec3) && aim.every((p) => p === null || isVec3(p))) {
+    let end = aim.length;
+    while (aim[end - 1] === null) end--;
+    out.aim = aim.slice(0, end).map((p: Vec3 | null) => (p ? ([p[0], p[1], p[2]] as Vec3) : null));
+  }
   return out;
 }
 

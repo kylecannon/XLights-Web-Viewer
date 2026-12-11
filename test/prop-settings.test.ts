@@ -87,6 +87,18 @@ test('bad entries and fields are passed over; good ones are kept, and bad values
   assert.deepEqual(Object.keys(back), ['good', 'bad-fields', 'nan-beam']);
 });
 
+test('an aim entry may be null, leaving that node auto-aimed; a list with no point is not an aim', () => {
+  assert.deepEqual(cleanSettings({ aim: [null, [1, 2, 3], null, null] }), { aim: [null, [1, 2, 3]] }, 'nulls at the end dropped');
+  assert.deepEqual(cleanSettings({ aim: [[1, 2, 3], null, [4, 5, 6]] }).aim, [[1, 2, 3], null, [4, 5, 6]]);
+  assert.deepEqual(cleanSettings({ aim: [null, null] }), {});
+  assert.deepEqual(cleanSettings({ aim: [null, [1, 2]] }), {}, 'a bad entry still drops the list');
+  const s = new PropSettingsStore(JSON.stringify({ version: 1, props: { A: { name: 'a', lamp: 'flood', aim: [null, [1, 2, 3]] } } }));
+  assert.deepEqual(s.get('A'), { lamp: 'flood', aim: [null, [1, 2, 3]] });
+  assert.equal(s.set('A', { lamp: 'flood', aim: [null, [1, 2, 3], null] }), false, 'the same aim, nulls at the end aside');
+  const back = (JSON.parse(s.toText()) as { props: Record<string, unknown> }).props;
+  assert.deepEqual(back.A, { name: 'a', lamp: 'flood', aim: [null, [1, 2, 3]] });
+});
+
 test("a later viewer's values under known keys survive a save, until a change here sets that key", () => {
   const s = new PropSettingsStore(
     JSON.stringify({

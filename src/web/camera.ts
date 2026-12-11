@@ -467,7 +467,7 @@ interface TouchPoint {
 //   fingers on touch) zooms toward the pointer.
 // A press that moves less than DRAG_SLOP_PX is a click and leaves the camera
 // alone. Two left clicks (not Ctrl-clicks, which are a Mac's right click) or
-// two taps close together call onDoubleClick.
+// two taps close together call onDoubleClick, unless onClick took either.
 //
 // Animation (src/web/flyto.ts CameraFlight) writes through setAnimated() and
 // listens with addInterruptListener(): any press, touch or Safari gesture on
@@ -481,6 +481,10 @@ export class OrbitController {
   onChange: (() => void) | null = null;
   // A left double-click or a double tap, in client coordinates.
   onDoubleClick: ((clientX: number, clientY: number) => void) | null = null;
+  // Each left click or tap that did not become a drag, before the double-click
+  // test, in client coordinates. Returning true takes the click: it does not
+  // count toward a double-click (the player aims a flood with it).
+  onClick: ((clientX: number, clientY: number) => boolean) | null = null;
   // The world position of the light, prop or mesh drawn at a client position,
   // or null for empty space. Set by the player from its Picker; null means every press
   // is on empty space.
@@ -736,6 +740,11 @@ export class OrbitController {
   // A click or tap that did not become a drag. The second within
   // DOUBLE_CLICK_MS and the slop of the first is a double-click.
   private tap(x: number, y: number, time: number, touch: boolean): void {
+    // A click taken by onClick (aiming a flood) is never half of a double-click.
+    if (this.onClick?.(x, y) === true) {
+      this.tapTime = -Infinity;
+      return;
+    }
     const slop = touch ? DOUBLE_TAP_SLOP_PX : DOUBLE_CLICK_SLOP_PX;
     if (touch === this.tapTouch && time - this.tapTime <= DOUBLE_CLICK_MS && Math.hypot(x - this.tapX, y - this.tapY) <= slop) {
       this.tapTime = -Infinity; // a third click starts a new pair

@@ -12,7 +12,7 @@
 
 import type { TimingMark, TimingTrack } from '../../core/timing.ts';
 import { msOf } from '../../core/timing.ts';
-import type { Look, ModelInfo, PlayerState, RecordingState, ShowInputs } from '../types.ts';
+import type { FloodCount, Look, ModelInfo, PlayerState, RecordingState, ShowInputs } from '../types.ts';
 import type { PlayerLike } from './player-like.ts';
 import { cleanScene, DEFAULT_SCENE, sameScene } from '../scene.ts';
 import type { SceneSettings } from '../scene.ts';
@@ -323,7 +323,7 @@ export class FakePlayer implements PlayerLike {
   setLook(look: Look): void {
     this.calls.push(`setLook ${look}`);
     if (look === this.snapshot.look) return;
-    this.update({ look });
+    this.update({ look, aiming: look === 'cinematic' ? this.snapshot.aiming : undefined });
   }
 
   setScene(changes: Partial<SceneSettings>): void {
@@ -355,6 +355,27 @@ export class FakePlayer implements PlayerLike {
   flyTo(modelName: string): void {
     this.calls.push(`flyTo ${modelName}`);
     if (!this.snapshot.cameraMoved) this.update({ cameraMoved: true });
+  }
+
+  // There is no house to click: aiming starts on the first light and stops.
+  startAim(name: string): boolean {
+    this.calls.push(`startAim ${name}`);
+    const m = this.modelList.find((x) => x.name === name);
+    if (!m || m.nodeCount === 0 || this.snapshot.look !== 'cinematic') return false;
+    this.update({ aiming: { model: m.name, light: 1, count: Math.min(m.nodeCount, 8), missed: false } });
+    return true;
+  }
+
+  // The stand-in keeps no settings: any prop set to Flood on the page counts
+  // as lit, up to the real player's 8 lamps.
+  floodLampCount(name: string): FloodCount {
+    const m = this.modelList.find((x) => x.name === name);
+    return { lit: m ? Math.min(m.nodeCount, 8) : 0, full: m !== undefined && m.nodeCount > 8 };
+  }
+
+  stopAim(): void {
+    this.calls.push('stopAim');
+    if (this.snapshot.aiming) this.update({ aiming: undefined });
   }
 
   resetView(): void {
