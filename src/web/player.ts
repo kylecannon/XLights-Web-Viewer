@@ -54,7 +54,9 @@ import type { StopReason } from './recorder.ts';
 import { cleanSpeed } from './speed.ts';
 import { stepClock } from './frame-step.ts';
 import type { StepDirection } from './frame-step.ts';
-import type { AimingState, FileResolver, FloodCount, Look, LookRenderer, ModelInfo, PlayerState, RecordingState, ShowInputs, ShowReport } from './types.ts';
+import type { AimingState, FileResolver, FloodCount, LoadOptions, Look, LookRenderer, ModelInfo, PlayerState, RecordingState, ShowInputs, ShowReport } from './types.ts';
+import { resumeFor, resumePlaying, resumeTime, takeResumePoint, withCamera } from './resume.ts';
+import type { ResumePoint } from './resume.ts';
 import { cleanScene, DEFAULT_SCENE, sameScene } from './scene.ts';
 import type { SceneSettings } from './scene.ts';
 import { applyControls, DEFAULT_CONTROLS } from './controls.ts';
@@ -175,6 +177,11 @@ export class Player {
   private colours = new Uint8Array(4);
   private cameraList: LayoutCamera[] = cameraChoices([]);
   private cameraIndex = 0;
+  // Where the sequence stood when reading it failed; kept until a load that
+  // is not Try again, or one that put the viewer back.
+  private resumePoint: ResumePoint | null = null;
+  private shownKey = ''; // the resume key of the sequence on screen
+  private loadingKey = ''; // the key of the load under way
   private modelInfos: ModelInfo[] = [];
   private tracks: TimingTrack[] = [];
   private picker: Picker | null = null;
@@ -360,8 +367,22 @@ export class Player {
 
   // ---------------------------------------------------------------- loading
 
-  async load(inputs: ShowInputs): Promise<void> {
+  // A frame read failed and Try again can put the sequence on screen back.
+  get canResume(): boolean {
+    return this.resumePoint !== null;
+  }
+
+  async load(inputs: ShowInputs, options: LoadOptions = {}): Promise<void> {
     if (this.disposed) return;
+    const key = options.key ?? inputs.label;
+    let point = resumeFor(this.resumePoint, key, options.resume);
+    if (!point) this.resumePoint = null;
+    else if (this.clock && this.shownKey === key) {
+      // The show stays on screen while the error is up: Try again keeps the
+      // view and the time as they are now, not as the failure left them.
+      point = withCamera({ ...point, time: Math.max(0, this.clock.time) }, this.cameraList[this.cameraIndex].name, this.snapshot.cameraMoved ? this.controller.current() : undefined);
+    }
+    this.loadingKey = key;
     const token = ++this.loadToken;
     const stale = (): boolean => token !== this.loadToken || this.disposed;
     this.endRecording('load');
@@ -415,7 +436,7 @@ export class Player {
         if (song) song.dispose();
         return;
       }
-      this.start(inputs.label, f, s, meshes, tracks, clock, song, notes);
+      this.start(inputs.label, f, s, meshes, tracks, clock, song, notes, point);
     } catch (err) {
       if (song) song.dispose();
       if (stale()) return;
@@ -482,11 +503,22 @@ export class Player {
     return out;
   }
 
-  private start(label: string, f: FseqFile, s: Show, meshes: MeshBatch[], tracks: TimingTrack[], clock: Clock, song: AudioClock | null, notes: string[]): void {
+  private start(
+    label: string,
+    f: FseqFile,
+    s: Show,
+    meshes: MeshBatch[],
+    tracks: TimingTrack[],
+    clock: Clock,
+    song: AudioClock | null,
+    notes: string[],
+    point: ResumePoint | null,
+  ): void {
     // A recording started while this load ran ends with the show it shows.
     this.endRecording('load');
     this.unloadClock();
     this.shownLabel = label;
+    this.shownKey = this.loadingKey;
     this.fseq = f;
     this.loadedShow = s;
     // The speed carries over from the sequence before.
@@ -501,8 +533,11 @@ export class Player {
     };
     cache.onError = (err): void => {
       if (this.frames !== cache) return; // a later load replaced this sequence
-      if (this.clock) this.clock.pause();
-      this.update({ status: 'error', message: `Reading the sequence failed: ${err.message}\nLoad the sequence again.` });
+      if (this.clock) {
+        this.resumePoint = takeResumePoint(this.shownKey,this.clock.time, this.clock.playing, this.cameraList[this.cameraIndex].name, this.snapshot.cameraMoved ? this.controller.current() : undefined);
+        this.clock.pause();
+      }
+      this.update({ status: 'error', message: `Reading the sequence failed: ${err.message}` });
     };
     this.colours = new Uint8Array(Math.max(1, s.nodeCount) * 4);
     this.rendererImpl.setPixels(s.pixels);
@@ -534,6 +569,25 @@ export class Player {
     this.liveWant = 0;
     this.resize();
 
+    // Try again after a failed read: back to where it stopped.
+    let cameraMoved = false;
+    if (point) {
+      this.resumePoint = null;
+      clock.seek(resumeTime(point, clock.duration));
+      this.liveTime = clock.time;
+      const named = this.cameraList.findIndex((c) => c.name === point.cameraName);
+      if (named >= 0) {
+        this.cameraIndex = named;
+        this.controller.set(this.cameraList[named]);
+      }
+      if (point.movedCamera) {
+        this.controller.set(point.movedCamera);
+        cameraMoved = true;
+      }
+      if (resumePlaying(point, clock.duration)) clock.play();
+      this.dirty = true;
+    }
+
     const seqSeconds = (f.info.frameCount * f.info.stepMs) / 1000;
     this.update({
       status: 'ready',
@@ -544,7 +598,7 @@ export class Player {
       frameCount: f.info.frameCount,
       stepMs: f.info.stepMs,
       cameraName: this.cameraList[this.cameraIndex].name,
-      cameraMoved: false,
+      cameraMoved,
       cameras: this.cameraList.map((c) => c.name),
       selectedModel: undefined,
       aiming: undefined,

@@ -36,6 +36,7 @@ import {
   takeDrop,
 } from './sources/index.ts';
 import type { Catalogue, OpenedSequence, SequenceEntry, ShowFolder } from './sources/index.ts';
+import { LastOpen } from './retry.ts';
 import { PropSettingsStore, SETTINGS_FILE, SettingsOwner, SettingsSaver } from './prop-settings.ts';
 import type { PropSettings, SaveState } from './prop-settings.ts';
 
@@ -147,6 +148,25 @@ folderInput.addEventListener('change', () => {
 
 let catalogue: Catalogue | null = null;
 let lastOpened: OpenedSequence | null = null;
+// What Try again repeats: the last open started. The interface gets the button
+// only while there is one.
+const lastOpen = new LastOpen(() => syncRetry());
+// The way back to the sequence on screen, for a read error in it: that error
+// belongs to this sequence, whatever was opened since. Not kept for picked
+// files, which are snapshots of what was on disk when picked: reading them
+// again after a change fails the same way.
+let shownRetry: (() => Promise<void>) | null = null;
+function retryShown(): void {
+  // A failed load of something else is the last open's to repeat.
+  if (shownRetry && (player.canResume || !lastOpen.available)) void shownRetry();
+  else lastOpen.run();
+}
+function syncRetry(): void {
+  ui.update({
+    onRetry: lastOpen.available ? lastOpen.run : undefined,
+    onRetryPlayer: shownRetry || lastOpen.available ? retryShown : undefined,
+  });
+}
 // Each open bumps this; an older one that finishes late changes nothing.
 let openToken = 0;
 
@@ -214,7 +234,7 @@ function noteFor(saver: SettingsSaver, before: boolean): SettingsNote | undefine
         key,
         kind: 'problem',
         text: `${before ? 'Settings for the show you had open before' : 'Settings'} not saved: ${s.reason}`,
-        action: { label: 'Try again', run: allow.run },
+        action: { label: 'Try saving again', run: allow.run },
         dismiss,
       };
       break;
@@ -304,6 +324,7 @@ window.addEventListener('pagehide', () => void settings.flush());
 // from.picks: the folder is the files picked so far; addingPicks: this go
 // added to them, so the show's settings stay.
 async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPicks?: boolean } = {}): Promise<void> {
+  lastOpen.remember(() => openFolder(folder, from));
   const token = ++openToken;
   ui.update({ sourceBusy: folder.name !== '' ? `Reading ${folder.name}…` : 'Reading the show…', sourceError: undefined });
   try {
@@ -338,24 +359,44 @@ async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPic
   }
 }
 
-async function openEntry(entry: SequenceEntry, token = ++openToken): Promise<void> {
-  const cat = catalogue;
+// retry: this is Try again, so after a frame read failed the player puts the
+// same sequence back where it stopped.
+// from: the catalogue the entry belongs to, which is not the current one when a
+// read error in the sequence on screen is retried after another folder opened.
+async function openEntry(entry: SequenceEntry, token = ++openToken, retry = false, from: Catalogue | null = catalogue): Promise<void> {
+  let cat = from;
   if (!cat) return;
-  ui.update({ currentId: entry.path, sourceBusy: `Opening ${entry.title}…`, sourceError: undefined });
+  const current = cat.sequences === catalogue?.sequences; // a fresh listing keeps the same entries
+  const origin = cat;
+  lastOpen.remember(() => openEntry(entry, undefined, true, origin));
+  ui.update({ sourceBusy: `Opening ${entry.title}…`, sourceError: undefined, ...(current ? { currentId: entry.path } : {}) });
   try {
+    // A sequence rendered again since the folder was listed has a new size:
+    // the folder lists its files again before this one is read.
+    if (retry && cat.folder.fresh) {
+      cat = { ...cat, folder: cat.folder.fresh() };
+      if (current) catalogue = cat;
+    }
     const opened = await openSequence(cat, entry);
     if (token !== openToken) return;
     lastOpened = opened;
     ui.update({
       sourceBusy: undefined,
       notices: opened.problems.map((p) => p.message),
-      catalogue: cat.sequences.map(entryOf), // the song match may have changed
+      ...(current ? { catalogue: cat.sequences.map(entryOf) } : {}), // the song match may have changed
     });
-    await player.load(opened.inputs);
+    await player.load(opened.inputs, { resume: retry, key: entry.path });
     if (token === openToken) {
-      settings.store?.setNames(player.models());
-      shownSaver = settings.saver;
-      showProps();
+      if (current) {
+        settings.store?.setNames(player.models());
+        shownSaver = settings.saver;
+        showProps();
+      }
+      if (player.getState().status === 'ready') {
+        const shown = cat;
+        shownRetry = shown.folder.kind === 'files' ? null : () => openEntry(entry, undefined, true, shown);
+        syncRetry();
+      }
     }
   } catch (err) {
     if (token !== openToken) return;
@@ -374,11 +415,16 @@ function pickFolder(): void {
       picked = [];
       void openFolder(folder);
     },
-    (err: unknown) => ui.update({ sourceError: errorText(err) }),
+    (err: unknown) => {
+      lastOpen.remember(pickFolder);
+      ui.update({ sourceError: errorText(err) });
+    },
   );
 }
 
 function openDevShow(): void {
+  lastOpen.remember(openDevShow);
+  ui.update({ sourceError: undefined });
   openShowRoute().then(
     (folder) => {
       if (folder) void openFolder(folder);
@@ -400,6 +446,9 @@ const ui = mountApp(uiRoot, {
   onPickFiles: () => fileInput.click(),
   // Runs inside the drop event: takeDrop reads every item before returning.
   onDrop: (dt) => {
+    // A drop's files are only readable inside the drop event, so a failed one
+    // cannot be repeated; the button would repeat the open before it.
+    lastOpen.forget();
     takeDrop(dt).then(
       (folder) => {
         if (folder) void openFolder(folder);

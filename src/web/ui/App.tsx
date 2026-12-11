@@ -45,6 +45,12 @@ export interface AppDeps {
   // opening a sequence. Shown like the player's loading and error states.
   sourceBusy?: string;
   sourceError?: string;
+  // Repeats the last open (app.tsx remembers it), for the Try again button
+  // beside every error. Absent when there is nothing to repeat: no button.
+  onRetry?(): void;
+  // The same for an error in the sequence on screen (a frame read failing): it
+  // reopens that sequence, whatever was opened since.
+  onRetryPlayer?(): void;
   // What the show source could not find for the sequence loaded (its song, the
   // house mesh). Shown over the player until dismissed; a new array shows again.
   notices?: string[];
@@ -358,6 +364,7 @@ export function App(deps: AppDeps) {
   // ------------------------------------------------------------ screens
 
   const errorText = deps.sourceError ?? (s.status === 'error' ? s.message ?? 'Loading failed.' : undefined);
+  const toastRetry = deps.sourceError !== undefined ? deps.onRetry : deps.onRetryPlayer;
   // A dismissed error that comes back after another load shows again.
   useEffect(() => {
     if (errorText === undefined) setDismissed(undefined);
@@ -380,6 +387,7 @@ export function App(deps: AppDeps) {
           devShowAvailable={deps.devShowAvailable}
           busy={busyText}
           error={errorText}
+          onRetry={deps.onRetry}
           onPickFolder={deps.onPickFolder}
           onPickFiles={deps.onPickFiles}
           onOpenDevShow={deps.onOpenDevShow}
@@ -392,6 +400,7 @@ export function App(deps: AppDeps) {
           playing={false}
           overlay={false}
           error={errorText}
+          onRetry={deps.onRetry}
           onChoose={deps.onChooseSequence}
           onPickFolder={deps.onPickFolder}
           onPickFiles={deps.onPickFiles}
@@ -485,6 +494,11 @@ export function App(deps: AppDeps) {
       {screen === 'player' && errorText && errorText !== dismissed && (
         <div className="toast is-error" role="alert">
           <span className="toast-text">{errorText}</span>
+          {toastRetry && (
+            <button type="button" className="btn" aria-label="Try again to open the sequence" onClick={toastRetry}>
+              Try again
+            </button>
+          )}
           <button type="button" className="btn btn-quiet" onClick={() => setDismissed(errorText)}>
             Dismiss
           </button>

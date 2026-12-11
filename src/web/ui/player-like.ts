@@ -16,7 +16,7 @@
 //   nothing was saved).
 
 import type { TimingTrack } from '../../core/timing.ts';
-import type { FloodCount, Look, ModelInfo, PlayerState, ShowInputs } from '../types.ts';
+import type { FloodCount, LoadOptions, Look, ModelInfo, PlayerState, ShowInputs } from '../types.ts';
 import type { SceneSettings } from '../scene.ts';
 import type { ControlSettings } from '../controls.ts';
 import type { WheelDevice } from '../camera.ts';
@@ -51,7 +51,8 @@ export interface PlayerLike {
   flyTo(modelName: string): void;
   resetView(): void;
   timing(): TimingTrack[];
-  load(inputs: ShowInputs): Promise<void>;
+  // options.resume: Try again after a frame read failed (see LoadOptions).
+  load(inputs: ShowInputs, options?: LoadOptions): Promise<void>;
   startRecording(): void;
   stopRecording(): void;
   // Aiming a flood prop by clicking the house (Player.startAim): false when

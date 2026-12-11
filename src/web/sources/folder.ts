@@ -49,6 +49,10 @@ export interface ShowFolder {
   list(dir: string): Promise<FolderEntry[] | undefined>;
   // The file at exactly this path (case as given), or undefined.
   file(path: string): Promise<SourceFile | undefined>;
+  // For a folder that lists its files once and keeps the list (the http kind):
+  // the same folder with that list read again, so a file rendered again since
+  // has its size now. The others read each file as it is when asked.
+  fresh?(): ShowFolder;
 }
 
 // A file the walk found. Only names: no file is opened.

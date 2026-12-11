@@ -5,6 +5,7 @@ export interface OpenScreenProps {
   devShowAvailable: boolean;
   busy?: string; // what is loading
   error?: string;
+  onRetry?(): void; // Try again, beside the error
   onPickFolder(): void;
   onPickFiles(): void;
   onOpenDevShow(): void;
@@ -43,9 +44,14 @@ export function OpenScreen(p: OpenScreenProps) {
           </p>
         )}
         {p.error && (
-          <p className="open-error" role="alert">
-            {p.error}
-          </p>
+          <div className="open-error" role="alert">
+            <p>{p.error}</p>
+            {p.onRetry && (
+              <button type="button" className="btn" onClick={p.onRetry}>
+                Try again
+              </button>
+            )}
+          </div>
         )}
       </div>
     </main>

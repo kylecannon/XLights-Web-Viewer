@@ -12,7 +12,9 @@
 
 import type { TimingMark, TimingTrack } from '../../core/timing.ts';
 import { msOf } from '../../core/timing.ts';
-import type { FloodCount, Look, ModelInfo, PlayerState, RecordingState, ShowInputs } from '../types.ts';
+import type { FloodCount, LoadOptions, Look, ModelInfo, PlayerState, RecordingState, ShowInputs } from '../types.ts';
+import { resumeFor, resumePlaying, resumeTime, takeResumePoint } from '../resume.ts';
+import type { ResumePoint } from '../resume.ts';
 import type { PlayerLike } from './player-like.ts';
 import { cleanScene, DEFAULT_SCENE, sameScene } from '../scene.ts';
 import type { SceneSettings } from '../scene.ts';
@@ -103,6 +105,9 @@ export class FakePlayer implements PlayerLike {
   private recordedMs = 0;
   private recordingSince = 0;
   private recordingFile = '';
+  private resumePoint: ResumePoint | null = null;
+  private nextLoadError: string | undefined;
+  loadDelayMs = 400; // how long a load takes; checks set it to 0
   readonly calls: string[] = []; // every command, for checks: "seek 12.5", "flyTo Demo model 03"
 
   constructor(options: FakePlayerOptions = {}) {
@@ -387,13 +392,41 @@ export class FakePlayer implements PlayerLike {
     return this.tracks;
   }
 
-  async load(inputs: ShowInputs): Promise<void> {
-    this.calls.push(`load ${inputs.label}`);
+  async load(inputs: ShowInputs, options: LoadOptions = {}): Promise<void> {
+    this.calls.push(options.resume ? `load ${inputs.label} (resume)` : `load ${inputs.label}`);
+    const point = resumeFor(this.resumePoint, inputs.label, options.resume);
+    if (!point) this.resumePoint = null;
     this.endRecording('load');
     this.pause();
     this.update({ status: 'loading', message: `Loading ${inputs.label}…`, label: inputs.label });
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, this.loadDelayMs));
+    if (this.nextLoadError !== undefined) {
+      const message = this.nextLoadError;
+      this.nextLoadError = undefined;
+      this.update({ status: 'error', message });
+      return;
+    }
     this.ready(inputs.label);
+    if (point) {
+      this.resumePoint = null;
+      this.seek(resumeTime(point, this.snapshot.duration));
+      if (point.cameraName !== this.snapshot.cameraName) this.setCamera(point.cameraName);
+      if (resumePlaying(point, this.snapshot.duration)) this.play();
+    }
+  }
+
+  // A frame read failing mid-play, as Player reports it: pauses, remembers
+  // where it stood, and shows the error.
+  failRead(message = 'the file ended early'): void {
+    this.calls.push('failRead');
+    this.resumePoint = takeResumePoint(this.snapshot.label, this.liveTime(), this.playingNow, this.snapshot.cameraName);
+    this.pause();
+    this.update({ status: 'error', message: `Reading the sequence failed: ${message}` });
+  }
+
+  // The next load ends in this error (a file that is missing or cut short).
+  failNextLoad(message: string): void {
+    this.nextLoadError = message;
   }
 
   // Loads by label only, for the dev page's catalogue.

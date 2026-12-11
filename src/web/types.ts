@@ -10,6 +10,16 @@ import type { ControlSettings } from './controls.ts';
 // case-insensitive match, as show folders move between macOS, Windows and Linux.
 export type FileResolver = (relativePath: string) => Promise<Blob | undefined>;
 
+// How a load differs from a first open.
+export interface LoadOptions {
+  // This load is Try again after a frame read failed: when it is the same
+  // sequence, it returns to the time, play state and camera the failure left.
+  resume?: boolean;
+  // Names the sequence for the resume point (its path in the folder). Two
+  // sequences can share a title; without a key the label stands in.
+  key?: string;
+}
+
 // What one load needs. Only the sequence is required: the layout and networks
 // fall back to the copies embedded in the .fseq, the house mesh and the song are
 // looked up through resolve when it is given.

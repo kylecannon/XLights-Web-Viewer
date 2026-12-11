@@ -13,6 +13,7 @@ export interface SequenceListProps {
   playing: boolean;
   overlay: boolean; // over the player (Esc closes) or the whole screen
   error?: string;
+  onRetry?(): void; // Try again, beside the error
   onChoose(entry: CatalogueEntry): void;
   onClose?(): void;
   onPickFolder(): void;
@@ -123,9 +124,14 @@ export function SequenceList(p: SequenceListProps) {
         onKeyDown={onKeyDown}
       />
       {p.error && (
-        <p className="seqs-error" role="alert">
-          {p.error}
-        </p>
+        <div className="seqs-error" role="alert">
+          <p>{p.error}</p>
+          {p.onRetry && (
+            <button type="button" className="btn" onClick={p.onRetry}>
+              Try again
+            </button>
+          )}
+        </div>
       )}
       <ul ref={listRef} id={listId} className="seqs-list" role="listbox" aria-label="Sequences">
         {shown.map((e, i) => {

@@ -176,6 +176,7 @@ export function showRouteFolder(base: string = SHOW_ROUTE, options: HttpAccessOp
     name: '',
     kind: 'http',
     routeBase: root,
+    fresh: () => showRouteFolder(base, options),
     async list(dir) {
       const parts = splitPath(dir);
       if (!parts) return undefined;
