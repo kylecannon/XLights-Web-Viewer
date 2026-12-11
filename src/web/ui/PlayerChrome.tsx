@@ -964,6 +964,43 @@ function ControlsSection({
   );
 }
 
+// Reloading the open sequence when xLights saves or renders it (app.tsx,
+// hot-reload.ts), in both looks.
+function FilesSection({ reload }: { reload: ReloadSwitch }) {
+  return (
+    <section className="scene-section" aria-labelledby="files-title">
+      <h3 className="scene-section-title" id="files-title">
+        Files
+      </h3>
+      <ul className="scene-list">
+        <li className="scene-row">
+          <div className="scene-head scene-head-switch">
+            <span className="scene-label" id="reload-switch-label">
+              Reload when files change
+            </span>
+            <button
+              type="button"
+              id="reload-switch"
+              className="scene-switch"
+              role="switch"
+              aria-checked={reload.on}
+              aria-labelledby="reload-switch-label"
+              aria-describedby="reload-switch-hint"
+              onClick={() => reload.onChange(!reload.on)}
+            >
+              <span className="scene-switch-knob" aria-hidden="true" />
+            </button>
+          </div>
+          <p className="scene-hint" id="reload-switch-hint">
+            When xLights saves or renders this sequence, or saves the layout, it opens again where you were. Works for the dev server&apos;s show and a folder
+            chosen with Choose show folder, not for picked files. Kept in this browser.
+          </p>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
 function SceneDrawer({
   scene,
   controls,
@@ -972,6 +1009,7 @@ function SceneDrawer({
   onScene,
   onControls,
   onLook,
+  reload,
   onClose,
 }: {
   scene: SceneSettings;
@@ -981,6 +1019,7 @@ function SceneDrawer({
   onScene(changes: Partial<SceneSettings>): void;
   onControls(changes: Partial<ControlSettings>): void;
   onLook(look: Look): void;
+  reload?: ReloadSwitch;
   onClose(): void;
 }) {
   // Reset sits under the night settings and resets those: the time of day
@@ -1088,6 +1127,7 @@ function SceneDrawer({
         <p className="drawer-note">Double-click a slider to reset just that one.</p>
       </div>
       <ControlsSection controls={controls} onControls={onControls} sectionRef={controlsRef} />
+      {reload && <FilesSection reload={reload} />}
     </Drawer>
   );
 }
@@ -1172,6 +1212,13 @@ export interface PlayerChromeProps {
   onHover(inside: boolean): void;
   // Each prop's Lamp choice and Aim in the Models drawer; absent, none.
   lamps?: Omit<LampControls, 'look' | 'aiming' | 'onLook'>;
+  // The Scene drawer's "Reload when files change" switch; absent, none.
+  reload?: ReloadSwitch;
+}
+
+export interface ReloadSwitch {
+  on: boolean;
+  onChange(on: boolean): void;
 }
 
 // While a flood prop is being aimed: which light the next click aims, over
@@ -1458,6 +1505,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
           onScene={p.onScene}
           onControls={p.onControls}
           onLook={p.onLook}
+          reload={p.reload}
           onClose={() => p.onPanel('none')}
         />
       )}

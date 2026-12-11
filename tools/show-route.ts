@@ -22,14 +22,25 @@
 // that is a symlink or folder. Too large is 413, not a JSON object 400. Other
 // methods are 405. A path that leaves the folder, directly or through a
 // symlink, is 403; directories are 404 (no listings). With XLWV_SHOW unset,
-// everything under /__show/ except __info.json is 404. Runs under Node's type
-// stripping too (test/show-route.test.ts), so it imports only node: modules.
+// everything under /__show/ except __info.json is 404.
+//
+// The dev server (not preview) also watches the folder (watchShow) and tells
+// the page over Vite's HMR websocket, as the custom event SHOW_FILES_EVENT,
+// which files are being written and which have settled, so the page can
+// reload the sequence open in it. Nothing else is sent; the page is never
+// reloaded by Vite for it.
+//
+// Runs under Node's type stripping too (test/show-route.test.ts), so it
+// imports only node: modules and src/web/sources/watch.ts, which imports
+// nothing at run time.
 
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
+import { SETTLE_MS, SHOW_FILES_EVENT, Settler } from '../src/web/sources/watch.ts';
+import type { ShowFilesMessage, Stamp } from '../src/web/sources/watch.ts';
 
 export const SHOW_PREFIX = '/__show/';
 export const INDEX_MAX_DEPTH = 4;
@@ -339,14 +350,146 @@ export function createShowMiddleware(showDir: string | undefined): ShowMiddlewar
   };
 }
 
+// ------------------------------------------------------------------ watching
+
+// The path of a watch event, relative to the root and '/'-separated, when it
+// is one the index would list (the same skip rules and depth as listShow);
+// else undefined.
+export function watchedPath(rel: string): string | undefined {
+  const parts = rel.split(/[\\/]/).filter((s) => s !== '' && s !== '.');
+  if (parts.length === 0 || parts.length > INDEX_MAX_DEPTH + 1) return undefined;
+  if (parts.some((s) => s === '..' || s.startsWith('.'))) return undefined;
+  if (parts.slice(0, -1).some((s) => SKIP_DIRS.has(s))) return undefined;
+  return parts.join('/');
+}
+
+export interface ShowWatch {
+  close(): void;
+}
+
+export interface WatchOptions {
+  settleMs?: number; // SETTLE_MS when absent
+  checkMs?: number; // how often a changing file is looked at again (150 ms)
+}
+
+async function stampAt(file: string): Promise<Stamp | 'directory'> {
+  try {
+    const st = await fs.promises.stat(file);
+    return st.isDirectory() ? 'directory' : { size: st.size, mtime: Math.floor(st.mtimeMs) };
+  } catch {
+    return null;
+  }
+}
+
+// Watches the show folder and sends, for each file the index would list,
+// 'changing' when writing to it starts and 'settled' once its size and date
+// have held for settleMs. fs.watch is recursive where the platform has it;
+// elsewhere the folders below the root are watched one by one, as they are
+// when watching starts. close() stops it all.
+export function watchShow(showDir: string, send: (m: ShowFilesMessage) => void, options: WatchOptions = {}): ShowWatch {
+  const root = fs.realpathSync(showDir);
+  const settler = new Settler(options.settleMs ?? SETTLE_MS);
+  const checkMs = options.checkMs ?? 150;
+  const watchers: fs.FSWatcher[] = [];
+  let changing: string[] = [];
+  let flush: NodeJS.Immediate | undefined;
+  let timer: NodeJS.Timeout | undefined;
+  let checking = false;
+  let closed = false;
+
+  const check = async (): Promise<void> => {
+    if (checking || closed) return;
+    checking = true;
+    try {
+      const paths = settler.paths();
+      const stamps = await Promise.all(paths.map((p) => stampAt(path.join(root, p))));
+      if (closed) return;
+      const now = Date.now();
+      paths.forEach((p, i) => {
+        const s = stamps[i];
+        settler.checked(p, s === 'directory' ? null : s, now);
+      });
+      const settled = settler.takeSettled(now).map((s) => s.path);
+      if (settled.length > 0) send({ kind: 'settled', paths: settled });
+    } finally {
+      checking = false;
+    }
+    if (settler.size === 0 && timer !== undefined) {
+      clearInterval(timer);
+      timer = undefined;
+    }
+  };
+
+  const onEvent = (dir: string, filename: string | Buffer | null): void => {
+    if (closed || filename === null) return;
+    const rel = watchedPath(path.relative(root, path.join(dir, filename.toString())));
+    if (rel === undefined) return;
+    void stampAt(path.join(root, rel)).then((stamp) => {
+      if (closed || stamp === 'directory') return;
+      // macOS reports the watched folder itself under its own name.
+      if (stamp === null && rel === path.basename(root)) return;
+      if (settler.changed(rel, stamp, Date.now())) {
+        changing.push(rel);
+        flush ??= setImmediate(() => {
+          flush = undefined;
+          const paths = changing;
+          changing = [];
+          if (!closed && paths.length > 0) send({ kind: 'changing', paths });
+        });
+      }
+      timer ??= setInterval(() => void check(), checkMs);
+    });
+  };
+
+  const watchDir = (dir: string, recursive: boolean): void => {
+    const w = fs.watch(dir, { recursive, persistent: false }, (_type, filename) => onEvent(dir, filename));
+    w.on('error', () => undefined); // a folder removed while watched
+    watchers.push(w);
+  };
+
+  try {
+    watchDir(root, true);
+  } catch {
+    // No recursive watching here: each folder the index would enter.
+    const walk = (dir: string, depth: number): void => {
+      watchDir(dir, false);
+      if (depth >= INDEX_MAX_DEPTH) return;
+      let entries: fs.Dirent[] = [];
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        if (e.isDirectory() && !e.name.startsWith('.') && !SKIP_DIRS.has(e.name)) walk(path.join(dir, e.name), depth + 1);
+      }
+    };
+    walk(root, 0);
+  }
+
+  return {
+    close() {
+      closed = true;
+      for (const w of watchers) w.close();
+      if (timer !== undefined) clearInterval(timer);
+      if (flush !== undefined) clearImmediate(flush);
+      settler.clear();
+    },
+  };
+}
+
 // The plugin, for both `vite` (dev) and `vite preview`; `vite build` never
 // touches the folder. Registered directly, so it runs before Vite's own
-// middlewares and the HTML fallback.
+// middlewares and the HTML fallback. Only the dev server watches the folder:
+// preview has no HMR websocket to tell the page on.
 export function showRoute(showDir: string | undefined): Plugin {
   return {
     name: 'xlwv-show-route',
     configureServer(server) {
       server.middlewares.use(createShowMiddleware(showDir));
+      if (!showDir) return;
+      const watch = watchShow(showDir, (m) => server.ws.send(SHOW_FILES_EVENT, m));
+      server.httpServer?.once('close', () => watch.close());
     },
     configurePreviewServer(server) {
       server.middlewares.use(createShowMiddleware(showDir));

@@ -8,8 +8,9 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { createShowMiddleware, SETTINGS_FILE, SETTINGS_MAX_BYTES } from '../tools/show-route.ts';
+import { createShowMiddleware, SETTINGS_FILE, SETTINGS_MAX_BYTES, watchedPath, watchShow } from '../tools/show-route.ts';
 import type { IndexEntry } from '../tools/show-route.ts';
+import type { ShowFilesMessage } from '../src/web/sources/watch.ts';
 import { SETTINGS_FILE as PAGE_SETTINGS_FILE } from '../src/web/prop-settings.ts';
 
 interface Reply {
@@ -348,5 +349,105 @@ test('PUT with XLWV_SHOW unset is 404', async () => {
     assert.equal((await request(portOf(s), `/__show/${SETTINGS_FILE}`, 'PUT', {}, DOC)).status, 404);
   } finally {
     await close(s);
+  }
+});
+
+// ------------------------------------------------------------------ watching
+
+test('watch events count only for files the index would list', () => {
+  assert.equal(watchedPath('Sequences/a.fseq'), 'Sequences/a.fseq');
+  assert.equal(watchedPath('Sequences\\a.fseq'), 'Sequences/a.fseq');
+  assert.equal(watchedPath('xlights_rgbeffects.xml'), 'xlights_rgbeffects.xml');
+  assert.equal(watchedPath('d1/d2/d3/d4/deep.txt'), 'd1/d2/d3/d4/deep.txt');
+  assert.equal(watchedPath('d1/d2/d3/d4/d5/deeper.txt'), undefined, 'five folders down');
+  assert.equal(watchedPath('Backup/xlights_rgbeffects.xml'), undefined);
+  assert.equal(watchedPath('Sequences/Backup/a.fseq'), undefined);
+  assert.equal(watchedPath('RenderCache/a.bin'), undefined);
+  assert.equal(watchedPath(`.${SETTINGS_FILE}.1234.tmp`), undefined, "the settings save's temporary file");
+  assert.equal(watchedPath('.DS_Store'), undefined);
+  assert.equal(watchedPath('../outside.txt'), undefined);
+  assert.equal(watchedPath(''), undefined);
+});
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+test('the watcher says a file is changing at once and settled once, after a slow write stops', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xlwv-watch-'));
+  const show = path.join(dir, 'show');
+  fs.mkdirSync(path.join(show, 'Sequences'), { recursive: true });
+  fs.mkdirSync(path.join(show, 'Backup'));
+  fs.writeFileSync(path.join(show, 'Sequences', 'a.fseq'), 'first');
+  fs.writeFileSync(path.join(show, 'layout.xml'), '<xrgb/>');
+  const got: { at: number; m: ShowFilesMessage }[] = [];
+  const start = Date.now();
+  const w = watchShow(show, (m) => got.push({ at: Date.now() - start, m }), { settleMs: 450, checkMs: 40 });
+  const s = await serve(show);
+  try {
+    await sleep(1000); // the setup's own writes, if reported, have settled
+    got.length = 0;
+    // Truncated, then growing for about a second, each gap shorter than the settle.
+    const file = path.join(show, 'Sequences', 'a.fseq');
+    fs.writeFileSync(file, '');
+    let lastWrite = 0;
+    for (let i = 0; i < 6; i++) {
+      await sleep(150);
+      fs.appendFileSync(file, Buffer.alloc(777, i));
+      lastWrite = Date.now() - start;
+    }
+    // The route lists the new size at once: it keeps no listing between requests.
+    const listed = JSON.parse((await request(portOf(s), '/__show/__index.json')).body.toString()) as { files: IndexEntry[] };
+    assert.equal(listed.files.find((f) => f.path === 'Sequences/a.fseq')?.size, 6 * 777);
+    // Not listed, so not sent.
+    fs.writeFileSync(path.join(show, 'Backup', 'old.fseq'), 'x');
+    fs.writeFileSync(path.join(show, `.${SETTINGS_FILE}.tmp`), 'x');
+    const deadline = Date.now() + 5000;
+    while (!got.some((g) => g.m.kind === 'settled') && Date.now() < deadline) await sleep(50);
+    await sleep(600);
+    const forA = got.filter((g) => g.m.paths.includes('Sequences/a.fseq'));
+    assert.deepEqual(
+      forA.map((g) => g.m.kind),
+      ['changing', 'settled'],
+      JSON.stringify(got),
+    );
+    assert.ok(forA[1].at >= lastWrite + 450, `settled ${forA[1].at} ms, last write ${lastWrite} ms`);
+    assert.deepEqual(
+      got.flatMap((g) => g.m.paths).filter((p) => p !== 'Sequences/a.fseq'),
+      [],
+      'nothing else was sent',
+    );
+    // The layout touched: its date alone changes.
+    got.length = 0;
+    const later = new Date(Date.now() + 5000);
+    fs.utimesSync(path.join(show, 'layout.xml'), later, later);
+    const until = Date.now() + 5000;
+    while (!got.some((g) => g.m.kind === 'settled' && g.m.paths.includes('layout.xml')) && Date.now() < until) await sleep(50);
+    assert.deepEqual(
+      got.filter((g) => g.m.paths.includes('layout.xml')).map((g) => g.m),
+      [
+        { kind: 'changing', paths: ['layout.xml'] },
+        { kind: 'settled', paths: ['layout.xml'] },
+      ],
+    );
+  } finally {
+    w.close();
+    await close(s);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a closed watcher sends nothing more', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xlwv-watch-'));
+  const got: ShowFilesMessage[] = [];
+  const w = watchShow(dir, (m) => got.push(m), { settleMs: 100, checkMs: 20 });
+  try {
+    await sleep(200);
+    w.close();
+    fs.writeFileSync(path.join(dir, 'a.fseq'), 'x');
+    await sleep(500);
+    assert.deepEqual(got, []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

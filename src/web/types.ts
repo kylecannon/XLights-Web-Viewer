@@ -15,6 +15,10 @@ export interface LoadOptions {
   // This load is Try again after a frame read failed: when it is the same
   // sequence, it returns to the time, play state and camera the failure left.
   resume?: boolean;
+  // This load is the sequence on screen read again because its files changed
+  // on disk (src/web/hot-reload.ts): when it is the same sequence, it keeps the
+  // time, play state and camera it has as the new one goes on screen.
+  reload?: boolean;
   // Names the sequence for the resume point (its path in the folder). Two
   // sequences can share a title; without a key the label stands in.
   key?: string;

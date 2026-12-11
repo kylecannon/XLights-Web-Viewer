@@ -1511,6 +1511,12 @@ html.xlwv-idle * {
   font-size: 13px;
 }
 
+/* Under the time recorded (.record-float), which takes the corner while the
+   controls are hidden during a recording. */
+.xlwv:has(.record-float) .settings-notes {
+  top: 64px;
+}
+
 /* Beside an open drawer (.drawer: right 16px, width min(380px, 100% - 32px)), not over it. */
 .xlwv[data-drawer] .settings-notes {
   right: calc(min(380px, 100% - 32px) + 28px);

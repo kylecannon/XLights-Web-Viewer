@@ -77,6 +77,14 @@ everything under `/__show/` except `__info.json` is 404. Sequences are read
 over byte ranges: opening one and showing 3 frames of a 15 MB sequence
 fetched about 650 KB.
 
+The dev server, not preview, also watches the folder (`fs.watch`, recursive
+where the platform has it, else each folder the index enters as it is at
+start) and sends the page the custom HMR event `xlwv:show-files`:
+`{"kind":"changing","paths":[…]}` when a file the index would list starts
+being written, and `{"kind":"settled","paths":[…]}` once its size and date
+have held for 600 ms. It never reloads the page itself. Reloading when files
+change, below, is what listens.
+
 ## Using the page
 
 The open screen offers four ways in:
@@ -99,6 +107,58 @@ XMLs (else the copies embedded in the `.fseq`), the timing tracks from the
 saves, and the house from the layout's Mesh object, matched by file name the
 way xLights' FixFile does. What cannot be found is said in a notice over the
 player, and the sequence plays without it.
+
+### Reloading when files change
+
+With a sequence open, saving or rendering it in xLights, or saving the
+layout, opens it again by itself. The files watched are the `.fseq`, its
+`.xsq` (where it would be, if the sequence carries its own), its song, and the
+show's `xlights_rgbeffects.xml` and `xlights_networks.xml`. The view keeps
+its place: the time (clamped to the end if the sequence got shorter), playing
+or paused, the camera, saved or moved, the look, the speed and the Scene
+settings. "Updated from disk" shows at the top right. A layout change builds
+the props again too.
+
+A render writes the `.fseq` over seconds, so nothing happens until every
+changed file has kept its size and date for 600 ms, and then it reloads once.
+Meanwhile no frames are read from the half-written file: the last one drawn
+stays. A frame read that fails with no change seen yet waits 2.5 s for one
+before its error shows; a change in that time means the error is never shown.
+A file that settles but cannot be read shows the usual error with Try again,
+and saving it again from xLights reloads it without the click. A reload that
+fails while a file is still changing (the `.xsq` saved just as the render
+starts) shows nothing and tries again once it settles. Try again on the
+sequence on screen opens it in place as well, and its files stay watched
+whether or not it works. Opening another sequence or folder leaves the one on
+screen watched until the new one takes its place, so a failed open loses
+nothing; a change seen meanwhile reloads it once the open has failed.
+
+A reload ends a recording and stops aiming a flood, so while either is under
+way the reload waits for it to end, and a note says so. If the `.fseq`
+changed, the lights hold still until then: frames read from the old copy
+after a render would be wrong. The prop selected stays selected.
+
+How changes are seen depends on how the show was opened:
+
+- the dev server's show: the server watches the folder and tells the page
+  (above). Any file it says settled makes the page list the folder again at
+  the next open or reload, so a sequence rendered while another was open is
+  read at its new size;
+- a folder chosen with Choose show folder, or a folder dropped in Chrome or
+  Edge: the page looks at each watched file's size and date every second
+  while it is visible, every quarter second while one is changing, and at
+  once when the tab comes back;
+- picked files, a folder input (browsers without the folder picker) or a
+  folder dropped where the browser gives no handle: these are copies taken
+  when picked and cannot change. Nothing is watched.
+
+"Reload when files change", at the bottom of the Scene drawer, turns it off.
+It is on unless turned off, kept in this browser under `xlwv.reload.v1` and
+shared by open tabs. `window.__xlwv.reload()` says whether it is on, what is
+watched and how, and how many reloads there have been. The pieces:
+`src/web/hot-reload.ts` (when to reload), `src/web/sources/watch.ts` (when a
+file has settled, and the poll), `tools/show-route.ts` `watchShow` (the dev
+server's watch).
 
 ### Per-prop settings: `xlights-web-viewer.json`
 
@@ -384,7 +444,7 @@ use their own brightness, another prop's on their port, their controller's,
 or none. The switch is kept with the sliders in `xlwv.scene.v1`; a copy saved
 before it existed loads with it on.
 
-Controls, at the bottom of the Scene drawer, set how fast the camera answers
+Controls, under the look settings in the Scene drawer, set how fast the camera answers
 each gesture, in both looks: pinch zoom speed (a trackpad pinch, 0.2x to 4x on
 a log scale; a touch-screen pinch always follows the fingers), swipe turn speed
 (trackpad two-finger swipe, 0.25x to 3x), drag turn speed (mouse drag, trackpad

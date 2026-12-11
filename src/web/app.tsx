@@ -10,6 +10,10 @@
 //   opened()    how the last sequence was opened: where its layout, networks
 //               and .xsq came from, its song, its meshes and its problems
 //   catalogue() the open folder's sequence count and song matches
+//   reload()    reloading when files change: on, the source watched (http,
+//               directory or null), the files, whether the .fseq is being
+//               written, what holds a reload back (waitingOn: recording,
+//               aiming or null), and the reloads done
 //   settings    the open folder's per-prop settings (prop-settings.ts), by xlId:
 //               get(xlId), set(xlId, settings), ids(), status(), flush(),
 //               owner (the SettingsOwner)
@@ -36,6 +40,10 @@ import {
   takeDrop,
 } from './sources/index.ts';
 import type { Catalogue, OpenedSequence, SequenceEntry, ShowFolder } from './sources/index.ts';
+import { isShowFilesMessage, pollFiles, SHOW_FILES_EVENT } from './sources/index.ts';
+import type { FilePoll, ShowFilesMessage, Stamp } from './sources/index.ts';
+import { HotReload, loadReloadSwitch, RELOAD_STORAGE_KEY, saveReloadSwitch, watchedFiles } from './hot-reload.ts';
+import type { HeldBy } from './hot-reload.ts';
 import { LastOpen } from './retry.ts';
 import { PropSettingsStore, SETTINGS_FILE, SettingsOwner, SettingsSaver } from './prop-settings.ts';
 import type { PropSettings, SaveState } from './prop-settings.ts';
@@ -155,7 +163,9 @@ const lastOpen = new LastOpen(() => syncRetry());
 // belongs to this sequence, whatever was opened since. Not kept for picked
 // files, which are snapshots of what was on disk when picked: reading them
 // again after a change fails the same way.
-let shownRetry: (() => Promise<void>) | null = null;
+let shownRetry: (() => Promise<unknown>) | null = null;
+// The catalogue entry of the sequence on screen.
+let shownEntry: SequenceEntry | null = null;
 function retryShown(): void {
   // A failed load of something else is the last open's to repeat.
   if (shownRetry && (player.canResume || !lastOpen.available)) void shownRetry();
@@ -169,6 +179,8 @@ function syncRetry(): void {
 }
 // Each open bumps this; an older one that finishes late changes nothing.
 let openToken = 0;
+// The notices shown for the sequence on screen.
+let shownNotices: string[] = [];
 
 function entryOf(e: SequenceEntry): CatalogueEntry {
   return { id: e.path, name: e.title, folder: e.folder, size: e.size, hasAudio: e.song.status === 'found', noSong: e.song.status === 'none' };
@@ -321,11 +333,166 @@ window.addEventListener('beforeunload', (e) => {
 });
 window.addEventListener('pagehide', () => void settings.flush());
 
+// ------------------------------------------------------------------ reloading when files change
+
+// The sequence on screen is opened again, in place, when xLights saves or
+// renders it or saves the layout (hot-reload.ts). The dev server says what
+// changed over its HMR websocket; a folder chosen with the folder picker (or
+// dropped, in Chrome) is polled; picked files are snapshots and are not
+// watched. A switch in the Scene drawer turns it off, kept in this browser.
+
+// The open sequence's files, how to open it again, and how changes reach the
+// page: the dev server's messages or a poll of the folder.
+// reload resolves 'held' when it did not reload because a recording or aiming
+// started while it read the files.
+let watched: { folder: ShowFolder; paths: string[]; reload: () => Promise<'held' | undefined> } | null = null;
+let poll: FilePoll | null = null;
+let reloads = 0; // for browser checks
+// "Updated from disk", or that a recording or aiming holds the reload back.
+let reloadNote: SettingsNote | undefined;
+// The files the dev server said settled in the last minute, and when: a file
+// written while another sequence was being opened reloads it once it is on
+// screen (startWatching).
+let settledLately: { path: string; at: number }[] = [];
+
+function heldBy(): HeldBy | undefined {
+  const s = player.getState();
+  return s.recording.active ? 'recording' : s.aiming !== undefined ? 'aiming' : undefined;
+}
+
+const hot = new HotReload({
+  now: () => performance.now(),
+  setTimeout: (fn, ms) => window.setTimeout(fn, ms),
+  clearTimeout: (h) => window.clearTimeout(h as number),
+  heldBy,
+  reload: async () => {
+    const w = watched;
+    if (w) return (await w.reload()) !== 'held';
+  },
+  checkNow: () => poll?.checkNow(),
+  changed: () => syncHot(),
+});
+// A frame that fails to read while the file is being written holds the last
+// frame quietly; the reload puts the new one in its place. A reload that
+// fails while its files are still changing keeps the show on screen.
+player.holdReadError = () => hot.readFailed();
+player.holdLoadError = () => hot.loadFailed();
+
+function filesChanged(m: ShowFilesMessage): void {
+  if (m.kind === 'changing') hot.filesChanging(m.paths);
+  else hot.filesSettled(m.paths);
+}
+
+if (import.meta.hot) {
+  import.meta.hot.on(SHOW_FILES_EVENT, (data) => {
+    if (!isShowFilesMessage(data)) return;
+    if (data.kind === 'settled') {
+      // The dev server's listing has the sizes from when it was read: the next
+      // open lists the folder again, whatever is watched and with the switch off.
+      catalogue?.folder.forget?.();
+      watched?.folder.forget?.();
+      const now = performance.now();
+      settledLately = settledLately.filter((s) => now - s.at < 60_000).concat(data.paths.map((path) => ({ path, at: now })));
+    }
+    if (watched?.folder.kind === 'http') filesChanged(data);
+  });
+}
+
+function setReloadNote(note: SettingsNote | undefined): void {
+  reloadNote = note;
+  ui.update({ reloadNote: note });
+}
+
+function syncHot(): void {
+  if (hot.sequenceChanging) player.holdFrames(true);
+  const held = hot.waitingOn;
+  if (held) {
+    // The .fseq changed: the frames read from the old copy would be wrong, so
+    // the lights hold still until the reload.
+    const what = hot.sequenceChanging ? 'The sequence changed on disk, so the lights hold still' : 'The show changed on disk. It reloads';
+    const until = held === 'recording' ? 'the recording stops' : 'you finish aiming';
+    const text = hot.sequenceChanging ? `${what} until ${until}, then it reloads.` : `${what} when ${until}.`;
+    if (reloadNote?.text !== text) setReloadNote({ key: 'reload', kind: 'offer', text });
+  } else if (reloadNote?.kind === 'offer') {
+    setReloadNote(undefined);
+  }
+}
+
+function startPoll(baseline?: Map<string, Stamp>): void {
+  poll?.stop();
+  poll = null;
+  const w = watched;
+  if (!w || w.folder.kind !== 'directory' || !hot.enabled) return;
+  poll = pollFiles(w.folder, w.paths, filesChanged, {
+    visible: () => document.visibilityState === 'visible',
+    onVisibility: (fn) => {
+      document.addEventListener('visibilitychange', fn);
+      return () => document.removeEventListener('visibilitychange', fn);
+    },
+    baseline,
+  });
+}
+
+// After a sequence loads: watch its files. Only the dev server's show (while
+// the dev server runs, which can say what changed) and a folder handle can be.
+// openedAt: when the person's open began (performance.now()), for one that
+// was not a reload: what settled since was written while it was read.
+function startWatching(cat: Catalogue, opened: OpenedSequence, reload: () => Promise<'held' | undefined>, openedAt?: number): void {
+  const kind = cat.folder.kind;
+  if (!(kind === 'directory' || (kind === 'http' && import.meta.hot))) {
+    stopWatching();
+    return;
+  }
+  const paths = watchedFiles(cat, opened);
+  const samePoll = poll !== null && watched?.folder === cat.folder && watched.paths.join('\n') === paths.join('\n');
+  // A new poll starts from the files as they were read: what the old one saw
+  // changing would never settle.
+  if (kind === 'directory' && !samePoll) hot.watch([]);
+  watched = { folder: cat.folder, paths, reload };
+  hot.watch(paths, opened.entry.path);
+  if (!samePoll) startPoll(new Map(opened.read.map((f) => [f.path, { size: f.size, mtime: f.modified ?? 0 }])));
+  if (kind === 'http' && openedAt !== undefined) {
+    const since = settledLately.filter((s) => s.at >= openedAt).map((s) => s.path);
+    if (since.length > 0) hot.filesSettled(since);
+  }
+}
+
+// Nothing on screen can be watched.
+function stopWatching(): void {
+  poll?.stop();
+  poll = null;
+  watched = null;
+  hot.watch([]);
+}
+
+// Told after the switch moves, so it is saved (keepStored, below).
+const reloadListeners = new Set<() => void>();
+
+function setReloading(on: boolean): void {
+  const was = hot.enabled;
+  hot.setEnabled(on);
+  ui.update({ reloadOnChange: on });
+  if (on === was) return;
+  for (const fn of reloadListeners) fn();
+  if (on) {
+    startPoll();
+  } else {
+    poll?.stop();
+    poll = null;
+    // What was held back for a reload that will not come now.
+    player.holdFrames(false);
+    player.releaseHeldError();
+    if (reloadNote?.kind === 'offer') setReloadNote(undefined);
+  }
+}
+
 // from.picks: the folder is the files picked so far; addingPicks: this go
 // added to them, so the show's settings stay.
 async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPicks?: boolean } = {}): Promise<void> {
   lastOpen.remember(() => openFolder(folder, from));
   const token = ++openToken;
+  // The sequence on screen stays watched, without reloading, until this ends.
+  hot.setOpening(true);
   ui.update({ sourceBusy: folder.name !== '' ? `Reading ${folder.name}…` : 'Reading the show…', sourceError: undefined });
   try {
     // Changes still waiting go to the folder first, so reopening the same
@@ -356,6 +523,8 @@ async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPic
   } catch (err) {
     if (token !== openToken) return;
     ui.update({ sourceBusy: undefined, sourceError: errorText(err) });
+  } finally {
+    if (token === openToken) hot.setOpening(false);
   }
 }
 
@@ -363,12 +532,30 @@ async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPic
 // same sequence back where it stopped.
 // from: the catalogue the entry belongs to, which is not the current one when a
 // read error in the sequence on screen is retried after another folder opened.
-async function openEntry(entry: SequenceEntry, token = ++openToken, retry = false, from: Catalogue | null = catalogue): Promise<void> {
+// again: the sequence on screen opened again in place, by Try again ('retry')
+// or because its files changed ('changed'): it keeps its place. Any open
+// leaves the files of the sequence on screen watched until another one takes
+// its place, so a render that fixes a broken file still reloads it by itself,
+// and an open that fails leaves it watched.
+// Resolves 'held' when a 'changed' reload did not load, because a recording or
+// aiming started while it read the files (hot-reload.ts keeps them due).
+async function openEntry(
+  entry: SequenceEntry,
+  token = ++openToken,
+  retry = false,
+  from: Catalogue | null = catalogue,
+  again?: 'retry' | 'changed',
+): Promise<'held' | undefined> {
   let cat = from;
   if (!cat) return;
   const current = cat.sequences === catalogue?.sequences; // a fresh listing keeps the same entries
   const origin = cat;
-  lastOpen.remember(() => openEntry(entry, undefined, true, origin));
+  // Try again of the sequence on screen opens it in place; of any other, from its start.
+  const onScreen = entry === shownEntry;
+  lastOpen.remember(() => openEntry(entry, undefined, true, origin, onScreen ? 'retry' : undefined));
+  // The person's open: the sequence on screen does not reload until it ends.
+  if (!again) hot.setOpening(true);
+  const openedAt = again ? undefined : performance.now();
   ui.update({ sourceBusy: `Opening ${entry.title}…`, sourceError: undefined, ...(current ? { currentId: entry.path } : {}) });
   try {
     // A sequence rendered again since the folder was listed has a new size:
@@ -379,13 +566,34 @@ async function openEntry(entry: SequenceEntry, token = ++openToken, retry = fals
     }
     const opened = await openSequence(cat, entry);
     if (token !== openToken) return;
-    lastOpened = opened;
-    ui.update({
-      sourceBusy: undefined,
-      notices: opened.problems.map((p) => p.message),
-      ...(current ? { catalogue: cat.sequences.map(entryOf) } : {}), // the song match may have changed
-    });
-    await player.load(opened.inputs, { resume: retry, key: entry.path });
+    // A recording or aiming started while the files were read: loading now
+    // would end it, so the reload waits for it after all.
+    if (again === 'changed' && heldBy() !== undefined) {
+      ui.update({ sourceBusy: undefined });
+      return 'held';
+    }
+    const listed = cat.sequences;
+    const shownOpen = (): void => {
+      lastOpened = opened;
+      // Opened again in place with the same notices: dismissed ones stay dismissed.
+      const notices = opened.problems.map((p) => p.message);
+      if (!(again && notices.join('\n') === shownNotices.join('\n'))) shownNotices = notices;
+      ui.update({
+        notices: shownNotices,
+        ...(current ? { catalogue: listed.map(entryOf) } : {}), // the song match may have changed
+      });
+    };
+    ui.update({ sourceBusy: undefined });
+    // A reload for a change says what it found once it is on screen: one that
+    // read a file half written and failed quietly (Player.holdLoadError) leaves
+    // the show, its notices and the count as they were.
+    if (again !== 'changed') shownOpen();
+    const before = player.show;
+    await player.load(opened.inputs, { resume: retry, reload: again !== undefined, key: entry.path });
+    if (again === 'changed') {
+      if (token !== openToken || player.show === before) return;
+      shownOpen();
+    }
     if (token === openToken) {
       if (current) {
         settings.store?.setNames(player.models());
@@ -394,13 +602,28 @@ async function openEntry(entry: SequenceEntry, token = ++openToken, retry = fals
       }
       if (player.getState().status === 'ready') {
         const shown = cat;
-        shownRetry = shown.folder.kind === 'files' ? null : () => openEntry(entry, undefined, true, shown);
+        shownEntry = entry;
+        shownRetry = shown.folder.kind === 'files' ? null : () => openEntry(entry, undefined, true, shown, 'retry');
+        startWatching(shown, opened, () => openEntry(entry, undefined, true, shown, 'changed'), openedAt);
+        if (again === 'changed') {
+          reloads++;
+          setReloadNote({ key: 'reload', kind: 'saved', text: 'Updated from disk' });
+        }
         syncRetry();
       }
     }
   } catch (err) {
     if (token !== openToken) return;
+    // A reload that read a file half written (the .fseq's header, as xLights
+    // starts a render): quiet when another change is coming, which reloads.
+    if (again === 'changed' && (await hot.loadFailed())) {
+      if (token === openToken) ui.update({ sourceBusy: undefined });
+      return;
+    }
+    if (token !== openToken) return;
     ui.update({ sourceBusy: undefined, sourceError: errorText(err) });
+  } finally {
+    if (token === openToken) hot.setOpening(false);
   }
 }
 
@@ -461,6 +684,31 @@ const ui = mountApp(uiRoot, {
     const e = catalogue?.sequences.find((s) => s.path === entry.id);
     if (e) void openEntry(e);
   },
+  reloadOnChange: hot.enabled,
+  onReloadOnChange: setReloading,
+});
+
+// The switch lasts from visit to visit, and reaches the other tabs, like the
+// Scene settings.
+keepStored({
+  key: RELOAD_STORAGE_KEY,
+  events: window,
+  load: () => loadReloadSwitch(store),
+  save: (on) => saveReloadSwitch(store, on),
+  read: () => hot.enabled,
+  apply: setReloading,
+  subscribe: (fn) => {
+    reloadListeners.add(fn);
+    return () => reloadListeners.delete(fn);
+  },
+});
+
+// A reload the recording or aiming held back goes when it ends.
+let wasHeld: HeldBy | undefined;
+player.subscribe(() => {
+  const held = heldBy();
+  if (wasHeld !== undefined && held !== wasHeld) hot.holdEnded();
+  wasHeld = held;
 });
 
 // The dev server offers its own show folder (XLWV_SHOW); the open screen then
@@ -487,6 +735,14 @@ fetch('/__show/__info.json')
       meshes: lastOpened.meshes.map((m) => (m.path !== undefined ? 'found' : 'missing')),
       problems: lastOpened.problems.map((p) => p.code),
     },
+  reload: () => ({
+    on: hot.enabled,
+    source: watched ? watched.folder.kind : null,
+    files: watched ? watched.paths : [],
+    sequenceChanging: hot.sequenceChanging,
+    waitingOn: hot.waitingOn ?? null,
+    reloads,
+  }),
   catalogue: () =>
     catalogue && {
       sequences: catalogue.sequences.length,

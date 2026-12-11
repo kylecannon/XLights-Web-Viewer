@@ -44,6 +44,11 @@ export class FrameCache {
     return this.frames.get(n);
   }
 
+  // Frame n when it is cached, reading nothing.
+  peek(n: number): Uint8Array | undefined {
+    return this.frames.get(n);
+  }
+
   private inWindow(f: number): boolean {
     return f >= this.want - 2 && f <= this.want + this.ahead * 2;
   }

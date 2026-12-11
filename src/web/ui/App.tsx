@@ -57,6 +57,13 @@ export interface AppDeps {
   // How saving the per-prop settings went (app.tsx settingsNotes), one note
   // per folder with something to say. A new object shows again after Dismiss.
   settingsNotes?: SettingsNote[];
+  // That the sequence on screen was opened again because its files changed
+  // ('saved' kind: "Updated from disk"), or that a recording holds that back.
+  // Shown above the settings notes; a new object shows again.
+  reloadNote?: SettingsNote;
+  // The Scene drawer's "Reload when files change" switch; absent, no switch.
+  reloadOnChange?: boolean;
+  onReloadOnChange?(on: boolean): void;
   // The open show's per-prop settings, a new object after each change: the
   // Models drawer's Lamp choice and Aim read and change them. Absent, the
   // drawer has neither.
@@ -113,7 +120,7 @@ export function App(deps: AppDeps) {
   const rootRef = useRef<HTMLDivElement>(null);
 
   // "Saved" goes by itself. Only the notes shown now are remembered as gone.
-  const notes = useMemo(() => deps.settingsNotes ?? [], [deps.settingsNotes]);
+  const notes = useMemo(() => [...(deps.reloadNote ? [deps.reloadNote] : []), ...(deps.settingsNotes ?? [])], [deps.reloadNote, deps.settingsNotes]);
   const hideNote = useCallback((n: SettingsNote) => setNotesGone((gone) => new Set([...gone].filter((g) => notes.includes(g)).concat(n))), [notes]);
   useEffect(() => {
     const saved = notes.filter((n) => n.kind === 'saved');
@@ -435,6 +442,9 @@ export function App(deps: AppDeps) {
           filterRef={filterRef}
           onHover={setHoverChrome}
           lamps={lamps}
+          reload={
+            deps.reloadOnChange !== undefined && deps.onReloadOnChange ? { on: deps.reloadOnChange, onChange: deps.onReloadOnChange } : undefined
+          }
         />
       )}
       {screen === 'player' && panel === 'sequences' && (

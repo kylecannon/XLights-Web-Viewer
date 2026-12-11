@@ -30,6 +30,10 @@ export interface SourceFile {
   path: string; // relative to the show root, '/'-separated
   name: string;
   size: number;
+  // When it was last written, in ms since the epoch, when the source says
+  // (File.lastModified, or the dev server's index); src/web/sources/watch.ts
+  // compares it.
+  modified?: number;
   // Random reads: File.slice, or HTTP ranges fetched readAheadBytes at a time
   // (http.ts DEFAULT_CHUNK_BYTES when not given; files ignore it).
   access(readAheadBytes?: number): RandomAccess;
@@ -53,6 +57,10 @@ export interface ShowFolder {
   // the same folder with that list read again, so a file rendered again since
   // has its size now. The others read each file as it is when asked.
   fresh?(): ShowFolder;
+  // For the same kind of folder: its files changed on disk (the dev server
+  // said so), so the list is read again at the next look. Files already
+  // handed out keep the size they had.
+  forget?(): void;
 }
 
 // A file the walk found. Only names: no file is opened.
@@ -103,6 +111,7 @@ function fileFromBlob(path: string, blob: Blob): SourceFile {
     path,
     name: baseName(path),
     size: blob.size,
+    modified: typeof File !== 'undefined' && blob instanceof File ? blob.lastModified : undefined,
     access: () => browserFileAccess(blob),
     blob: async () => blob,
   };

@@ -177,6 +177,9 @@ export function showRouteFolder(base: string = SHOW_ROUTE, options: HttpAccessOp
     kind: 'http',
     routeBase: root,
     fresh: () => showRouteFolder(base, options),
+    forget: () => {
+      index = undefined;
+    },
     async list(dir) {
       const parts = splitPath(dir);
       if (!parts) return undefined;
@@ -193,6 +196,7 @@ export function showRouteFolder(base: string = SHOW_ROUTE, options: HttpAccessOp
         path: entry.path,
         name: baseName(entry.path),
         size: entry.size,
+        modified: entry.mtime,
         access: (readAheadBytes) => httpAccess(url, entry.size, { ...options, chunkBytes: readAheadBytes ?? options.chunkBytes }),
         blob: async () => {
           const res = await fetchFn(url);

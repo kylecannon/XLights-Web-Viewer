@@ -182,6 +182,19 @@ export class Player {
   private resumePoint: ResumePoint | null = null;
   private shownKey = ''; // the resume key of the sequence on screen
   private loadingKey = ''; // the key of the load under way
+  // Asked when a frame of the sequence on screen fails to read: resolves true
+  // when its files are being written and a reload follows (src/web/hot-reload.ts),
+  // so the error is not shown. Absent, every read error shows at once.
+  holdReadError: ((err: Error) => Promise<boolean>) | null = null;
+  // Asked when a reload of the sequence on screen (LoadOptions.reload) fails:
+  // resolves true when its files are still changing and another reload
+  // follows, so the error is not shown and the show on screen stays.
+  holdLoadError: (() => Promise<boolean>) | null = null;
+  // A read error held back by holdReadError, until a load replaces the
+  // sequence or releaseHeldError shows it.
+  private heldError: { cache: FrameCache; message: string } | null = null;
+  // No frame reads (holdFrames): the .fseq is being written.
+  private framesHeld = false;
   private modelInfos: ModelInfo[] = [];
   private tracks: TimingTrack[] = [];
   private picker: Picker | null = null;
@@ -372,20 +385,35 @@ export class Player {
     return this.resumePoint !== null;
   }
 
+  // While the .fseq on screen is being written, frames already read still
+  // show but no more are read: a read now could mix old and new bytes. The
+  // next load ends it, or holdFrames(false).
+  holdFrames(hold: boolean): void {
+    if (hold === this.framesHeld) return;
+    this.framesHeld = hold;
+    this.dirty = true;
+  }
+
+  // Shows a read error held back by holdReadError (no reload came, or
+  // reloading was turned off), if the sequence it belongs to is still on screen.
+  releaseHeldError(): void {
+    const held = this.heldError;
+    this.heldError = null;
+    if (held && this.frames === held.cache) this.update({ status: 'error', message: held.message });
+  }
+
   async load(inputs: ShowInputs, options: LoadOptions = {}): Promise<void> {
     if (this.disposed) return;
     const key = options.key ?? inputs.label;
-    let point = resumeFor(this.resumePoint, key, options.resume);
+    const point = resumeFor(this.resumePoint, key, options.resume);
     if (!point) this.resumePoint = null;
-    else if (this.clock && this.shownKey === key) {
-      // The show stays on screen while the error is up: Try again keeps the
-      // view and the time as they are now, not as the failure left them.
-      point = withCamera({ ...point, time: Math.max(0, this.clock.time) }, this.cameraList[this.cameraIndex].name, this.snapshot.cameraMoved ? this.controller.current() : undefined);
-    }
+    // A reload of the sequence on screen keeps its place, taken as it goes.
+    const keep = point !== null || (options.reload === true && this.clock !== null && this.shownKey === key);
     this.loadingKey = key;
     const token = ++this.loadToken;
     const stale = (): boolean => token !== this.loadToken || this.disposed;
     this.endRecording('load');
+    const before = { status: this.snapshot.status, message: this.snapshot.message, label: this.snapshot.label };
     this.update({ status: 'loading', message: `Loading ${inputs.label}…`, label: inputs.label });
     let song: AudioClock | null = null;
     try {
@@ -436,9 +464,17 @@ export class Player {
         if (song) song.dispose();
         return;
       }
-      this.start(inputs.label, f, s, meshes, tracks, clock, song, notes, point);
+      this.start(inputs.label, f, s, meshes, tracks, clock, song, notes, point, keep);
     } catch (err) {
       if (song) song.dispose();
+      if (stale()) return;
+      // A reload that read a file half written (the layout, as xLights saves
+      // it): the show on screen stays, quietly, when another change is coming.
+      const gate = this.holdLoadError;
+      if (options.reload === true && keep && gate && (await gate().catch(() => false))) {
+        if (!stale()) this.update(before);
+        return;
+      }
       if (stale()) return;
       // A show that was playing keeps playing; the error is reported.
       this.update({ status: 'error', message: errorText(err) });
@@ -512,11 +548,29 @@ export class Player {
     clock: Clock,
     song: AudioClock | null,
     notes: string[],
-    point: ResumePoint | null,
+    resumeAt: ResumePoint | null,
+    keep: boolean,
   ): void {
     // A recording started while this load ran ends with the show it shows.
     this.endRecording('load');
+    // The same sequence still on screen: its place as it is now, as the new one
+    // takes over, not as the load found it (a playing show moved on meanwhile,
+    // and the view can be changed while an error is up or the load runs). A
+    // failed read paused the clock; whether it was playing is in its point.
+    let point = resumeAt;
+    const same = keep && this.clock !== null && this.shownKey === this.loadingKey;
+    // The prop selected stays selected, if the layout still has it.
+    const selected = same ? this.snapshot.selectedModel : undefined;
+    if (same && this.clock) {
+      const cameraName = this.cameraList[this.cameraIndex].name;
+      const moved = this.snapshot.cameraMoved ? this.controller.current() : undefined;
+      point = point
+        ? withCamera({ ...point, time: Math.max(0, this.clock.time) }, cameraName, moved)
+        : takeResumePoint(this.loadingKey, this.clock.time, this.clock.playing, cameraName, moved);
+    }
     this.unloadClock();
+    this.framesHeld = false;
+    this.heldError = null;
     this.shownLabel = label;
     this.shownKey = this.loadingKey;
     this.fseq = f;
@@ -537,7 +591,22 @@ export class Player {
         this.resumePoint = takeResumePoint(this.shownKey,this.clock.time, this.clock.playing, this.cameraList[this.cameraIndex].name, this.snapshot.cameraMoved ? this.controller.current() : undefined);
         this.clock.pause();
       }
-      this.update({ status: 'error', message: `Reading the sequence failed: ${err.message}` });
+      const message = `Reading the sequence failed: ${err.message}`;
+      const gate = this.holdReadError;
+      if (!gate) {
+        this.update({ status: 'error', message });
+        return;
+      }
+      // The file may be being written: the last frame stays, quietly, until
+      // the page says whether a reload is coming.
+      this.heldError = { cache, message };
+      this.update({});
+      gate(err).then(
+        (held) => {
+          if (!held) this.releaseHeldError();
+        },
+        () => this.releaseHeldError(),
+      );
     };
     this.colours = new Uint8Array(Math.max(1, s.nodeCount) * 4);
     this.rendererImpl.setPixels(s.pixels);
@@ -547,7 +616,7 @@ export class Player {
     this.lookNotesRead = false;
 
     this.modelInfos = modelInfo(s);
-    this.selectedInfo = undefined;
+    this.selectedInfo = selected === undefined ? undefined : this.modelInfos.find((x) => x.name === selected);
     this.outlineDirty = true;
     // The renderer has the lights and meshes by now, so its ground is this show's.
     const ground = this.rendererImpl.groundPlane();
@@ -600,7 +669,7 @@ export class Player {
       cameraName: this.cameraList[this.cameraIndex].name,
       cameraMoved,
       cameras: this.cameraList.map((c) => c.name),
-      selectedModel: undefined,
+      selectedModel: this.selectedInfo?.name,
       aiming: undefined,
       skipped: s.layout.skipped.map((m) => ({ name: m.name, reason: `${m.displayAs}: ${m.reason}` })),
       notStored: s.notStored.map((m) => m.name),
@@ -1094,7 +1163,7 @@ export class Player {
     if (clock && show && fseq && frames) {
       const t = clock.time;
       const want = frameAt(t, fseq.info.stepMs, fseq.info.frameCount);
-      const data = frames.get(want);
+      const data = this.framesHeld ? frames.peek(want) : frames.get(want);
       if (data && want !== this.liveFrame) {
         show.fillColours(data, want, this.colours);
         this.rendererImpl.setColours(this.colours);

@@ -4,7 +4,8 @@
 // hears whether there is something to retry, so the interface offers the
 // button only then.
 
-export type OpenAction = () => void | Promise<void>;
+// What it resolves to is not used.
+export type OpenAction = () => void | Promise<unknown>;
 
 export class LastOpen {
   private action: OpenAction | null = null;

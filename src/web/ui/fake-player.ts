@@ -393,9 +393,13 @@ export class FakePlayer implements PlayerLike {
   }
 
   async load(inputs: ShowInputs, options: LoadOptions = {}): Promise<void> {
-    this.calls.push(options.resume ? `load ${inputs.label} (resume)` : `load ${inputs.label}`);
-    const point = resumeFor(this.resumePoint, inputs.label, options.resume);
+    this.calls.push(options.reload ? `load ${inputs.label} (reload)` : options.resume ? `load ${inputs.label} (resume)` : `load ${inputs.label}`);
+    let point = resumeFor(this.resumePoint, inputs.label, options.resume);
     if (!point) this.resumePoint = null;
+    // A reload of the sequence on screen keeps its place.
+    if (!point && options.reload && this.snapshot.status === 'ready' && this.snapshot.label === inputs.label) {
+      point = takeResumePoint(inputs.label, this.liveTime(), this.playingNow, this.snapshot.cameraName);
+    }
     this.endRecording('load');
     this.pause();
     this.update({ status: 'loading', message: `Loading ${inputs.label}…`, label: inputs.label });

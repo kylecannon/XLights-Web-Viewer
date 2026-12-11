@@ -85,6 +85,15 @@ export interface OpenedSequence {
   layoutFrom: 'folder' | 'embedded';
   networksFrom: 'folder' | 'embedded' | 'none';
   xsqFrom: 'folder' | 'embedded' | 'none';
+  // The files this sequence was opened from, relative to the root: the layout
+  // and networks when they came from the folder, and the .xsq beside it.
+  layoutPath?: string;
+  networksPath?: string;
+  xsqPath?: string;
+  // The files read from the folder (sequence, layout, networks, .xsq, song),
+  // with the size and date each had then: a poll of a folder handle compares
+  // with these, so a write while the sequence loads is still seen.
+  read: Pick<SourceFile, 'path' | 'size' | 'modified'>[];
   song: SongMatch;
   meshes: MeshMatch[];
   problems: SourceProblem[];
@@ -348,6 +357,9 @@ export async function openSequence(cat: Catalogue, which: SequenceEntry | string
   if (!entry) throw new ShowSourceError('not-a-sequence', `${typeof which === 'string' ? which : ''} is not in this show's sequences.`);
   const sf = await cat.folder.file(entry.path);
   if (!sf) throw new ShowSourceError('unreadable', `${entry.name} is no longer in the folder.`);
+  // Rendered again since the folder was listed: the list shows the size now.
+  entry.size = sf.size;
+  const read: OpenedSequence['read'] = [sf];
   const access = sf.access();
   const fseq = await openSequenceFile(entry.name, access);
   const problems: SourceProblem[] = [];
@@ -362,9 +374,15 @@ export async function openSequence(cat: Catalogue, which: SequenceEntry | string
   }
   let rgbText: string | undefined;
   let layoutFrom: OpenedSequence['layoutFrom'] = 'folder';
+  let layoutPath: string | undefined;
+  let networksPath: string | undefined;
   if (rgbPath) {
     const f = await cat.folder.file(rgbPath);
-    if (f) rgbText = await (await f.blob()).text();
+    if (f) {
+      rgbText = await (await f.blob()).text();
+      layoutPath = f.path;
+      read.push(f);
+    }
   }
   if (rgbText === undefined) {
     rgbText = await embedded(fseq, 'XR');
@@ -383,6 +401,8 @@ export async function openSequence(cat: Catalogue, which: SequenceEntry | string
     if (f) {
       netText = await (await f.blob()).text();
       networksFrom = 'folder';
+      networksPath = f.path;
+      read.push(f);
     }
   }
   if (netText === undefined) {
@@ -403,6 +423,7 @@ export async function openSequence(cat: Catalogue, which: SequenceEntry | string
   if (xsqFile) {
     xsq = await xsqFile.blob();
     xsqFrom = 'folder';
+    read.push(xsqFile);
   } else {
     const t = await embedded(fseq, 'XS');
     if (t !== undefined) {
@@ -426,7 +447,10 @@ export async function openSequence(cat: Catalogue, which: SequenceEntry | string
   let audio: Blob | undefined;
   if (song.status === 'found') {
     const f = await cat.folder.file(song.path);
-    if (f) audio = await f.blob();
+    if (f) {
+      audio = await f.blob();
+      read.push(f);
+    }
   } else if (song.status === 'missing') {
     problems.push({
       code: 'song-not-found',
@@ -482,5 +506,20 @@ export async function openSequence(cat: Catalogue, which: SequenceEntry | string
     label: entry.title,
     notes: problems.map((p) => p.message),
   };
-  return { inputs, entry, fseq, access, layoutFrom, networksFrom, xsqFrom, song, meshes, problems };
+  return {
+    inputs,
+    entry,
+    fseq,
+    access,
+    layoutFrom,
+    networksFrom,
+    xsqFrom,
+    layoutPath,
+    networksPath,
+    xsqPath: xsqFile?.path,
+    read,
+    song,
+    meshes,
+    problems,
+  };
 }
