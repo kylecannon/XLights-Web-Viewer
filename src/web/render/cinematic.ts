@@ -4,18 +4,23 @@
 // EXT_color_buffer_float is missing), then bloomed, tonemapped and written to
 // the canvas.
 //
-// Order: the sun's shadow map when the meshes or the sun moved (shadow.ts) ->
-// sky -> ground and house (ambient, the sun by day in and out of the house's
-// shadows, plus the show's own light) -> translucent house materials -> bulbs
-// -> glow halos -> MSAA resolve -> bloom -> ACES tonemap, vignette, sRGB.
+// Order: the sun's shadow map when the meshes or the sun moved, and each
+// flood lamp's when it or the meshes moved (shadow.ts) -> sky -> ground and
+// house (ambient, the sun by day in and out of the house's shadows, the
+// show's own light, and the flood lamps' washes in and out of theirs) ->
+// translucent house materials -> lamp heads -> haze -> bulbs -> glow halos ->
+// MSAA resolve -> bloom -> ACES tonemap, vignette, sRGB.
 
+import type { Vec3 } from '../../core/math.ts';
 import { Bloom } from './bloom.ts';
 import { FULLSCREEN_VS, framebufferFor, makeTexture2D, program } from './gl.ts';
 import type { Program } from './gl.ts';
-import { GlowPass } from './glow.ts';
+import { GlowPass, LampPass } from './glow.ts';
 import type { GlowOptions, GlowRange } from './glow.ts';
-import { CinematicMeshProgram } from './meshgpu.ts';
-import type { CinematicShading, MeshGpu, SunShadowBinding } from './meshgpu.ts';
+import { CinematicMeshProgram, mulInto } from './meshgpu.ts';
+import type { CinematicShading, FloodShadowBinding, MeshGpu, SunShadowBinding } from './meshgpu.ts';
+import { FLOOD_SHADOW_SIZE, HazePass, MAX_FLOODS } from './floods.ts';
+import type { FloodLamp } from './floods.ts';
 import { SUN_SHADOW_SIZE, ShadowDepthPass, ShadowMap, shadowLift } from './shadow.ts';
 import type { ShadowFrame } from './shadow.ts';
 import { Tonemap } from './tonemap.ts';
@@ -33,6 +38,7 @@ export interface CinematicOptions extends GlowOptions, ToneOptions {
   // is drawn with atTimeOfDay (daylight.ts), which blends them toward day. The
   // sun it brings is in CinematicShading, set by the renderer.
   timeOfDay: number;
+  haze: number; // 0..1, how much the flood lamps' beams show in the air
 }
 
 export const DEFAULT_CINEMATIC: CinematicOptions = {
@@ -56,6 +62,7 @@ export const DEFAULT_CINEMATIC: CinematicOptions = {
   horizon: [0.006, 0.008, 0.016],
   groundAlbedo: [0.25, 0.25, 0.23],
   timeOfDay: 0,
+  haze: 0,
 };
 
 const SKY_FS = `#version 300 es
@@ -86,6 +93,18 @@ export interface CinematicScene {
   // The sun's shadow frame, null when the sun is down or nothing casts. The
   // map is drawn again only when version changes.
   sunShadow: { version: number; frame: ShadowFrame } | null;
+  floods: CinematicFloods;
+}
+
+// The flood lamps (floods.ts). shading.floods holds the uniforms of the ones
+// that light the house, the first shading.floods.count of lamps; frames are
+// their shadow frames, a map drawn again only when version changes.
+export interface CinematicFloods {
+  version: number; // changes when the lamps, their aims or the meshes change
+  lamps: FloodLamp[]; // the lamps drawn: at most MAX_FLOODS
+  rows: number[]; // per lamp, its row of the output table
+  frames: ShadowFrame[]; // per lamp
+  headHalfWidth: number; // world units
 }
 
 export class Cinematic {
@@ -104,6 +123,18 @@ export class Cinematic {
   readonly sunMap: ShadowMap;
   private sunMapNoted = false;
   private readonly sunBinding: SunShadowBinding = { texture: null, on: false, viewProj: new Float32Array(16), texel: 0, lift: 0 };
+  // The flood lamps: a shadow map per slot, made when a lamp first needs it,
+  // their binding, the head pass and the haze pass.
+  readonly floodMaps: ShadowMap[] = [];
+  private floodMapNoted = false;
+  private readonly floodBinding: FloodShadowBinding = {
+    textures: [],
+    viewProj: new Float32Array(MAX_FLOODS * 16),
+    params: new Float32Array(MAX_FLOODS * 4),
+  };
+  private readonly lamps: LampPass;
+  private readonly haze: HazePass;
+  private readonly viewProj = new Float64Array(16);
   private readonly sampler: WebGLSampler | null;
   private w = 0;
   private h = 0;
@@ -138,6 +169,8 @@ export class Cinematic {
     this.depthPass = new ShadowDepthPass(gl);
     this.sunMap = new ShadowMap(gl, this.depthPass, SUN_SHADOW_SIZE);
     this.noteSunMap();
+    this.lamps = new LampPass(gl);
+    this.haze = new HazePass(gl);
     this.sampler = gl.createSampler();
     if (this.sampler) {
       gl.samplerParameteri(this.sampler, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -227,6 +260,50 @@ export class Cinematic {
     this.notes.push(`The sun casts no shadows: ${this.sunMap.failed}.`);
   }
 
+  // Draws the flood maps that are out of date and fills their binding. Every
+  // slot gets a depth texture: its own map, else the sun's, which the shader
+  // never reads there.
+  private updateFloodMaps(gl: WebGL2RenderingContext, s: CinematicScene): void {
+    const b = this.floodBinding;
+    const lit = s.shading.floods.count;
+    for (let i = 0; i < MAX_FLOODS; i++) {
+      let on = false;
+      if (i < lit && s.meshes.length > 0) {
+        if (!this.floodMaps[i]) this.floodMaps[i] = new ShadowMap(gl, this.depthPass, FLOOD_SHADOW_SIZE);
+        const map = this.floodMaps[i];
+        const f = s.floods.frames[i];
+        if (f && map.failed === null) {
+          map.update(gl, s.floods.version, f.viewProj, s.meshes);
+          on = map.failed === null;
+          if (on) {
+            b.viewProj.set(f.viewProj, i * 16);
+            b.params[i * 4 + 1] = b.params[i * 4 + 2] = 1 / map.size;
+            b.params[i * 4 + 3] = shadowLift(f, map.size);
+          }
+        }
+        if (map.failed !== null && !this.floodMapNoted) {
+          this.floodMapNoted = true;
+          this.notes.push(`The flood lamps cast no shadows: ${map.failed}.`);
+        }
+      }
+      b.params[i * 4] = on ? 1 : 0;
+      b.textures[i] = on ? this.floodMaps[i].texture : this.sunMap.texture;
+    }
+    // Maps for lamps that are gone are freed. A lamp that is only dark (by
+    // day the floods light nothing) keeps its map.
+    while (this.floodMaps.length > s.floods.lamps.length) this.floodMaps.pop()?.dispose(gl);
+  }
+
+  // The camera's position, from the view matrix: -R^T t.
+  private static eye(view: Float64Array): Vec3 {
+    const t = [view[12], view[13], view[14]];
+    return [
+      -(view[0] * t[0] + view[1] * t[1] + view[2] * t[2]),
+      -(view[4] * t[0] + view[5] * t[1] + view[6] * t[2]),
+      -(view[8] * t[0] + view[9] * t[1] + view[10] * t[2]),
+    ];
+  }
+
   private ensureGround(gl: WebGL2RenderingContext, g: { y: number; cx: number; cz: number; radius: number }): void {
     const key = `${g.y}|${g.cx}|${g.cz}|${g.radius}`;
     if (key === this.groundKey && this.groundVao) return;
@@ -288,6 +365,7 @@ export class Cinematic {
       sun.lift = shadowLift(f, this.sunMap.size);
     }
     sun.texture = this.sunMap.texture;
+    this.updateFloodMaps(gl, s);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.msaaFb);
     gl.viewport(0, 0, w, h);
@@ -319,8 +397,18 @@ export class Cinematic {
       this.ensureGround(gl, s.ground);
       if (this.groundVao) extra = { vao: this.groundVao, count: 6, color: [o.groundAlbedo[0], o.groundAlbedo[1], o.groundAlbedo[2], 1] };
     }
-    this.mesh.draw(gl, s.meshes, view, proj, 'solid', this.sampler, s.shading, sun, extra);
-    if (s.meshes.some((m) => m.hasTransparent)) this.mesh.draw(gl, s.meshes, view, proj, 'transparent', this.sampler, s.shading, sun);
+    this.mesh.draw(gl, s.meshes, view, proj, 'solid', this.sampler, s.shading, sun, this.floodBinding, extra);
+    // Flood lamp heads, opaque like the house
+    const fl = s.floods;
+    const heads = fl.lamps.length > 0 && s.colourTex !== null;
+    const eye = heads ? Cinematic.eye(view) : null;
+    if (heads && s.colourTex && eye) {
+      this.lamps.update(gl, fl.version, fl.lamps, fl.rows, fl.headHalfWidth);
+      this.lamps.draw(gl, s.colourTex, s.texWidth, s.outputTex, view, proj, eye, w, h, o, s.shading);
+    }
+    if (s.meshes.some((m) => m.hasTransparent)) this.mesh.draw(gl, s.meshes, view, proj, 'transparent', this.sampler, s.shading, sun, this.floodBinding);
+    // Their beams in the haze
+    if (eye) this.haze.draw(gl, fl.lamps, s.shading.floods, mulInto(this.viewProj, proj, view), eye, o.haze);
 
     // Lights
     if (s.colourTex && s.ranges.length) this.glow.draw(gl, s.ranges, s.colourTex, s.texWidth, s.outputTex, view, proj, w, h, o);
@@ -345,6 +433,10 @@ export class Cinematic {
     this.glow.dispose(gl);
     this.mesh.dispose(gl);
     this.sunMap.dispose(gl);
+    for (const m of this.floodMaps) m.dispose(gl);
+    this.floodMaps.length = 0;
+    this.lamps.dispose(gl);
+    this.haze.dispose(gl);
     this.depthPass.dispose(gl);
     gl.deleteProgram(this.sky.prog);
     gl.deleteVertexArray(this.skyVao);

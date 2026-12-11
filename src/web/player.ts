@@ -62,6 +62,9 @@ import type { ControlSettings } from './controls.ts';
 import { outputSummary } from '../core/controller-output.ts';
 import { drawOutline, MAX_SEGMENTS, outlineSegments, SEGMENT_FLOATS } from './outline.ts';
 import type { OutlineCounts } from './outline.ts';
+import { floodLamps } from './floods.ts';
+import type { Aim } from './floods.ts';
+import type { PropSettings } from './prop-settings.ts';
 
 export interface PlayerOptions {
   // A 2D canvas over the WebGL one, the same size on the page and taking no
@@ -174,6 +177,10 @@ export class Player {
   private modelInfos: ModelInfo[] = [];
   private tracks: TimingTrack[] = [];
   private picker: Picker | null = null;
+  // Each prop's settings by xlId (setPropSettings), and the show's auto-aims
+  // by lamp position, kept until another show loads.
+  private propSettings: (xlId: string) => PropSettings = () => ({});
+  private autoAims = new Map<string, Aim | null>();
   // The nearest a double-click glide comes to its spot (glideMinDistance).
   private glideMin = glideMinDistance(0);
   private readonly flight: CameraFlight;
@@ -498,6 +505,8 @@ export class Player {
     const ground = this.rendererImpl.groundPlane();
     const surfaces = new SurfaceHits(meshes, ground ? { y: ground.y, cx: ground.cx, cz: ground.cz, reach: ground.radius * GROUND_FOG_END } : null);
     this.picker = new Picker(s.pixels, surfaces);
+    this.autoAims = new Map();
+    this.applyPropSettings();
     this.glideMin = glideMinDistance(ground ? ground.radius : 0);
     this.resize();
     const cams = startCameras(s.layout.cameras, this.modelInfos, { width: Math.max(1, this.canvas.width), height: Math.max(1, this.canvas.height) });
@@ -739,6 +748,31 @@ export class Player {
 
   models(): ModelInfo[] {
     return this.modelInfos.slice();
+  }
+
+  // Where each prop's settings (prop-settings.ts) come from: settings(xlId)
+  // gives a prop's settings, {} for the defaults. Call it again after any
+  // change; the next show loaded reads them too. Redraws at once, also while
+  // paused.
+  setPropSettings(settings: (xlId: string) => PropSettings): void {
+    this.propSettings = settings;
+    this.applyPropSettings();
+  }
+
+  // The flood lamps of the loaded show, from its props' settings.
+  private applyPropSettings(): void {
+    const s = this.loadedShow;
+    if (!s) return;
+    const { lamps, leftOver } = floodLamps(s.models, s.pixels, this.propSettings, this.picker?.surfaces ?? null, this.autoAims);
+    const was = this.rendererImpl.floodNote();
+    this.rendererImpl.setFloods(lamps, leftOver);
+    // A note about lamps left over goes when they do; the next frame adds the new one.
+    const r = this.snapshot.report;
+    if (was !== null && was !== this.rendererImpl.floodNote() && r?.notes.includes(was)) {
+      this.update({ report: { ...r, notes: r.notes.filter((n) => n !== was) } });
+    }
+    this.lookNotesRead = false;
+    this.dirty = true;
   }
 
   // Selects a model by name, or clears the selection (undefined, or a name no

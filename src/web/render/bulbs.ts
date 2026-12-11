@@ -95,35 +95,65 @@ export interface LightClusters {
   // as if by a point.
   centre: Float32Array; // 4 per cluster
   ranges: [number, number][]; // light ranges per cluster
+  counts: number[]; // per cluster, the lights in its range that are not skipped
   lights: number; // lights in the batch
+  // Per light, 1 for a light that lights the house some other way (a flood
+  // lamp, render/floods.ts) and is left out of every cluster. Absent: none.
+  skip?: Uint8Array;
 }
 
-function rangeBox(p: Float32Array, from: number, to: number): { min: number[]; max: number[]; diag: number } {
+function rangeBox(p: Float32Array, from: number, to: number, skip?: Uint8Array): { min: number[]; max: number[]; diag: number } {
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
   for (let i = from; i < to; i++) {
+    if (skip && skip[i]) continue;
     for (let k = 0; k < 3; k++) {
       const v = p[i * 3 + k];
       if (v < min[k]) min[k] = v;
       if (v > max[k]) max[k] = v;
     }
   }
-  const diag = to > from ? Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) : 0;
+  const diag = to > from && min[0] <= max[0] ? Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) : 0;
   return { min, max, diag };
+}
+
+// The runs of lights in [from, to) that skip leaves in.
+function keptRuns(from: number, to: number, skip: Uint8Array): [number, number][] {
+  const out: [number, number][] = [];
+  let start = -1;
+  for (let i = from; i <= to; i++) {
+    const kept = i < to && !skip[i];
+    if (kept && start < 0) start = i;
+    else if (!kept && start >= 0) {
+      out.push([start, i]);
+      start = -1;
+    }
+  }
+  return out;
+}
+
+function keptCount(from: number, to: number, skip?: Uint8Array): number {
+  if (!skip) return to - from;
+  let k = 0;
+  for (let i = from; i < to; i++) if (!skip[i]) k++;
+  return k;
 }
 
 // Splits the lights into at most MAX_CLUSTERS ranges: whole models, merged in
 // batch order when there are more models than clusters, then the widest range
-// halved until the clusters run out or every range is small.
-export function buildClusters(positions: Float32Array, n: number, modelStart: Uint32Array | undefined, spacing: number): LightClusters {
+// halved until the clusters run out or every range is small. Lights marked in
+// skip are in no cluster: a range never starts or ends on one, and one a
+// merged range spans is passed over in its centre and its colour.
+export function buildClusters(positions: Float32Array, n: number, modelStart: Uint32Array | undefined, spacing: number, skip?: Uint8Array): LightClusters {
   let ranges = modelRanges(n, modelStart).filter(([a, b]) => b > a);
+  if (skip) ranges = ranges.flatMap(([a, b]) => keptRuns(a, b, skip));
   if (ranges.length > MAX_CLUSTERS) {
     const per = Math.ceil(ranges.length / MAX_CLUSTERS);
     const merged: [number, number][] = [];
     for (let i = 0; i < ranges.length; i += per) merged.push([ranges[i][0], ranges[Math.min(ranges.length, i + per) - 1][1]]);
     ranges = merged;
   }
-  const diags = ranges.map(([a, b]) => rangeBox(positions, a, b).diag);
+  const diags = ranges.map(([a, b]) => rangeBox(positions, a, b, skip).diag);
   while (ranges.length < MAX_CLUSTERS) {
     let best = -1;
     for (let i = 0; i < ranges.length; i++) {
@@ -133,16 +163,24 @@ export function buildClusters(positions: Float32Array, n: number, modelStart: Ui
     if (best < 0 || diags[best] < spacing * 16) break;
     const [a, b] = ranges[best];
     const mid = (a + b) >> 1;
-    ranges.splice(best, 1, [a, mid], [mid, b]);
-    diags.splice(best, 1, rangeBox(positions, a, mid).diag, rangeBox(positions, mid, b).diag);
+    // A range starts and ends on a kept light, so each half holds one; the
+    // halves are trimmed to start and end on one too.
+    let leftEnd = mid;
+    let rightStart = mid;
+    if (skip) {
+      while (skip[leftEnd - 1]) leftEnd--;
+      while (skip[rightStart]) rightStart++;
+    }
+    ranges.splice(best, 1, [a, leftEnd], [rightStart, b]);
+    diags.splice(best, 1, rangeBox(positions, a, leftEnd, skip).diag, rangeBox(positions, rightStart, b, skip).diag);
   }
   const centre = new Float32Array(ranges.length * 4);
   ranges.forEach(([a, b], c) => {
-    const box = rangeBox(positions, a, b);
+    const box = rangeBox(positions, a, b, skip);
     for (let k = 0; k < 3; k++) centre[c * 4 + k] = (box.min[k] + box.max[k]) / 2;
     centre[c * 4 + 3] = Math.max(box.diag * 0.35, spacing * 2, 1e-3);
   });
-  return { count: ranges.length, centre, ranges, lights: n };
+  return { count: ranges.length, centre, ranges, counts: ranges.map(([a, b]) => keptCount(a, b, skip)), lights: n, skip };
 }
 
 // sRGB byte -> linear, for the CPU side.
@@ -173,6 +211,7 @@ export function clusterColours(
   output?: OutputLookup,
 ): void {
   const stride = Math.max(1, Math.ceil(cl.lights / maxSamples));
+  const skip = cl.skip;
   for (let c = 0; c < cl.count; c++) {
     const [a, b] = cl.ranges[c];
     let r = 0;
@@ -180,26 +219,48 @@ export function clusterColours(
     let bl = 0;
     let k = 0;
     for (let i = a; i < b; i += stride) {
-      const o = nodeIndex[i] * 4;
-      if (o + 3 >= colours.length) continue;
-      const al = colours[o + 3] / 255;
-      if (output) {
-        const t = output.table;
-        const base = output.row[i] * 1024;
-        r += t[base + colours[o] * 4] * al;
-        g += t[base + colours[o + 1] * 4 + 1] * al;
-        bl += t[base + colours[o + 2] * 4 + 2] * al;
-      } else {
-        r += SRGB_LUT[colours[o]] * al;
-        g += SRGB_LUT[colours[o + 1]] * al;
-        bl += SRGB_LUT[colours[o + 2]] * al;
-      }
+      if (skip && skip[i]) continue;
+      if (!lightColour(nodeIndex[i], i, colours, one, 0, output)) continue;
+      r += one[0];
+      g += one[1];
+      bl += one[2];
       k++;
     }
-    const scale = k > 0 ? (b - a) / k : 0;
+    const lights = cl.counts[c];
+    const scale = k > 0 ? lights / k : 0;
     out[c * 4] = r * scale;
     out[c * 4 + 1] = g * scale;
     out[c * 4 + 2] = bl * scale;
-    out[c * 4 + 3] = b - a;
+    out[c * 4 + 3] = lights;
   }
+}
+
+// One light's linear colour, as clusterColours sums it (a double each, so the
+// sum is what it was before it went through lightColour).
+const one = new Float64Array(3);
+
+// The linear light of one light: its node's colour (RGBA bytes, alpha scaling
+// the light), through its row of the output table when output is given. The
+// house spill (clusterColours) and the flood washes read it here; the glow
+// and lamp-head shaders read it as glow.ts GLSL_NODE_LIGHT does. Written to
+// out[at .. at + 2]; false, with black written, for a node past the colours.
+export function lightColour(node: number, light: number, colours: Uint8Array, out: Float32Array | Float64Array, at: number, output?: OutputLookup): boolean {
+  const o = node * 4;
+  if (o + 3 >= colours.length) {
+    out[at] = out[at + 1] = out[at + 2] = 0;
+    return false;
+  }
+  const al = colours[o + 3] / 255;
+  if (output) {
+    const t = output.table;
+    const base = output.row[light] * 1024;
+    out[at] = t[base + colours[o] * 4] * al;
+    out[at + 1] = t[base + colours[o + 1] * 4 + 1] * al;
+    out[at + 2] = t[base + colours[o + 2] * 4 + 2] * al;
+  } else {
+    out[at] = SRGB_LUT[colours[o]] * al;
+    out[at + 1] = SRGB_LUT[colours[o + 1]] * al;
+    out[at + 2] = SRGB_LUT[colours[o + 2]] * al;
+  }
+  return true;
 }

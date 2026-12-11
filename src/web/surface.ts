@@ -186,6 +186,40 @@ export class SurfaceHits {
     return hit >= 0 ? best : -1;
   }
 
+  // The unit normal of the triangle meshRay hit last, either way round, or
+  // null after a miss (or a triangle with no area).
+  lastNormal(): V3 | null {
+    if (this.lastTriangle < 0 || !this.tri) return null;
+    const p = this.tri;
+    const at = this.lastTriangle * 9;
+    const e1x = p[at + 3] - p[at];
+    const e1y = p[at + 4] - p[at + 1];
+    const e1z = p[at + 5] - p[at + 2];
+    const e2x = p[at + 6] - p[at];
+    const e2y = p[at + 7] - p[at + 1];
+    const e2z = p[at + 8] - p[at + 2];
+    const nx = e1y * e2z - e1z * e2y;
+    const ny = e1z * e2x - e1x * e2z;
+    const nz = e1x * e2y - e1y * e2x;
+    const n = Math.hypot(nx, ny, nz);
+    return n > 0 ? [nx / n, ny / n, nz / n] : null;
+  }
+
+  // The world box of every mesh triangle, or null with none.
+  box(): { min: V3; max: V3 } | null {
+    this.build();
+    if (this.chunks === 0) return null;
+    const min: V3 = [Infinity, Infinity, Infinity];
+    const max: V3 = [-Infinity, -Infinity, -Infinity];
+    for (let c = 0; c < this.chunks; c++) {
+      for (let k = 0; k < 3; k++) {
+        min[k] = Math.min(min[k], this.chunkMin[c * 3 + k]);
+        max[k] = Math.max(max[k], this.chunkMax[c * 3 + k]);
+      }
+    }
+    return { min, max };
+  }
+
   // The nearest surface along a unit ray: a mesh or (withGround) the ground
   // plane, whichever is nearer.
   ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, withGround = true): SurfaceHit | null {
@@ -227,21 +261,11 @@ export class SurfaceHits {
     if (!(len > 0)) return true;
     const t = this.meshRay(eye[0], eye[1], eye[2], dx / len, dy / len, dz / len, len * (1 + 1e-3) + 1e-3);
     if (t < 0 || t < len * (1 - 1e-3) - 1e-3) return true;
-    const p = this.tri as Float32Array;
-    const at = this.lastTriangle * 9;
-    const e1x = p[at + 3] - p[at];
-    const e1y = p[at + 4] - p[at + 1];
-    const e1z = p[at + 5] - p[at + 2];
-    const e2x = p[at + 6] - p[at];
-    const e2y = p[at + 7] - p[at + 1];
-    const e2z = p[at + 8] - p[at + 2];
-    const nx = e1y * e2z - e1z * e2y;
-    const ny = e1z * e2x - e1x * e2z;
-    const nz = e1x * e2y - e1y * e2x;
-    const n = Math.hypot(nx, ny, nz);
-    if (!(n > 0)) return true;
-    const sideEye = (nx * (eye[0] - to[0]) + ny * (eye[1] - to[1]) + nz * (eye[2] - to[2])) / n;
-    const sideFrom = (nx * (from[0] - to[0]) + ny * (from[1] - to[1]) + nz * (from[2] - to[2])) / n;
+    const n = this.lastNormal();
+    if (!n) return true;
+    const [nx, ny, nz] = n;
+    const sideEye = nx * (eye[0] - to[0]) + ny * (eye[1] - to[1]) + nz * (eye[2] - to[2]);
+    const sideFrom = nx * (from[0] - to[0]) + ny * (from[1] - to[1]) + nz * (from[2] - to[2]);
     return sideEye > 0 ? sideFrom > 1 : sideFrom < -1;
   }
 }

@@ -14,6 +14,8 @@ import type { Mat4 } from '../../core/math.ts';
 import { GLSL_SRGB, program } from './gl.ts';
 import type { Program } from './gl.ts';
 import { GLSL_SHADOW } from './shadow.ts';
+import { FLOOD_MAP_UNIT, MAX_FLOODS } from './floods.ts';
+import type { FloodUniforms } from './floods.ts';
 
 // A decoded texture image. ImageBitmap from loadObjMaterials; the other forms
 // let pages hand in generated images.
@@ -359,12 +361,23 @@ void main() {
   v_uv = a_uv;
 }`;
 
+// The flood maps' samplers, one uniform each: GLSL ES 3.00 indexes an array
+// of samplers only with a constant, which a loop index is not.
+const FLOOD_SAMPLERS = Array.from({ length: MAX_FLOODS }, (_, i) => `uniform highp sampler2DShadow u_floodMap${i};`).join('\n');
+const FLOOD_LOOKUPS = Array.from(
+  { length: MAX_FLOODS },
+  (_, i) => `  if (i == ${i}) return shadowPcf(u_floodMap${i}, u_floodVP[${i}], world, n, s.w, s.yz);`,
+).join('\n');
+
 // Night shading: the faithful light (a lamp at the camera, 25% ambient) scaled
 // down to a dim, cool ambient, plus the show's own light: up to 32 clusters of
 // lights, each a soft point source of the summed linear colour of its lights.
 // By dusk and day a sun adds directional light (N.L, the face turned toward the
 // camera, so a mesh with flipped normals still lights), cut by the sun's shadow
-// map (shadow.ts) where the house stands between. Textures and colours
+// map (shadow.ts) where the house stands between. Flood lamps (floods.ts) add
+// spot lights: a cone with a soft edge, lighting only a face turned toward
+// the lamp (the camera-turned normal, as the sun uses), falling off with
+// distance, cut by each lamp's own shadow map. Textures and colours
 // are sRGB and are linearised here. Far geometry fades to the horizon colour.
 const CINEMATIC_FS = `#version 300 es
 precision highp float;
@@ -391,6 +404,13 @@ uniform vec3 u_sunColor;           // linear; zero at night
 uniform highp sampler2DShadow u_shadowMap;
 uniform mat4 u_shadowVP;
 uniform vec4 u_shadow;             // x 1 with a map; yz one texel, uv; w lift per clip w (shadow.ts)
+uniform int u_nFloods;
+uniform vec4 u_floodPos[${MAX_FLOODS}];   // lamp xyz, softening radius
+uniform vec4 u_floodDir[${MAX_FLOODS}];   // unit axis, cos of the outer half-angle
+uniform vec4 u_floodCol[${MAX_FLOODS}];   // linear rgb times throw^2, cos of the core's half-angle
+uniform mat4 u_floodVP[${MAX_FLOODS}];
+uniform vec4 u_floodShadow[${MAX_FLOODS}]; // as u_shadow, per flood
+${FLOOD_SAMPLERS}
 out vec4 o_color;
 ${GLSL_SRGB}
 ${GLSL_SHADOW}
@@ -399,6 +419,13 @@ ${GLSL_SHADOW}
 float sunVisibility(vec3 world, vec3 n) {
   if (u_shadow.x == 0.0) return 1.0;
   return shadowPcf(u_shadowMap, u_shadowVP, world, n, u_shadow.w, u_shadow.yz);
+}
+// The same for flood i's map.
+float floodVisibility(int i, vec3 world, vec3 n) {
+  vec4 s = u_floodShadow[i];
+  if (s.x == 0.0) return 1.0;
+${FLOOD_LOOKUPS}
+  return 1.0;
 }
 void main() {
   vec4 base = u_textured ? texture(u_tex, v_uv) : u_color;
@@ -424,6 +451,23 @@ void main() {
     float sunCos = max(dot(ns, u_sunDir), 0.0);
     if (sunCos > 0.0) light += u_sunColor * (sunCos * sunVisibility(v_world, ns));
   }
+  if (u_nFloods > 0) {
+    vec3 ns = v_nSun * inversesqrt(max(dot(v_nSun, v_nSun), 1e-30));
+    if (dot(v_nSunView, v_eye) > 0.0) ns = -ns;
+    vec3 wash = vec3(0.0);
+    for (int i = 0; i < ${MAX_FLOODS}; i++) {
+      if (i >= u_nFloods) break;
+      vec3 d = u_floodPos[i].xyz - v_world;
+      float d2 = dot(d, d);
+      vec3 l = d * inversesqrt(max(d2, 1e-12));
+      float cone = smoothstep(u_floodDir[i].w, u_floodCol[i].w, -dot(l, u_floodDir[i].xyz));
+      float facing = dot(ns, l);
+      if (cone <= 0.0 || facing <= 0.0) continue;
+      float r0 = u_floodPos[i].w;
+      wash += u_floodCol[i].rgb * (cone * facing * floodVisibility(i, v_world, ns) / (d2 + r0 * r0));
+    }
+    light += wash;
+  }
   vec3 c = albedo * light * u_brightness;
   float f = smoothstep(u_fog.z, u_fog.w, distance(v_world.xz, u_fog.xy));
   c = mix(c, u_fogColor, f);
@@ -434,6 +478,8 @@ const CINEMATIC_UNIFORMS = [
   'u_mvp', 'u_model', 'u_viewModel', 'u_color', 'u_textured', 'u_tex', 'u_brightness', 'u_ambient', 'u_nLights',
   'u_lightPos', 'u_lightCol', 'u_lightGain', 'u_fogColor', 'u_fog', 'u_sunDir', 'u_sunColor',
   'u_shadowMap', 'u_shadowVP', 'u_shadow',
+  'u_nFloods', 'u_floodPos', 'u_floodDir', 'u_floodCol', 'u_floodVP', 'u_floodShadow',
+  ...Array.from({ length: MAX_FLOODS }, (_, i) => `u_floodMap${i}`),
 ];
 
 // The sun's shadow map as the house shader reads it. texture is always a depth
@@ -447,6 +493,14 @@ export interface SunShadowBinding {
   lift: number; // how far the lookup point is lifted off its surface (shadowLift)
 }
 
+// The flood maps as the house shader reads them, MAX_FLOODS slots. Like the
+// sun's, every slot always has a compare-mode depth texture bound.
+export interface FloodShadowBinding {
+  textures: WebGLTexture[]; // per slot
+  viewProj: Float32Array; // 16 per slot
+  params: Float32Array; // 4 per slot: 1 with a map, one texel (uv) twice, lift
+}
+
 export interface CinematicShading {
   ambient: [number, number, number];
   lightCount: number;
@@ -457,6 +511,7 @@ export interface CinematicShading {
   fog: [number, number, number, number];
   sunDir: [number, number, number]; // toward the sun, world, unit
   sunColour: [number, number, number]; // linear; zero at night
+  floods: FloodUniforms; // the flood lamps that light the house (floods.ts)
 }
 
 export class CinematicMeshProgram {
@@ -488,6 +543,35 @@ export class CinematicMeshProgram {
     gl.uniform4f(u.u_fog, s.fog[0], s.fog[1], s.fog[2], s.fog[3]);
     gl.uniform3f(u.u_sunDir, s.sunDir[0], s.sunDir[1], s.sunDir[2]);
     gl.uniform3f(u.u_sunColor, s.sunColour[0], s.sunColour[1], s.sunColour[2]);
+    const f = s.floods;
+    gl.uniform1i(u.u_nFloods, f.count);
+    if (f.count > 0) {
+      gl.uniform4fv(u.u_floodPos, f.pos, 0, f.count * 4);
+      gl.uniform4fv(u.u_floodDir, f.dir, 0, f.count * 4);
+      gl.uniform4fv(u.u_floodCol, f.col, 0, f.count * 4);
+    }
+  }
+
+  // Binds every flood slot's map to its unit, from FLOOD_MAP_UNIT.
+  private bindFloodMaps(gl: WebGL2RenderingContext, b: FloodShadowBinding, count: number): void {
+    const u = this.p.u;
+    for (let i = 0; i < MAX_FLOODS; i++) {
+      gl.uniform1i(u[`u_floodMap${i}`], FLOOD_MAP_UNIT + i);
+      gl.activeTexture(gl.TEXTURE0 + FLOOD_MAP_UNIT + i);
+      gl.bindSampler(FLOOD_MAP_UNIT + i, null);
+      gl.bindTexture(gl.TEXTURE_2D, b.textures[i]);
+    }
+    if (count > 0) {
+      gl.uniformMatrix4fv(u.u_floodVP, false, b.viewProj, 0, count * 16);
+      gl.uniform4fv(u.u_floodShadow, b.params, 0, count * 4);
+    }
+  }
+
+  private unbindFloodMaps(gl: WebGL2RenderingContext): void {
+    for (let i = 0; i < MAX_FLOODS; i++) {
+      gl.activeTexture(gl.TEXTURE0 + FLOOD_MAP_UNIT + i);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    }
   }
 
   // Draws the opaque groups (pass 'solid', depth writes) or the translucent ones
@@ -502,11 +586,13 @@ export class CinematicMeshProgram {
     sampler: WebGLSampler | null,
     s: CinematicShading,
     shadow: SunShadowBinding,
+    floodMaps: FloodShadowBinding,
     extra?: { vao: WebGLVertexArrayObject; count: number; color: [number, number, number, number] },
   ): void {
     const u = this.p.u;
     gl.useProgram(this.p.prog);
     this.setShading(gl, s);
+    this.bindFloodMaps(gl, floodMaps, s.floods.count);
     gl.uniform1i(u.u_shadowMap, 2);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindSampler(2, null);
@@ -576,6 +662,7 @@ export class CinematicMeshProgram {
     }
     gl.bindVertexArray(null);
     gl.bindSampler(1, null);
+    this.unbindFloodMaps(gl);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE0);

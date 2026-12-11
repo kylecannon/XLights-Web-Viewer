@@ -7,7 +7,7 @@ import type { CinematicOptions } from './render/cinematic.ts';
 import { readStored, writeStored } from './stored.ts';
 import type { SettingsStore } from './stored.ts';
 
-export type SceneKey = 'bloomStrength' | 'haloGain' | 'haloScale' | 'coreGain' | 'bulbFloor' | 'exposure' | 'ambient' | 'lightGain' | 'vignette';
+export type SceneKey = 'bloomStrength' | 'haloGain' | 'haloScale' | 'coreGain' | 'bulbFloor' | 'exposure' | 'ambient' | 'lightGain' | 'haze' | 'vignette';
 
 // The on/off settings, drawn as switches under the sliders.
 export type SceneSwitchKey = 'controllerBrightness';
@@ -45,6 +45,7 @@ export const SCENE_CONTROLS: readonly SceneControl[] = [
   { key: 'exposure', label: 'Exposure', hint: 'Brightness of the whole picture', min: 0.25, max: 3, step: 0.05, format: times },
   { key: 'ambient', label: 'House light', hint: 'Moonlight on the house and yard', min: 0, max: 0.5, step: 0.01, format: percent },
   { key: 'lightGain', label: 'Light spill', hint: 'How much the show lights up the house', min: 0, max: 3, step: 0.1, format: times },
+  { key: 'haze', label: 'Haze', hint: "Mist in the air, so flood lamps' beams show", min: 0, max: 1, step: 0.05, format: percent },
   { key: 'vignette', label: 'Vignette', hint: 'Darkening toward the corners', min: 0, max: 0.6, step: 0.01, format: percent },
 ];
 

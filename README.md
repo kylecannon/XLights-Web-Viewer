@@ -142,7 +142,9 @@ keeps them in use instead, so Allow there saves them. Closing the page with chan
 that would not land asks first; a change waiting on the dev route is sent as
 the page closes.
 
-There is no control for these settings yet. `window.__xlwv.settings` has
+`lamp: "flood"` turns a prop into flood lamps in the cinematic look (Flood
+lamps, below); `beamDegrees` and `aim` shape them. There is no control for
+these settings yet. `window.__xlwv.settings` has
 `get(xlId)`, `set(xlId, settings)`, `ids()`, `status()` and `flush()` for
 checks. The store is `src/web/prop-settings.ts`; code that uses the settings
 subscribes to its `SettingsOwner`, which outlasts opening another show.
@@ -241,7 +243,8 @@ the house or the ground drops it and glides there; the clear button drops it
 where the camera is.
 
 The Scene drawer tunes the cinematic look: glow, bulb halo, halo size, bulb
-brightness, smallest bulb, exposure, house light, light spill and vignette.
+brightness, smallest bulb, exposure, house light, light spill, haze and
+vignette.
 Smallest bulb keeps small or far-off bulbs at least that share of the prop's
 xLights pixel size across, at full brightness, so dense props such as
 snowflakes stay readable from a distance; at 0 bulbs keep their physical size
@@ -276,6 +279,31 @@ render into a depth texture keeps the cinematic look without shadows, and the
 look's notes say so. Time of day is kept with
 the other settings in `xlwv.scene.v1` as `timeOfDay` (0 Night, 0.5 Dusk,
 1 Day); a copy saved before it existed loads at Night.
+
+Flood lamps: a prop whose settings say `lamp: "flood"` draws each node as a
+small dark lamp head, its lens lit in the node's colour and facing where the
+lamp aims, instead of a bulb. Each throws a cone of that colour, 120° across
+unless `beamDegrees` says otherwise, with a soft edge, onto the house and the
+yard, frame by frame from the sequence. A beam is drawn at most 156° across,
+the widest whose soft edge still fits a lamp's shadow map. A face lights only
+on the side turned toward the lamp, the light falls off with distance, and
+the house shadows it through a 1024x1024 shadow map per lamp
+(`src/web/render/floods.ts`), drawn again only when a lamp's aim or the
+meshes change. A layout has no unit, so a lamp's strength is set by its
+throw: at the point it aims at, the light is about twice the node's colour
+before the wall's angle to the beam takes its share. A node with no point in
+the prop's `aim` list is aimed by the viewer (`src/web/floods.ts`):
+horizontal rays round the lamp, a quarter of the way up from it to the top
+of the meshes, find the nearest near-vertical face, so a curb, step or low
+fence in the yard does not take the aim. Rays stepped up that face find its
+top, and the lamp aims a little above half way up it, never steeper than
+45°. With no wall at that height the rays are cast again at the lamp's
+height, and with no wall in reach at all it heads for the middle of the
+meshes, 20° up. The wash scales with Light spill at the time of day, so it
+is gone at Day while the heads stay. Haze, off by default, adds a faint beam
+in the air along each lit cone. At most 8 flood nodes light the house, in
+layout order, and only those are aimed; past 8 the others stay bulbs and the
+Status drawer says so. The xLights look draws flood props as it always did.
 
 Use controller brightness, a switch at the top of the Scene drawer and on by
 default, lights each prop the way its controller drives it. A controller
@@ -553,6 +581,25 @@ Playback speed was checked on made-up data only (Chromium, 48 kHz context,
   31 frames and the shadow map once; each move of the sun redrew it once.
   The sun's frame and the once-per-version drawing are tested in
   `test/shadow.test.ts`.
+- Flood lamps in the same setup, on a 4-node prop set to Flood through
+  `window.__xlwv.settings`: with no prop set to Flood the 1400x860 page at
+  Night was identical, pixel for pixel, to the same frame drawn before floods
+  existed, and so was the page after the prop was set back to Bulb; the
+  xLights look was identical with and without the flood. Night, Dusk and Day
+  were looked at by eye from the opening camera and closer ones. The four
+  lamps auto-aimed straight at the front wall, 45° up. Drawn once more with
+  the lamps' shadow maps switched off, the gable above the eaves lit up: the
+  eaves shade it. A camera behind the house showed none of the floods' light.
+  Each map was drawn once over every frame and camera move, through two
+  changes to another prop's settings and through Day and back. With a second
+  prop of 33 nodes also set to Flood, 8 lamps lit the house, the rest drew
+  as bulbs and the Status note said so; it went when that prop went back to
+  Bulb. An 800-node prop set to Flood took 3.5 ms, since only the 8 that
+  light the house are aimed, and setting every prop back to Bulb freed the
+  maps. A lost and restored WebGL context drew the same flood picture, pixel
+  for pixel, and Haze back at 0 the same as before it moved. The aim, the
+  uniforms, the shadow frame and the clusters that leave flood lights out
+  are tested in `test/floods.test.ts`.
 
 Not done or not checked:
 
@@ -580,6 +627,14 @@ Not done or not checked:
   cast none, and translucent materials let the sun through whole. The sun
   follows only the opening camera's heading, so a layout whose first saved
   camera looks at the back of the house is lit from the back.
+- Flood lamps were looked at on one show only, where the lamps stand close to
+  a flat wall whose windows are texture, so no window frame casts a shadow
+  there. There is no control for them in the Models drawer yet, and no way to
+  aim one by clicking the house. Props, bulbs and the lamp heads cast no flood
+  shadows, a lamp does not light its own head, and translucent materials let
+  the light through whole. Haze is a cone drawn over the scene, not light
+  scattered in the air: where a beam runs into a wall at a slant, part of it
+  can show just past the wall's edge.
 - The sun's shadow map covers the meshes as the sun sees them, so its texels
   grow with the meshes: a house with a large yard mesh gets softer, blurrier
   shadow edges than a house alone. It was looked at on one show only.

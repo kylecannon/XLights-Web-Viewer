@@ -39,6 +39,16 @@ test('the defaults are the cinematic look defaults, inside each slider range', (
   assert.equal(new Set(SCENE_CONTROLS.map((c) => c.key)).size, SCENE_CONTROLS.length);
 });
 
+test('Haze is a slider from 0 to 100%, off by default, and a copy saved before it existed loads with it off', () => {
+  const haze = SCENE_CONTROLS.find((c) => c.key === 'haze');
+  assert.ok(haze);
+  assert.equal(haze.min, 0);
+  assert.equal(haze.max, 1);
+  assert.equal(DEFAULT_SCENE.haze, 0);
+  assert.equal(cleanScene({ haze: 4 }).haze, 1);
+  assert.equal(cleanScene({ exposure: 1.5 }).haze, 0);
+});
+
 test('cleanScene clamps to the range and drops what is not a finite number', () => {
   const s = cleanScene({
     bloomStrength: 5,

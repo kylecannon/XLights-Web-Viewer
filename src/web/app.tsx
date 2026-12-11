@@ -241,6 +241,13 @@ function settingsNotes(): SettingsNote[] {
 
 settings.onState(() => ui.update({ settingsNotes: settingsNotes() }));
 
+// The player draws each prop as its settings say (a flood lamp, for one):
+// it reads them through settings, and hears of every change, including
+// another folder's settings taking their place.
+const propSettings = (xlId: string): PropSettings => settings.get(xlId);
+player.setPropSettings(propSettings);
+settings.subscribe(() => player.setPropSettings(propSettings));
+
 function downloadSettings(saver: SettingsSaver): void {
   const url = URL.createObjectURL(new Blob([saver.takeDownload()], { type: 'application/json' }));
   const a = document.createElement('a');

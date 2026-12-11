@@ -31,14 +31,18 @@ import { atTimeOfDay, sunColour, sunDirection } from './render/daylight.ts';
 import { sunShadowFrame } from './render/shadow.ts';
 import type { ShadowFrame } from './render/shadow.ts';
 import type { CinematicOptions } from './render/cinematic.ts';
-import { bulbRadii, buildClusters, clusterColours } from './render/bulbs.ts';
+import { bulbRadii, buildClusters, clusterColours, lightColour } from './render/bulbs.ts';
 import type { LightClusters, OutputLookup } from './render/bulbs.ts';
+import { FLOOD, MAX_FLOODS, emptyFloodUniforms, fillFloodUniforms, floodShadowFrame } from './render/floods.ts';
+import type { FloodLamp } from './render/floods.ts';
+import type { CinematicFloods } from './render/cinematic.ts';
 import { DEFAULT_OUTPUT_BRIGHTNESS, DEFAULT_OUTPUT_GAMMA, outputTableRow } from '../core/controller-output.ts';
 import { MAX_SHADING_LIGHTS } from './render/meshgpu.ts';
 import type { CinematicShading } from './render/meshgpu.ts';
 
 export type { MeshBatch, MeshGroup, MeshMaterial, MeshTexture } from './render/meshgpu.ts';
 export type { CinematicOptions } from './render/cinematic.ts';
+export type { FloodLamp } from './render/floods.ts';
 
 // The cinematic fog over the ground starts and ends this many scene radii
 // from the scene's centre (groundPlane).
@@ -162,6 +166,24 @@ function f32Into(out: Float32Array, m: Mat4): Float32Array {
   return out;
 }
 
+// Whether two flood lamp lists draw the same: same lamps, places, aims, beams
+// and lights, in the same order.
+function sameLamps(a: readonly FloodLamp[], b: readonly FloodLamp[]): boolean {
+  if (a.length !== b.length) return false;
+  const same = (x: readonly number[], y: readonly number[]): boolean => x.length === y.length && x.every((v, k) => v === y[k]);
+  return a.every((f, i) => {
+    const g = b[i];
+    return (
+      f.node === g.node &&
+      f.throw === g.throw &&
+      f.beamDegrees === g.beamDegrees &&
+      same(f.position, g.position) &&
+      same(f.direction, g.direction) &&
+      same(f.lights, g.lights)
+    );
+  });
+}
+
 interface PixelRange {
   vao: WebGLVertexArrayObject;
   first: number;
@@ -238,7 +260,19 @@ export class Renderer implements LookRenderer {
     fog: [0, 0, 0, 0],
     sunDir: [0, 1, 0],
     sunColour: [0, 0, 0],
+    floods: emptyFloodUniforms(),
   };
+  // Flood lamps (render/floods.ts): the ones drawn (at most MAX_FLOODS), how
+  // many more were asked for, and per light 1 for a lamp's light, which then
+  // draws no bulb and is in no cluster. The scene's floods are rebuilt under
+  // a new version when the lamps or the meshes change.
+  private floodLamps: FloodLamp[] = [];
+  private floodsLeftOver = 0;
+  private floodMask: Uint8Array | null = null;
+  private floodVersion = 0;
+  private floodScene: CinematicFloods = { version: 0, lamps: [], rows: [], frames: [], headHalfWidth: 1 };
+  private floodSceneFor = { version: -1, meshes: -1 };
+  private floodSceneVersion = 0;
   readonly meshWarnings: string[] = [];
   // Scratch matrices, so render() allocates nothing.
   private readonly scratchF1 = new Float32Array(16);
@@ -360,12 +394,21 @@ export class Renderer implements LookRenderer {
     const c = this.cinematic;
     const notes = c ? c.notes.slice() : [];
     if (this.cinematicError !== null) notes.push(`The cinematic look could not be set up (${this.cinematicError}); the faithful look is drawn instead.`);
+    const flood = this.floodNote();
+    if (flood !== null) notes.push(flood);
     return {
       look: this.currentLook,
       hdrFormat: c ? c.hdrFormat : 'none',
       samples: c ? c.samples : 0,
       notes,
     };
+  }
+
+  // What lookInfo says about flood lamps past the most that light the house, or
+  // null when none are left over.
+  floodNote(): string | null {
+    if (this.floodsLeftOver <= 0) return null;
+    return `${MAX_FLOODS + this.floodsLeftOver} flood lamps are set, and at most ${MAX_FLOODS} can light the house: the first ${MAX_FLOODS} in layout order do, the other ${this.floodsLeftOver} are drawn as bulbs.`;
   }
 
   private releasePixels(): void {
@@ -424,12 +467,16 @@ export class Renderer implements LookRenderer {
     this.segments = segments;
     this.hasSortable = segments.some((s) => s.sort);
     this.sortAxis = null;
-    // Cinematic: bulb sizes, light clusters and the extent of the lights.
+    // Cinematic: bulb sizes, light clusters and the extent of the lights. A
+    // new batch has no flood lamps until setFloods.
     const bulbs = bulbRadii(b);
     this.radii = bulbs.radii;
     this.spacing = bulbs.spacing;
-    this.clusters = n > 0 ? buildClusters(b.positions, n, b.modelStart, bulbs.spacing) : null;
-    this.clustersDirty = true;
+    this.floodLamps = [];
+    this.floodsLeftOver = 0;
+    this.floodMask = null;
+    this.floodVersion++;
+    this.rebuildClusters();
     this.output = outputLookupFor(b);
     let box: { min: [number, number, number]; max: [number, number, number] } | null = null;
     for (let i = 0; i < n; i++) {
@@ -455,6 +502,45 @@ export class Renderer implements LookRenderer {
       this.colourBytes.set(old.subarray(0, Math.min(old.length, need)));
     }
     if (!this.lost && !this.gl.isContextLost()) this.uploadPixels();
+  }
+
+  // The flood lamps of the batch set last (render/floods.ts), in layout
+  // order; [] for none. The first MAX_FLOODS light the house in the cinematic
+  // look and draw a lamp head instead of their bulbs; the rest stay bulbs and
+  // lookInfo says so, counting leftOver more that were not passed in. The
+  // faithful look draws every light as before. Lamps the same as those drawn
+  // change nothing: no shadow map is drawn again.
+  setFloods(lamps: readonly FloodLamp[], leftOver = 0): void {
+    const b = this.pixels;
+    const n = b ? b.nodeIndex.length : 0;
+    const valid = lamps.filter((f) => f.lights.length > 0 && f.lights.every((i) => Number.isInteger(i) && i >= 0 && i < n));
+    const drawn = valid.slice(0, MAX_FLOODS);
+    this.floodsLeftOver = valid.length - drawn.length + Math.max(0, leftOver);
+    if (sameLamps(drawn, this.floodLamps)) return;
+    this.floodLamps = drawn.map((f) => ({ ...f, lights: f.lights.slice() }));
+    let mask: Uint8Array | null = null;
+    if (drawn.length) {
+      mask = new Uint8Array(n);
+      for (const f of drawn) for (const i of f.lights) mask[i] = 1;
+    }
+    this.floodMask = mask;
+    this.floodVersion++;
+    this.rebuildClusters();
+    if (!this.lost && !this.gl.isContextLost()) this.writeInstances();
+  }
+
+  // The light clusters of the batch, leaving out the flood lamps' lights
+  // (floodMask): the one place they are built.
+  private rebuildClusters(): void {
+    const b = this.pixels;
+    const n = b ? b.nodeIndex.length : 0;
+    this.clusters = b && n > 0 ? buildClusters(b.positions, n, b.modelStart, this.spacing, this.floodMask ?? undefined) : null;
+    this.clustersDirty = true;
+  }
+
+  // The flood lamps drawn now, for checks.
+  floods(): FloodLamp[] {
+    return this.floodLamps.map((f) => ({ ...f, lights: f.lights.slice() }));
   }
 
   private uploadPixels(): void {
@@ -568,6 +654,8 @@ export class Renderer implements LookRenderer {
     const radius = new Float32Array(n);
     const row = new Uint32Array(n);
     const radii = this.radii.length === b.nodeIndex.length ? this.radii : null;
+    // A flood lamp's light gets radius 0: the glow pass draws no bulb for it.
+    const flood = this.floodMask;
     const rows = this.output.row;
     for (let i = 0; i < n; i++) {
       const s = this.order[i];
@@ -577,7 +665,7 @@ export class Renderer implements LookRenderer {
       size[i] = b.sizePx[s];
       node[i] = b.nodeIndex[s];
       style[i] = b.style[s];
-      radius[i] = radii ? radii[s] : 1;
+      radius[i] = flood && flood[s] ? 0 : radii ? radii[s] : 1;
       row[i] = rows[s];
     }
     const data: ArrayBufferView[] = [pos, size, node, style, radius, row];
@@ -822,6 +910,36 @@ export class Renderer implements LookRenderer {
     s.fogColor = [o.horizon[0], o.horizon[1], o.horizon[2]];
     s.sunDir = sunDirection(o.timeOfDay, this.sunHeading);
     s.sunColour = sunColour(o.timeOfDay);
+    // The floods' wash scales with the light spill setting at this time of
+    // day, so by day it has gone as the spill has.
+    fillFloodUniforms(s.floods, this.floodLamps, o.lightGain, this.floodColour);
+  }
+
+  // Flood lamp i's linear colour now, read as the bulbs read theirs.
+  private readonly floodColour = (i: number, out: Float32Array, at: number): void => {
+    const f = this.floodLamps[i];
+    const ctrl = this.drawnOptions.controllerBrightness && this.outputTex !== null;
+    lightColour(f.node, f.lights[0], this.colourBytes, out, at, ctrl ? this.output : undefined);
+  };
+
+  // The flood lamps for the cinematic scene, rebuilt when they or the meshes
+  // change: their shadow frames reach past the scene box.
+  private floodsForScene(): CinematicFloods {
+    const from = this.floodSceneFor;
+    if (from.version !== this.floodVersion || from.meshes !== this.meshVersion) {
+      from.version = this.floodVersion;
+      from.meshes = this.meshVersion;
+      const box = this.sceneBox();
+      const lamps = this.floodLamps;
+      this.floodScene = {
+        version: ++this.floodSceneVersion,
+        lamps,
+        rows: lamps.map((f) => this.output.row[f.lights[0]] ?? 0),
+        frames: box ? lamps.map((f) => floodShadowFrame(f, box)) : [],
+        headHalfWidth: this.spacing * FLOOD.headOfSpacing,
+      };
+    }
+    return this.floodScene;
   }
 
   // The ground under the scene (lights and meshes): its height, centre and
@@ -865,6 +983,7 @@ export class Renderer implements LookRenderer {
         shading: this.shading,
         ground,
         sunShadow: this.sunShadowFor(ground),
+        floods: this.floodsForScene(),
       },
       this.drawnOptions,
     );
