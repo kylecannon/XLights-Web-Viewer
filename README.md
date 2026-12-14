@@ -872,6 +872,32 @@ node scripts/prepare.ts <sequence.fseq> local/<name>/
 writes `local/<name>/sequence.fseq` uncompressed, plus the layout files
 embedded in it.
 
+## Testing with big shows
+
+`tools/fake-show.ts` writes a made-up show folder of any size, to see how the
+viewer copes with more lights than a real show to hand. The layout has
+matrices, megatrees, minitrees, arches, Custom props, rooflines, windows,
+poles, fences, RGBW and single-colour strings on DDP, E1.31 and DMX
+controllers; the sequence is 25 ms frames with no song, plus section and beat
+timing tracks. Nothing comes from a real show, every name is coded
+(`FS <kind> <number>`), and the same arguments write the same bytes.
+
+```sh
+node tools/fake-show.ts --pixels 250000 --out local/fake-shows/250k
+XLWV_SHOW="$PWD/local/fake-shows/250k" pnpm dev
+```
+
+Then press the open-show button: the folder holds one sequence, so it opens
+straight away. `--seconds` (default 60), `--seed` (default 1) and `--name`
+are optional. `--out` must be new, empty, or a fake show written earlier; any
+other folder is refused, and rewriting a fake show replaces its sequence.
+Before writing, the generator loads the layout through the viewer's own
+loader and stops if a model is skipped, warns, or falls outside the sequence.
+
+Measured with these shows in December 2026 on an M1 Max in Chrome: every
+frame plays at 250,000 nodes (with some judder) and playback falls behind at
+500,000, held back by zstd decode and colour preparation on the main thread.
+
 ## Tests
 
 ```sh

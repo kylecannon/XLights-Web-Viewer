@@ -1,0 +1,193 @@
+// tools/fake-show.ts on tiny shows: the .fseq it writes reads back through the
+// repo's own reader, frame for frame, with both block decoders (node:zlib and
+// the browser's fzstd); the layout it writes loads against that .fseq with
+// nothing skipped, unstored or warned about; and a second run writes the same
+// bytes.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { openFseq } from '../src/core/fseq.ts';
+import type { BlockDecoder } from '../src/core/fseq.ts';
+import { buildShow, loadShowLayout } from '../src/core/show.ts';
+import { nodeDecoder } from '../src/node/decoder.ts';
+import { openFileAccess } from '../src/node/file.ts';
+import { zstdBlockDecoder } from '../src/web/zstd.ts';
+import { fseqBlockLayout, generateShow, planShow, STEP_MS, writeFseq } from '../tools/fake-show.ts';
+
+function tempDir(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'fake-show-'));
+}
+
+function filesOf(dir: string): Map<string, Buffer> {
+  const out = new Map<string, Buffer>();
+  const walk = (d: string): void => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else out.set(path.relative(dir, p), fs.readFileSync(p));
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+// 37 frames: a 10-frame first block, then one ragged block. 100 frames of a
+// wider show: several full blocks after the first. Both have under 256 block
+// table entries; the 2-frame layout of the real sizes is tested below.
+const CASES = [
+  { pixels: 300, frames: 37 },
+  { pixels: 2000, frames: 100 },
+];
+
+for (const { pixels, frames } of CASES) {
+  test(`fake show of ${pixels} nodes, ${frames} frames: the .fseq round-trips through the reader`, async () => {
+    const dir = tempDir();
+    try {
+      const r = generateShow({ pixels, seconds: (frames * STEP_MS) / 1000, seed: 3 }, dir);
+      const plan = r.plan;
+      assert.equal(plan.frameCount, frames);
+      assert.equal(plan.nodeCount, pixels);
+      assert.deepEqual(fs.readdirSync(path.join(dir, 'Sequences')).sort(), [`${plan.name}.fseq`, `${plan.name}.xsq`]);
+
+      const expected: Uint8Array[] = [];
+      for (let f = 0; f < frames; f++) {
+        const buf = new Uint8Array(plan.channelCount);
+        plan.render(f, buf);
+        expected.push(buf);
+      }
+      assert.ok(expected.some((b) => b.some((v) => v > 0)), 'some frame lights something');
+
+      const decoders: [string, BlockDecoder][] = [
+        ['node:zlib', nodeDecoder],
+        ['fzstd', zstdBlockDecoder],
+      ];
+      for (const [label, decoder] of decoders) {
+        const acc = await openFileAccess(r.fseqPath);
+        try {
+          const f = await openFseq(acc, decoder);
+          assert.equal(f.info.version, '2.2');
+          assert.equal(f.info.compression, 'zstd');
+          assert.equal(f.info.stepMs, STEP_MS);
+          assert.equal(f.info.frameCount, frames);
+          assert.equal(f.info.channelCount, plan.channelCount);
+          assert.deepEqual(f.info.sparseRanges, []);
+          assert.equal(f.info.mediaFile, undefined, 'no song');
+          assert.equal(f.info.framesPerBlock.reduce((a, b) => a + b, 0), frames);
+          assert.equal(f.info.framesPerBlock[0], Math.min(10, fseqBlockLayout(plan.channelCount, frames).framesPerBlock, frames));
+          assert.equal(f.info.framesPerBlock.length, r.fseq.blocks);
+          assert.ok(r.fseq.blocks <= fseqBlockLayout(plan.channelCount, frames).maxBlocks);
+          for (let i = 0; i < frames; i++) {
+            const got = await f.readFrame(i);
+            assert.ok(Buffer.from(got).equals(Buffer.from(expected[i])), `${label}: frame ${i} differs`);
+          }
+
+          // The written layout against the written sequence, as the viewer loads it.
+          const layout = loadShowLayout(
+            fs.readFileSync(path.join(dir, 'xlights_rgbeffects.xml'), 'utf8'),
+            fs.readFileSync(path.join(dir, 'xlights_networks.xml'), 'utf8'),
+          );
+          assert.deepEqual(layout.skipped, []);
+          const show = buildShow(layout, f);
+          assert.equal(show.nodeCount, pixels);
+          assert.deepEqual(show.warnings, []);
+          assert.deepEqual(show.notStored, []);
+          assert.deepEqual(show.partlyStored, []);
+        } finally {
+          await acc.close();
+        }
+      }
+
+      // Same arguments, same bytes.
+      const again = tempDir();
+      try {
+        generateShow({ pixels, seconds: (frames * STEP_MS) / 1000, seed: 3 }, again);
+        const a = filesOf(dir);
+        const b = filesOf(again);
+        assert.deepEqual([...a.keys()].sort(), [...b.keys()].sort());
+        for (const [k, v] of a) assert.ok(v.equals(b.get(k)!), `${k} differs between runs`);
+      } finally {
+        fs.rmSync(again, { recursive: true, force: true });
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test('block layout at the generated sizes: 2-frame blocks, 1203 table entries', () => {
+  // 100k and 500k shows, 60 s at 25 ms.
+  assert.deepEqual(fseqBlockLayout(302916, 2400), { maxBlocks: 1203, framesPerBlock: 2 });
+  assert.deepEqual(fseqBlockLayout(1512700, 2400), { maxBlocks: 1203, framesPerBlock: 2 });
+});
+
+test('writeFseq past 255 blocks: the block count high bits and 2-frame blocks read back', async () => {
+  const dir = tempDir();
+  try {
+    const channelCount = 40000;
+    const frameCount = 600;
+    const layout = fseqBlockLayout(channelCount, frameCount);
+    assert.deepEqual(layout, { maxBlocks: 303, framesPerBlock: 2 });
+    const render = (f: number, out: Uint8Array): void => {
+      for (let j = 0; j < channelCount; j++) out[j] = (f * 7 + ((j * 13) >> 3)) & 0xff;
+    };
+    const file = path.join(dir, 'wide.fseq');
+    const w = writeFseq(file, { channelCount, frameCount, stepMs: STEP_MS, uniqueId: 1n, source: 'test' }, render);
+    assert.equal(w.blocks, 300);
+    const head = fs.readFileSync(file).subarray(0, 32);
+    assert.equal(head[20], 0x11, 'zstd in the low nibble, block count bits 8-11 in the high');
+    assert.equal(head[21], 303 & 0xff);
+    const decoders: [string, BlockDecoder, number][] = [
+      ['node:zlib', nodeDecoder, 1],
+      ['fzstd', zstdBlockDecoder, 37],
+    ];
+    for (const [label, decoder, stride] of decoders) {
+      const acc = await openFileAccess(file);
+      try {
+        const f = await openFseq(acc, decoder);
+        assert.equal(f.info.framesPerBlock.length, 300);
+        assert.ok(f.info.framesPerBlock.every((n) => n === 2), 'every block, the first included, is 2 frames');
+        const want = new Uint8Array(channelCount);
+        for (let i = 0; i < frameCount; i += stride) {
+          render(i, want);
+          const got = await f.readFrame(i);
+          assert.ok(Buffer.from(got).equals(Buffer.from(want)), `${label}: frame ${i} differs`);
+        }
+      } finally {
+        await acc.close();
+      }
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the output folder guard: a folder that is not a fake show is refused, untouched', () => {
+  const dir = tempDir();
+  try {
+    fs.writeFileSync(path.join(dir, 'xlights_networks.xml'), '<Networks computer="someone"/>');
+    assert.throws(() => generateShow({ pixels: 300, seconds: 1 }, dir), /not empty and is not a fake show/);
+    assert.deepEqual(fs.readdirSync(dir), ['xlights_networks.xml']);
+    assert.equal(fs.readFileSync(path.join(dir, 'xlights_networks.xml'), 'utf8'), '<Networks computer="someone"/>');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('rewriting a fake show replaces its sequence; a path in --name and a bad seed are refused', () => {
+  const dir = tempDir();
+  try {
+    const out = path.join(dir, 'show');
+    generateShow({ pixels: 300, seconds: 1 }, out);
+    const second = generateShow({ pixels: 400, seconds: 1 }, out);
+    assert.deepEqual(fs.readdirSync(path.join(out, 'Sequences')).sort(), [`${second.plan.name}.fseq`, `${second.plan.name}.xsq`]);
+    assert.throws(() => generateShow({ pixels: 300, seconds: 1, name: '../../escaped' }, out), /--name/);
+    assert.throws(() => generateShow({ pixels: 300, seconds: 1, name: 'a/b' }, out), /--name/);
+    assert.deepEqual(fs.readdirSync(dir), ['show']);
+    assert.throws(() => planShow({ pixels: 300, seconds: 1, seed: Number('abc') }), /--seed/);
+    assert.throws(() => planShow({ pixels: 300, seconds: 1, seed: 1.5 }), /--seed/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
