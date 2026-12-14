@@ -45,10 +45,24 @@ export function pixelsPercent(on: number, total: number): string {
   return `${Math.min(99, Math.max(1, Math.round(pct)))}%`;
 }
 
-// "1,234 of 5,678 pixels on · 22%".
-export function pixelsText(on: number, total: number): string {
-  return `${grouped(on)} of ${grouped(total)} pixels on · ${pixelsPercent(on, total)}`;
+// The share of the display's full light, 0..1, as a whole percent: "0%" when
+// there is none, "<1%" when some but under half a percent, "100%" only at full.
+export function lightPercent(share: number): string {
+  if (!(share > 0)) return '0%';
+  if (share >= 1) return '100%';
+  const pct = share * 100;
+  if (pct < 0.5) return '<1%';
+  return `${Math.min(99, Math.max(1, Math.round(pct)))}%`;
 }
+
+// "1,234 of 5,678 pixels on · 22% · light 11%".
+export function pixelsText(on: number, total: number, light: number): string {
+  return `${grouped(on)} of ${grouped(total)} pixels on · ${pixelsPercent(on, total)} · light ${lightPercent(light)}`;
+}
+
+// The line's tooltip: what each number counts.
+export const PIXELS_TITLE =
+  'Pixels on: any colour above 0 in the sequence. Light: how much light the display gives compared with every pixel white at full, after each controller’s brightness and gamma.';
 
 // The control bar's time readout. Playing: the time in whole seconds and the
 // length. Paused with a sequence open: the time to the millisecond and the

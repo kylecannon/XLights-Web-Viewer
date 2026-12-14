@@ -78,6 +78,9 @@ export interface PlayerState {
   // first frame is on screen (frame is -1).
   pixelsOn: number;
   pixelsTotal: number;
+  // The share of the display's full light the frame shown gives after each
+  // controller's brightness and gamma, 0..1 (Show.lightOutput); 0 with no show.
+  lightOutput: number;
   playing: boolean;
   speed: number; // song seconds per real second (speed.ts SPEEDS); kept across loads
   look: Look;

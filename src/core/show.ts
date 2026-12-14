@@ -26,7 +26,7 @@ import type { NodeColourPipeline } from './color.ts';
 import { buildReverseCurve, makeNodeColourPipeline, makeNodeDecoder, strobeLitStandIn } from './color.ts';
 import type { FseqFile } from './fseq.ts';
 import { msOf } from './timing.ts';
-import { outputTableRow } from './controller-output.ts';
+import { outputLightRow, outputTableRow } from './controller-output.ts';
 import type { ControllerOutput } from './controller-output.ts';
 
 // The renderer's light batch (src/web/renderer.ts PixelBatch). Repeated here so
@@ -87,6 +87,15 @@ export interface Show {
   // transparency, so it matches what the sequence sends, not what is drawn.
   // Channels the sequence does not store read as 0. Allocation-free.
   countOn(frame: Uint8Array): number;
+  // The share of the display's full light (every drawn node white at 100%, 0..1)
+  // that the colour buffer fillColours filled gives, as the controllers drive it:
+  // per node and channel the displayed byte goes back through the model's dimming
+  // curve and then through its controller's brightness and gamma
+  // (outputLightRow), summed over r, g, b and nodes and divided by 3 x nodeCount.
+  // A single-channel node counts as the renderer draws it, by its displayed
+  // colour: a red-only node at full gives a third. Same on both looks. Table
+  // lookups only, allocation-free.
+  lightOutput(colours: Uint8Array): number;
 }
 
 // Parses the two layout files and loads them through the registered builders.
@@ -126,6 +135,8 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const outputRow = new Uint32Array(lightCount);
   const rowKeys = new Map<string, number>();
   const rowFill: ((out: Float32Array) => void)[] = [];
+  const lightRows: Float64Array[] = []; // per output row, the lightOutput table
+  const modelLightRow: number[] = []; // per drawn model, its row
 
   // Per node: where its bytes start in a stored frame, or -(1 + slow index)
   // when the bytes the decoder reads are not one contiguous stored run.
@@ -183,7 +194,9 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
       rowKeys.set(key, row);
       const r = row;
       rowFill.push((out) => outputTableRow(out, r, o, curve, bulb));
+      lightRows.push(outputLightRow(o, curve, bulb));
     }
+    modelLightRow.push(row);
 
     const covered = new Set<number>();
     const firstNode = node;
@@ -312,6 +325,20 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     return on;
   }
 
+  function lightOutput(colours: Uint8Array): number {
+    if (nodeCount === 0) return 0;
+    let sum = 0;
+    for (let mi = 0; mi < modelLightRow.length; mi++) {
+      const t = lightRows[modelLightRow[mi]];
+      const end = modelNodeStart[mi + 1];
+      for (let n = modelNodeStart[mi]; n < end; n++) {
+        const i = n * 4;
+        sum += t[colours[i]] + t[256 + colours[i + 1]] + t[512 + colours[i + 2]];
+      }
+    }
+    return sum / (3 * nodeCount);
+  }
+
   return {
     layout,
     pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart, outputRow, outputTable },
@@ -323,6 +350,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     warnings,
     fillColours,
     countOn,
+    lightOutput,
   };
 }
 

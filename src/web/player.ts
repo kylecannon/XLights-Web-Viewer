@@ -247,6 +247,7 @@ export class Player {
   private liveFrame = -1;
   private liveWant = 0;
   private livePixelsOn = 0; // Show.countOn of the frame on screen, counted when it changed
+  private liveLight = 0; // Show.lightOutput of the same frame, 0..1
   private pixelCounts = 0; // frames counted since the page opened, for checks
   private renders = 0;
   private lastTimeNotify = -Infinity;
@@ -300,6 +301,7 @@ export class Player {
       stepMs: 0,
       pixelsOn: 0,
       pixelsTotal: 0,
+      lightOutput: 0,
       playing: false,
       speed: 1,
       look: DEFAULT_LOOK,
@@ -374,6 +376,7 @@ export class Player {
       time: this.liveTime,
       frame: this.liveFrame,
       pixelsOn: this.livePixelsOn,
+      lightOutput: this.liveLight,
       playing: clock ? clock.playing : false,
       recording: rec ? { ...this.snapshot.recording, elapsed: rec.elapsed(), paused: rec.paused } : this.snapshot.recording,
       ...changes,
@@ -642,6 +645,7 @@ export class Player {
     this.liveFrame = -1;
     this.liveWant = 0;
     this.livePixelsOn = 0;
+    this.liveLight = 0;
     this.resize();
 
     // Try again after a failed read: back to where it stopped.
@@ -1174,6 +1178,7 @@ export class Player {
       if (data && want !== this.liveFrame) {
         show.fillColours(data, want, this.colours);
         this.livePixelsOn = show.countOn(data);
+        this.liveLight = show.lightOutput(this.colours);
         this.pixelCounts++;
         this.rendererImpl.setColours(this.colours);
         this.liveFrame = want;

@@ -221,7 +221,7 @@ a layout with none gets a camera framing every drawn model. The bar has
 back to the start, previous/next section (only when the sequence has
 sections), one frame back and forward either side of play/pause, the time
 (while paused to the millisecond, with "frame N of M"; under it, playing or paused,
-how many pixels are on in the frame shown, as "1,234 of 5,678 pixels on · 22%"), the timeline (sections as labelled bands,
+how many pixels are on in the frame shown and how much light they give, as "1,234 of 5,678 pixels on · 22% · light 11%"; light ignores a model's Transparency, as controllers never see it), the timeline (sections as labelled bands,
 beat ticks; click or drag to seek), the speed menu, the look toggle (Cinematic,
 or xLights for what xLights' 3D preview draws), the camera menu, the Models drawer (pick a
 model to fly to it), the Scene drawer, the Status drawer (skipped models,
@@ -559,6 +559,23 @@ curve and the strobe stand-in change nothing. A channel the sequence does not
 store reads as 0. The count (`Show.countOn`) runs once per frame that changed,
 and `window.__xlwv.state()` has `pixelsOn` and `pixelsTotal`. The percent is
 whole, "<1%" when some are on but under 0.5%, and "100%" only when all are.
+
+Light: a pixel being on says nothing about how bright it is, so the line ends
+with "light 11%", the share of the display's full light (every drawn node
+white at 100%) that the frame shown gives as the controllers drive it. Per node
+and colour channel, the displayed byte goes back through the model's dimming
+curve to the byte the controller receives, then through that controller's
+brightness and gamma (`controllerLevel`, the light model the cinematic look
+uses); the levels are summed over red, green and blue and divided by 3 x the
+drawn nodes. A model with no pixel port counts at 100% and gamma 1.0. A
+single-channel node counts as it is drawn, by its displayed colour, so a
+red-only node at full gives a third of a white one. A custom-colour or
+superstring node's byte is the component's share of its bulb colour, and the
+bulb colour's own brightness is left out, so the number is the same in both
+looks. It reads "0%" with no light and "<1%" under half a percent. `Show.lightOutput` does
+it with a 256-entry table per output setting, once per frame that changed, and
+`window.__xlwv.state()` has `lightOutput` (0..1). The line's tooltip explains
+both numbers.
 
 `window.__xlwv` exposes the player, its state, the clock time and frame on
 screen (`live()`), how the last sequence was opened (`opened()`) and the

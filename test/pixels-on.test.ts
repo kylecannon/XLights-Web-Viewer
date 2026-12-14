@@ -111,7 +111,7 @@ test('pixelsPercent: whole percent, under half a percent is <1%, 100% only when 
 });
 
 test('pixelsText: grouped counts then the percent', () => {
-  assert.equal(pixelsText(1234, 5678), '1,234 of 5,678 pixels on · 22%');
-  assert.equal(pixelsText(0, 5678), '0 of 5,678 pixels on · 0%');
-  assert.equal(pixelsText(5678, 5678), '5,678 of 5,678 pixels on · 100%');
+  assert.equal(pixelsText(1234, 5678, 0.5), '1,234 of 5,678 pixels on · 22% · light 50%');
+  assert.equal(pixelsText(0, 5678, 0), '0 of 5,678 pixels on · 0% · light 0%');
+  assert.equal(pixelsText(5678, 5678, 1), '5,678 of 5,678 pixels on · 100% · light 100%');
 });

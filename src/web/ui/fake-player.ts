@@ -132,6 +132,7 @@ export class FakePlayer implements PlayerLike {
       stepMs: 0,
       pixelsOn: 0,
       pixelsTotal: 0,
+      lightOutput: 0,
       playing: false,
       speed: 1,
       look: 'cinematic',
@@ -176,6 +177,7 @@ export class FakePlayer implements PlayerLike {
       frame: this.snapshot.frameCount ? Math.min(this.snapshot.frameCount - 1, Math.floor(msOf(t) / step)) : -1,
       // A made-up swell: a quarter to all of the pixels, once a second.
       pixelsOn: Math.round(this.snapshot.pixelsTotal * (0.25 + 0.75 * Math.abs(Math.sin(t * Math.PI)))),
+      lightOutput: 0.1 + 0.1 * Math.abs(Math.sin(t * Math.PI)),
       playing: this.playingNow,
       recording: this.recording ? { ...this.snapshot.recording, elapsed: this.recordingElapsed(), paused: !this.playingNow } : this.snapshot.recording,
       ...changes,
