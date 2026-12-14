@@ -26,7 +26,7 @@ import type { NodeColourPipeline } from './color.ts';
 import { buildReverseCurve, makeNodeColourPipeline, makeNodeDecoder, strobeLitStandIn } from './color.ts';
 import type { FseqFile } from './fseq.ts';
 import { msOf } from './timing.ts';
-import { outputLightRow, outputTableRow } from './controller-output.ts';
+import { outputTableRow } from './controller-output.ts';
 import type { ControllerOutput } from './controller-output.ts';
 
 // The renderer's light batch (src/web/renderer.ts PixelBatch). Repeated here so
@@ -81,26 +81,6 @@ export interface Show {
   // Fills out[node * 4 .. +3] with r, g, b, alpha for every node from one stored
   // frame. frameIndex drives the strobe stand-in. Synchronous and allocation-free.
   fillColours(frame: Uint8Array, frameIndex: number, out: Uint8Array): void;
-  // How many of the nodes drawn (nodeCount) are on in one stored frame: a node
-  // is on when any of its channels in the frame is above 0. This reads the raw
-  // sequence bytes, before the dimming curve, the strobe stand-in and
-  // transparency, so it matches what the sequence sends, not what is drawn.
-  // Channels the sequence does not store read as 0. Allocation-free.
-  countOn(frame: Uint8Array): number;
-  // The light the colour buffer fillColours filled gives, as the controllers
-  // drive it, as a share (0..1) of the display's full light: every channel the
-  // sequence can send at 255, through the same pipeline (white for RGB nodes,
-  // the bulb colour for custom-colour ones). Per node the light is what the
-  // cinematic look draws with controller brightness on: each displayed byte back
-  // through the model's dimming curve, then the controller's brightness and
-  // gamma (outputTableRow), times the node's alpha (Transparency and the strobe
-  // stand-in, as drawn), the channels weighted by LUMA. Every node counts
-  // alike, whatever its size on screen. Table lookups only, allocation-free.
-  lightOutput(colours: Uint8Array): number;
-  // The display's full light as above, as a share of the same with every
-  // controller at 100% and gamma 1.0: how far controller brightness holds the
-  // display below what its pixels can give (0..1; 1 with no light).
-  lightCeiling: number;
 }
 
 // Parses the two layout files and loads them through the registered builders.
@@ -140,16 +120,6 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const outputRow = new Uint32Array(lightCount);
   const rowKeys = new Map<string, number>();
   const rowFill: ((out: Float32Array) => void)[] = [];
-  const lightRows: Float64Array[] = []; // per output row, the lightOutput table
-  const modelLightRow: number[] = []; // per drawn model, its row
-  // lightOutput's 100%, and the same at 100% and gamma 1.0 for lightCeiling.
-  const openRows = new Map<string, Float64Array>();
-  const open = { brightness: 100, gamma: 1 };
-  const fullColour = new Uint8Array(4);
-  let lightFull = 0;
-  let lightOpen = 0;
-  // One node's light from its lightOutput table and its r, g, b, alpha.
-  const nodeLight = (t: Float64Array, c: Uint8Array, i = 0): number => ((t[c[i]] + t[256 + c[i + 1]] + t[512 + c[i + 2]]) * c[i + 3]) / 255;
 
   // Per node: where its bytes start in a stored frame, or -(1 + slow index)
   // when the bytes the decoder reads are not one contiguous stored run.
@@ -157,14 +127,6 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const slowChannels: number[] = []; // per slow node, readSpan stored offsets (-1 = not stored)
   const slowStart: number[] = [];
   let maxSpan = 1;
-
-  // For countOn: per node, where the stored bytes of all its channels start
-  // (every channel the model gives a node, not only those the colour reads),
-  // or -(1 + n) when they are not one run, n indexing onSlowStart.
-  const onAt = new Int32Array(nodeCount);
-  const onSlowChannels: number[] = [];
-  const onSlowStart: number[] = [];
-  const onSpans: number[] = [];
 
   const pipelines: NodeColourPipeline[] = [];
   const spans: number[] = [];
@@ -192,8 +154,6 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     if (span > maxSpan) maxSpan = span;
     pipelines.push(makeNodeColourPipeline(spec, curve, m.transparency, m.blackTransparency));
     spans.push(span);
-    const cpn = Math.max(1, m.channelsPerNode);
-    onSpans.push(cpn);
     modelNodeStart[mi] = node;
     modelStart[mi] = light;
 
@@ -207,16 +167,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
       rowKeys.set(key, row);
       const r = row;
       rowFill.push((out) => outputTableRow(out, r, o, curve, bulb));
-      lightRows.push(outputLightRow(o, curve, bulb));
     }
-    modelLightRow.push(row);
-    let openRow = openRows.get(`${bulbKey}|${curveKey}`);
-    if (openRow === undefined) {
-      openRow = outputLightRow(open, curve, bulb);
-      openRows.set(`${bulbKey}|${curveKey}`, openRow);
-    }
-    const fullTable = lightRows[row];
-    const fullBytes = new Uint8Array(Math.max(span, 1));
 
     const covered = new Set<number>();
     const firstNode = node;
@@ -232,26 +183,6 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
       for (let k = 1; contiguous && k < span; k++) {
         if (stored.storedOffset(abs + k) !== base + k) contiguous = false;
       }
-      // lightOutput's 100% for this node: every channel the sequence stores at
-      // 255 (one it does not store stays 0, as fillColours reads it), shown as
-      // fillColours shows it.
-      for (let k = 0; k < span; k++) fullBytes[k] = stored.storedOffset(abs + k) >= 0 ? 255 : 0;
-      pipelines[mi].colour(fullBytes, 0, fullColour, 0, true);
-      lightFull += nodeLight(fullTable, fullColour);
-      lightOpen += nodeLight(openRow, fullColour);
-      const onBase = stored.storedOffset(abs);
-      let onRun = onBase >= 0;
-      for (let k = 1; onRun && k < cpn; k++) {
-        if (stored.storedOffset(abs + k) !== onBase + k) onRun = false;
-      }
-      if (onRun) {
-        onAt[node] = onBase;
-      } else {
-        onAt[node] = -1 - onSlowStart.length;
-        onSlowStart.push(onSlowChannels.length);
-        for (let k = 0; k < cpn; k++) onSlowChannels.push(stored.storedOffset(abs + k));
-      }
-
       if (contiguous) {
         srcOffset[node] = base;
       } else {
@@ -318,52 +249,6 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     }
   }
 
-  const onSlowTable = Int32Array.from(onSlowChannels);
-  const onSlowAt = Int32Array.from(onSlowStart);
-
-  function countOn(frame: Uint8Array): number {
-    let on = 0;
-    const len = frame.length;
-    for (let mi = 0; mi < onSpans.length; mi++) {
-      const cpn = onSpans[mi];
-      const end = modelNodeStart[mi + 1];
-      for (let n = modelNodeStart[mi]; n < end; n++) {
-        const at = onAt[n];
-        if (at >= 0) {
-          const stop = Math.min(at + cpn, len);
-          for (let o = at; o < stop; o++) {
-            if (frame[o] > 0) {
-              on++;
-              break;
-            }
-          }
-        } else {
-          const from = onSlowAt[-1 - at];
-          for (let k = 0; k < cpn; k++) {
-            const o = onSlowTable[from + k];
-            if (o >= 0 && o < len && frame[o] > 0) {
-              on++;
-              break;
-            }
-          }
-        }
-      }
-    }
-    return on;
-  }
-
-  function lightOutput(colours: Uint8Array): number {
-    if (!(lightFull > 0)) return 0;
-    let sum = 0;
-    for (let mi = 0; mi < modelLightRow.length; mi++) {
-      const t = lightRows[modelLightRow[mi]];
-      const end = modelNodeStart[mi + 1];
-      for (let n = modelNodeStart[mi]; n < end; n++) sum += nodeLight(t, colours, n * 4);
-    }
-    // Above 1 only when a byte below full gives more light than full does.
-    return Math.min(1, sum / lightFull);
-  }
-
   return {
     layout,
     pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart, outputRow, outputTable },
@@ -374,9 +259,6 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     partlyStored: models.filter((s) => s.unstoredChannels > 0 && s.unstoredChannels < s.channels),
     warnings,
     fillColours,
-    countOn,
-    lightOutput,
-    lightCeiling: lightOpen > 0 ? Math.min(1, lightFull / lightOpen) : 1,
   };
 }
 

@@ -361,7 +361,7 @@ export function srgbByteToLinear(v: number): number {
 // is the controller's level of that byte times the bulb's colour read as sRGB,
 // so a controller at 100% and 1.0 changes how bright the bulb is, never its hue.
 export function outputTableRow(
-  out: Float32Array | Float64Array,
+  out: Float32Array,
   row: number,
   o: { brightness: number; gamma: number },
   curve: ReverseCurve | null,
@@ -382,24 +382,4 @@ export function outputTableRow(
     }
   }
   for (let v = 0; v < 256; v++) out[base + v * 4 + 3] = 0;
-}
-
-// How much each linear channel's light counts in the light readout: the
-// Rec. 709 luminance weights, the screen's own primaries, so green counts most
-// and blue least, as the eye sees them. They sum to 1: white gives 1.
-export const LUMA: readonly [number, number, number] = [0.2126, 0.7152, 0.0722];
-
-// The light readout's table for one output row: 3 x 256, channel k at
-// [k * 256 + v], the luminance one displayed byte v gives on that channel. It
-// is outputTableRow's light (what the cinematic look draws with the controller
-// switch on) times the channel's LUMA weight, built from outputTableRow so the
-// two cannot drift apart.
-export function outputLightRow(o: { brightness: number; gamma: number }, curve: ReverseCurve | null, bulb: ArrayLike<number> | null): Float64Array {
-  const table = new Float64Array(256 * 4);
-  outputTableRow(table, 0, o, curve, bulb);
-  const out = new Float64Array(3 * 256);
-  for (let k = 0; k < 3; k++) {
-    for (let v = 0; v < 256; v++) out[k * 256 + v] = LUMA[k] * table[v * 4 + k];
-  }
-  return out;
 }

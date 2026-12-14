@@ -16,7 +16,7 @@ import type { SceneSettings } from '../scene.ts';
 import { CONTROL_SLIDERS, DEFAULT_CONTROLS, sameControls } from '../controls.ts';
 import type { ControlSettings } from '../controls.ts';
 import { SPEEDS, speedLabel } from '../speed.ts';
-import { clock, clockReadout, pixelsText, pixelsTitle } from './format.ts';
+import { clock, clockReadout } from './format.ts';
 import { frameStepBlocked } from '../frame-step.ts';
 import { filterModels, groupModels, isGroupOpen, loadModelListPrefs, revealGroup, saveModelListPrefs } from './model-list.ts';
 import type { ModelListPrefs, ModelSort } from './model-list.ts';
@@ -1305,10 +1305,6 @@ export function PlayerChrome(p: PlayerChromeProps) {
   // Where focus goes when Clear takes the selection bar away under it.
   const modelsButton = useRef<HTMLButtonElement>(null);
   const readout = clockReadout(s);
-  // The pixels line shows from the first frame on screen; its unseen copy at
-  // the widest it gets (every pixel on) keeps the readout one size.
-  const pixels = s.pixelsTotal > 0 && s.frame >= 0 ? pixelsText(s.pixelsOn, s.pixelsTotal, s.lightOutput) : undefined;
-  const pixelsWide = s.pixelsTotal > 0 ? pixelsText(s.pixelsTotal, s.pixelsTotal, 1) : undefined;
   // How far the bar's controls reach up from the bottom (its height less the
   // faded top padding), as --bar-controls on the element holding the bar and
   // the drawers, so a drawer ends just above the controls however many rows
@@ -1410,22 +1406,14 @@ export function PlayerChrome(p: PlayerChromeProps) {
                 <Icon d={NEXT_SECTION} />
               </button>
             )}
-            <p className="clock" aria-label={pixels ? `${readout.label}, ${pixels}` : readout.label}>
+            <p className="clock" aria-label={readout.label}>
               <ClockLine now={readout.now} total={readout.total} />
               {readout.wide && (
                 <>
-                  <span className="clock-sub">
-                    {pixels && (
-                      <span className="clock-pixels" data-pixels title={pixelsTitle(s.lightCeiling, s.look, s.scene.controllerBrightness)}>
-                        {pixels}
-                      </span>
-                    )}
-                    {readout.frame && <span className="clock-frame">{readout.frame}</span>}
-                  </span>
+                  <span className="clock-frame">{readout.frame}</span>
                   <ClockLine now={readout.wide.now} total={readout.total} reserve />
-                  <span className={pixelsWide ? 'clock-sub clock-reserve clock-reserve-tall' : 'clock-sub clock-reserve'} aria-hidden="true">
-                    {pixelsWide && <span className="clock-pixels">{pixelsWide}</span>}
-                    <span className="clock-frame">{readout.wide.frame}</span>
+                  <span className="clock-frame clock-reserve" aria-hidden="true">
+                    {readout.wide.frame}
                   </span>
                 </>
               )}

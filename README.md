@@ -220,8 +220,7 @@ A sequence starts in the cinematic look on the layout's first saved 3D camera;
 a layout with none gets a camera framing every drawn model. The bar has
 back to the start, previous/next section (only when the sequence has
 sections), one frame back and forward either side of play/pause, the time
-(while paused to the millisecond, with "frame N of M"; under it, playing or paused,
-how many pixels are on in the frame shown and how much light they give, as "1,234 of 5,678 pixels on · 22% · light 11%"), the timeline (sections as labelled bands,
+(while paused to the millisecond, with "frame N of M"), the timeline (sections as labelled bands,
 beat ticks; click or drag to seek), the speed menu, the look toggle (Cinematic,
 or xLights for what xLights' 3D preview draws), the camera menu, the Models drawer (pick a
 model to fly to it), the Scene drawer, the Status drawer (skipped models,
@@ -550,51 +549,6 @@ focus moves in and back, Tab stays inside, and only Esc and ? act while it is
 open (both close it, as does a click outside).
 
 The frame shown is `floor(time * 1000 / stepMs)`, clamped to the sequence.
-
-Pixels on: a pixel is a node of a drawn model (what xLights calls a pixel;
-a node with several lights counts once; inactive models are not drawn and
-not counted). It is on when any of its channels in the frame shown is above 0,
-read raw from the sequence, so the controller's brightness, a model's dimming
-curve and the strobe stand-in change nothing. A channel the sequence does not
-store reads as 0. The count (`Show.countOn`) runs once per frame that changed,
-and `window.__xlwv.state()` has `pixelsOn` and `pixelsTotal`. The percent is
-whole, "<1%" when some are on but under 0.5%, and "100%" only when all are.
-
-Light: a pixel being on says nothing about how bright it is, so the line ends
-with "light 11%": the light the frame shown gives as the controllers drive it,
-against the display's full light, which is every channel the sequence can send
-at 255 (white for RGB nodes, the bulb colour for custom-colour and superstring
-nodes) through each node's controller. Per node and colour channel the light is
-what the cinematic look draws with "Use controller brightness" on
-(`outputTableRow`, which `outputLightRow` is built from): the displayed byte
-goes back through the model's dimming curve to the byte the controller
-receives, then through that controller's brightness and gamma
-(`controllerLevel`), times the node's alpha, so a model's Transparency and the
-strobe stand-in count as they are drawn. The channels are weighted as luminance
-(Rec. 709: red 0.2126, green 0.7152, blue 0.0722), so a green frame reads ten
-times a blue one, as it looks. Every node counts the same whatever its size on
-screen, and the whole display counts whether the camera sees it or not. A model
-with no pixel port counts at 100% and gamma 1.0. It reads "0%" with no light
-and "<1%" under half a percent.
-
-On the cinematic look the readout and a screenshot tell the same story: a frame
-that reads twice the light draws about twice the light on screen, and a frame
-at 12% draws about 12% of the all-white frame's luminance (tone mapping squeezes
-the brightest frames a little: they read 99% and draw about 90%). Light adds
-up linearly, and the eye does not: 12% of the light looks about 40% as bright
-(CIE L*).
-The xLights look, and the cinematic look with "Use controller brightness" off,
-draw each pixel without its controller's brightness and gamma, so they show
-brighter than the number; the tooltip says so when either is on screen. It also
-gives `lightCeiling`, the display's full light against the same with every
-controller at 100% and gamma 1.0, when controllers hold it below that: a
-display mostly on 30% controllers reads "light 100%" at full white and the
-tooltip says controller brightness holds it to 38%.
-
-`Show.lightOutput` uses a 256-entry table per output setting, once per frame
-that changed, and `window.__xlwv.state()` has `lightOutput` (0..1) and
-`lightCeiling` (0..1).
-
 `window.__xlwv` exposes the player, its state, the clock time and frame on
 screen (`live()`), how the last sequence was opened (`opened()`) and the
 catalogue counts, for browser checks.

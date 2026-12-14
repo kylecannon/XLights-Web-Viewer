@@ -2,7 +2,6 @@
 
 import { msOf } from '../../core/timing.ts';
 import { frameAt } from '../../core/show.ts';
-import type { Look } from '../types.ts';
 
 // m:ss, or h:mm:ss past an hour. Whole seconds, rounded down.
 export function clock(seconds: number): string {
@@ -32,48 +31,6 @@ export function grouped(n: number): string {
 // "frame 5,016 of 16,000": a frame index (from 0) counted from 1.
 export function frameText(frame: number, frameCount: number): string {
   return `frame ${grouped(frame + 1)} of ${grouped(frameCount)}`;
-}
-
-// The share of pixels on, as the readout writes it: a whole percent, "<1%"
-// when some are on but under half a percent, and "100%" only when every one is
-// on (99.6% reads "99%", not 100).
-export function pixelsPercent(on: number, total: number): string {
-  if (!(total > 0) || !(on > 0)) return '0%';
-  if (on >= total) return '100%';
-  // on * 100 is an exact integer, so an exact half percent stays exactly .5.
-  const pct = (on * 100) / total;
-  if (pct < 0.5) return '<1%';
-  return `${Math.min(99, Math.max(1, Math.round(pct)))}%`;
-}
-
-// The share of the display's full light, 0..1, as a whole percent: "0%" when
-// there is none, "<1%" when some but under half a percent, "100%" only at full.
-export function lightPercent(share: number): string {
-  if (!(share > 0)) return '0%';
-  if (share >= 1) return '100%';
-  const pct = share * 100;
-  if (pct < 0.5) return '<1%';
-  return `${Math.min(99, Math.max(1, Math.round(pct)))}%`;
-}
-
-// "1,234 of 5,678 pixels on · 22% · light 11%".
-export function pixelsText(on: number, total: number, light: number): string {
-  return `${grouped(on)} of ${grouped(total)} pixels on · ${pixelsPercent(on, total)} · light ${lightPercent(light)}`;
-}
-
-// The line's tooltip: what each number counts. ceiling is PlayerState
-// lightCeiling. The last line says when the picture leaves controller
-// brightness out (the xLights look, or the Scene switch off) and so shows
-// brighter than the number.
-export function pixelsTitle(ceiling: number, look: Look, controllerBrightness: boolean): string {
-  const lines = [
-    'Pixels on: any colour above 0 in the sequence.',
-    'Light: the light the pixels give as their controllers drive them, against every pixel at full through its controller (100%). Green counts most and blue least, as the eye sees them, and every pixel counts the same, on screen or not. Twice the number is twice the light, which looks less than twice as bright.',
-  ];
-  if (ceiling < 0.995) lines.push(`Controller brightness holds this display to ${lightPercent(ceiling)} of the light its pixels give at 100%.`);
-  if (look === 'faithful') lines.push('The xLights look draws each pixel without its controller’s brightness and gamma, so it shows brighter than this.');
-  else if (!controllerBrightness) lines.push('Use controller brightness is off in Scene, so the picture shows brighter than this.');
-  return lines.join('\n');
 }
 
 // The control bar's time readout. Playing: the time in whole seconds and the
