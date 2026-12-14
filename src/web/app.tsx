@@ -47,6 +47,9 @@ import type { HeldBy } from './hot-reload.ts';
 import { LastOpen } from './retry.ts';
 import { PropSettingsStore, SETTINGS_FILE, SettingsOwner, SettingsSaver } from './prop-settings.ts';
 import type { PropSettings, SaveState } from './prop-settings.ts';
+import { LiveLink } from './live.ts';
+import { isLiveStatus, LIVE_BYE_PATH, LIVE_EVENT, LIVE_STATUS_EVENT } from './live-protocol.ts';
+import type { LightsControls } from './ui/PlayerChrome.tsx';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement | null;
 const uiRoot = document.getElementById('ui');
@@ -153,6 +156,9 @@ folderInput.addEventListener('change', () => {
 });
 
 // ------------------------------------------------------------------ opening
+
+// Send to lights, on the dev server only (set up below the interface).
+let live: LiveLink | null = null;
 
 let catalogue: Catalogue | null = null;
 let lastOpened: OpenedSequence | null = null;
@@ -603,6 +609,8 @@ async function openEntry(
       if (player.getState().status === 'ready') {
         const shown = cat;
         shownEntry = entry;
+        // Only the dev server's own show can be read by the server to send it.
+        live?.setSequence(shown.folder.kind === 'http' ? entry.path : null);
         shownRetry = shown.folder.kind === 'files' ? null : () => openEntry(entry, undefined, true, shown, 'retry');
         startWatching(shown, opened, () => openEntry(entry, undefined, true, shown, 'changed'), openedAt);
         if (again === 'changed') {
@@ -702,6 +710,43 @@ keepStored({
     return () => reloadListeners.delete(fn);
   },
 });
+
+// ------------------------------------------------------------------ send to lights
+
+// The dev server sends the frames (tools/live-output.ts); the page reports
+// what it plays over the HMR websocket. The switch starts off on every visit.
+const viteHot = import.meta.hot;
+if (viteHot) {
+  const link = new LiveLink(
+    {
+      send: (m) => viteHot.send(LIVE_EVENT, m),
+      onStatus: (fn) =>
+        viteHot.on(LIVE_STATUS_EVENT, (d) => {
+          if (isLiveStatus(d)) fn(d);
+        }),
+      beacon: (m) => {
+        navigator.sendBeacon(LIVE_BYE_PATH, new Blob([JSON.stringify(m)], { type: 'application/json' }));
+      },
+    },
+    player,
+    store,
+  );
+  live = link;
+  // A load is followed at once by setSequence (openEntry), which starts the new epoch.
+  player.onPlaybackChange = (loaded) => (loaded ? link.sequenceSwapped() : link.changed());
+  window.addEventListener('pagehide', () => link.pageHide());
+  const refresh = (): void => link.refresh();
+  const controls = (): LightsControls => ({
+    view: link.view,
+    onSwitch: (on) => (on ? link.switchOn() : link.switchOff()),
+    onSendAnyway: () => link.switchOn(true),
+    onOffset: (ms) => link.setOffset(ms),
+    onDismissNotice: () => link.dismissNotice(),
+    onOpen: refresh,
+  });
+  link.subscribe(() => ui.update({ lights: controls() }));
+  ui.update({ lights: controls() });
+}
 
 // A reload the recording or aiming held back goes when it ends.
 let wasHeld: HeldBy | undefined;

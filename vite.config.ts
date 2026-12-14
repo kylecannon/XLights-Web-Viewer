@@ -1,11 +1,13 @@
 // Vite: dev server, preview server and the production build of src/web.
 // Both servers bind to 127.0.0.1 only and serve the show folder named by
-// XLWV_SHOW under /__show/ (tools/show-route.ts).
+// XLWV_SHOW under /__show/ (tools/show-route.ts). The dev server also sends the
+// sequence playing to the lights when the page asks (tools/live-output.ts).
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { showRoute } from './tools/show-route.ts';
+import { liveOutput } from './tools/live-output.ts';
 
 const projectRoot = import.meta.dirname;
 const webRoot = path.join(projectRoot, 'src/web');
@@ -27,7 +29,16 @@ const isolation = {
 export default defineConfig({
   root: webRoot,
   input,
-  plugins: [react(), showRoute(process.env.XLWV_SHOW)],
+  plugins: [
+    react(),
+    showRoute(process.env.XLWV_SHOW),
+    liveOutput({
+      showDir: process.env.XLWV_SHOW,
+      ddpTarget: process.env.XLWV_DDP_TARGET,
+      fppUrl: process.env.XLWV_FPP_URL,
+      logFile: process.env.XLWV_LIVE_LOG,
+    }),
+  ],
   build: {
     outDir: path.join(projectRoot, 'dist'),
     emptyOutDir: true,

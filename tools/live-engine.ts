@@ -1,0 +1,507 @@
+// The live output's sender, in a worker thread of the dev server
+// (tools/live-output.ts starts it): reads the sequence's frames from the .fseq
+// on disk, keeps the lights' clock from the page's samples, and sends each
+// frame to the DDP controllers as it comes due. A worker, so the dev server's
+// own work (module transforms, the song and sequence it serves the page) never
+// delays a frame.
+//
+// Messages in (EngineIn) and out (EngineOut) are below. Times are ms on
+// process.hrtime, which the dev server's thread shares, so the receive times it
+// stamps on the page's samples are on this clock too.
+//
+// Every packet goes through sendTarget(), which sends only to destinationFor's
+// answer: with XLWV_DDP_TARGET set that is the one address it names, for every
+// controller. Each destination has its own socket, connected to it, so a
+// packet cannot go anywhere else; when the address is a loopback one the
+// socket is also bound to 127.0.0.1, so nothing could leave the machine.
+// (Connected sockets are also quicker: a send to an address string waits a
+// turn for its lookup, which spread a frame's packets over about 3 ms.)
+//
+// Runs under Node's type stripping, like tools/show-route.ts.
+
+import dgram from 'node:dgram';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import { parentPort } from 'node:worker_threads';
+import { openFseq } from '../src/core/fseq.ts';
+import type { BlockDecoder, FseqFile } from '../src/core/fseq.ts';
+import { openFileAccess } from '../src/node/file.ts';
+import type { FileAccess } from '../src/node/file.ts';
+import { copyRuns, ddpPackets, destinationFor, fillTarget, isLoopback } from '../src/core/ddp.ts';
+import type { CopyRun, DdpTarget, Destination } from '../src/core/ddp.ts';
+import { ClockOffset, FrameSlots, KEEPALIVE_MS, MediaLine, SendStats, Watchdog } from '../src/core/live-clock.ts';
+import { FrameCache } from '../src/web/frames.ts';
+import type { LiveStats } from '../src/web/live-protocol.ts';
+
+export type EngineIn =
+  | { type: 'config'; targets: DdpTarget[]; override?: Destination; logFile?: string; watchdogMs?: number }
+  | { type: 'start' }
+  | { type: 'stop'; reason: string }
+  // file: absolute path, null for none; load: the page's load count for it.
+  | { type: 'sequence'; file: string | null; load: number }
+  | { type: 'hold' } // the .fseq is being written: keep sending what was sent
+  // It has settled: read it again. Whether or not the page reloads it, the
+  // file open before was rewritten in place: read with its old header, its
+  // frames come out torn (measured: frames matching neither render, then all
+  // zeros past the new end).
+  | { type: 'reopen' }
+  | { type: 'sample'; epoch: number; playing: boolean; rate: number; t: number; at: number; recvAt: number; offsetMs: number; moving?: number; stillMs?: number };
+
+export type EngineOut =
+  | { type: 'stats'; stats: LiveStats; counts: Record<string, number> }
+  | { type: 'stopped'; reason: string } // stopped by itself (watchdog, read error)
+  | { type: 'sequence'; file: string | null; stepMs?: number; frameCount?: number; problem?: string }
+  | { type: 'sent'; counts: Record<string, number> }; // packets per destination, after every stop
+
+export function nowMs(): number {
+  return Number(process.hrtime.bigint()) / 1e6;
+}
+
+// zstd and zlib on node:zlib's thread pool, so decoding a block never holds up a send.
+const asyncDecoder: BlockDecoder = (compressed, rawSize, kind) =>
+  new Promise((resolve, reject) => {
+    const done = (err: Error | null, out: Buffer): void => {
+      if (err) {
+        reject(err);
+        return;
+      }
+      const d = new Uint8Array(out.buffer, out.byteOffset, out.length);
+      if (d.length === rawSize) resolve(d);
+      else if (d.length > rawSize) resolve(d.subarray(0, rawSize));
+      else {
+        const o = new Uint8Array(rawSize);
+        o.set(d);
+        resolve(o);
+      }
+    };
+    if (rawSize === 0) resolve(new Uint8Array(0));
+    else if (kind === 'zstd') zlib.zstdDecompress(compressed, done);
+    else zlib.inflate(compressed, { finishFlush: zlib.constants.Z_SYNC_FLUSH }, done);
+  });
+
+// How long before a slot the timer wakes; the rest is waited out a turn of the
+// event loop at a time.
+export const WAKE_EARLY_MS = 2;
+const BLACKOUT_REPEATS = 3;
+const BLACKOUT_GAP_MS = 30;
+const STATS_MS = 500;
+const SYNC_SETTLE_MS = 1000;
+
+// A socket connected to one destination; ready once the connect has finished.
+interface Link {
+  socket: dgram.Socket;
+  ready: boolean;
+  error?: string; // why the connect failed
+}
+
+interface OpenSequence {
+  file: string;
+  load: number;
+  stamp: string; // size and mtime when opened
+  access: FileAccess;
+  fseq: FseqFile;
+  cache: FrameCache;
+  runs: CopyRun[][]; // per target
+}
+
+class Engine {
+  private targets: DdpTarget[] = [];
+  private override: Destination | undefined;
+  private links = new Map<string, Link>();
+  private seqNum: number[] = [];
+  private buffers: Uint8Array[] = [];
+  private readonly counts = new Map<string, number>();
+  private log: fs.WriteStream | null = null;
+
+  private sending = false;
+  private seq: OpenSequence | null = null;
+  private wanted: { file: string | null; load: number } = { file: null, load: -1 };
+  private opening = 0;
+  private held = false;
+  private lastSent: Uint8Array[] | null = null; // per target, the last frame's bytes
+
+  private offset = new ClockOffset();
+  private line = new MediaLine();
+  private readonly slots = new FrameSlots();
+  private readonly stats = new SendStats();
+  private watchdog = new Watchdog(1000);
+  private offsetMs = 0;
+  private lastFrame = -1;
+  private readonly syncErrors: number[] = [];
+  private lastSnapAt = -Infinity;
+
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private immediate: ReturnType<typeof setImmediate> | null = null;
+  private waitingFor = -1; // a frame being read for a slot that is due
+  private readonly statsTimer: ReturnType<typeof setInterval>;
+  private readonly dogTimer: ReturnType<typeof setInterval>;
+  private readonly post: (m: EngineOut) => void;
+
+  constructor(post: (m: EngineOut) => void) {
+    this.post = post;
+    this.statsTimer = setInterval(() => this.postStats(), STATS_MS);
+    this.dogTimer = setInterval(() => {
+      if (this.sending && this.watchdog.lapsed(nowMs())) void this.stop('The page stopped answering, so the lights were blacked out.', true);
+    }, 100);
+  }
+
+  handle(m: EngineIn): void {
+    switch (m.type) {
+      case 'config':
+        this.targets = m.targets;
+        this.override = m.override;
+        this.seqNum = m.targets.map(() => 1);
+        this.buffers = m.targets.map((t) => new Uint8Array(t.channels));
+        this.watchdog = new Watchdog(m.watchdogMs ?? 1000);
+        if (m.logFile && !this.log) this.log = fs.createWriteStream(m.logFile, { flags: 'a' });
+        if (this.seq) this.seq.runs = this.targets.map((t) => copyRuns(t, (abs) => this.seq!.fseq.storedOffset(abs)));
+        return;
+      case 'start':
+        this.begin();
+        return;
+      case 'stop':
+        void this.stop(m.reason, false);
+        return;
+      case 'sequence':
+        void this.setSequence(m.file, m.load);
+        return;
+      case 'hold':
+        this.held = true;
+        return;
+      case 'reopen':
+        if (this.wanted.file !== null) void this.open(this.wanted.file, this.wanted.load, true);
+        return;
+      case 'sample':
+        this.sample(m);
+        return;
+    }
+  }
+
+  private begin(): void {
+    if (this.sending) return;
+    this.sending = true;
+    // A new page may be the one sending: its clock and epochs start afresh.
+    this.offset = new ClockOffset();
+    this.line = new MediaLine();
+    this.watchdog.feed(nowMs());
+    this.lastFrame = -1;
+    this.lastSent = null;
+    this.stats.stop();
+    this.stats.totals = { sent: 0, late: 0, skipped: 0 };
+    this.syncErrors.length = 0;
+    this.slots.restart(nowMs());
+    // The first slot waits for the sockets, which connect within a turn or two.
+    // One that cannot connect (no route to it) stops sending and says why.
+    void this.connectAll().then(() => {
+      const failed = [...this.links].find(([, l]) => l.error);
+      if (failed) {
+        this.links.delete(failed[0]);
+        failed[1].socket.close();
+        void this.stop(`Could not send to ${failed[0]}: ${failed[1].error}.`, true);
+      } else this.schedule();
+    });
+  }
+
+  // A connected socket for each destination the targets have; any left from
+  // an older setup are closed.
+  private connectAll(): Promise<unknown> {
+    const want = new Map<string, Destination>();
+    for (const t of this.targets) {
+      const d = destinationFor(t, this.override);
+      want.set(`${d.host}:${d.port}`, d);
+    }
+    for (const [key, link] of this.links) {
+      if (!want.has(key)) {
+        link.socket.close();
+        this.links.delete(key);
+      }
+    }
+    const waits: Promise<void>[] = [];
+    for (const [key, dest] of want) {
+      if (this.links.has(key)) continue;
+      const socket = dgram.createSocket('udp4');
+      const link: Link = { socket, ready: false };
+      this.links.set(key, link);
+      socket.on('error', () => undefined);
+      waits.push(
+        new Promise<void>((resolve) => {
+          const connect = (): void =>
+            socket.connect(dest.port, dest.host, (err?: Error) => {
+              link.ready = !err;
+              if (err) link.error = err.message;
+              resolve();
+            });
+          if (isLoopback(dest.host)) socket.bind({ address: '127.0.0.1', port: 0 }, connect);
+          else connect();
+        }),
+      );
+    }
+    return Promise.all(waits);
+  }
+
+  // Sending stops: all channels to zero, a few times over, then nothing.
+  async stop(reason: string, byItself: boolean): Promise<void> {
+    if (!this.sending) return;
+    this.sending = false;
+    this.cancel();
+    this.stats.stop();
+    // The next start reads the sequence afresh: the file may change while
+    // nothing is sent, and the next page counts its loads from 1 again.
+    this.wanted = { file: null, load: -1 };
+    this.opening++;
+    this.closeSeq();
+    await this.blackout();
+    this.post({ type: 'sent', counts: Object.fromEntries(this.counts) });
+    if (byItself) this.post({ type: 'stopped', reason });
+  }
+
+  private async blackout(): Promise<void> {
+    for (let i = 0; i < BLACKOUT_REPEATS; i++) {
+      this.targets.forEach((t, k) => this.sendTarget(k, new Uint8Array(t.channels), -1));
+      await new Promise((r) => setTimeout(r, BLACKOUT_GAP_MS));
+    }
+  }
+
+  private async setSequence(file: string | null, load: number): Promise<void> {
+    if (file === this.wanted.file && load === this.wanted.load) return;
+    const changed = file !== this.wanted.file;
+    this.wanted = { file, load };
+    if (changed) {
+      // Nothing of the old sequence goes out after this: with no sequence
+      // open, a slot only waits, until the new one is open.
+      this.closeSeq();
+      if (this.sending) await this.blackout();
+    }
+    if (file === null) {
+      this.closeSeq();
+      this.post({ type: 'sequence', file: null });
+      return;
+    }
+    await this.open(file, load, !changed);
+  }
+
+  private closeSeq(): void {
+    const s = this.seq;
+    this.seq = null;
+    this.lastSent = null;
+    if (s) void s.access.close();
+  }
+
+  // Opens the file, unless it is the one open and unchanged on disk (a reload
+  // of the page with nothing new to read).
+  private async open(file: string, load: number, same: boolean): Promise<void> {
+    const token = ++this.opening;
+    let stamp = '';
+    try {
+      const st = await fs.promises.stat(file);
+      stamp = `${st.size}:${st.mtimeMs}`;
+    } catch {
+      // reported by the open below
+    }
+    if (same && this.seq && this.seq.file === file && this.seq.stamp === stamp && !this.seq.cache.error) {
+      this.seq.load = load;
+      this.held = false;
+      return;
+    }
+    let access: FileAccess | null = null;
+    try {
+      access = await openFileAccess(file);
+      const fseq = await openFseq(access, asyncDecoder);
+      if (token !== this.opening) {
+        await access.close();
+        return;
+      }
+      const ahead = Math.max(8, Math.ceil(400 / fseq.info.stepMs));
+      const cache = new FrameCache(fseq, ahead, 6);
+      cache.onArrive = (n): void => {
+        if (n === this.waitingFor) {
+          this.waitingFor = -1;
+          this.schedule(true);
+        }
+      };
+      cache.onError = (err): void => {
+        if (this.seq?.cache !== cache) return;
+        // A file half written: hold what was sent until it is read again (the
+        // watcher's settle, or the page's reload).
+        this.held = true;
+        this.post({ type: 'sequence', file, problem: `Reading the sequence failed: ${err.message}` });
+        if (this.waitingFor >= 0) {
+          this.waitingFor = -1;
+          this.schedule(true);
+        }
+      };
+      const runs = this.targets.map((t) => copyRuns(t, (abs) => fseq.storedOffset(abs)));
+      this.closeSeq();
+      this.seq = { file, load, stamp, access, fseq, cache, runs };
+      this.held = false;
+      this.slots.forget();
+      this.post({ type: 'sequence', file, stepMs: fseq.info.stepMs, frameCount: fseq.info.frameCount });
+      if (this.sending) {
+        this.slots.restart(nowMs());
+        this.schedule();
+      }
+    } catch (err) {
+      if (access) await access.close().catch(() => undefined);
+      if (token !== this.opening) return;
+      // The sequence before stays (held) while the file is being written.
+      this.held = this.seq !== null;
+      this.post({ type: 'sequence', file, problem: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  private sample(m: Extract<EngineIn, { type: 'sample' }>): void {
+    this.watchdog.feed(m.recvAt);
+    this.offset.add(m.at, m.recvAt);
+    const at = this.offset.toServer(m.at);
+    const offsetChanged = m.offsetMs !== this.offsetMs;
+    this.offsetMs = m.offsetMs;
+    const r = this.line.sample({ epoch: m.epoch, playing: m.playing, rate: m.rate, at, t: m.t, moving: m.moving, stillMs: m.stillMs });
+    if (r === 'stale') return;
+    // How far the song's clock was from the lights', once settled: the second
+    // after a jump (a play, seek or speed change, when the song element can
+    // hold still or run on at 1x a moment) is left out.
+    if (r === 'slew' && m.playing && m.recvAt - this.lastSnapAt > SYNC_SETTLE_MS) {
+      this.syncErrors.push(this.line.lastError * 1000);
+      if (this.syncErrors.length > 2000) this.syncErrors.shift();
+    }
+    if (r === 'snap') this.lastSnapAt = m.recvAt;
+    if (r === 'snap' || offsetChanged) {
+      // The new frame goes out at once, and the frame-rate window starts again.
+      const now = nowMs();
+      if (m.playing) this.stats.reset(now);
+      else this.stats.stop();
+      this.slots.restart(now);
+      if (this.sending) this.schedule();
+    }
+  }
+
+  private cancel(): void {
+    if (this.timer) clearTimeout(this.timer);
+    if (this.immediate) clearImmediate(this.immediate);
+    this.timer = null;
+    this.immediate = null;
+  }
+
+  // Sleeps until just before the next slot, then waits it out a turn at a time.
+  private schedule(now = false): void {
+    this.cancel();
+    if (!this.sending) return;
+    const wait = this.slots.deadline - nowMs();
+    if (now || wait <= WAKE_EARLY_MS) this.immediate = setImmediate(this.tick);
+    else this.timer = setTimeout(this.tick, wait - WAKE_EARLY_MS);
+  }
+
+  private readonly tick = (): void => {
+    this.timer = null;
+    this.immediate = null;
+    if (!this.sending) return;
+    const now = nowMs();
+    if (now < this.slots.deadline) {
+      this.schedule();
+      return;
+    }
+    const seq = this.seq;
+    const playing = this.line.playing;
+    const stepMs = seq?.fseq.info.stepMs ?? 50;
+    const period = playing ? stepMs : KEEPALIVE_MS;
+    const slot = this.slots.serve(now, period);
+    if (!seq || this.line.epoch < 0) {
+      // Nothing to send yet: wait for the sequence and the first sample.
+      this.slots.deadline = now + KEEPALIVE_MS;
+      this.schedule();
+      return;
+    }
+    if (this.held || seq.cache.error) {
+      // The file is being written, or could not be read: what was sent last
+      // goes out again (controllers keep it), until the file is opened again.
+      const last = this.lastSent;
+      const all = last ? last.map((d, k) => this.sendTarget(k, d, this.lastFrame)).every(Boolean) : false;
+      if (all && playing) this.stats.record(now, slot.deadline, stepMs, slot.skipped);
+      if (last && this.log) this.logSend(this.lastFrame, slot.deadline, now, ' held');
+      this.slots.deadline = slot.deadline + period;
+      this.schedule();
+      return;
+    }
+    const info = seq.fseq.info;
+    const frame = this.slots.pick(this.line, slot.deadline, this.offsetMs, stepMs, info.frameCount);
+    const data = seq.cache.get(frame);
+    if (!data) {
+      // Not read yet: this slot waits for it (and counts as late), looking
+      // again after a step in case the read never comes back.
+      if (this.log && this.waitingFor !== frame) this.log.write(`wait ${frame} ${now.toFixed(3)} ${slot.deadline.toFixed(3)}\n`);
+      this.waitingFor = frame;
+      this.timer = setTimeout(this.tick, stepMs);
+      return;
+    }
+    const sentAt = nowMs();
+    const sent: Uint8Array[] = [];
+    let all = true;
+    this.targets.forEach((t, k) => {
+      const out = this.buffers[k];
+      fillTarget(data, seq.runs[k], out);
+      if (!this.sendTarget(k, out, frame)) all = false;
+      sent.push(out.slice());
+    });
+    this.lastSent = sent;
+    this.lastFrame = frame;
+    // A slot whose packets could not all go out is not counted as sent. Its
+    // time is when the last packet was handed over (a big frame takes a while).
+    if (playing && all) this.stats.record(nowMs(), slot.deadline, stepMs, slot.skipped);
+    if (this.log) this.logSend(frame, slot.deadline, sentAt, '');
+    this.slots.advance(this.line, slot.deadline, frame, this.offsetMs, stepMs, period);
+    this.schedule();
+  };
+
+  // XLWV_LIVE_LOG, one line a send: frame, slot time, send time, play or
+  // pause, epoch, the song's time then (ms, as the page reported it, before the
+  // offset), the speed, and how long the frame's sends took to hand over (ms).
+  private logSend(frame: number, deadline: number, at: number, note: string): void {
+    const l = this.line;
+    this.log?.write(`${frame} ${deadline.toFixed(3)} ${at.toFixed(3)} ${l.playing ? 'play' : 'pause'} ${l.epoch} ${(l.timeAt(at) * 1000).toFixed(3)} ${l.rate} ${(nowMs() - at).toFixed(3)}${note}\n`);
+  }
+
+  // frame -1: a blackout.
+  // false: no connected socket for it, nothing went out.
+  private sendTarget(k: number, data: Uint8Array, frame: number): boolean {
+    const t = this.targets[k];
+    if (!t) return false;
+    const dest = destinationFor(t, this.override);
+    const key = `${dest.host}:${dest.port}`;
+    const link = this.links.get(key);
+    if (!link || !link.ready) return false;
+    const { packets, nextSeq } = ddpPackets(data, t.offset, t.channelsPerPacket, this.seqNum[k]);
+    this.seqNum[k] = nextSeq;
+    for (const p of packets) link.socket.send(p);
+    this.counts.set(key, (this.counts.get(key) ?? 0) + packets.length);
+    if (frame < 0 && this.log) this.log.write(`blackout ${nowMs().toFixed(3)} ${key}\n`);
+    return true;
+  }
+
+  private postStats(): void {
+    if (!this.sending) return;
+    const now = nowMs();
+    const stepMs = this.seq?.fseq.info.stepMs ?? 50;
+    const errs = [...this.syncErrors].map(Math.abs).sort((a, b) => a - b);
+    const stats: LiveStats = {
+      window: this.line.playing ? this.stats.window(now, stepMs) : undefined,
+      totals: { ...this.stats.totals },
+      paused: !this.line.playing,
+      frame: this.lastFrame,
+    };
+    if (errs.length > 0) {
+      stats.syncErrorMs = {
+        p50: errs[Math.floor(errs.length * 0.5)],
+        p95: errs[Math.min(errs.length - 1, Math.floor(errs.length * 0.95))],
+        mean: this.syncErrors.reduce((a, b) => a + b, 0) / this.syncErrors.length,
+        count: errs.length,
+      };
+    }
+    this.post({ type: 'stats', stats, counts: Object.fromEntries(this.counts) });
+  }
+}
+
+if (parentPort) {
+  const port = parentPort;
+  const engine = new Engine((m) => port.postMessage(m));
+  port.on('message', (m: EngineIn) => engine.handle(m));
+}

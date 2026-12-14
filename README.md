@@ -160,6 +160,80 @@ watched and how, and how many reloads there have been. The pieces:
 file has settled, and the poll), `tools/show-route.ts` `watchShow` (the dev
 server's watch).
 
+### Sending to the lights
+
+On the dev server (`pnpm dev` with `XLWV_SHOW`), the Lights button opens a
+drawer that sends the sequence on screen to the show's DDP controllers as it
+plays: play, pause, scrubbing, stepping, speed, section jumps and reloads all
+show on the real lights. A static build has no Lights button.
+
+The drawer lists every controller it would send to, with its IP and channel
+range, before anything is sent, and lists the controllers it will not send
+to and why: only DDP is supported, so E1.31, Art-Net, serial and the rest are
+listed as not sent, as are controllers set inactive in xLights. "Send to
+lights" is off every time the page opens. Before it starts, the server asks
+each FPP in `xlights_networks.xml` (vendor FPP, or a Player Only controller)
+for `/api/fppd/status`, with a 1.5 s limit. If one is playing, the drawer
+says so and waits for Send anyway or Cancel; one that does not answer is
+named, and sending starts.
+
+The packets are the ones xLights sends (`src-core/outputs/DDPOutput.cpp`):
+a 10-byte header with flags 0x40, PUSH (0x01) on a frame's last packet,
+a sequence number 1 to 15 per packet, data type 0, id 1, the offset and the
+length, then up to ChannelsPerPacket channels (1440 at most). The offset
+starts at 0, or at the controller's first channel less one when
+KeepChannelNumbers is set. Channels the `.fseq` does not store go out as 0.
+
+The server keeps the clock. The page sends its playback time four times a
+second and at every change; the server follows it to within a few ms and
+sends each frame as it comes due, at the sequence's own rate (40 fps for
+25 ms frames, 62.5 for 16 ms) whatever the speed. At 2x every other frame
+goes out, at 0.5x each goes out twice. Paused, the paused frame goes out
+twice a second so controllers do not time out. Frames are read from the
+`.fseq` on disk, a little ahead.
+
+When the `.fseq` is saved again, the lights hold their last frame while the
+file is written, then read it afresh and play the new render, whether or not
+the page reloads it.
+
+The lights go black (every channel 0, sent 3 times) when the switch goes
+off, when another sequence opens, when the tab closes, when the networks
+file changes, when the page stops answering for a second, and when the dev
+server stops (Ctrl-C, a closed terminal, or `kill` with its default signal).
+Only one tab sends at a time.
+
+**Lights offset**, in ms, moves the lights against the song: positive makes
+them later, to make up for a delay in the sound. It is real time at any
+speed, and it is kept in this browser. Paused, the lights show the frame on
+screen, with no offset.
+
+While sending, the Status drawer shows the frame rate reached, late and
+skipped frames, and timing. Two chips at the left of the bar warn when
+playback falls behind, and are never shown paused:
+
+- **Lights 54 of 60 fps**: under 98% of the frames due went out over the last
+  2 s, or one was skipped. It clears after 3 s of good output.
+- **Screen 48 of 60 fps**: the page drew under 95% of the frames due over the
+  last 2 s, with or without the lights. When the screen's refresh rate is
+  the limit (125 fps due at 2x on a 60 Hz screen), its tooltip says so.
+
+Settings for the dev server, all optional:
+
+| variable | what it does |
+| --- | --- |
+| `XLWV_DDP_TARGET=host:port` | every packet goes to this address instead of the controllers. Used by tests with a receiver on 127.0.0.1. An address that cannot be read turns sending off rather than falling back to the controllers. |
+| `XLWV_FPP_URL=http://host:port` | where to ask for FPP's status, in place of each player's own IP. With `XLWV_DDP_TARGET` set and this unset, no FPP is asked. |
+| `XLWV_LIVE_LOG=/path/file` | one line per frame sent: frame, due time, send time and the song's time. |
+
+For example, to try it without real controllers, run a DDP receiver on
+`127.0.0.1:14048` and start the server with
+`XLWV_DDP_TARGET=127.0.0.1:14048`. The pieces: `tools/live-output.ts` (the
+Vite plugin: the switch, the FPP check, the watchdog), `tools/live-engine.ts`
+(the worker thread that reads frames and sends packets), `src/core/ddp.ts`
+(packets and the channel plan), `src/core/live-clock.ts` (the clock and the
+send slots), `src/web/live.ts` (the page's side) and `src/web/frame-rate.ts`
+(the chips).
+
 ### Per-prop settings: `xlights-web-viewer.json`
 
 Settings that belong to one prop live in the show folder, in

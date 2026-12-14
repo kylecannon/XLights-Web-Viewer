@@ -22,7 +22,7 @@ import { stepSpeed } from '../speed.ts';
 import { useIdle, usePlayerState, useShowData } from './hooks.ts';
 import { OpenScreen } from './OpenScreen.tsx';
 import { PlayerChrome } from './PlayerChrome.tsx';
-import type { Panel } from './PlayerChrome.tsx';
+import type { LightsControls, Panel } from './PlayerChrome.tsx';
 import type { CatalogueEntry, PlayerLike } from './player-like.ts';
 import { SequenceList } from './SequenceList.tsx';
 import { matchKey, seekTarget, sheetKey } from './shortcuts.ts';
@@ -68,6 +68,9 @@ export interface AppDeps {
   // Models drawer's Lamp choice and Aim read and change them. Absent, the
   // drawer has neither.
   props?: PropSettingsView;
+  // Send to lights (src/web/live.ts), a new object when anything in it
+  // changes; only on the dev server. Absent, no Lights button.
+  lights?: LightsControls;
 }
 
 // 'saved' shows for SAVED_NOTE_MS; the others stay until acted on, dismissed
@@ -387,7 +390,12 @@ export function App(deps: AppDeps) {
   if (!hasShow) screen = catalogue.length > 0 ? 'list' : 'open';
 
   return (
-    <div ref={rootRef} className="xlwv" data-screen={screen} data-drawer={panel === 'models' || panel === 'scene' || panel === 'status' ? '' : undefined}>
+    <div
+      ref={rootRef}
+      className="xlwv"
+      data-screen={screen}
+      data-drawer={panel === 'models' || panel === 'scene' || panel === 'status' || panel === 'lights' ? '' : undefined}
+    >
       {screen === 'open' && (
         <OpenScreen
           dragging={dragging}
@@ -445,6 +453,7 @@ export function App(deps: AppDeps) {
           reload={
             deps.reloadOnChange !== undefined && deps.onReloadOnChange ? { on: deps.reloadOnChange, onChange: deps.onReloadOnChange } : undefined
           }
+          lights={deps.lights}
         />
       )}
       {screen === 'player' && panel === 'sequences' && (

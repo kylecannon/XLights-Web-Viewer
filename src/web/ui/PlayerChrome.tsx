@@ -25,8 +25,12 @@ import { ShortcutHelp } from './ShortcutHelp.tsx';
 import { ariaKeys, keyHint, platformIsMac } from './shortcuts.ts';
 import type { KeyId } from './shortcuts.ts';
 import type { WheelDevice } from '../camera.ts';
+import { fpsText } from '../frame-rate.ts';
+import type { ScreenRate } from '../frame-rate.ts';
+import { lightsChipText, OFFSET_LIMIT_MS } from '../live.ts';
+import type { LiveView } from '../live.ts';
 
-export type Panel = 'none' | 'camera' | 'speed' | 'models' | 'scene' | 'status' | 'sequences' | 'help';
+export type Panel = 'none' | 'camera' | 'speed' | 'models' | 'scene' | 'status' | 'sequences' | 'help' | 'lights';
 export const FREE_CAMERA = 'Free';
 
 // Key names in labels and tooltips: Mac glyphs on a Mac, words elsewhere.
@@ -1132,12 +1136,12 @@ function SceneDrawer({
   );
 }
 
-function StatusList({ title, items, empty }: { title: string; items: { text: string; reason?: string }[]; empty?: string }) {
+function StatusList({ title, items, empty, counted = true }: { title: string; items: { text: string; reason?: string }[]; empty?: string; counted?: boolean }) {
   if (items.length === 0 && empty === undefined) return null;
   return (
     <section className="status-group">
       <h3 className="status-title">
-        {title} <span className="status-count">{items.length}</span>
+        {title} {counted && <span className="status-count">{items.length}</span>}
       </h3>
       {items.length === 0 ? (
         <p className="drawer-empty">{empty}</p>
@@ -1155,11 +1159,232 @@ function StatusList({ title, items, empty }: { title: string; items: { text: str
   );
 }
 
-function StatusDrawer({ state, onClose }: { state: PlayerState; onClose(): void }) {
+// ------------------------------------------------------------------ lights
+
+// "Send to lights" (src/web/live.ts): the Lights drawer, the bar's Lights
+// button, and the chips that say the lights or the screen fall behind.
+export interface LightsControls {
+  view: LiveView;
+  onSwitch(on: boolean): void;
+  onSendAnyway(): void; // an FPP is playing and the person goes on
+  onOffset(ms: number): void;
+  onDismissNotice(): void;
+  onOpen(): void; // the drawer opened: ask the server again
+}
+
+// "Screen 48 of 60 fps", with why in its title.
+function screenChipText(r: ScreenRate): string {
+  return `Screen ${Math.floor(Math.min(r.shownFps, r.dueFps - 0.01))} of ${fpsText(r.dueFps)} fps`;
+}
+
+function screenChipTitle(r: ScreenRate): string {
+  if (r.capped) {
+    return `Your screen refreshes at ${r.refreshHz} Hz, fewer times a second than the sequence has frames at this speed, so some frames are never drawn. The lights are not affected.`;
+  }
+  return 'The page draws fewer frames than the sequence has: the computer or the browser is busy. The lights are not affected.';
+}
+
+function lightsChipTitle(v: LiveView): string {
+  const w = v.behind;
+  if (!w) return '';
+  return `The lights got ${fpsText(w.achievedFps)} frames a second over ${Math.round(w.windowMs / 1000)} s, of ${fpsText(w.targetFps)}: ${w.late} late, ${w.skipped} skipped. The computer was too busy to send every frame on time. This clears after 3 s of full rate.`;
+}
+
+// The amber chips, only while playing and falling behind.
+function RateChips({ lights, screen }: { lights?: LiveView; screen?: ScreenRate }) {
+  if (!lights?.behind && !screen) return null;
+  return (
+    <>
+      {lights?.behind && (
+        <span className="rate-chip" role="status" title={lightsChipTitle(lights)}>
+          {lightsChipText(lights.behind)}
+        </span>
+      )}
+      {screen && (
+        <span className="rate-chip" role="status" title={screenChipTitle(screen)}>
+          {screenChipText(screen)}
+        </span>
+      )}
+    </>
+  );
+}
+
+function ms(n: number): string {
+  return `${n < 10 ? n.toFixed(1) : Math.round(n)} ms`;
+}
+
+// The sending figures, in the Lights drawer and in Status while the switch is on.
+function LightsNumbers({ view, title }: { view: LiveView; title: string }) {
+  const st = view.stats;
+  const w = st?.window;
+  const rows: { text: string; reason?: string }[] = [];
+  if (!st) {
+    rows.push({ text: 'Starting…' });
+  } else if (st.paused || !w) {
+    rows.push({ text: 'Paused', reason: 'The paused frame goes out twice a second so the controllers keep it.' });
+  } else {
+    rows.push({ text: `${fpsText(w.achievedFps)} of ${fpsText(w.targetFps)} frames a second`, reason: `Over the last ${(w.windowMs / 1000).toFixed(1)} s` });
+    rows.push({ text: `${w.late} late, ${w.skipped} skipped`, reason: 'Late: sent more than half a frame after its time. Skipped: never sent, a later one was due.' });
+    rows.push({ text: `Timing within ${ms(w.jitterP95Ms)}`, reason: '95 of 100 frames left at most this long after their time' });
+  }
+  if (st) rows.push({ text: `${st.totals.sent} frames sent since switched on`, reason: `${st.totals.late} late, ${st.totals.skipped} skipped` });
+  if (st?.syncErrorMs) rows.push({ text: `Song clock and lights within ${ms(st.syncErrorMs.p95)}`, reason: 'How far the lights’ clock was from the song’s, 95 of 100 times' });
+  return <StatusList title={title} items={rows} counted={false} />;
+}
+
+function LightsDrawer({ lights, onClose }: { lights: LightsControls; onClose(): void }) {
+  const v = lights.view;
+  const onOpen = lights.onOpen;
+  useEffect(() => onOpen(), [onOpen]);
+  const [offsetText, setOffsetText] = useState(String(v.offsetMs));
+  useEffect(() => setOffsetText(String(v.offsetMs)), [v.offsetMs]);
+  const checked = v.on || v.pending;
+  const blocked = !v.available ? v.reason : v.otherPage ? 'Another tab is sending to the lights. Switch it off there first.' : undefined;
+  const fppNotes = (v.fpp ?? []).filter((f) => f.state !== 'idle');
+  return (
+    <Drawer title="Lights" onClose={onClose}>
+      <p className="drawer-note">
+        Sends this sequence to your controllers over DDP as it plays here: play, pause, scrubbing, stepping, speed and section jumps all show on the real lights.
+        It starts off every time the page opens.
+      </p>
+      <section className="status-group">
+        <h3 className="status-title">
+          Sends to <span className="status-count">{v.targets.length}</span>
+        </h3>
+        {v.targets.length === 0 ? (
+          <p className="drawer-empty">{v.reason ?? 'Asking the dev server…'}</p>
+        ) : (
+          <ul className="status-list">
+            {v.targets.map((t, i) => (
+              <li key={i}>
+                <span className="status-name">
+                  {t.controller} <span className="lights-ip">{t.ip}</span>
+                </span>
+                <span className="status-reason">
+                  DDP, channels {t.start1}–{t.start1 + t.channels - 1}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {v.override && <p className="drawer-note lights-override">Test setting XLWV_DDP_TARGET: every packet goes to {v.override} instead.</p>}
+      </section>
+      {v.notSent.length > 0 && (
+        <StatusList title="Not sent" items={v.notSent.map((n) => ({ text: `${n.controller}${n.ip ? ` ${n.ip}` : ''}`, reason: n.reason }))} />
+      )}
+      <ul className="scene-list lights-switch-list">
+        <li className="scene-row">
+          <div className="scene-head scene-head-switch">
+            <span className="scene-label" id="lights-switch-label">
+              Send to lights
+            </span>
+            <button
+              type="button"
+              id="lights-switch"
+              className="scene-switch"
+              role="switch"
+              aria-checked={checked}
+              aria-disabled={blocked !== undefined && !checked}
+              aria-labelledby="lights-switch-label"
+              aria-describedby="lights-switch-hint"
+              title={blocked}
+              onClick={() => {
+                if (checked) lights.onSwitch(false);
+                else if (blocked === undefined) lights.onSwitch(true);
+              }}
+            >
+              <span className="scene-switch-knob" aria-hidden="true" />
+            </button>
+          </div>
+          <p className="scene-hint" id="lights-switch-hint">
+            {blocked ??
+              (v.pending
+                ? 'Asking the FPP player whether it is playing…'
+                : v.sequence === null
+                  ? 'Open a sequence from the dev server’s show folder to send it.'
+                  : (v.sequenceProblem ?? (v.on ? 'Sending. Switching off blacks the lights out.' : 'Off. The lights stay as the FPP player or the controller leaves them.')))}
+          </p>
+        </li>
+      </ul>
+      {v.needsConfirm && (
+        <div className="lights-confirm" role="alert">
+          {fppNotes.map((f, i) => (
+            <p key={i}>
+              {f.controller} ({f.ip}) is {f.detail}. Its output and this page’s would both reach the lights.
+            </p>
+          ))}
+          <div className="lights-confirm-actions">
+            <button type="button" className="btn" onClick={lights.onSendAnyway}>
+              Send anyway
+            </button>
+            <button type="button" className="btn btn-quiet" onClick={() => lights.onSwitch(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      {!v.needsConfirm && fppNotes.length > 0 && (
+        <ul className="status-list lights-fpp">
+          {fppNotes.map((f, i) => (
+            <li key={i}>
+              <span className="status-name">
+                {f.controller} <span className="lights-ip">{f.ip}</span>
+              </span>
+              <span className="status-reason">{f.state === 'playing' ? `Was ${f.detail} when sending started.` : f.state === 'unreachable' ? `Could not check whether it is playing: ${f.detail}.` : `Not checked: ${f.detail}.`}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {v.notice && (
+        <div className="lights-notice" role="status">
+          <p>{v.notice}</p>
+          <button type="button" className="btn btn-quiet" onClick={lights.onDismissNotice}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      <ul className="scene-list">
+        <li className="scene-row">
+          <div className="scene-head">
+            <label className="scene-label" htmlFor="lights-offset">
+              Lights offset
+            </label>
+            <span className="lights-offset">
+              <input
+                id="lights-offset"
+                type="number"
+                inputMode="numeric"
+                step={5}
+                min={-OFFSET_LIMIT_MS}
+                max={OFFSET_LIMIT_MS}
+                value={offsetText}
+                aria-describedby="lights-offset-hint"
+                onChange={(e) => {
+                  setOffsetText(e.target.value);
+                  const n = Number(e.target.value);
+                  if (e.target.value.trim() !== '' && Number.isFinite(n)) lights.onOffset(n);
+                }}
+                onBlur={() => setOffsetText(String(v.offsetMs))}
+              />
+              ms
+            </span>
+          </div>
+          <p className="scene-hint" id="lights-offset-hint">
+            Moves the lights against the sound while playing: a positive number makes them later, a negative one earlier. Paused, the lights show the frame on screen. Kept in this browser.
+          </p>
+        </li>
+      </ul>
+      {v.on && <LightsNumbers view={v} title="Sending" />}
+    </Drawer>
+  );
+}
+
+function StatusDrawer({ state, lights, onClose }: { state: PlayerState; lights?: LiveView; onClose(): void }) {
   const r = state.report;
   const notStored = r ? [...r.notStored, ...r.partlyStored].map((m) => ({ text: m.name, reason: m.reason })) : state.notStored.map((n) => ({ text: n }));
   return (
     <Drawer title="Status" onClose={onClose}>
+      {lights?.on && <LightsNumbers view={lights} title="Sending to lights" />}
       {r && (
         <section className="status-group">
           <h3 className="status-title">Sequence</h3>
@@ -1214,6 +1439,8 @@ export interface PlayerChromeProps {
   lamps?: Omit<LampControls, 'look' | 'aiming' | 'onLook'>;
   // The Scene drawer's "Reload when files change" switch; absent, none.
   reload?: ReloadSwitch;
+  // Send to lights, on the dev server only; absent, no Lights button.
+  lights?: LightsControls;
 }
 
 export interface ReloadSwitch {
@@ -1422,6 +1649,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
           </div>
 
           <div className="view-controls">
+            <RateChips lights={p.lights?.view} screen={s.screenRate} />
             <SpeedMenu speed={s.speed} open={p.panel === 'speed'} onOpen={(o) => p.onPanel(o ? 'speed' : 'none')} onChoose={p.onSpeed} />
             <LookToggle look={s.look} onLook={p.onLook} />
             <CameraMenu cameras={s.cameras} current={s.cameraName} free={p.freeCamera} open={p.panel === 'camera'} onOpen={(o) => p.onPanel(o ? 'camera' : 'none')} onChoose={p.onCamera} />
@@ -1439,6 +1667,19 @@ export function PlayerChrome(p: PlayerChromeProps) {
             >
               Scene
             </button>
+            {p.lights && (
+              <button
+                type="button"
+                className={p.lights.view.on ? 'btn chip lights-chip is-on' : 'btn chip lights-chip'}
+                aria-expanded={p.panel === 'lights'}
+                aria-label={p.lights.view.on ? 'Lights, sending' : 'Lights'}
+                title={p.lights.view.on ? 'Sending to the lights' : 'Send this sequence to the lights'}
+                onClick={() => toggle('lights')}
+              >
+                {p.lights.view.on && <span className="lights-dot" aria-hidden="true" />}
+                Lights
+              </button>
+            )}
             <button
               type="button"
               className={skippedCount > 0 ? 'btn chip has-notice' : 'btn chip'}
@@ -1472,6 +1713,12 @@ export function PlayerChrome(p: PlayerChromeProps) {
 
       {/* The bar hides while playing; the recording indicator stays. Stop comes back with the bar on any pointer move, and R works throughout. */}
       {p.hidden && s.recording.active && <RecordStatus state={s} extra="record-float" />}
+      {/* The chips stay up while the bar hides, where its right end was. */}
+      {p.hidden && (p.lights?.view.behind || s.screenRate) && (
+        <div className="rate-float">
+          <RateChips lights={p.lights?.view} screen={s.screenRate} />
+        </div>
+      )}
 
       {p.lamps && <AimingAnnouncer aiming={s.aiming} />}
       {s.aiming && p.lamps && (
@@ -1509,7 +1756,8 @@ export function PlayerChrome(p: PlayerChromeProps) {
           onClose={() => p.onPanel('none')}
         />
       )}
-      {p.panel === 'status' && <StatusDrawer state={s} onClose={() => p.onPanel('none')} />}
+      {p.panel === 'status' && <StatusDrawer state={s} lights={p.lights?.view} onClose={() => p.onPanel('none')} />}
+      {p.panel === 'lights' && p.lights && <LightsDrawer lights={p.lights} onClose={() => p.onPanel('none')} />}
       {p.panel === 'help' && (
         <ShortcutHelp mac={MAC} wheel={p.wheelDevice()} notchPercent={s.controls.wheelPercent} onOpenControls={openControls} onClose={() => p.onPanel('none')} />
       )}

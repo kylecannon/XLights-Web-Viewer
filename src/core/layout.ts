@@ -242,17 +242,22 @@ function cleanupIP(ip: string): string {
 // ---------------------------------------------------------------------------
 // Controllers and outputs (xlights_networks.xml)
 
-interface OutputInfo {
+export interface OutputInfo {
   type: string;
   isIp: boolean;
   ip: string;
   universe: number;
   channels: number;
   start1: number; // 1-based absolute start channel (Output::_startChannel)
+  // DDP only (DDPOutput.cpp:62-63): ChannelsPerPacket as_int(1440) clamped to
+  // 1..1440, and KeepChannelNumbers as_int(0) != 0. 0 and false for the others.
+  channelsPerPacket: number;
+  keepChannelNumbers: boolean;
 }
 
-interface ControllerInfo {
+export interface ControllerInfo {
   name: string;
+  type: string; // Ethernet, Serial or Null
   protocol: string;
   outputs: OutputInfo[];
   // Controller.cpp:121-122: DefaultBrightnessUnderFullControl as_int(100),
@@ -260,6 +265,12 @@ interface ControllerInfo {
   defaultBrightness: number;
   defaultGamma: number;
   vendor: string; // Controller.cpp:125 Vendor
+  model: string; // Controller.cpp:126 Model
+  ip: string; // an Ethernet controller's IP as SetIP cleans it, else ''
+  // Controller.cpp:100-109 and :553 IsActive: ActiveState "Active", or
+  // "xLights Only" (xLights itself outputs to it), or with no ActiveState the
+  // legacy Active attribute not "0". SetActive cascades it onto every output.
+  active: boolean;
 }
 
 const IP_OUTPUT_TYPES = new Set(['E131', 'ZCPP', 'ArtNet', 'KINET', 'DDP', 'OPC', 'xxx Ethernet', 'Twinkly']);
@@ -312,7 +323,13 @@ function createOutput(node: XmlElement): OutputInfo | undefined {
   } else {
     universe = pugiInt(node, 'Id', 0);
   }
-  return { type, isIp, ip, universe, channels, start1: 0 };
+  let channelsPerPacket = 0;
+  let keepChannelNumbers = false;
+  if (type === 'DDP') {
+    channelsPerPacket = Math.min(1440, Math.max(1, pugiInt(node, 'ChannelsPerPacket', 1440)));
+    keepChannelNumbers = pugiInt(node, 'KeepChannelNumbers', 0) !== 0;
+  }
+  return { type, isIp, ip, universe, channels, start1: 0, channelsPerPacket, keepChannelNumbers };
 }
 
 // port of src-core/outputs/OutputManager.cpp:200 OutputManager::LoadImpl (the
@@ -340,25 +357,40 @@ function loadControllers(networks: XmlElement | undefined): { controllers: Contr
     }
     const name = xlTrim(pugiStr(e, 'Name', ''));
     const protocol = type === 'Null' ? '' : pugiStr(e, 'Protocol', '');
+    let ip = '';
     if (type === 'Ethernet') {
       const cip = cleanupIP(pugiStr(e, 'IP', ''));
+      ip = cip;
       if (cip !== '') {
         for (const o of outputs) o.ip = cip;
       }
     } else if (type === 'Serial' && outputs.length > 0) {
       outputs[0].universe = pugiInt(e, 'Id', 64001);
     }
+    const activeState = pugiStr(e, 'ActiveState', '');
+    const active = activeState === '' ? pugiStr(e, 'Active', '1') !== '0' : activeState !== 'Inactive';
     controllers.push({
       name,
+      type,
       protocol,
       outputs,
       defaultBrightness: pugiInt(e, 'DefaultBrightnessUnderFullControl', 100),
       defaultGamma: pugiFloat(e, 'DefaultGammaUnderFullControl', 1.0),
       vendor: pugiStr(e, 'Vendor', ''),
+      model: pugiStr(e, 'Model', ''),
+      ip,
+      active,
     });
   }
   somethingChanged(controllers);
   return { controllers, legacy };
+}
+
+// The controllers of an xlights_networks.xml with their outputs' start
+// channels, for sending a sequence to them (src/core/ddp.ts). A file in the
+// legacy form (bare <network> elements, no <Controller>) gives none.
+export function networkControllers(networks: XmlElement): ControllerInfo[] {
+  return loadControllers(networks).controllers;
 }
 
 // port of src-core/outputs/OutputManager.cpp:1290 OutputManager::SomethingChanged

@@ -1,0 +1,576 @@
+// Vite plugin: live output to the lights over DDP, on the dev server only.
+// Browsers cannot send UDP, so the page tells the server what it plays and the
+// server sends the frames (tools/live-engine.ts, in a worker thread).
+//
+// Over Vite's HMR websocket (src/web/live-protocol.ts): the page sends
+// LIVE_EVENT messages (hello, start, stop, sequence, sample, bye), and the
+// server answers the page that sent them with a LiveStatus as
+// LIVE_STATUS_EVENT. While a page sends to the lights (its owner; one page at
+// a time) the server sends it a status every PING_MS, with the sending
+// figures, and the page answers each with a sample of its song clock. Those
+// answers are what keeps the lights on: the engine blacks them out when none
+// has come for WATCHDOG_MS.
+//
+//   POST /__live/bye     the page going away (navigator.sendBeacon): the same
+//                        as a 'bye' message; 204. Same-origin only.
+//   GET  /__live/status  what the server is doing, as JSON, for checks.
+//
+// Where packets go comes from the show folder's xlights_networks.xml (every
+// active DDP controller, src/core/ddp.ts). Environment:
+//   XLWV_DDP_TARGET=host:port  every packet goes there instead, for every
+//                              controller (a test receiver); the FPP check then
+//                              asks no FPP unless XLWV_FPP_URL is set too
+//   XLWV_FPP_URL=http://...    the FPP check asks this server, for every FPP
+//   XLWV_LIVE_LOG=<file>       one line per frame sent (debug)
+//
+// Before the first send the server asks each FPP in the networks file (Vendor
+// FPP, or Protocol "Player Only") for GET /api/fppd/status; a player that is
+// not idle holds the start until the page says to go on.
+//
+// Runs under Node's type stripping, like tools/show-route.ts.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { Worker } from 'node:worker_threads';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Plugin } from 'vite';
+import { networkControllers } from '../src/core/layout.ts';
+import { parseXml } from '../src/core/xml.ts';
+import { parseDestination, planOutputs } from '../src/core/ddp.ts';
+import type { Destination, OutputPlan, ShowPlayer } from '../src/core/ddp.ts';
+import { isPageMessage, LIVE_BYE_PATH, LIVE_EVENT, LIVE_STATUS_EVENT } from '../src/web/live-protocol.ts';
+import type { FppCheck, LiveStats, LiveStatus, PageMessage } from '../src/web/live-protocol.ts';
+import { watchShow } from './show-route.ts';
+import type { EngineIn, EngineOut } from './live-engine.ts';
+
+export const PING_MS = 250;
+export const WATCHDOG_MS = 1000;
+export const FPP_TIMEOUT_MS = 1500;
+// The longest a close waits for the engine's blackout (3 sends 30 ms apart).
+const SENT_WAIT_MS = 500;
+const NETWORKS_FILE = 'xlights_networks.xml';
+const STATUS_PATH = '/__live/status';
+
+export interface LiveOutputOptions {
+  showDir: string | undefined;
+  ddpTarget?: string; // XLWV_DDP_TARGET
+  fppUrl?: string; // XLWV_FPP_URL
+  logFile?: string; // XLWV_LIVE_LOG
+}
+
+// The part of Vite's HotChannelClient used here.
+export interface PageClient {
+  send(event: string, payload: unknown): void;
+}
+
+// The part of a Worker used here, so tests can stand in for the engine.
+export interface EngineHandle {
+  post(m: EngineIn): void;
+  onMessage(fn: (m: EngineOut) => void): void;
+  close(): Promise<void>;
+}
+
+function workerEngine(): EngineHandle {
+  const w = new Worker(new URL('./live-engine.ts', import.meta.url));
+  w.unref();
+  return {
+    post: (m) => w.postMessage(m),
+    onMessage: (fn) => w.on('message', fn),
+    close: async () => {
+      await w.terminate();
+    },
+  };
+}
+
+// ------------------------------------------------------------------ FPP check
+
+// What an FPP's /api/fppd/status says about it: idle, or busy with something
+// that sends to the lights (playing, paused on a frame, test mode).
+export function readFppStatus(body: unknown): { state: 'idle' | 'playing'; detail: string } {
+  const s = (body ?? {}) as Record<string, unknown>;
+  const name = typeof s.status_name === 'string' ? s.status_name : typeof s.status === 'number' && s.status === 0 ? 'idle' : 'unknown';
+  if (name === 'idle') return { state: 'idle', detail: 'idle' };
+  const seq = typeof s.current_sequence === 'string' && s.current_sequence !== '' ? s.current_sequence : '';
+  if (name === 'playing') return { state: 'playing', detail: seq ? `playing ${seq}` : 'playing' };
+  if (name === 'paused') return { state: 'playing', detail: seq ? `paused on ${seq}` : 'paused' };
+  if (name === 'testing') return { state: 'playing', detail: 'in test mode' };
+  return { state: 'playing', detail: name };
+}
+
+// Asks each player for its status. fppUrl: ask that server instead of each
+// player's own address. guarded: XLWV_DDP_TARGET is set without XLWV_FPP_URL,
+// so nothing on the network is asked.
+export async function checkPlayers(players: readonly ShowPlayer[], fppUrl: string | undefined, guarded: boolean, timeoutMs = FPP_TIMEOUT_MS): Promise<FppCheck[]> {
+  return Promise.all(
+    players.map(async (p): Promise<FppCheck> => {
+      if (guarded && fppUrl === undefined) {
+        return { controller: p.controller, ip: p.ip, state: 'not checked', detail: 'XLWV_DDP_TARGET is set, so no FPP on the network was asked' };
+      }
+      const base = fppUrl ?? `http://${p.ip}`;
+      try {
+        const res = await fetch(new URL('/api/fppd/status', base), { signal: AbortSignal.timeout(timeoutMs) });
+        if (!res.ok) return { controller: p.controller, ip: p.ip, state: 'unreachable', detail: `it answered ${res.status}` };
+        return { controller: p.controller, ip: p.ip, ...readFppStatus(await res.json()) };
+      } catch (err) {
+        const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+        return { controller: p.controller, ip: p.ip, state: 'unreachable', detail: timedOut ? 'no answer in time' : 'could not connect' };
+      }
+    }),
+  );
+}
+
+// ------------------------------------------------------------------ paths
+
+function isInside(child: string, root: string): boolean {
+  const rel = path.relative(root, child);
+  return rel === '' || (!rel.startsWith('..' + path.sep) && rel !== '..' && !path.isAbsolute(rel));
+}
+
+// The .fseq a page names by its path in the show folder, or why it cannot be sent.
+export function resolveSequence(root: string, rel: string): { file: string } | { problem: string } {
+  if (!/\.fseq$/i.test(rel) || rel.includes('\0') || rel.includes('\\')) return { problem: 'not an .fseq in the show folder' };
+  const target = path.resolve(root, rel);
+  if (!isInside(target, root)) return { problem: 'not in the show folder' };
+  let real: string;
+  try {
+    real = fs.realpathSync(target);
+  } catch {
+    return { problem: 'not found in the show folder' };
+  }
+  if (!isInside(real, root)) return { problem: 'not in the show folder' };
+  return { file: real };
+}
+
+function sameOrigin(req: IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  if (origin === undefined) return true;
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false;
+  }
+}
+
+// ------------------------------------------------------------------ the server side
+
+export class LiveOutput {
+  private readonly root: string | undefined;
+  private readonly override: Destination | undefined;
+  private readonly overrideText: string | undefined;
+  private readonly fppUrl: string | undefined;
+  private readonly logFile: string | undefined;
+  private readonly makeEngine: () => EngineHandle;
+  private engine: EngineHandle | null = null;
+  private plan: OutputPlan = { targets: [], notSent: [], players: [] };
+  private problem: string | undefined;
+
+  private owner: { page: string; client: PageClient } | null = null;
+  // The page whose start waits on the FPP check, and whether it switched off
+  // or went away meanwhile (the start then ends there).
+  private starting: { page: string; cancelled: boolean } | null = null;
+  private readonly sequences = new Map<string, { path: string | null; load: number }>();
+  // The pages that asked, so each hears when the lights change hands.
+  private readonly pages = new Map<string, PageClient>();
+  private sentWaiters: (() => void)[] = [];
+  private closing: Promise<void> | null = null;
+  private seqInfo: LiveStatus['sequence'];
+  private openFile: string | null = null;
+  private fpp: FppCheck[] | undefined;
+  private needsConfirm = false;
+  private stopped: { page: string; text: string } | null = null;
+  private stats: LiveStats | undefined;
+  counts: Record<string, number> = {};
+  private ping: ReturnType<typeof setInterval> | null = null;
+
+  constructor(opts: LiveOutputOptions, makeEngine: () => EngineHandle = workerEngine) {
+    this.makeEngine = makeEngine;
+    this.fppUrl = opts.fppUrl === undefined || opts.fppUrl === '' ? undefined : opts.fppUrl;
+    this.logFile = opts.logFile === undefined || opts.logFile === '' ? undefined : opts.logFile;
+    if (opts.ddpTarget !== undefined && opts.ddpTarget !== '') {
+      this.override = parseDestination(opts.ddpTarget);
+      this.overrideText = opts.ddpTarget;
+      // A test target that cannot be read must not fall back to the real controllers.
+      if (!this.override) this.problem = `XLWV_DDP_TARGET is "${opts.ddpTarget}", which is not host:port, so nothing is sent.`;
+    }
+    if (opts.showDir) {
+      try {
+        this.root = fs.realpathSync(opts.showDir);
+      } catch {
+        this.root = undefined;
+      }
+    }
+    this.loadNetworks();
+  }
+
+  get networksPath(): string | undefined {
+    return this.root === undefined ? undefined : path.join(this.root, NETWORKS_FILE);
+  }
+
+  // Reads the networks file again (at start and when it changes on disk).
+  loadNetworks(): void {
+    const file = this.networksPath;
+    if (file === undefined) {
+      this.plan = { targets: [], notSent: [], players: [] };
+      return;
+    }
+    try {
+      this.plan = planOutputs(networkControllers(parseXml(fs.readFileSync(file, 'utf8'))));
+    } catch {
+      this.plan = { targets: [], notSent: [], players: [] };
+    }
+  }
+
+  private unavailable(): string | undefined {
+    if (this.problem) return this.problem;
+    if (this.root === undefined) return 'The dev server was started without a show folder (XLWV_SHOW).';
+    if (this.plan.targets.length === 0) return `The show's ${NETWORKS_FILE} has no active DDP controller to send to.`;
+    return undefined;
+  }
+
+  status(page: string | null): LiveStatus {
+    const reason = this.unavailable();
+    const st: LiveStatus = {
+      kind: 'status',
+      available: reason === undefined,
+      reason,
+      targets: this.plan.targets,
+      notSent: this.plan.notSent,
+      override: this.override ? `${this.override.host}:${this.override.port}` : this.overrideText,
+      owner: this.owner?.page ?? null,
+      sending: this.owner !== null,
+      fpp: this.fpp,
+      needsConfirm: this.needsConfirm || undefined,
+      sequence: this.owner && this.owner.page === page ? this.seqInfo : undefined,
+      stats: this.owner && this.owner.page === page ? this.stats : undefined,
+    };
+    if (this.stopped && this.stopped.page === page) {
+      st.stopped = this.stopped.text;
+      this.stopped = null;
+    }
+    return st;
+  }
+
+  private ensureEngine(): EngineHandle {
+    if (this.engine) return this.engine;
+    const e = this.makeEngine();
+    e.onMessage((m) => this.fromEngine(m));
+    this.engine = e;
+    return e;
+  }
+
+  private fromEngine(m: EngineOut): void {
+    switch (m.type) {
+      case 'stats':
+        this.stats = m.stats;
+        this.counts = m.counts;
+        return;
+      case 'sent':
+        this.counts = m.counts;
+        for (const w of this.sentWaiters.splice(0)) w();
+        return;
+      case 'stopped': {
+        const owner = this.owner;
+        this.release(owner?.page);
+        if (owner) {
+          this.stopped = { page: owner.page, text: m.reason };
+          owner.client.send(LIVE_STATUS_EVENT, this.status(owner.page));
+        }
+        return;
+      }
+      case 'sequence':
+        this.seqInfo = { path: this.ownerPath(), problem: m.problem, stepMs: m.stepMs, frameCount: m.frameCount };
+        return;
+    }
+  }
+
+  private ownerPath(): string | null {
+    return this.owner ? (this.sequences.get(this.owner.page)?.path ?? null) : null;
+  }
+
+  // A message from a page; reply answers that page.
+  async message(m: PageMessage, client: PageClient, now: number): Promise<void> {
+    const isOwner = this.owner?.page === m.page;
+    if (m.kind !== 'bye') this.remember(m.page, client);
+    switch (m.kind) {
+      case 'hello':
+        client.send(LIVE_STATUS_EVENT, this.status(m.page));
+        return;
+      case 'sequence':
+        this.sequences.delete(m.page);
+        this.sequences.set(m.page, { path: m.path, load: m.load });
+        while (this.sequences.size > 32) this.sequences.delete(this.sequences.keys().next().value as string);
+        if (isOwner) this.sendSequence();
+        return;
+      case 'sample':
+        if (!isOwner) return;
+        this.engine?.post({ type: 'sample', epoch: m.epoch, playing: m.playing, rate: m.rate, t: m.t, at: m.at, recvAt: now, offsetMs: m.offsetMs, moving: m.moving, stillMs: m.stillMs });
+        return;
+      case 'start':
+        await this.start(m.page, m.force, client);
+        return;
+      case 'stop':
+        this.cancelStart(m.page);
+        if (isOwner) this.stop(m.reason);
+        // Switched off at the FPP question: it is not asked again.
+        else this.needsConfirm = false;
+        client.send(LIVE_STATUS_EVENT, this.status(m.page));
+        return;
+      case 'bye':
+        this.bye(m.page);
+        return;
+    }
+  }
+
+  // The page went away (a 'bye' over the websocket or as a beacon).
+  bye(page: string): void {
+    this.pages.delete(page);
+    this.cancelStart(page);
+    if (this.owner?.page === page) this.stop('closed');
+  }
+
+  // A start waiting on the FPP check ends there: the page switched off or went.
+  private cancelStart(page: string): void {
+    if (this.starting?.page === page) this.starting.cancelled = true;
+  }
+
+  private remember(page: string, client: PageClient): void {
+    this.pages.delete(page);
+    this.pages.set(page, client);
+    while (this.pages.size > 32) this.pages.delete(this.pages.keys().next().value as string);
+  }
+
+  // The lights changed hands: every other page that asked hears it, so a
+  // switch another tab held is free again (or taken) without asking.
+  private tellOthers(except: string | undefined): void {
+    for (const [page, client] of this.pages) {
+      if (page === except) continue;
+      try {
+        client.send(LIVE_STATUS_EVENT, this.status(page));
+      } catch {
+        this.pages.delete(page); // its socket is gone
+      }
+    }
+  }
+
+  private async start(page: string, force: boolean, client: PageClient): Promise<void> {
+    if (this.unavailable() !== undefined || (this.owner && this.owner.page !== page) || this.starting !== null) {
+      client.send(LIVE_STATUS_EVENT, this.status(page));
+      return;
+    }
+    if (this.owner) {
+      client.send(LIVE_STATUS_EVENT, this.status(page));
+      return;
+    }
+    const starting = { page, cancelled: false };
+    this.starting = starting;
+    try {
+      if (!force) {
+        const fpp = await checkPlayers(this.plan.players, this.fppUrl, this.override !== undefined);
+        // Switched off or gone while the FPP was asked: nothing starts.
+        if (starting.cancelled) return;
+        this.fpp = fpp;
+        if (this.fpp.some((f) => f.state === 'playing')) {
+          this.needsConfirm = true;
+          client.send(LIVE_STATUS_EVENT, this.status(page));
+          return;
+        }
+      }
+      // The networks file may have changed meanwhile, or another page taken the lights.
+      if (this.unavailable() !== undefined || this.owner !== null) {
+        client.send(LIVE_STATUS_EVENT, this.status(page));
+        return;
+      }
+      this.needsConfirm = false;
+      this.owner = { page, client };
+      this.stats = undefined;
+      const e = this.ensureEngine();
+      e.post({ type: 'config', targets: this.plan.targets, override: this.override, logFile: this.logFile, watchdogMs: WATCHDOG_MS });
+      this.sendSequence();
+      e.post({ type: 'start' });
+      this.ping = setInterval(() => {
+        const o = this.owner;
+        if (o) o.client.send(LIVE_STATUS_EVENT, this.status(o.page));
+      }, PING_MS);
+      client.send(LIVE_STATUS_EVENT, this.status(page));
+      this.tellOthers(page);
+    } finally {
+      if (this.starting === starting) this.starting = null;
+    }
+  }
+
+  private sendSequence(): void {
+    const owner = this.owner;
+    if (!owner || this.root === undefined) return;
+    const s = this.sequences.get(owner.page);
+    let file: string | null = null;
+    if (s?.path) {
+      const r = resolveSequence(this.root, s.path);
+      if ('file' in r) file = r.file;
+      else this.seqInfo = { path: s.path, problem: r.problem };
+    } else {
+      this.seqInfo = { path: null, problem: 'No sequence from the show folder is open.' };
+    }
+    this.openFile = file;
+    this.engine?.post({ type: 'sequence', file, load: s?.load ?? 0 });
+  }
+
+  stop(reason: string): void {
+    const owner = this.owner;
+    if (!owner) return;
+    this.engine?.post({ type: 'stop', reason });
+    this.release(owner.page);
+  }
+
+  // except: the page that was sending, which gets its own answer.
+  private release(except: string | undefined): void {
+    this.owner = null;
+    this.openFile = null;
+    this.seqInfo = undefined;
+    if (this.ping) clearInterval(this.ping);
+    this.ping = null;
+    this.tellOthers(except);
+  }
+
+  // The show folder changed on disk (the dev server's watcher): rel paths.
+  filesChanging(paths: string[]): void {
+    if (this.openFile && this.root && paths.some((p) => path.join(this.root as string, p) === this.openFile)) this.engine?.post({ type: 'hold' });
+  }
+
+  filesSettled(paths: string[]): void {
+    if (paths.includes(NETWORKS_FILE)) {
+      this.loadNetworks();
+      const owner = this.owner;
+      if (owner) {
+        this.stop('networks');
+        this.stopped = { page: owner.page, text: `The show's ${NETWORKS_FILE} changed, so sending stopped. Switch it on again to send with the new one.` };
+        owner.client.send(LIVE_STATUS_EVENT, this.status(owner.page));
+      }
+    }
+    if (this.openFile && this.root && paths.some((p) => path.join(this.root as string, p) === this.openFile)) this.engine?.post({ type: 'reopen' });
+  }
+
+  // The dev server is closing or restarting, or the process is going (a
+  // signal): blacks the lights out when they are on and waits for that, at
+  // most SENT_WAIT_MS, then ends the engine. Once; later calls get the same.
+  close(): Promise<void> {
+    this.closing ??= (async () => {
+      const e = this.engine;
+      if (this.owner && e) {
+        const sent = new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, SENT_WAIT_MS);
+          this.sentWaiters.push(() => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+        this.stop('closed');
+        await sent;
+      }
+      this.engine = null;
+      if (e) await e.close();
+    })();
+    return this.closing;
+  }
+
+  // POST /__live/bye and GET /__live/status.
+  middleware(): (req: IncomingMessage, res: ServerResponse, next: (err?: unknown) => void) => void {
+    return (req, res, next) => {
+      const url = (req.url ?? '').split('?')[0];
+      if (url === STATUS_PATH && req.method === 'GET') {
+        const body = JSON.stringify({ sending: this.owner !== null, owner: this.owner?.page ?? null, counts: this.counts, stats: this.stats, override: this.override ?? null, targets: this.plan.targets.length, sequence: this.seqInfo ?? null });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+        res.end(body);
+        return;
+      }
+      if (url !== LIVE_BYE_PATH) {
+        next();
+        return;
+      }
+      if (req.method !== 'POST' || !sameOrigin(req)) {
+        req.resume();
+        res.writeHead(req.method !== 'POST' ? 405 : 403);
+        res.end();
+        return;
+      }
+      const chunks: Buffer[] = [];
+      let size = 0;
+      req.on('data', (c: Buffer) => {
+        size += c.length;
+        if (size <= 4096) chunks.push(c);
+      });
+      req.on('end', () => {
+        let m: unknown;
+        try {
+          m = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        } catch {
+          m = undefined;
+        }
+        if (isPageMessage(m) && m.kind === 'bye') this.bye(m.page);
+        res.writeHead(204);
+        res.end();
+      });
+    };
+  }
+}
+
+function nowMs(): number {
+  return Number(process.hrtime.bigint()) / 1e6;
+}
+
+// The plugin. Only the dev server has it: preview and the build serve no page
+// that could drive the lights, and the page offers no switch there.
+export function liveOutput(opts: LiveOutputOptions): Plugin {
+  return {
+    name: 'xlwv-live-output',
+    apply: 'serve',
+    configureServer(server) {
+      const live = new LiveOutput(opts);
+      server.middlewares.use(live.middleware());
+      server.ws.on(LIVE_EVENT, (data: unknown, client: PageClient) => {
+        const now = nowMs();
+        if (isPageMessage(data)) void live.message(data, client, now);
+      });
+      let watch: { close(): void } | undefined;
+      if (opts.showDir) {
+        watch = watchShow(opts.showDir, (m) => (m.kind === 'changing' ? live.filesChanging(m.paths) : live.filesSettled(m.paths)));
+      }
+      current?.end();
+      current = { live, end: (): void => watch?.close(), signals: blackoutOnSignals(live) };
+    },
+    // server.close(), which Vite awaits on SIGTERM (and a closed stdin) before
+    // it exits, and on a restart.
+    async closeServer() {
+      const c = current;
+      current = undefined;
+      if (!c) return;
+      c.end();
+      await c.live.close();
+      c.signals();
+    },
+  };
+}
+
+let current: { live: LiveOutput; end(): void; signals(): void } | undefined;
+
+// Ctrl-C (SIGINT) and a closed terminal (SIGHUP) end the dev server without
+// server.close(): Vite's own SIGINT handler raises the signal again at once.
+// While the lights are on, this holds the process (a listener keeps the signal
+// from ending it) until they are blacked out, then raises the signal again
+// with nothing left listening. Returns the remover.
+function blackoutOnSignals(live: LiveOutput): () => void {
+  const signals = ['SIGINT', 'SIGHUP'] as const;
+  let going = false;
+  const remove = (): void => {
+    for (const s of signals) process.off(s, onSignal);
+  };
+  function onSignal(signal: NodeJS.Signals): void {
+    if (going) return;
+    going = true;
+    void live.close().finally(() => {
+      remove();
+      process.kill(process.pid, signal);
+    });
+  }
+  for (const s of signals) process.on(s, onSignal);
+  return remove;
+}

@@ -1,0 +1,314 @@
+// "Send to lights": the page's side of live output (the dev server sends;
+// tools/live-output.ts). The page says which sequence is on screen and reports
+// its song clock; the server keeps the lights' clock from those reports and
+// sends each frame as it comes due.
+//
+// The switch is off every time the page opens and is never remembered on.
+// While on, the page sends a sample of its clock:
+//   - at once on every play, pause, seek, step, speed change and load (each
+//     one a new epoch), then every DENSE_MS for DENSE_FOR_MS, so the server
+//     sees how the song clock moves after it (it can hold still a moment
+//     after a play at a speed other than 1x, and after a speed change it can
+//     run on at 1x for 700 ms before the song element takes the new speed);
+//   - in answer to each status the server sends while this page sends to the
+//     lights (every 250 ms). Those answers keep the lights on: the server
+//     blacks them out when it has heard nothing for a second. A websocket
+//     message wakes even a background tab, where timers are slowed down.
+// As the page goes (pagehide) it says goodbye over the websocket and with
+// navigator.sendBeacon, and the server blacks the lights out.
+//
+// The lights offset (ms, kept in this browser) shifts the lights against the
+// sound: positive makes the lights later.
+
+import type { DdpTarget, NotSent } from '../core/ddp.ts';
+import type { FppCheck, LiveStats, LiveStatus, PageMessage, PlaybackSample } from './live-protocol.ts';
+import { fpsText, Latch, lightsBehind } from './frame-rate.ts';
+import { readStored, writeStored } from './stored.ts';
+import type { SettingsStore } from './stored.ts';
+
+export const DENSE_MS = 25;
+export const DENSE_FOR_MS = 1200;
+export const OFFSET_STORAGE_KEY = 'xlwv.lightsOffsetMs';
+export const OFFSET_LIMIT_MS = 2000;
+
+export interface LiveTransport {
+  send(m: PageMessage): void;
+  onStatus(fn: (s: LiveStatus) => void): void;
+  beacon(m: PageMessage): void;
+}
+
+// The player's clock as it is now (not its last notification). motion: how its
+// time moves now (src/web/audio.ts Clock.motion).
+export interface LivePlayback {
+  playback(): { time: number; playing: boolean; speed: number; motion?: { rate: number; stillMs: number } };
+}
+
+// After the player puts a new sequence on screen, samples wait for its
+// setSequence (which follows at once) at most this long.
+const NEW_SEQUENCE_WAIT_MS = 500;
+
+// What the Lights drawer, the bar and Status show.
+export interface LiveView {
+  available: boolean; // the server can send (a show folder with a DDP controller)
+  reason?: string; // why it cannot
+  on: boolean; // this page sends to the lights
+  pending: boolean; // switched on, waiting for the server (the FPP check)
+  otherPage: boolean; // another tab sends to the lights
+  targets: DdpTarget[];
+  notSent: NotSent[];
+  override?: string; // XLWV_DDP_TARGET
+  fpp?: FppCheck[];
+  needsConfirm: boolean; // an FPP is playing: go on anyway?
+  notice?: string; // why sending stopped by itself, until dismissed or switched on again
+  sequence: string | null; // the show path of the sequence on screen, null when it cannot be sent
+  sequenceProblem?: string; // what the server says is wrong with it
+  stats?: LiveStats;
+  // The amber chip, latched: the last reading that was behind.
+  behind?: { achievedFps: number; targetFps: number; late: number; skipped: number; windowMs: number };
+  offsetMs: number;
+}
+
+export function cleanOffset(v: unknown): number {
+  const n = typeof v === 'number' ? v : Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(Math.max(-OFFSET_LIMIT_MS, Math.min(OFFSET_LIMIT_MS, n)));
+}
+
+export function loadOffset(store: SettingsStore | undefined): number {
+  return readStored(store, OFFSET_STORAGE_KEY, cleanOffset, () => 0);
+}
+
+// "Lights 54 of 60 fps": the rate reached in whole frames, rounded down, so a
+// chip never reads "60 of 60".
+export function lightsChipText(b: { achievedFps: number; targetFps: number }): string {
+  return `Lights ${Math.floor(Math.min(b.achievedFps, b.targetFps - 0.01))} of ${fpsText(b.targetFps)} fps`;
+}
+
+function pageId(): string {
+  const a = new Uint8Array(8);
+  crypto.getRandomValues(a);
+  return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export class LiveLink {
+  readonly page: string;
+  private readonly transport: LiveTransport;
+  private readonly player: LivePlayback;
+  private readonly store: SettingsStore | undefined;
+  private readonly now: () => number;
+  private readonly listeners = new Set<() => void>();
+  private readonly latch = new Latch();
+  private epoch = 0;
+  private load = 0;
+  private dense: ReturnType<typeof setInterval> | null = null;
+  private denseUntil = 0;
+  private pendingTimer: ReturnType<typeof setTimeout> | null = null;
+  // A new sequence is on screen and the server has not been told yet.
+  private newSequenceTimer: ReturnType<typeof setTimeout> | null = null;
+  view: LiveView;
+
+  constructor(transport: LiveTransport, player: LivePlayback, store: SettingsStore | undefined, now: () => number = () => performance.now(), page = pageId()) {
+    this.transport = transport;
+    this.player = player;
+    this.store = store;
+    this.now = now;
+    this.page = page;
+    this.view = {
+      available: false,
+      on: false,
+      pending: false,
+      otherPage: false,
+      targets: [],
+      notSent: [],
+      needsConfirm: false,
+      sequence: null,
+      offsetMs: loadOffset(store),
+    };
+    transport.onStatus((s) => this.status(s));
+    transport.send({ kind: 'hello', page: this.page });
+  }
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private set(changes: Partial<LiveView>): void {
+    this.view = { ...this.view, ...changes };
+    for (const fn of this.listeners) fn();
+  }
+
+  // Asks the server again what it would send to (the drawer opening).
+  refresh(): void {
+    this.transport.send({ kind: 'hello', page: this.page });
+  }
+
+  // The sequence on screen after each load: its path in the dev server's show
+  // folder, or null when it came from anywhere else (it cannot be sent).
+  setSequence(path: string | null): void {
+    this.load++;
+    this.endNewSequence();
+    this.set({ sequence: path, sequenceProblem: undefined });
+    this.sendSequence();
+    this.changed();
+  }
+
+  private sendSequence(): void {
+    this.transport.send({ kind: 'sequence', page: this.page, path: this.view.sequence, load: this.load });
+  }
+
+  // The player put a new sequence on screen. Its time is the new sequence's
+  // from now on, and the server must hear which sequence that is before it
+  // hears that time, or it sends the old sequence's frames at it: samples
+  // wait for setSequence.
+  sequenceSwapped(): void {
+    this.epoch++;
+    if (this.newSequenceTimer) clearTimeout(this.newSequenceTimer);
+    this.newSequenceTimer = setTimeout(() => {
+      this.newSequenceTimer = null;
+      if (this.view.on) this.sendSample();
+    }, NEW_SEQUENCE_WAIT_MS);
+  }
+
+  private endNewSequence(): void {
+    if (this.newSequenceTimer) clearTimeout(this.newSequenceTimer);
+    this.newSequenceTimer = null;
+  }
+
+  // force: the person said to go on although an FPP is playing.
+  switchOn(force = false): void {
+    if (!this.view.available || this.view.otherPage || this.view.on) return;
+    this.set({ pending: true, notice: undefined, needsConfirm: false });
+    this.sendSequence();
+    this.transport.send({ kind: 'start', page: this.page, force });
+    // The server answers within the FPP check's time; a lost answer does not
+    // leave the switch half on.
+    if (this.pendingTimer) clearTimeout(this.pendingTimer);
+    this.pendingTimer = setTimeout(() => {
+      this.pendingTimer = null;
+      if (this.view.pending) this.set({ pending: false });
+    }, 5000);
+  }
+
+  switchOff(): void {
+    this.stopDense();
+    this.clearPending();
+    this.latch.clear();
+    this.set({ pending: false, needsConfirm: false, on: false, behind: undefined, stats: undefined });
+    this.transport.send({ kind: 'stop', page: this.page, reason: 'switch' });
+  }
+
+  dismissNotice(): void {
+    this.set({ notice: undefined });
+  }
+
+  setOffset(ms: number): void {
+    const offsetMs = cleanOffset(ms);
+    if (offsetMs === this.view.offsetMs) return;
+    writeStored(this.store, OFFSET_STORAGE_KEY, offsetMs, offsetMs === 0);
+    this.set({ offsetMs });
+    if (this.view.on) this.sendSample();
+  }
+
+  // The playback changed other than by running on: play, pause, seek, step,
+  // speed, a load. The lights jump with it.
+  changed(): void {
+    this.epoch++;
+    if (!this.view.on) return;
+    this.sendSample();
+    this.denseUntil = this.now() + DENSE_FOR_MS;
+    if (!this.dense) {
+      this.dense = setInterval(() => {
+        if (!this.view.on || this.now() > this.denseUntil) {
+          this.stopDense();
+          return;
+        }
+        this.sendSample();
+      }, DENSE_MS);
+    }
+  }
+
+  private stopDense(): void {
+    if (this.dense) clearInterval(this.dense);
+    this.dense = null;
+  }
+
+  sample(): PlaybackSample {
+    const p = this.player.playback();
+    const s: PlaybackSample = { epoch: this.epoch, playing: p.playing, rate: p.speed, t: p.time, at: this.now() };
+    if (p.motion) {
+      s.moving = p.motion.rate;
+      s.stillMs = p.motion.stillMs;
+    }
+    return s;
+  }
+
+  private sendSample(): void {
+    if (this.newSequenceTimer) return;
+    this.transport.send({ kind: 'sample', page: this.page, offsetMs: this.view.offsetMs, ...this.sample() });
+  }
+
+  // The page is going away.
+  pageHide(): void {
+    if (!this.view.on && !this.view.pending) return;
+    const bye: PageMessage = { kind: 'bye', page: this.page };
+    this.transport.send(bye);
+    this.transport.beacon(bye);
+  }
+
+  private status(s: LiveStatus): void {
+    const mine = s.owner === this.page;
+    const wasOn = this.view.on;
+    // A status while this page sends is also the server asking for a sample.
+    // Just switched on: a new epoch, so the lights start where the page is.
+    if (mine) {
+      if (!wasOn) this.epoch++;
+      this.sendSample();
+    }
+    const changes: Partial<LiveView> = {
+      available: s.available,
+      reason: s.reason,
+      targets: s.targets,
+      notSent: s.notSent,
+      override: s.override,
+      otherPage: s.owner !== null && !mine,
+      fpp: s.fpp ?? this.view.fpp,
+      on: mine,
+    };
+    if (mine) {
+      changes.pending = false;
+      changes.stats = s.stats;
+      changes.sequenceProblem = s.sequence?.problem;
+      const w = s.stats?.window;
+      const bad = w !== undefined && lightsBehind(w);
+      const shown = w !== undefined && this.latch.update(bad, this.now());
+      if (w === undefined) this.latch.clear();
+      // While the chip waits out its 3 s, it keeps the numbers that raised it.
+      const reading = w && { achievedFps: w.achievedFps, targetFps: w.targetFps, late: w.late, skipped: w.skipped, windowMs: w.windowMs };
+      changes.behind = shown ? (bad ? reading : (this.view.behind ?? reading)) : undefined;
+    } else {
+      changes.stats = undefined;
+      changes.behind = undefined;
+      this.latch.clear();
+      if (this.view.pending) {
+        if (s.needsConfirm) {
+          // An FPP is playing: the drawer asks whether to go on.
+          changes.pending = false;
+          changes.needsConfirm = true;
+        } else if (!s.available || s.owner !== null) {
+          // Refused: nothing to send to, or another tab sends.
+          changes.pending = false;
+        }
+      }
+      if (wasOn) this.stopDense();
+    }
+    if (s.stopped) changes.notice = s.stopped;
+    if (changes.pending === false) this.clearPending();
+    this.set(changes);
+  }
+
+  private clearPending(): void {
+    if (this.pendingTimer) clearTimeout(this.pendingTimer);
+    this.pendingTimer = null;
+  }
+}

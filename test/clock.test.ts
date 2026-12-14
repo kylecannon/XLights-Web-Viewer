@@ -112,6 +112,22 @@ test('SongLine: held at the start until its anchor, then advancing at the speed'
   close(line.position(6), 22);
 });
 
+test('SongLine: how it moves, for the lights: held before its start (and for how long), then the rate of the segment', () => {
+  const line = new SongLine();
+  line.start(20, 5, 1);
+  assert.deepEqual(line.motionAt(4.835), { rate: 0, stillMs: (5 - 4.835) * 1000 });
+  assert.deepEqual(line.motionAt(5.2), { rate: 1, stillMs: 0 });
+  line.changeRate(6, 2);
+  assert.deepEqual(line.motionAt(5.5), { rate: 1, stillMs: 0 });
+  assert.deepEqual(line.motionAt(6.5), { rate: 2, stillMs: 0 });
+  // Held for the song element (rate 0): not known how long, until it moves.
+  line.start(30, 10, 0);
+  assert.deepEqual(line.motionAt(10.2), { rate: 0, stillMs: -1 });
+  line.changeRate(10.5, 2);
+  close(line.motionAt(10.25).stillMs, 250, 1e-6);
+  assert.deepEqual(line.motionAt(10.6), { rate: 2, stillMs: 0 });
+});
+
 test('SongLine: a speed change carries on from the position at the change', () => {
   const line = new SongLine();
   line.start(0, 0, 1);

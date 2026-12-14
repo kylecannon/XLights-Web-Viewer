@@ -663,6 +663,122 @@ html.xlwv-idle * {
   color: var(--filament);
 }
 
+/* Lights: a lit dot while this page sends to the lights. */
+.lights-chip {
+  align-items: center;
+}
+
+.lights-chip.is-on {
+  color: var(--filament);
+  border-color: var(--filament);
+}
+
+.lights-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--filament);
+  box-shadow: 0 0 6px var(--filament);
+}
+
+/* The amber chips: the lights or the screen fall behind the sequence. Not
+   controls; the title says why. */
+.rate-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 176, 32, 0.7);
+  background: rgba(255, 176, 32, 0.16);
+  color: #ffc24d;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* While the bar is hidden: the chips alone, where the bar's right end was. */
+.rate-float {
+  position: absolute;
+  right: 28px;
+  bottom: 24px;
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.rate-float .rate-chip {
+  background: rgba(40, 28, 6, 0.85);
+}
+
+.lights-ip {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-left: 4px;
+}
+
+.lights-override {
+  margin-top: 6px;
+  color: var(--filament);
+}
+
+.lights-switch-list {
+  margin-top: 16px;
+}
+
+.lights-confirm,
+.lights-notice {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(255, 176, 32, 0.55);
+  background: rgba(255, 176, 32, 0.1);
+  font-size: 14px;
+}
+
+.lights-confirm p + p {
+  margin-top: 6px;
+}
+
+.lights-confirm-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.lights-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lights-notice p {
+  flex: 1;
+}
+
+.lights-fpp {
+  margin-top: 10px;
+}
+
+.lights-offset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.lights-offset input {
+  width: 6em;
+  padding: 4px 8px;
+  border: 1px solid var(--glass-line);
+  border-radius: 6px;
+  background: rgba(196, 208, 255, 0.06);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
 /* The speed chip: lit in the filament colour when not at 1x. */
 .speed-chip .chip-value {
   font-variant-numeric: tabular-nums;

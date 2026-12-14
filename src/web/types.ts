@@ -4,6 +4,7 @@
 import type { FseqFile } from '../core/fseq.ts';
 import type { SceneSettings } from './scene.ts';
 import type { ControlSettings } from './controls.ts';
+import type { ScreenRate } from './frame-rate.ts';
 
 // Returns the file at a path relative to the show folder root ('/' separators),
 // or undefined when there is none. A resolver should fall back to a
@@ -88,6 +89,9 @@ export interface PlayerState {
   report?: ShowReport; // set when status is 'ready'
   recording: RecordingState;
   aiming?: AimingState; // set while a flood prop is being aimed by clicking the house
+  // Set while playing when the screen draws too few of the sequence's frames
+  // (frame-rate.ts): the bar's Screen chip.
+  screenRate?: ScreenRate;
 }
 
 // Aiming a flood prop (Player.startAim): each click on the house aims its next

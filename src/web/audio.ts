@@ -87,6 +87,16 @@ export interface Clock {
   readonly time: number;
   readonly duration: number;
   readonly playing: boolean;
+  // How the time moves now, for a clock whose time can hold still while it
+  // plays (live output, src/web/live.ts): song seconds per real second, 0
+  // while it holds; and while it holds, for how many ms more (-1 not known).
+  // Without it the time moves at `rate` while playing.
+  motion?(): Motion;
+}
+
+export interface Motion {
+  rate: number;
+  stillMs: number;
 }
 
 function clamp(t: number, lo: number, hi: number): number {
@@ -331,6 +341,19 @@ export class SongLine {
       if (t >= s.at) return s.pos + (t - s.at) * s.rate;
     }
     return this.segs[0].pos;
+  }
+
+  // How the position moves at t: the rate of the segment there. Before the
+  // first segment, or on one of rate 0, it holds until the next segment that
+  // moves starts (ms of the time base), or for a time not known (-1).
+  motionAt(t: number): Motion {
+    let i = this.segs.length - 1;
+    while (i >= 0 && t < this.segs[i].at) i--;
+    if (i >= 0 && this.segs[i].rate > 0) return { rate: this.segs[i].rate, stillMs: 0 };
+    for (let j = i + 1; j < this.segs.length; j++) {
+      if (this.segs[j].rate > 0) return { rate: 0, stillMs: (this.segs[j].at - t) * 1000 };
+    }
+    return { rate: 0, stillMs: -1 };
   }
 
   // Pulls the line toward ref, the position heard at t by another account (the
@@ -933,6 +956,14 @@ export class AudioClock implements Clock {
     return this.isPlaying;
   }
 
+  // After a play the time holds while the sound started travels to the ear
+  // (the output lag), or until the song element moves; after a speed change
+  // it runs on at the old speed for that lag.
+  motion(): Motion {
+    if (!this.isPlaying) return { rate: 0, stillMs: 0 };
+    return this.line.motionAt(this.audibleTime(this.context()));
+  }
+
   // A play or seek on the element: puts it at pos and holds the time there
   // until it moves.
   private startAt(pos: number): void {
@@ -1139,6 +1170,12 @@ export class TailClock implements Clock {
   get playing(): boolean {
     if (this.isPlaying) void this.time;
     return this.isPlaying;
+  }
+
+  motion(): Motion {
+    if (!this.isPlaying) return { rate: 0, stillMs: 0 };
+    if (this.inTail) return { rate: this.speed, stillMs: 0 };
+    return this.song.motion ? this.song.motion() : { rate: this.speed, stillMs: 0 };
   }
 
   get time(): number {

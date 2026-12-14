@@ -46,7 +46,7 @@ import type { PickViewport } from './pick.ts';
 import { SurfaceHits } from './surface.ts';
 import { CameraFlight, frameBox, glideMinDistance, routeDoubleClick } from './flyto.ts';
 import { decompressEmbedded, zstdBlockDecoder } from './zstd.ts';
-import type { Clock, SongTap } from './audio.ts';
+import type { Clock, Motion, SongTap } from './audio.ts';
 import { AudioClock, openSongTap, TailClock, TimerClock } from './audio.ts';
 import { FrameCache } from './frames.ts';
 import { browserRecordUnavailable, CanvasRecording, stopNotice } from './recorder.ts';
@@ -65,6 +65,8 @@ import { outputSummary } from '../core/controller-output.ts';
 import { aimGuide, drawAimGuide, drawOutline, MAX_SEGMENTS, outlineSegments, SEGMENT_FLOATS } from './outline.ts';
 import type { OutlineCounts } from './outline.ts';
 import { aimListWith, aimPointOf, floodLamps, lampsOf } from './floods.ts';
+import { Latch, ScreenMeter, screenBehind } from './frame-rate.ts';
+import type { ScreenRate } from './frame-rate.ts';
 import type { Aim } from './floods.ts';
 import type { FloodLamp } from './render/floods.ts';
 import type { AimPoint, PropSettings } from './prop-settings.ts';
@@ -78,6 +80,9 @@ export interface PlayerOptions {
 
 // Time and frame reach subscribers at most this often.
 const TIME_NOTIFY_MS = 100;
+
+// How often the screen meter is read (frame-rate.ts).
+const METER_MS = 250;
 
 // The look a player starts in.
 const DEFAULT_LOOK: Look = 'cinematic';
@@ -190,6 +195,11 @@ export class Player {
   // resolves true when its files are still changing and another reload
   // follows, so the error is not shown and the show on screen stays.
   holdLoadError: (() => Promise<boolean>) | null = null;
+  // Called at once whenever playback changes other than by running on: play,
+  // pause (the song's end and a failed read included), seek, frame step,
+  // speed, and a sequence put on screen (loaded true). The lights follow it
+  // (src/web/live.ts).
+  onPlaybackChange: ((loaded: boolean) => void) | null = null;
   // A read error held back by holdReadError, until a load replaces the
   // sequence or releaseHeldError shows it.
   private heldError: { cache: FrameCache; message: string } | null = null;
@@ -247,6 +257,13 @@ export class Player {
   private liveFrame = -1;
   private liveWant = 0;
   private renders = 0;
+  // Whether the screen keeps up with the sequence (frame-rate.ts): counters
+  // bumped every frame, read every METER_MS; state.screenRate only changes
+  // when the chip does.
+  private readonly meter = new ScreenMeter();
+  private readonly meterLatch = new Latch();
+  private lastMeterRead = 0;
+  private wasPlaying = false;
   private lastTimeNotify = -Infinity;
   private notifyNow = false;
 
@@ -676,6 +693,24 @@ export class Player {
       hasAudio: song !== null,
       report: report(f, s, meshes, notes),
     });
+    this.playbackChanged(true);
+  }
+
+  private playbackChanged(loaded = false): void {
+    this.meter.reset();
+    this.wasPlaying = this.clock?.playing ?? false;
+    if (this.onPlaybackChange) this.onPlaybackChange(loaded);
+  }
+
+  // The clock as it is now, between notifications.
+  // motion: how the time moves now (audio.ts Clock.motion).
+  playback(): { time: number; playing: boolean; speed: number; motion: Motion } {
+    const c = this.clock;
+    if (!c) return { time: this.snapshot.time, playing: false, speed: this.snapshot.speed, motion: { rate: 0, stillMs: 0 } };
+    const time = c.time;
+    const playing = c.playing;
+    const motion = !playing ? { rate: 0, stillMs: 0 } : c.motion ? c.motion() : { rate: c.rate, stillMs: 0 };
+    return { time, playing, speed: c.rate, motion };
   }
 
   private unloadClock(): void {
@@ -693,6 +728,7 @@ export class Player {
     this.clock.play();
     this.syncRecording();
     this.update({});
+    this.playbackChanged();
   }
 
   pause(): void {
@@ -701,6 +737,7 @@ export class Player {
     this.liveTime = this.clock.time;
     this.syncRecording();
     this.update({});
+    this.playbackChanged();
   }
 
   toggle(): void {
@@ -714,6 +751,7 @@ export class Player {
     this.clock.seek(seconds);
     this.liveTime = this.clock.time;
     this.notifyNow = true;
+    this.playbackChanged();
   }
 
   // One sequence frame forward (1) or back (-1), with the song's sound for the
@@ -728,6 +766,7 @@ export class Player {
     if (!wasPlaying && target === undefined) return;
     this.liveTime = clock.time;
     this.update({});
+    this.playbackChanged();
   }
 
   // The clock's time now, between notifications (section and 5 s seeks start
@@ -754,6 +793,7 @@ export class Player {
       this.liveTime = this.clock.time;
     }
     this.update({ speed });
+    this.playbackChanged();
   }
 
   // ---------------------------------------------------------------- recording
@@ -1164,11 +1204,21 @@ export class Player {
       const t = clock.time;
       const want = frameAt(t, fseq.info.stepMs, fseq.info.frameCount);
       const data = this.framesHeld ? frames.peek(want) : frames.get(want);
+      let shownNew = false;
       if (data && want !== this.liveFrame) {
         show.fillColours(data, want, this.colours);
         this.rendererImpl.setColours(this.colours);
         this.liveFrame = want;
         this.dirty = true;
+        shownNew = true;
+      }
+      // The song's end, a failed read, or a play or pause from outside the page.
+      if (clock.playing !== this.wasPlaying) this.playbackChanged();
+      const halfSecond = Math.ceil((500 / fseq.info.stepMs) * Math.max(1, clock.rate));
+      this.meter.tick(now, clock.playing && !document.hidden, want, shownNew, halfSecond);
+      if (now - this.lastMeterRead >= METER_MS) {
+        this.lastMeterRead = now;
+        this.readMeter(now, clock.playing);
       }
       this.liveTime = t;
       this.liveWant = want;
@@ -1192,6 +1242,32 @@ export class Player {
     }
     if (this.outlineDirty) this.drawOutlineNow();
   };
+
+  // The Screen chip: shown while playing when the screen draws fewer than
+  // SCREEN_BEHIND_RATIO of the frames due, until 3 s of good drawing; never
+  // while paused. state changes only when what the chip says does.
+  private readMeter(now: number, playing: boolean): void {
+    let next: ScreenRate | undefined;
+    if (!playing) {
+      this.meterLatch.clear();
+    } else {
+      const r = this.meter.readout(now);
+      // In the first 2 s after a play or seek the chip stays as it was.
+      if (r === undefined) return;
+      const bad = screenBehind(r);
+      if (this.meterLatch.update(bad, now)) {
+        // The rate due as the sequence states it (62.5, not a measured 62.9)
+        // when the measure is near it. While the chip waits out its 3 s, it
+        // keeps the numbers that raised it.
+        const nominal = this.fseq ? (1000 / this.fseq.info.stepMs) * this.snapshot.speed : 0;
+        const due = nominal > 0 && Math.abs(r.dueFps / nominal - 1) < 0.04 ? nominal : r.dueFps;
+        next = bad || !this.snapshot.screenRate ? { shownFps: Math.round(r.shownFps), dueFps: Math.round(due * 10) / 10, refreshHz: r.refreshHz, capped: r.capped } : this.snapshot.screenRate;
+      }
+    }
+    const cur = this.snapshot.screenRate;
+    const same = cur === next || (cur !== undefined && next !== undefined && cur.shownFps === next.shownFps && cur.dueFps === next.dueFps && cur.refreshHz === next.refreshHz && cur.capped === next.capped);
+    if (!same) this.update({ screenRate: next });
+  }
 
   // The look's own notes (a fallback format, no MSAA, a setup failure), known
   // only after its first frame, go into the report once per load and look.
