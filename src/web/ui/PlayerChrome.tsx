@@ -16,7 +16,7 @@ import type { SceneSettings } from '../scene.ts';
 import { CONTROL_SLIDERS, DEFAULT_CONTROLS, sameControls } from '../controls.ts';
 import type { ControlSettings } from '../controls.ts';
 import { SPEEDS, speedLabel } from '../speed.ts';
-import { clock, clockReadout, PIXELS_TITLE, pixelsText } from './format.ts';
+import { clock, clockReadout, pixelsText, pixelsTitle } from './format.ts';
 import { frameStepBlocked } from '../frame-step.ts';
 import { filterModels, groupModels, isGroupOpen, loadModelListPrefs, revealGroup, saveModelListPrefs } from './model-list.ts';
 import type { ModelListPrefs, ModelSort } from './model-list.ts';
@@ -1416,7 +1416,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
                 <>
                   <span className="clock-sub">
                     {pixels && (
-                      <span className="clock-pixels" data-pixels title={PIXELS_TITLE}>
+                      <span className="clock-pixels" data-pixels title={pixelsTitle(s.lightCeiling, s.look, s.scene.controllerBrightness)}>
                         {pixels}
                       </span>
                     )}

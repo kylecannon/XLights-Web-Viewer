@@ -2,6 +2,7 @@
 
 import { msOf } from '../../core/timing.ts';
 import { frameAt } from '../../core/show.ts';
+import type { Look } from '../types.ts';
 
 // m:ss, or h:mm:ss past an hour. Whole seconds, rounded down.
 export function clock(seconds: number): string {
@@ -60,9 +61,20 @@ export function pixelsText(on: number, total: number, light: number): string {
   return `${grouped(on)} of ${grouped(total)} pixels on · ${pixelsPercent(on, total)} · light ${lightPercent(light)}`;
 }
 
-// The line's tooltip: what each number counts.
-export const PIXELS_TITLE =
-  'Pixels on: any colour above 0 in the sequence. Light: how much light the display gives compared with every pixel white at full, after each controller’s brightness and gamma.';
+// The line's tooltip: what each number counts. ceiling is PlayerState
+// lightCeiling. The last line says when the picture leaves controller
+// brightness out (the xLights look, or the Scene switch off) and so shows
+// brighter than the number.
+export function pixelsTitle(ceiling: number, look: Look, controllerBrightness: boolean): string {
+  const lines = [
+    'Pixels on: any colour above 0 in the sequence.',
+    'Light: the light the pixels give as their controllers drive them, against every pixel at full through its controller (100%). Green counts most and blue least, as the eye sees them, and every pixel counts the same, on screen or not. Twice the number is twice the light, which looks less than twice as bright.',
+  ];
+  if (ceiling < 0.995) lines.push(`Controller brightness holds this display to ${lightPercent(ceiling)} of the light its pixels give at 100%.`);
+  if (look === 'faithful') lines.push('The xLights look draws each pixel without its controller’s brightness and gamma, so it shows brighter than this.');
+  else if (!controllerBrightness) lines.push('Use controller brightness is off in Scene, so the picture shows brighter than this.');
+  return lines.join('\n');
+}
 
 // The control bar's time readout. Playing: the time in whole seconds and the
 // length. Paused with a sequence open: the time to the millisecond and the

@@ -7,7 +7,9 @@
 //   player      the Player
 //   state()     player.getState(); pixelsOn and pixelsTotal are the nodes on
 //               in the frame shown and the nodes drawn; lightOutput is the
-//               share (0..1) of full light the frame gives
+//               share (0..1) of the display's full light the frame gives,
+//               lightCeiling how far controller brightness holds that full
+//               light below the pixels' own
 //   live()      player.debug(): clock time, frame on screen, frame wanted, draws
 //   opened()    how the last sequence was opened: where its layout, networks
 //               and .xsq came from, its song, its meshes and its problems

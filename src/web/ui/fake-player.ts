@@ -133,6 +133,7 @@ export class FakePlayer implements PlayerLike {
       pixelsOn: 0,
       pixelsTotal: 0,
       lightOutput: 0,
+      lightCeiling: 1,
       playing: false,
       speed: 1,
       look: 'cinematic',

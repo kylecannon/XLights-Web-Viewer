@@ -361,7 +361,7 @@ export function srgbByteToLinear(v: number): number {
 // is the controller's level of that byte times the bulb's colour read as sRGB,
 // so a controller at 100% and 1.0 changes how bright the bulb is, never its hue.
 export function outputTableRow(
-  out: Float32Array,
+  out: Float32Array | Float64Array,
   row: number,
   o: { brightness: number; gamma: number },
   curve: ReverseCurve | null,
@@ -384,29 +384,22 @@ export function outputTableRow(
   for (let v = 0; v < 256; v++) out[base + v * 4 + 3] = 0;
 }
 
-// The light readout's table for one model: 3 x 256 levels, channel k at
-// [k * 256 + v], each the share of full light (0..1) one displayed byte v gives
-// through the same mapping as outputTableRow: back through the dimming curve's
-// forward table to the byte the controller receives, then controllerLevel. A
-// custom-colour or superstring node's byte is the component's share of its
-// bulb, as there, and counts by the bulb's linear byte share (full / 255), not
-// the cinematic look's sRGB tint, so the number reads the same in both looks.
-// Alpha (a model's Transparency) is not applied: controllers never see it.
+// How much each linear channel's light counts in the light readout: the
+// Rec. 709 luminance weights, the screen's own primaries, so green counts most
+// and blue least, as the eye sees them. They sum to 1: white gives 1.
+export const LUMA: readonly [number, number, number] = [0.2126, 0.7152, 0.0722];
+
+// The light readout's table for one output row: 3 x 256, channel k at
+// [k * 256 + v], the luminance one displayed byte v gives on that channel. It
+// is outputTableRow's light (what the cinematic look draws with the controller
+// switch on) times the channel's LUMA weight, built from outputTableRow so the
+// two cannot drift apart.
 export function outputLightRow(o: { brightness: number; gamma: number }, curve: ReverseCurve | null, bulb: ArrayLike<number> | null): Float64Array {
+  const table = new Float64Array(256 * 4);
+  outputTableRow(table, 0, o, curve, bulb);
   const out = new Float64Array(3 * 256);
-  const fwd = curve ? [curve.forward.r, curve.forward.g, curve.forward.b] : null;
   for (let k = 0; k < 3; k++) {
-    const full = bulb ? bulb[k] : 255;
-    if (full === 0) continue;
-    // A bulb's component counts by its linear byte share (full / 255), so a
-    // faint component adds little. The sRGB tint of the cinematic look is not
-    // used, which keeps the number the same in both looks.
-    const share = full / 255;
-    for (let v = 0; v < 256; v++) {
-      const sent = fwd ? fwd[k][v] : v;
-      const byte = bulb === null ? sent : Math.min(255, Math.round((sent * 255) / full));
-      out[k * 256 + v] = controllerLevel(byte, o.brightness, o.gamma) * share;
-    }
+    for (let v = 0; v < 256; v++) out[k * 256 + v] = LUMA[k] * table[v * 4 + k];
   }
   return out;
 }
