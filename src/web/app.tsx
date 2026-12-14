@@ -5,7 +5,8 @@
 //
 // window.__xlwv, for browser checks:
 //   player      the Player
-//   state()     player.getState()
+//   state()     player.getState(); pixelsOn and pixelsTotal are the nodes on
+//               in the frame shown and the nodes drawn
 //   live()      player.debug(): clock time, frame on screen, frame wanted, draws
 //   opened()    how the last sequence was opened: where its layout, networks
 //               and .xsq came from, its song, its meshes and its problems

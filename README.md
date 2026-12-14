@@ -220,7 +220,8 @@ A sequence starts in the cinematic look on the layout's first saved 3D camera;
 a layout with none gets a camera framing every drawn model. The bar has
 back to the start, previous/next section (only when the sequence has
 sections), one frame back and forward either side of play/pause, the time
-(while paused to the millisecond, with "frame N of M"), the timeline (sections as labelled bands,
+(while paused to the millisecond, with "frame N of M"; under it, playing or paused,
+how many pixels are on in the frame shown, as "1,234 of 5,678 pixels on · 22%"), the timeline (sections as labelled bands,
 beat ticks; click or drag to seek), the speed menu, the look toggle (Cinematic,
 or xLights for what xLights' 3D preview draws), the camera menu, the Models drawer (pick a
 model to fly to it), the Scene drawer, the Status drawer (skipped models,
@@ -549,6 +550,16 @@ focus moves in and back, Tab stays inside, and only Esc and ? act while it is
 open (both close it, as does a click outside).
 
 The frame shown is `floor(time * 1000 / stepMs)`, clamped to the sequence.
+
+Pixels on: a pixel is a node of a drawn model (what xLights calls a pixel;
+a node with several lights counts once; inactive models are not drawn and
+not counted). It is on when any of its channels in the frame shown is above 0,
+read raw from the sequence, so the controller's brightness, a model's dimming
+curve and the strobe stand-in change nothing. A channel the sequence does not
+store reads as 0. The count (`Show.countOn`) runs once per frame that changed,
+and `window.__xlwv.state()` has `pixelsOn` and `pixelsTotal`. The percent is
+whole, "<1%" when some are on but under 0.5%, and "100%" only when all are.
+
 `window.__xlwv` exposes the player, its state, the clock time and frame on
 screen (`live()`), how the last sequence was opened (`opened()`) and the
 catalogue counts, for browser checks.

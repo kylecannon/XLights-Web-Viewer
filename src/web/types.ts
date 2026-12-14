@@ -73,6 +73,11 @@ export interface PlayerState {
   frame: number; // the frame whose colours are on screen, -1 before the first
   frameCount: number;
   stepMs: number;
+  // Nodes (pixels) on in the frame shown, and the nodes drawn: Show.countOn
+  // and Show.nodeCount. pixelsTotal is 0 with no show; pixelsOn is 0 until the
+  // first frame is on screen (frame is -1).
+  pixelsOn: number;
+  pixelsTotal: number;
   playing: boolean;
   speed: number; // song seconds per real second (speed.ts SPEEDS); kept across loads
   look: Look;

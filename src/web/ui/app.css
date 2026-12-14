@@ -517,8 +517,13 @@ html.xlwv-idle * {
 /* The unseen frame line keeps its width but not its height here, so while
    playing the time sits centred as it always has. The row is the play
    button's height either way. */
-.clock-frame.clock-reserve {
+.clock-sub.clock-reserve {
   height: 0;
+}
+
+/* With pixels to count the second line is always there, playing or paused. */
+.clock-sub.clock-reserve.clock-reserve-tall {
+  height: auto;
 }
 
 .clock-now {
@@ -531,9 +536,18 @@ html.xlwv-idle * {
   font-size: 20px;
 }
 
-/* Paused: the frame shown, under the time. */
-.clock-frame {
+/* Under the time: the pixels on, and paused the frame shown. The unseen copy
+   at the widest sets the width, so the numbers changing move nothing. */
+.clock-sub {
   grid-area: 2 / 1;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  align-items: baseline;
+}
+
+.clock-pixels,
+.clock-frame {
   color: var(--muted);
   font-size: 15px;
   line-height: 1.2;
@@ -1583,12 +1597,13 @@ html.xlwv-idle * {
     margin-left: 8px;
     font-size: 20px;
   }
+  .clock-pixels,
   .clock-frame {
     font-size: 13px;
   }
-  /* Here the clock's row can be shorter than play, so the frame line keeps
+  /* Here the clock's row can be shorter than play, so the second line keeps
      its height too and the rows are the same playing or paused. */
-  .clock-frame.clock-reserve {
+  .clock-sub.clock-reserve {
     height: auto;
   }
   /* The buttons on one row; the clock and Record wrap under them when the

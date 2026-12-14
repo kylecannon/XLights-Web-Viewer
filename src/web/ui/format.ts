@@ -33,6 +33,23 @@ export function frameText(frame: number, frameCount: number): string {
   return `frame ${grouped(frame + 1)} of ${grouped(frameCount)}`;
 }
 
+// The share of pixels on, as the readout writes it: a whole percent, "<1%"
+// when some are on but under half a percent, and "100%" only when every one is
+// on (99.6% reads "99%", not 100).
+export function pixelsPercent(on: number, total: number): string {
+  if (!(total > 0) || !(on > 0)) return '0%';
+  if (on >= total) return '100%';
+  // on * 100 is an exact integer, so an exact half percent stays exactly .5.
+  const pct = (on * 100) / total;
+  if (pct < 0.5) return '<1%';
+  return `${Math.min(99, Math.max(1, Math.round(pct)))}%`;
+}
+
+// "1,234 of 5,678 pixels on · 22%".
+export function pixelsText(on: number, total: number): string {
+  return `${grouped(on)} of ${grouped(total)} pixels on · ${pixelsPercent(on, total)}`;
+}
+
 // The control bar's time readout. Playing: the time in whole seconds and the
 // length. Paused with a sequence open: the time to the millisecond and the
 // frame shown (frameAt of the time, as the player picks it), so a frame can be

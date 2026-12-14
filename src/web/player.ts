@@ -246,6 +246,8 @@ export class Player {
   private liveTime = 0;
   private liveFrame = -1;
   private liveWant = 0;
+  private livePixelsOn = 0; // Show.countOn of the frame on screen, counted when it changed
+  private pixelCounts = 0; // frames counted since the page opened, for checks
   private renders = 0;
   private lastTimeNotify = -Infinity;
   private notifyNow = false;
@@ -296,6 +298,8 @@ export class Player {
       frame: -1,
       frameCount: 0,
       stepMs: 0,
+      pixelsOn: 0,
+      pixelsTotal: 0,
       playing: false,
       speed: 1,
       look: DEFAULT_LOOK,
@@ -344,8 +348,8 @@ export class Player {
   // Values for browser checks: the clock time and the frame on screen sampled
   // in the same animation frame, the frame wanted (they differ while a read is
   // in flight) and the number of draws.
-  debug(): { time: number; frame: number; want: number; renders: number } {
-    return { time: this.liveTime, frame: this.liveFrame, want: this.liveWant, renders: this.renders };
+  debug(): { time: number; frame: number; want: number; renders: number; pixelsOn: number; counts: number } {
+    return { time: this.liveTime, frame: this.liveFrame, want: this.liveWant, renders: this.renders, pixelsOn: this.livePixelsOn, counts: this.pixelCounts };
   }
 
   // ---------------------------------------------------------------- state
@@ -369,6 +373,7 @@ export class Player {
       ...this.snapshot,
       time: this.liveTime,
       frame: this.liveFrame,
+      pixelsOn: this.livePixelsOn,
       playing: clock ? clock.playing : false,
       recording: rec ? { ...this.snapshot.recording, elapsed: rec.elapsed(), paused: rec.paused } : this.snapshot.recording,
       ...changes,
@@ -636,6 +641,7 @@ export class Player {
     this.liveTime = 0;
     this.liveFrame = -1;
     this.liveWant = 0;
+    this.livePixelsOn = 0;
     this.resize();
 
     // Try again after a failed read: back to where it stopped.
@@ -666,6 +672,7 @@ export class Player {
       sequenceDuration: seqSeconds,
       frameCount: f.info.frameCount,
       stepMs: f.info.stepMs,
+      pixelsTotal: s.nodeCount,
       cameraName: this.cameraList[this.cameraIndex].name,
       cameraMoved,
       cameras: this.cameraList.map((c) => c.name),
@@ -1166,9 +1173,13 @@ export class Player {
       const data = this.framesHeld ? frames.peek(want) : frames.get(want);
       if (data && want !== this.liveFrame) {
         show.fillColours(data, want, this.colours);
+        this.livePixelsOn = show.countOn(data);
+        this.pixelCounts++;
         this.rendererImpl.setColours(this.colours);
         this.liveFrame = want;
         this.dirty = true;
+        // Paused or stepping: publish the new count at once, not behind the throttle.
+        if (!clock.playing) this.notifyNow = true;
       }
       this.liveTime = t;
       this.liveWant = want;

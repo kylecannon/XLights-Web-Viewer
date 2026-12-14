@@ -81,6 +81,12 @@ export interface Show {
   // Fills out[node * 4 .. +3] with r, g, b, alpha for every node from one stored
   // frame. frameIndex drives the strobe stand-in. Synchronous and allocation-free.
   fillColours(frame: Uint8Array, frameIndex: number, out: Uint8Array): void;
+  // How many of the nodes drawn (nodeCount) are on in one stored frame: a node
+  // is on when any of its channels in the frame is above 0. This reads the raw
+  // sequence bytes, before the dimming curve, the strobe stand-in and
+  // transparency, so it matches what the sequence sends, not what is drawn.
+  // Channels the sequence does not store read as 0. Allocation-free.
+  countOn(frame: Uint8Array): number;
 }
 
 // Parses the two layout files and loads them through the registered builders.
@@ -128,6 +134,14 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const slowStart: number[] = [];
   let maxSpan = 1;
 
+  // For countOn: per node, where the stored bytes of all its channels start
+  // (every channel the model gives a node, not only those the colour reads),
+  // or -(1 + n) when they are not one run, n indexing onSlowStart.
+  const onAt = new Int32Array(nodeCount);
+  const onSlowChannels: number[] = [];
+  const onSlowStart: number[] = [];
+  const onSpans: number[] = [];
+
   const pipelines: NodeColourPipeline[] = [];
   const spans: number[] = [];
   const modelNodeStart = new Uint32Array(drawn.length + 1);
@@ -154,6 +168,8 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     if (span > maxSpan) maxSpan = span;
     pipelines.push(makeNodeColourPipeline(spec, curve, m.transparency, m.blackTransparency));
     spans.push(span);
+    const cpn = Math.max(1, m.channelsPerNode);
+    onSpans.push(cpn);
     modelNodeStart[mi] = node;
     modelStart[mi] = light;
 
@@ -183,6 +199,19 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
       for (let k = 1; contiguous && k < span; k++) {
         if (stored.storedOffset(abs + k) !== base + k) contiguous = false;
       }
+      const onBase = stored.storedOffset(abs);
+      let onRun = onBase >= 0;
+      for (let k = 1; onRun && k < cpn; k++) {
+        if (stored.storedOffset(abs + k) !== onBase + k) onRun = false;
+      }
+      if (onRun) {
+        onAt[node] = onBase;
+      } else {
+        onAt[node] = -1 - onSlowStart.length;
+        onSlowStart.push(onSlowChannels.length);
+        for (let k = 0; k < cpn; k++) onSlowChannels.push(stored.storedOffset(abs + k));
+      }
+
       if (contiguous) {
         srcOffset[node] = base;
       } else {
@@ -249,6 +278,40 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     }
   }
 
+  const onSlowTable = Int32Array.from(onSlowChannels);
+  const onSlowAt = Int32Array.from(onSlowStart);
+
+  function countOn(frame: Uint8Array): number {
+    let on = 0;
+    const len = frame.length;
+    for (let mi = 0; mi < onSpans.length; mi++) {
+      const cpn = onSpans[mi];
+      const end = modelNodeStart[mi + 1];
+      for (let n = modelNodeStart[mi]; n < end; n++) {
+        const at = onAt[n];
+        if (at >= 0) {
+          const stop = Math.min(at + cpn, len);
+          for (let o = at; o < stop; o++) {
+            if (frame[o] > 0) {
+              on++;
+              break;
+            }
+          }
+        } else {
+          const from = onSlowAt[-1 - at];
+          for (let k = 0; k < cpn; k++) {
+            const o = onSlowTable[from + k];
+            if (o >= 0 && o < len && frame[o] > 0) {
+              on++;
+              break;
+            }
+          }
+        }
+      }
+    }
+    return on;
+  }
+
   return {
     layout,
     pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart, outputRow, outputTable },
@@ -259,6 +322,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     partlyStored: models.filter((s) => s.unstoredChannels > 0 && s.unstoredChannels < s.channels),
     warnings,
     fillColours,
+    countOn,
   };
 }
 
