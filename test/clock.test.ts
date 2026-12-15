@@ -11,13 +11,19 @@ import {
   DRIFT_S,
   HANDOVER_END_S,
   HANDOVER_LEAD_S,
+  KEEP_AWAKE_IDLE_MS,
+  KEEP_AWAKE_LEVEL,
   SEGMENT_KEEP_S,
   SWAP_AHEAD_S,
   SongLine,
   TailClock,
   TimerClock,
+  browserPresence,
+  holdOutputAwake,
   sharedAudioContext,
+  songBus,
 } from '../src/web/audio.ts';
+import type { Presence } from '../src/web/audio.ts';
 import type { PcmSource } from '../src/web/wav.ts';
 
 const close = (a: number, b: number, eps = 1e-9): void => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -336,6 +342,9 @@ const node = (): FakeNode => ({
   },
 });
 
+// A ConstantSourceNode: how often it was started and stopped.
+type FakeConstant = FakeNode & { offset: FakeParam; started: number; stopped: number; start(): void; stop(): void };
+
 // An AudioParam's value: setValueAtTime steps, the newest at or before t wins.
 class FakeParam {
   value: number;
@@ -437,6 +446,18 @@ class FakeContext {
     const s = new FakeBufferSource(this);
     this.bufferSources.push(s);
     return s;
+  }
+  constants: FakeConstant[] = [];
+  createConstantSource(): FakeConstant {
+    const c = { ...node(), offset: new FakeParam(1), started: 0, stopped: 0, start(): void {}, stop(): void {} };
+    c.start = (): void => void c.started++;
+    c.stop = (): void => void c.stopped++;
+    this.constants.push(c);
+    return c;
+  }
+  // The keep-alive nodes sounding now.
+  awake(): FakeConstant[] {
+    return this.constants.filter((c) => c.started > 0 && c.stopped === 0);
   }
   // The element's own gain: what its source feeds.
   elementGain(): FakeParam {
@@ -860,6 +881,264 @@ test('AudioClock: dispose at 1x stops the buffer source and lets go of it', asyn
   clock.play();
   assert.equal(clock.playing, false);
   assert.equal(ctx.playingBuffers().length, 0);
+});
+
+// ------------------------------------------------------------------ keep-awake
+
+// The page as the keep-alive sees it (Presence): time, visibility, the
+// person's input and timers, all moved by the test.
+class FakePresence implements Presence {
+  ms = 0;
+  isHidden = false;
+  private inputs: (() => void)[] = [];
+  private shows: (() => void)[] = [];
+  private timers = new Map<number, { at: number; fn: () => void }>();
+  private nextTimer = 1;
+  now(): number {
+    return this.ms;
+  }
+  hidden(): boolean {
+    return this.isHidden;
+  }
+  listen(onInput: () => void, onVisibility: () => void): () => void {
+    this.inputs.push(onInput);
+    this.shows.push(onVisibility);
+    return (): void => {
+      this.inputs = this.inputs.filter((f) => f !== onInput);
+      this.shows = this.shows.filter((f) => f !== onVisibility);
+    };
+  }
+  setTimer(fn: () => void, ms: number): unknown {
+    const id = this.nextTimer++;
+    this.timers.set(id, { at: this.ms + ms, fn });
+    return id;
+  }
+  clearTimer(handle: unknown): void {
+    this.timers.delete(handle as number);
+  }
+  // Listeners and timers still registered: both 0 once every hold is let go.
+  get listening(): number {
+    return this.inputs.length + this.shows.length;
+  }
+  get pending(): number {
+    return this.timers.size;
+  }
+  // Moves the time on by ms, firing the timers due on the way.
+  advance(ms: number): void {
+    const end = this.ms + ms;
+    for (;;) {
+      let next: [number, { at: number; fn: () => void }] | undefined;
+      for (const e of this.timers) if (e[1].at <= end && (!next || e[1].at < next[1].at)) next = e;
+      if (!next) break;
+      this.timers.delete(next[0]);
+      this.ms = Math.max(this.ms, next[1].at);
+      next[1].fn();
+    }
+    this.ms = end;
+  }
+  input(): void {
+    for (const f of [...this.inputs]) f();
+  }
+  setHidden(hidden: boolean): void {
+    this.isHidden = hidden;
+    for (const f of [...this.shows]) f();
+  }
+}
+
+test('holdOutputAwake: one inaudible constant per context, into the speakers, until the last holder lets go', () => {
+  // Below -100 dBFS.
+  assert.ok(20 * Math.log10(KEEP_AWAKE_LEVEL) <= -100, `${KEEP_AWAKE_LEVEL}`);
+  const p = new FakePresence();
+  const ctx = new FakeContext();
+  const a = holdOutputAwake(ctx as unknown as AudioContext, p);
+  const b = holdOutputAwake(ctx as unknown as AudioContext, p);
+  assert.equal(ctx.constants.length, 1);
+  const k = ctx.constants[0];
+  assert.equal(k.offset.value, KEEP_AWAKE_LEVEL);
+  assert.equal(k.started, 1);
+  // Straight to the destination: the song bus (a recording, the sync check)
+  // never carries it.
+  assert.deepEqual(k.outputs, [ctx.destination]);
+  // One set of listeners for the context, however many hold it.
+  assert.equal(p.listening, 2);
+  a.release();
+  a.release(); // a second release of the same hold does nothing
+  a.touch(); // nor does a touch after it
+  assert.equal(k.stopped, 0);
+  assert.equal(k.connected, 1);
+  b.release();
+  assert.equal(k.stopped, 1);
+  assert.equal(k.connected, 0);
+  // The way out: no listener or timer is left behind.
+  assert.equal(p.listening, 0);
+  assert.equal(p.pending, 0);
+  // Held again: a new node (a stopped source cannot start again).
+  const c = holdOutputAwake(ctx as unknown as AudioContext, p);
+  assert.equal(ctx.awake().length, 1);
+  assert.notEqual(ctx.awake()[0], k);
+  c.release();
+  assert.equal(ctx.awake().length, 0);
+  // Another context has its own.
+  const other = new FakeContext();
+  const d = holdOutputAwake(ctx as unknown as AudioContext, p);
+  const e = holdOutputAwake(other as unknown as AudioContext, p);
+  assert.equal(ctx.awake().length, 1);
+  assert.equal(other.awake().length, 1);
+  d.release();
+  assert.equal(ctx.awake().length, 0);
+  assert.equal(other.awake().length, 1);
+  e.release();
+  assert.equal(other.awake().length, 0);
+  assert.equal(p.listening, 0);
+  assert.equal(p.pending, 0);
+});
+
+test('holdOutputAwake: stops after the idle limit or when the page is hidden, and the next input starts it again', () => {
+  const p = new FakePresence();
+  const ctx = new FakeContext();
+  const hold = holdOutputAwake(ctx as unknown as AudioContext, p);
+  assert.equal(ctx.awake().length, 1);
+  // Input while it runs keeps the same node and moves the limit on.
+  p.advance(KEEP_AWAKE_IDLE_MS - 1000);
+  p.input();
+  p.advance(KEEP_AWAKE_IDLE_MS - 1000);
+  assert.equal(ctx.constants.length, 1);
+  assert.equal(ctx.awake().length, 1);
+  // The limit passes with no input: it stops, and the Mac may sleep.
+  p.advance(1000);
+  assert.equal(ctx.awake().length, 0);
+  assert.equal(p.pending, 0);
+  p.advance(60 * 60 * 1000);
+  assert.equal(ctx.awake().length, 0);
+  // The next input starts a new one.
+  p.input();
+  assert.equal(ctx.awake().length, 1);
+  assert.equal(ctx.constants.length, 2);
+  // Hidden: it stops at once, with no timer left running.
+  p.setHidden(true);
+  assert.equal(ctx.awake().length, 0);
+  assert.equal(p.pending, 0);
+  // Shown again within the limit: it runs again.
+  p.advance(5000);
+  p.setHidden(false);
+  assert.equal(ctx.awake().length, 1);
+  // Hidden past the limit, then shown: it waits for input.
+  p.setHidden(true);
+  p.advance(KEEP_AWAKE_IDLE_MS);
+  p.setHidden(false);
+  assert.equal(ctx.awake().length, 0);
+  // touch() (play, pause, a frame step) counts as input.
+  hold.touch();
+  assert.equal(ctx.awake().length, 1);
+  // Let go while it runs, then while it is stopped: nothing left either way.
+  hold.release();
+  assert.equal(ctx.awake().length, 0);
+  assert.equal(p.listening + p.pending, 0);
+  const again = holdOutputAwake(ctx as unknown as AudioContext, p);
+  p.advance(KEEP_AWAKE_IDLE_MS);
+  assert.equal(ctx.awake().length, 0);
+  again.release();
+  assert.equal(p.listening + p.pending, 0);
+  assert.equal(ctx.awake().length, 0);
+});
+
+test('holdOutputAwake: with no presence (outside Chromium) it holds nothing', () => {
+  const ctx = new FakeContext();
+  const hold = holdOutputAwake(ctx as unknown as AudioContext, null);
+  hold.touch();
+  hold.release();
+  assert.equal(ctx.constants.length, 0);
+  // Node has no page: no presence by default.
+  assert.equal(browserPresence(), null);
+});
+
+test('AudioClock: holds the output awake from its first load until dispose, through pauses, speeds and reloads', async () => {
+  // A context of its own: clocks other tests left loaded hold the old one.
+  (sharedAudioContext() as unknown as FakeContext).state = 'closed';
+  const ctx = sharedAudioContext() as unknown as FakeContext;
+  assert.equal(ctx.constants.length, 0);
+  const presence = new FakePresence();
+  const one = new AudioClock({ media: () => new FakeMedia() as unknown as HTMLAudioElement, now: () => ctx.perfMs, presence });
+  const loading = one.load(new Blob([new Uint8Array(16)]));
+  // Taken before the decode, so the output wakes while the song decodes.
+  assert.equal(ctx.awake().length, 1);
+  await loading;
+  const k = ctx.awake()[0];
+  assert.deepEqual(k.outputs, [ctx.destination]);
+  assert.notEqual(k.outputs[0], songBus(ctx as unknown as AudioContext));
+  // Play, pause, another speed and a reload: the same node throughout.
+  one.play();
+  ctx.currentTime += 1;
+  ctx.perfMs += 1000;
+  one.pause();
+  await one.load(new Blob([new Uint8Array(16)]));
+  one.setRate(2);
+  one.play();
+  one.pause();
+  assert.deepEqual(ctx.awake(), [k]);
+  assert.equal(ctx.constants.length, 1);
+  // A second clock (the next sequence, loaded before the first is closed)
+  // shares it; closing the first leaves it to the second.
+  const two = new AudioClock({ media: () => new FakeMedia() as unknown as HTMLAudioElement, now: () => ctx.perfMs, presence });
+  await two.load(new Blob([new Uint8Array(16)]));
+  assert.equal(ctx.constants.length, 1);
+  one.dispose();
+  one.dispose();
+  assert.deepEqual(ctx.awake(), [k]);
+  two.dispose();
+  assert.equal(ctx.awake().length, 0);
+  assert.equal(k.connected, 0);
+  assert.equal(presence.listening + presence.pending, 0);
+  // A load overtaken by a later one, then dispose: nothing left held.
+  const three = new AudioClock({ media: () => new FakeMedia() as unknown as HTMLAudioElement, now: () => ctx.perfMs, presence });
+  const first = three.load(new Blob([new Uint8Array(16)]));
+  const second = three.load(new Blob([new Uint8Array(16)]));
+  three.dispose();
+  await first;
+  await second;
+  assert.equal(ctx.awake().length, 0);
+  // A disposed clock's load holds nothing.
+  await three.load(new Blob([new Uint8Array(16)]));
+  assert.equal(ctx.awake().length, 0);
+  assert.equal(ctx.constants.length, 2);
+  assert.equal(presence.listening + presence.pending, 0);
+});
+
+test('AudioClock: the idle limit runs from the last play, pause or frame step, and play wakes the output', async () => {
+  (sharedAudioContext() as unknown as FakeContext).state = 'closed';
+  const ctx = sharedAudioContext() as unknown as FakeContext;
+  const presence = new FakePresence();
+  const clock = new AudioClock({ media: () => new FakeMedia() as unknown as HTMLAudioElement, now: () => ctx.perfMs, presence });
+  await clock.load(new Blob([new Uint8Array(16)]));
+  assert.equal(ctx.awake().length, 1);
+  // A hands-off play longer than the limit: the song sounds, the constant
+  // may stop, and the pause after starts it again with a full limit.
+  clock.play();
+  presence.advance(KEEP_AWAKE_IDLE_MS + 1000);
+  assert.equal(ctx.awake().length, 0);
+  clock.pause();
+  assert.equal(ctx.awake().length, 1);
+  presence.advance(KEEP_AWAKE_IDLE_MS - 1);
+  assert.equal(ctx.awake().length, 1);
+  presence.advance(1);
+  assert.equal(ctx.awake().length, 0);
+  // Play from the keyboard or a remote with no pointer input: play itself
+  // wakes the output.
+  clock.play();
+  assert.equal(ctx.awake().length, 1);
+  clock.pause();
+  clock.dispose();
+  assert.equal(ctx.awake().length, 0);
+  assert.equal(presence.listening + presence.pending, 0);
+  // No presence (Safari, Firefox): the clock holds nothing.
+  (sharedAudioContext() as unknown as FakeContext).state = 'closed';
+  const plain = sharedAudioContext() as unknown as FakeContext;
+  const bare = new AudioClock({ media: () => new FakeMedia() as unknown as HTMLAudioElement, now: () => plain.perfMs, presence: null });
+  await bare.load(new Blob([new Uint8Array(16)]));
+  bare.play();
+  bare.pause();
+  bare.dispose();
+  assert.equal(plain.constants.length, 0);
 });
 
 // ------------------------------------------------------------------ AudioClock at 1x

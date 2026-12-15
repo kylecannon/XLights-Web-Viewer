@@ -58,7 +58,9 @@
 //
 // The page has one AudioContext for its lifetime (sharedAudioContext); each
 // AudioClock adds its sources and a gain node to it and removes them in
-// dispose().
+// dispose(). From its first load until dispose() it also holds the output
+// awake (holdOutputAwake) while the person is at the page, so a Play after a
+// pause is heard at once.
 //
 // Every AudioClock's gain feeds one song bus (songBus), and the bus feeds the
 // speakers. A recording taps the bus (openSongTap), not a clock's own nodes, so
@@ -131,6 +133,172 @@ export function songBus(ctx: AudioContext): GainNode {
     sharedBus.connect(ctx.destination);
   }
   return sharedBus;
+}
+
+// The output is kept awake while a song is loaded and the person is at the
+// page. Chromium moves a context whose output has been exactly zero for 30 s
+// onto a timer-driven stand-in sink (SilentSinkSuspender): currentTime runs
+// on, the real device stops, and the operating system lets go of the output.
+// The first sound after that wakes the device from cold. On built-in speakers
+// that costs about 40 ms; on Bluetooth earbuds the OS routes them again and
+// the start of the song (2.3 s in one measured case) is lost while the time,
+// and so the lights, run on as if heard. No page API shows the route settling, so the clock
+// cannot wait for it.
+//
+// A constant of KEEP_AWAKE_LEVEL into the speakers keeps the output from ever
+// being exactly zero, so the device never stops. It is -120 dBFS of DC: below
+// a 16-bit output's smallest step, with no frequency to hum at, and its start
+// and stop are steps of the same size, too small to click. It goes straight to
+// the destination, not the song bus, so a recording or the sync check never
+// hears it.
+//
+// The cost: while the output runs, macOS's audio server holds an assertion
+// that stops the Mac idle-sleeping, and earbuds on the output stay in use. So
+// the constant runs only while the page is shown and the person has used it
+// (pointer, key, wheel, focus, play, pause, a frame step) within
+// KEEP_AWAKE_IDLE_MS. Past that, or once the page is hidden, it stops, and 30 s
+// later Chromium stops the device as it did before. The next input on the page
+// starts it again; a Play that soon after finds a cold device again.
+//
+// Only in Chromium, the browser with the stand-in sink (browserPresence). In
+// WebKit any non-zero output marks the page as playing audio.
+export const KEEP_AWAKE_LEVEL = 1e-6;
+// Ten minutes: twice the longest idle measured (300 s), and a Mac set to sleep
+// after 10 min idle still sleeps 30 s past its time.
+export const KEEP_AWAKE_IDLE_MS = 10 * 60 * 1000;
+
+// What the keep-alive watches. browserPresence() is the page's; tests pass
+// their own.
+export interface Presence {
+  now(): number; // ms
+  hidden(): boolean;
+  // Calls onInput on the person's input and onVisibility when the page is
+  // shown or hidden, until the returned function is called.
+  listen(onInput: () => void, onVisibility: () => void): () => void;
+  setTimer(fn: () => void, ms: number): unknown;
+  clearTimer(handle: unknown): void;
+}
+
+const INPUT_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'focus'] as const;
+
+// The page's presence, or null where the keep-alive is not wanted: outside a
+// page, and in browsers other than Chromium (iOS Chrome is WebKit and says
+// CriOS).
+export function browserPresence(): Presence | null {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return null;
+  if (!/\bChrom(e|ium)\//.test(navigator.userAgent)) return null;
+  return {
+    now: (): number => performance.now(),
+    hidden: (): boolean => document.visibilityState === 'hidden',
+    listen(onInput, onVisibility): () => void {
+      for (const type of INPUT_EVENTS) window.addEventListener(type, onInput, { capture: true, passive: true });
+      document.addEventListener('visibilitychange', onVisibility);
+      return (): void => {
+        for (const type of INPUT_EVENTS) window.removeEventListener(type, onInput, { capture: true });
+        document.removeEventListener('visibilitychange', onVisibility);
+      };
+    },
+    setTimer: (fn, ms): unknown => setTimeout(fn, ms),
+    clearTimer: (handle): void => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  };
+}
+
+// A hold on the output: touch() counts as the person's activity; release()
+// lets go (more calls do nothing).
+export interface AwakeHold {
+  touch(): void;
+  release(): void;
+}
+
+interface Awake {
+  ctx: BaseAudioContext;
+  presence: Presence;
+  holders: number;
+  node: ConstantSourceNode | null; // the constant, while it runs
+  lastActive: number; // presence.now() at the last activity
+  timer: unknown; // when the idle limit runs out, while the node runs
+  unlisten: () => void;
+}
+
+const awakeOn = new WeakMap<BaseAudioContext, Awake>();
+
+// Starts or stops the constant to match the page, and times the idle limit.
+function settleAwake(a: Awake): void {
+  const p = a.presence;
+  if (a.timer !== undefined) p.clearTimer(a.timer);
+  a.timer = undefined;
+  const left = a.lastActive + KEEP_AWAKE_IDLE_MS - p.now();
+  if (a.holders > 0 && !p.hidden() && left > 0) {
+    if (!a.node) {
+      const node = a.ctx.createConstantSource();
+      node.offset.value = KEEP_AWAKE_LEVEL;
+      node.connect(a.ctx.destination);
+      node.start();
+      a.node = node;
+    }
+    a.timer = p.setTimer(() => {
+      a.timer = undefined;
+      settleAwake(a);
+    }, left);
+    return;
+  }
+  if (a.node) {
+    a.node.stop();
+    a.node.disconnect();
+    a.node = null;
+  }
+}
+
+// Activity: a timestamp while the constant runs (pointermove fires often),
+// a start when it does not.
+function wakeAwake(a: Awake): void {
+  a.lastActive = a.presence.now();
+  if (!a.node) settleAwake(a);
+}
+
+const NO_HOLD: AwakeHold = { touch(): void {}, release(): void {} };
+
+// Holds the output awake on ctx (above) until released. One constant and one
+// set of listeners per context, made by its first holder, whose presence the
+// later ones share, and removed when its last lets go. Taking a hold counts as
+// activity. With no presence it holds nothing.
+export function holdOutputAwake(ctx: BaseAudioContext, presence: Presence | null = browserPresence()): AwakeHold {
+  if (!presence) return NO_HOLD;
+  let held = awakeOn.get(ctx);
+  if (!held) {
+    const a: Awake = {
+      ctx,
+      presence,
+      holders: 0,
+      node: null,
+      lastActive: presence.now(),
+      timer: undefined,
+      unlisten: (): void => {},
+    };
+    a.unlisten = presence.listen(
+      () => wakeAwake(a),
+      () => settleAwake(a),
+    );
+    awakeOn.set(ctx, a);
+    held = a;
+  }
+  const mine = held;
+  mine.holders++;
+  wakeAwake(mine);
+  let open = true;
+  return {
+    touch(): void {
+      if (open) wakeAwake(mine);
+    },
+    release(): void {
+      if (!open) return;
+      open = false;
+      if (--mine.holders > 0) return;
+      settleAwake(mine);
+      mine.unlisten();
+      awakeOn.delete(ctx);
+    },
+  };
 }
 
 // Seconds between the context rendering a sample and the speakers playing it,
@@ -432,6 +600,7 @@ export interface AudioClockOptions {
   media?: () => HTMLAudioElement; // a new element for the song
   now?: () => number; // performance.now()
   wavSliceFrames?: number; // WAV_SLICE_FRAMES
+  presence?: Presence | null; // browserPresence(); null holds no keep-alive
 }
 
 function keepPitch(el: HTMLMediaElement): void {
@@ -481,6 +650,11 @@ export class AudioClock implements Clock {
   private lastReported = 0; // keeps time monotonic within one play run
   private generation = 0; // a play() refusal from an earlier run is ignored
   private disposed = false;
+  // The output held awake (holdOutputAwake): held from the first load until
+  // dispose, so a reload keeps the output running; play, pause, the song's
+  // end and a frame step count as activity.
+  private readonly presence: Presence | null;
+  private awake: AwakeHold | null = null;
   // Last usable getOutputTimestamp() reading and when it was taken.
   private tsContext = 0;
   private tsPerf = 0;
@@ -543,6 +717,7 @@ export class AudioClock implements Clock {
     this.makeMedia = options.media ?? ((): HTMLAudioElement => new Audio());
     this.now = options.now ?? ((): number => performance.now());
     this.sliceFrames = options.wavSliceFrames ?? WAV_SLICE_FRAMES;
+    this.presence = options.presence === undefined ? browserPresence() : options.presence;
   }
 
   private context(): AudioContext {
@@ -558,6 +733,9 @@ export class AudioClock implements Clock {
     this.lastReported = 0;
     const token = ++this.loads;
     const ctx = this.context();
+    // Before the decode, so the output has woken (and earbuds have routed) by
+    // the time the song can play.
+    if (!this.disposed && !this.awake) this.awake = holdOutputAwake(ctx, this.presence);
     const decoded = await ctx.decodeAudioData(await file.arrayBuffer());
     if (this.disposed || token !== this.loads) return;
     this.buffer = decoded;
@@ -641,6 +819,7 @@ export class AudioClock implements Clock {
   // (frame-step.ts); the clock itself does not move.
   playFrame(frame: number, stepMs: number): Promise<void> {
     if (!this.frameSound || this.disposed) return Promise.resolve();
+    this.awake?.touch();
     return this.frameSound.play(frame, stepMs);
   }
 
@@ -648,6 +827,7 @@ export class AudioClock implements Clock {
   // browser refuses pauses the clock again.
   play(): void {
     if (this.isPlaying || !this.buffer || this.disposed) return;
+    this.awake?.touch();
     const ctx = this.context();
     if (ctx.state !== 'running') void ctx.resume();
     // A resumed context maps to performance time differently: read it again.
@@ -690,6 +870,8 @@ export class AudioClock implements Clock {
     this.waiting = false;
     this.disposed = true;
     this.release();
+    this.awake?.release();
+    this.awake = null;
   }
 
   pause(): void {
@@ -900,6 +1082,9 @@ export class AudioClock implements Clock {
 
   // The run is over (pause, or the end): both sources stop.
   private stopSources(): void {
+    // The idle limit runs from the end of a run, so a song played through
+    // hands-off leaves the output awake after it.
+    if (this.isPlaying) this.awake?.touch();
     this.isPlaying = false;
     this.endedAt = Number.NaN;
     this.quietElement();
