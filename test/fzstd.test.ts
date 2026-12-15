@@ -51,9 +51,57 @@ test('declaredContentSize reads every frame-header size width', () => {
   assert.equal(declaredContentSize(hDict), 10_000);
 });
 
-test('one frame of exactly the raw size decodes through the exact-size buffer', () => {
+test('one frame of exactly the raw size decodes to it', () => {
   same(decodeZstdBlock(ZA, A.length), A, 'decodeZstdBlock');
   same(decompress(ZA, new Uint8Array(A.length)), A, 'fzstd with buffer');
+});
+
+// decodeZstdBlock as it was before it stopped handing fzstd an output buffer:
+// the frames it decodes must not change.
+function decodeZstdBlockBefore(compressed: Uint8Array, rawSize: number): Uint8Array {
+  if (rawSize === 0) return new Uint8Array(0);
+  const fit = (d: Uint8Array): Uint8Array => {
+    if (d.length === rawSize) return d;
+    if (d.length > rawSize) return d.subarray(0, rawSize);
+    const o = new Uint8Array(rawSize);
+    o.set(d);
+    return o;
+  };
+  if (declaredContentSize(compressed) === rawSize) {
+    try {
+      const out = new Uint8Array(rawSize);
+      const got = decompress(compressed, out);
+      if (got === out) return out;
+    } catch {
+      // more than one frame
+    }
+  }
+  return fit(decompress(compressed));
+}
+
+test('declared-size, undeclared-size and multi-frame blocks decode byte for byte as before', () => {
+  const C = sample(3 * 1024 * 1024, 3); // the size of a 500k-light block
+  const ZC = zlib.zstdCompressSync(C);
+  const ZC_NO_SIZE = zlib.zstdCompressSync(C, { params: { [zlib.constants.ZSTD_c_contentSizeFlag]: 0 } });
+  assert.equal(declaredContentSize(ZC), C.length, 'declares its size');
+  assert.equal(declaredContentSize(ZC_NO_SIZE), undefined, 'does not');
+  const shapes: [string, Uint8Array, number][] = [
+    ['declared size, exact', ZC, C.length],
+    ['declared size, exact, small', ZA, A.length],
+    ['declared size, raw size shorter', ZC, C.length - 999],
+    ['declared size, raw size longer', ZC, C.length + 999],
+    ['undeclared size, exact', ZC_NO_SIZE, C.length],
+    ['undeclared size, raw size shorter', ZA_NO_SIZE, A.length - 1],
+    ['undeclared size, raw size longer', ZA_NO_SIZE, A.length + 5],
+    ['two frames, exact', Buffer.concat([ZA, ZB]), A.length + B.length],
+    ['two frames, first declares the raw size', Buffer.concat([ZA, ZB]), A.length],
+    ['two frames, ends inside the second', Buffer.concat([ZA, ZB]), A.length + 1000],
+    ['two frames, one undeclared', Buffer.concat([ZA_NO_SIZE, ZB]), A.length + B.length],
+    ['three frames', Buffer.concat([ZB, ZA, ZB]), 2 * B.length + A.length],
+  ];
+  for (const [name, comp, raw] of shapes) {
+    same(decodeZstdBlock(comp, raw), decodeZstdBlockBefore(comp, raw), name);
+  }
 });
 
 test('every block shape decodes the same as nodeDecoder', async () => {

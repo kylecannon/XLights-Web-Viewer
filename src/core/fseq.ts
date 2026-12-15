@@ -30,9 +30,26 @@ export interface FseqInfo {
   embedded: { code: string; offset: number; length: number }[];
 }
 
+// Asked once a compressed block's bytes are read and before they are decoded:
+// false when the caller no longer needs the frame. Decoding is the costly part
+// of a read (a 3 MB block takes ~12 ms on the page's main thread), so a read a
+// seek has left behind is dropped there.
+export type KeepRead = () => boolean;
+
+// The rejection of a read abandoned before its decode: every reader waiting on
+// that block answered false to its KeepRead. It is not a read failure.
+export class ReadAbandoned extends Error {
+  constructor(frame: number) {
+    super(`read of frame ${frame} abandoned before decoding`);
+    this.name = 'ReadAbandoned';
+  }
+}
+
 export interface FseqFile {
   info: FseqInfo;
-  readFrame(n: number): Promise<Uint8Array>;
+  // keep: see KeepRead. Without it the read always completes. Uncompressed
+  // sequences have nothing to decode and never ask.
+  readFrame(n: number, keep?: KeepRead): Promise<Uint8Array>;
   storedOffset(absChannel: number): number; // index into a frame, -1 when not stored
   readEmbedded(code: string): Promise<Uint8Array | undefined>; // raw (still compressed) ED blob bytes
 }
@@ -43,7 +60,19 @@ export interface OpenFseqOptions {
   cacheBytes?: number;
 }
 
-const DEFAULT_CACHE_BYTES = 64 * 1024 * 1024;
+// The default bound holds CACHE_SECONDS of frames, and never less than
+// CACHE_MIN_BYTES or more than CACHE_MAX_BYTES. A back seek of half a second
+// goes to a block decoded before the read-ahead from two seek points (24
+// frames each) touched about 45 more frames, so a bound in bytes alone (64 MB is
+// 1.05 s at 1.5 M channels) evicts it and the seek decodes it again.
+const CACHE_MIN_BYTES = 64 * 1024 * 1024;
+const CACHE_MAX_BYTES = 256 * 1024 * 1024;
+const CACHE_SECONDS = 2;
+
+export function defaultCacheBytes(channelCount: number, stepMs: number): number {
+  const frames = Math.ceil((CACHE_SECONDS * 1000) / (stepMs || 50));
+  return Math.min(CACHE_MAX_BYTES, Math.max(CACHE_MIN_BYTES, frames * channelCount));
+}
 
 const V1FSEQ_MAJOR_VERSION = 1;
 const V2FSEQ_MAJOR_VERSION = 2;
@@ -413,7 +442,7 @@ export async function openFseq(
   }
 
   const storedIndex = buildStoredIndex(sparse, channelCount);
-  const cacheBytes = options.cacheBytes ?? DEFAULT_CACHE_BYTES;
+  const cacheBytes = options.cacheBytes ?? defaultCacheBytes(channelCount, stepMs);
   const cache = new BlockCache(cacheBytes);
 
   // port of src-core/render/FSEQFile.cpp:1045 V2CompressedHandler::findBlockForFrame
@@ -433,7 +462,7 @@ export async function openFseq(
     return frameOffsets[block + 1].offset - frameOffsets[block].offset;
   }
 
-  async function decodeBlock(block: number, rawSize: number): Promise<Uint8Array> {
+  async function decodeBlock(block: number, rawSize: number, frame: number, wanted: KeepRead): Promise<Uint8Array> {
     const len = blockLength(block);
     if (rawSize === 0) {
       return new Uint8Array(0);
@@ -442,6 +471,9 @@ export async function openFseq(
       return new Uint8Array(rawSize);
     }
     const compressed = await readFully(src, frameOffsets[block].offset, len);
+    if (!wanted()) {
+      throw new ReadAbandoned(frame);
+    }
     const decoded = await decoder(compressed, rawSize, compression as 'zstd' | 'zlib');
     return fitToSize(decoded, rawSize);
   }
@@ -450,7 +482,7 @@ export async function openFseq(
   // and FSEQFile.cpp:1873 V2ZLIBCompressionHandler::getFrame (streaming path):
   // the block's exact decoded size is frames-in-block x stored channel count,
   // and a frame the block table puts outside its block reads as black.
-  async function readCompressedFrame(frame: number): Promise<Uint8Array> {
+  async function readCompressedFrame(frame: number, keep: KeepRead | undefined): Promise<Uint8Array> {
     const block = findBlockForFrame(frame);
     const blockStart = frameOffsets[block].firstFrame;
     const blockEnd = Math.min(frameOffsets[block + 1].firstFrame, frameCount);
@@ -461,7 +493,17 @@ export async function openFseq(
     if (frame < blockStart || frameEnd > capacity) {
       return out;
     }
-    const data = await cache.get(block, () => decodeBlock(block, capacity));
+    let data: Uint8Array;
+    try {
+      data = await cache.get(block, (wanted) => decodeBlock(block, capacity, frame, wanted), keep);
+    } catch (err) {
+      // A reader with no keep joined the block in the moment between its
+      // abandon and the cache dropping it: read it again, as it asked.
+      if (err instanceof ReadAbandoned && !keep) {
+        return readCompressedFrame(frame, keep);
+      }
+      throw err;
+    }
     const fidx = (frame - blockStart) * channelCount;
     out.set(data.subarray(fidx, fidx + channelCount));
     return out;
@@ -474,14 +516,14 @@ export async function openFseq(
     return readFully(src, chanDataOffset + channelCount * frame, channelCount);
   }
 
-  async function readFrame(n: number): Promise<Uint8Array> {
+  async function readFrame(n: number, keep?: KeepRead): Promise<Uint8Array> {
     if (!Number.isInteger(n) || n < 0 || n >= frameCount) {
       throw new RangeError(`frame ${n} is outside 0..${frameCount - 1}`);
     }
     if (compression === 'none') {
       return readUncompressedFrame(n);
     }
-    return readCompressedFrame(n);
+    return readCompressedFrame(n, keep);
   }
 
   function storedOffset(absChannel: number): number {
@@ -545,28 +587,62 @@ function fitToSize(decoded: Uint8Array, rawSize: number): Uint8Array {
   return out;
 }
 
+interface CachedBlock {
+  size: number;
+  data: Promise<Uint8Array>;
+  // While the block loads: the KeepRead of every reader waiting on it, and
+  // whether one of them came without one (always kept). Cleared once it settles.
+  loading: boolean;
+  keeps: KeepRead[];
+  always: boolean;
+  // Abandoned: in the map until its rejection lands, but no longer served.
+  dead: boolean;
+}
+
 // Decoded blocks, least recently used first out, bounded by total bytes.
-// A decode that fails is not kept, so the next read tries again.
+// A decode that fails or is abandoned is not kept, so the next read tries again.
+// Readers of one block share its load, and it is abandoned only when every one
+// of them says it no longer needs it.
 class BlockCache {
   limit: number;
   bytes = 0;
-  entries = new Map<number, { size: number; data: Promise<Uint8Array> }>();
+  entries = new Map<number, CachedBlock>();
 
   constructor(limit: number) {
     this.limit = limit;
   }
 
-  get(block: number, load: () => Promise<Uint8Array>): Promise<Uint8Array> {
+  get(block: number, load: (wanted: KeepRead) => Promise<Uint8Array>, keep?: KeepRead): Promise<Uint8Array> {
     const hit = this.entries.get(block);
-    if (hit) {
+    if (hit && !hit.dead) {
+      if (hit.loading) {
+        if (keep) {
+          hit.keeps.push(keep);
+        } else {
+          hit.always = true;
+        }
+      }
       this.entries.delete(block);
       this.entries.set(block, hit);
       return hit.data;
     }
-    const entry = { size: 0, data: load() };
+    const entry: CachedBlock = { size: 0, data: Promise.resolve(new Uint8Array(0)), loading: true, keeps: keep ? [keep] : [], always: !keep, dead: false };
+    const wanted = (): boolean => {
+      if (entry.always || entry.keeps.some((k) => k())) {
+        return true;
+      }
+      entry.dead = true;
+      return false;
+    };
+    entry.data = load(wanted);
     this.entries.set(block, entry);
+    const settled = (): void => {
+      entry.loading = false;
+      entry.keeps = [];
+    };
     entry.data.then(
       (d) => {
+        settled();
         if (this.entries.get(block) !== entry) {
           return;
         }
@@ -575,6 +651,7 @@ class BlockCache {
         this.evict(block);
       },
       () => {
+        settled();
         if (this.entries.get(block) === entry) {
           this.entries.delete(block);
         }

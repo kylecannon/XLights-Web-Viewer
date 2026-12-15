@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { openFseq, browserDecoder, browserFileAccess } from '../src/core/fseq.ts';
+import { openFseq, browserDecoder, browserFileAccess, defaultCacheBytes, ReadAbandoned } from '../src/core/fseq.ts';
 import type { BlockDecoder, FseqFile, SparseRange } from '../src/core/fseq.ts';
 import { nodeDecoder, decompressEmbedded } from '../src/node/decoder.ts';
 import { openFileAccess } from '../src/node/file.ts';
@@ -313,6 +313,82 @@ test('decoded blocks are cached by bytes, and a block over the budget is still s
   const f4 = await openFseq(memoryAccess(built.bytes), conc.decoder);
   await Promise.all([20, 21, 22, 23].map((i) => f4.readFrame(i)));
   assert.equal(conc.calls.length, 1);
+});
+
+test('the default block budget holds 2 s of frames, within 64 MB to 256 MB', () => {
+  const MB = 1024 * 1024;
+  assert.equal(defaultCacheBytes(10_000, 25), 64 * MB, 'a small show: the 64 MB floor');
+  // The 500k fake show: 1,512,700 channels a frame, 80 frames in 2 s.
+  assert.equal(defaultCacheBytes(1_512_700, 25), 80 * 1_512_700);
+  assert.equal(defaultCacheBytes(1_512_700, 50), 64 * MB, '40 frames of it fit under the floor');
+  assert.equal(defaultCacheBytes(4_000_000, 25), 256 * MB, 'the ceiling');
+  assert.equal(defaultCacheBytes(1_000_000, 0), 64 * MB, 'no step time reads as 50 ms');
+});
+
+test('a read its keep gives up on is abandoned after its bytes are read and before its block is decoded', async () => {
+  const cc = 100;
+  const frames = makeFrames(40, cc, 5);
+  const built = buildV2({ minor: 2, channelCount: cc, frames, compression: 'zstd', blockFrames: [10, 10, 10, 10] });
+  const s = spy(nodeDecoder);
+  const acc = memoryAccess(built.bytes);
+  const f = await openFseq(acc, s.decoder);
+  const readsBefore = acc.reads.length;
+  let asked = 0;
+  await assert.rejects(
+    f.readFrame(15, () => {
+      asked++;
+      assert.equal(acc.reads.length, readsBefore + 1, 'asked once the block is read');
+      return false;
+    }),
+    ReadAbandoned,
+  );
+  assert.equal(asked, 1);
+  assert.equal(s.calls.length, 0, 'never decoded');
+  // Not cached as failed: the next read decodes it.
+  same(await f.readFrame(15), frames[15]);
+  assert.equal(s.calls.length, 1);
+  // Kept: decoded as usual, and a cached block is not asked again.
+  same(await f.readFrame(25, () => true), frames[25]);
+  asked = 0;
+  same(
+    await f.readFrame(26, () => {
+      asked++;
+      return false;
+    }),
+    frames[26],
+  );
+  assert.equal(asked, 0, 'a cached block has nothing to decode');
+  assert.equal(s.calls.length, 2);
+});
+
+test('a block two reads share is abandoned only when neither needs it', async () => {
+  const cc = 50;
+  const frames = makeFrames(20, cc, 9);
+  const built = buildV2({ minor: 2, channelCount: cc, frames, compression: 'zstd', blockFrames: [10, 10] });
+  const s = spy(nodeDecoder);
+  const f = await openFseq(memoryAccess(built.bytes), s.decoder);
+  // One stale, one live: decoded once, and both get their frame.
+  const [a, b] = await Promise.all([f.readFrame(12, () => false), f.readFrame(13, () => true)]);
+  same(a, frames[12]);
+  same(b, frames[13]);
+  assert.equal(s.calls.length, 1);
+  // One stale, one with no keep (always kept).
+  const f2 = await openFseq(memoryAccess(built.bytes), s.decoder);
+  const [c, d] = await Promise.all([f2.readFrame(2, () => false), f2.readFrame(3)]);
+  same(c, frames[2]);
+  same(d, frames[3]);
+  // Both stale: neither decoded.
+  const f3 = await openFseq(memoryAccess(built.bytes), s.decoder);
+  const calls = s.calls.length;
+  const both = await Promise.allSettled([f3.readFrame(2, () => false), f3.readFrame(3, () => false)]);
+  assert.ok(both.every((r) => r.status === 'rejected' && r.reason instanceof ReadAbandoned));
+  assert.equal(s.calls.length, calls);
+});
+
+test('an uncompressed sequence never asks keep: there is nothing to decode', async () => {
+  const frames = makeFrames(4, 6);
+  const f = await openFseq(memoryAccess(buildV2({ channelCount: 6, frames }).bytes), nodeDecoder);
+  same(await f.readFrame(2, () => false), frames[2]);
 });
 
 test('a decoder that fails is not cached and the error reaches the caller', async () => {

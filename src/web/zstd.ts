@@ -44,23 +44,15 @@ function fitToSize(decoded: Uint8Array, rawSize: number): Uint8Array {
 // (port of src-core/render/FSEQFile.cpp:1283 bulkWorker: frames decode in turn
 // until rawSize bytes are out; a short block is zero-padded).
 //
-// fzstd 0.1.1 decodes straight into a caller's buffer only when that buffer is
-// exactly the size of a single frame: a second concatenated frame or a frame
-// larger than the buffer makes it throw, and a frame with no declared size
-// cannot be checked to fit. So the exact-size buffer is used only when the first frame says
-// it holds rawSize bytes, and anything else (or a throw there) is decoded with
-// fzstd sizing the output itself, then cut or padded to rawSize.
+// fzstd is never handed an output buffer. Its frame-header reader (rzfh in
+// fzstd 0.1.1) compares that argument with the number 1, and a Uint8Array
+// compared with a number is turned into a string of every byte first: a
+// 2.9 MB block took 46 ms that way and 12 ms without (Node 26, fzstd 0.1.1).
+// Without a buffer, a frame that declares its size
+// (as current xLights writes them) is decoded straight into an array of that
+// size, which is returned as it is when it is the only frame.
 export function decodeZstdBlock(compressed: Uint8Array, rawSize: number): Uint8Array {
   if (rawSize === 0) return new Uint8Array(0);
-  if (declaredContentSize(compressed) === rawSize) {
-    try {
-      const out = new Uint8Array(rawSize);
-      const got = decompress(compressed, out);
-      if (got === out) return out;
-    } catch {
-      // more than one frame in the block: decode below without a buffer
-    }
-  }
   return fitToSize(decompress(compressed), rawSize);
 }
 

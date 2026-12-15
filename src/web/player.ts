@@ -84,6 +84,12 @@ const TIME_NOTIFY_MS = 100;
 // How often the screen meter is read (frame-rate.ts).
 const METER_MS = 250;
 
+// For this long after a seek, a frame near the wanted one may be shown even
+// while playing and even when it is after the clock's (see tick): a drag on
+// the timeline seeks on every animation frame without pausing, and backwards
+// every frame near it is after the clock.
+const SEEK_SHOW_ANY_MS = 500;
+
 // The look a player starts in.
 const DEFAULT_LOOK: Look = 'cinematic';
 
@@ -256,6 +262,7 @@ export class Player {
   private liveTime = 0;
   private liveFrame = -1;
   private liveWant = 0;
+  private seekedAt = -Infinity; // performance.now() of the last seek
   private renders = 0;
   // Whether the screen keeps up with the sequence (frame-rate.ts): counters
   // bumped every frame, read every METER_MS; state.screenRate only changes
@@ -749,6 +756,7 @@ export class Player {
   seek(seconds: number): void {
     if (!this.clock) return;
     this.clock.seek(seconds);
+    this.seekedAt = performance.now();
     this.liveTime = this.clock.time;
     this.notifyNow = true;
     this.playbackChanged();
@@ -1203,12 +1211,29 @@ export class Player {
     if (clock && show && fseq && frames) {
       const t = clock.time;
       const want = frameAt(t, fseq.info.stepMs, fseq.info.frameCount);
-      const data = this.framesHeld ? frames.peek(want) : frames.get(want);
+      let data = this.framesHeld ? frames.peek(want) : frames.get(want);
+      let shown = want;
+      if (!data && want !== this.liveFrame) {
+        // The wanted frame is still being read (a seek, a scrub, or playback
+        // the reads have fallen behind), so the screen can briefly show a
+        // frame near it rather than the one the clock is on: the nearest frame
+        // read so far, when it is nearer than the one on screen. While playing
+        // only a frame at or before the clock's counts, so the picture never
+        // runs ahead of the song or steps back once the wanted frame lands;
+        // except just after a seek, when a drag moving back has only frames
+        // after the clock's near it (SEEK_SHOW_ANY_MS).
+        const notAfter = clock.playing && now - this.seekedAt > SEEK_SHOW_ANY_MS;
+        const near = frames.nearest(want, notAfter);
+        if (near && (this.liveFrame < 0 || Math.abs(near.frame - want) < Math.abs(this.liveFrame - want))) {
+          data = near.data;
+          shown = near.frame;
+        }
+      }
       let shownNew = false;
-      if (data && want !== this.liveFrame) {
-        show.fillColours(data, want, this.colours);
+      if (data && shown !== this.liveFrame) {
+        show.fillColours(data, shown, this.colours);
         this.rendererImpl.setColours(this.colours);
-        this.liveFrame = want;
+        this.liveFrame = shown;
         this.dirty = true;
         shownNew = true;
       }
