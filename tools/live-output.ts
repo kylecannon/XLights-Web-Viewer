@@ -9,7 +9,10 @@
 // a time) the server sends it a status every PING_MS, with the sending
 // figures, and the page answers each with a sample of its song clock. Those
 // answers are what keeps the lights on: the engine blacks them out when none
-// has come for WATCHDOG_MS.
+// has come for WATCHDOG_MS. When the engine cannot (its thread died, hung with
+// nothing posted for ENGINE_SILENT_MS, or did not answer a close in time),
+// this thread ends it and sends the blackout itself, to the same destinations
+// (tools/ddp-socket.ts).
 //
 //   POST /__live/bye     the page going away (navigator.sendBeacon): the same
 //                        as a 'bye' message; 204. Same-origin only.
@@ -41,6 +44,7 @@ import type { Destination, OutputPlan, ShowPlayer } from '../src/core/ddp.ts';
 import { isPageMessage, LIVE_BYE_PATH, LIVE_EVENT, LIVE_STATUS_EVENT } from '../src/web/live-protocol.ts';
 import type { FppCheck, LiveStats, LiveStatus, PageMessage } from '../src/web/live-protocol.ts';
 import { watchShow } from './show-route.ts';
+import { sendBlackout } from './ddp-socket.ts';
 import type { EngineIn, EngineOut } from './live-engine.ts';
 
 export const PING_MS = 250;
@@ -48,6 +52,11 @@ export const WATCHDOG_MS = 1000;
 export const FPP_TIMEOUT_MS = 1500;
 // The longest a close waits for the engine's blackout (3 sends 30 ms apart).
 const SENT_WAIT_MS = 500;
+// While the lights are lit, an engine that has posted nothing for this long
+// (6 of its 500 ms figures) has hung: it is ended and this thread blacks the
+// lights out, as when it dies. It counts from the start too, which covers the
+// thread's own start-up.
+export const ENGINE_SILENT_MS = 3000;
 const NETWORKS_FILE = 'xlights_networks.xml';
 const STATUS_PATH = '/__live/status';
 
@@ -56,6 +65,7 @@ export interface LiveOutputOptions {
   ddpTarget?: string; // XLWV_DDP_TARGET
   fppUrl?: string; // XLWV_FPP_URL
   logFile?: string; // XLWV_LIVE_LOG
+  engineSilentMs?: number; // ENGINE_SILENT_MS, for tests
 }
 
 // The part of Vite's HotChannelClient used here.
@@ -68,7 +78,8 @@ export interface EngineHandle {
   post(m: EngineIn): void;
   onMessage(fn: (m: EngineOut) => void): void;
   // fn(why) once if the engine ends by itself (an error it did not catch, or
-  // its thread exiting), not when close() ends it.
+  // its thread exiting), not when close() ends it. why: what happened, for
+  // the page, as "the lights' sender failed (...)".
   onEnd?(fn: (why: string) => void): void;
   close(): Promise<void>;
 }
@@ -89,9 +100,9 @@ export function workerEngine(script: URL = new URL('./live-engine.ts', import.me
   w.on('error', (err: unknown) => {
     const text = err instanceof Error ? err.message : String(err);
     console.error(`[xlwv live output] the sender failed: ${text}`);
-    end(`Sending stopped: the lights' sender failed (${text}). The lights may still show the last frame sent.`);
+    end(`the lights' sender failed (${text})`);
   });
-  w.on('exit', (code: number) => end(`Sending stopped: the lights' sender ended (exit code ${code}). The lights may still show the last frame sent.`));
+  w.on('exit', (code: number) => end(`the lights' sender ended (exit code ${code})`));
   return {
     post: (m) => w.postMessage(m),
     onMessage: (fn) => w.on('message', fn),
@@ -184,6 +195,12 @@ export class LiveOutput {
   private readonly logFile: string | undefined;
   private readonly makeEngine: () => EngineHandle;
   private engine: EngineHandle | null = null;
+  // When the engine last posted anything (it posts its figures every 500 ms
+  // while its thread runs), and the timer that watches for its silence while
+  // the lights are lit.
+  private heardAt = 0;
+  private readonly silentMs: number;
+  private silenceTimer: ReturnType<typeof setInterval> | null = null;
   private plan: OutputPlan = { targets: [], notSent: [], players: [] };
   private problem: string | undefined;
 
@@ -195,6 +212,11 @@ export class LiveOutput {
   // The pages that asked, so each hears when the lights change hands.
   private readonly pages = new Map<string, PageClient>();
   private sentWaiters: (() => void)[] = [];
+  // Where the engine was told to send, from its start until it says its
+  // blackout went: what this thread blacks out if the engine cannot.
+  private lit: { targets: OutputPlan['targets']; override: Destination | undefined } | null = null;
+  // This thread's blackout, while it goes; nothing starts meanwhile.
+  private blacking: Promise<void> | null = null;
   private closing: Promise<void> | null = null;
   private seqInfo: LiveStatus['sequence'];
   private openFile: string | null = null;
@@ -207,6 +229,7 @@ export class LiveOutput {
 
   constructor(opts: LiveOutputOptions, makeEngine: () => EngineHandle = workerEngine) {
     this.makeEngine = makeEngine;
+    this.silentMs = opts.engineSilentMs ?? ENGINE_SILENT_MS;
     this.fppUrl = opts.fppUrl === undefined || opts.fppUrl === '' ? undefined : opts.fppUrl;
     this.logFile = opts.logFile === undefined || opts.logFile === '' ? undefined : opts.logFile;
     if (opts.ddpTarget !== undefined && opts.ddpTarget !== '') {
@@ -276,17 +299,87 @@ export class LiveOutput {
   private ensureEngine(): EngineHandle {
     if (this.engine) return this.engine;
     const e = this.makeEngine();
-    e.onMessage((m) => this.fromEngine(m));
-    // An engine that died is let go, so the next start makes a new one, and
-    // the page sending is told it stopped and why.
+    e.onMessage((m) => {
+      if (this.engine === e) this.heardAt = nowMs();
+      this.fromEngine(m);
+    });
+    // An engine that died is let go, so the next start makes a new one. If
+    // the lights were on, this thread blacks them out; then the page sending
+    // is told it stopped, and why, and the lights are free.
     e.onEnd?.((why) => {
       if (this.engine !== e) return;
       this.engine = null;
       for (const w of this.sentWaiters.splice(0)) w();
-      this.fromEngine({ type: 'stopped', reason: why });
+      if (!this.lit) {
+        this.fromEngine({ type: 'stopped', reason: `Sending stopped: ${why}.` });
+        return;
+      }
+      void this.blackoutHere(e, why);
     });
     this.engine = e;
     return e;
+  }
+
+  // From a start until the lights are dark again (lit cleared): an engine
+  // that posts nothing for silentMs has hung, its own watchdog with it, and
+  // the lights would hold the last frame it sent. It is ended, as one that
+  // died, and this thread blacks them out. Whether or not a page still sends:
+  // a stop whose blackout never came leaves them lit as well.
+  private watchSilence(): void {
+    this.heardAt = nowMs();
+    if (this.silenceTimer) return;
+    this.silenceTimer = setInterval(() => {
+      const e = this.engine;
+      if (!this.lit || !e) {
+        if (this.silenceTimer) clearInterval(this.silenceTimer);
+        this.silenceTimer = null;
+        return;
+      }
+      if (nowMs() - this.heardAt < this.silentMs) return;
+      // After this thread itself was held up, the engine's figures may still
+      // wait on the port when this timer runs: looked at again after the
+      // loop's next poll, which reads them.
+      setImmediate(() => {
+        const quiet = nowMs() - this.heardAt;
+        if (this.engine !== e || !this.lit || quiet < this.silentMs) return;
+        this.engine = null;
+        for (const w of this.sentWaiters.splice(0)) w();
+        console.error(`[xlwv live output] the sender posted nothing for ${Math.round(quiet)} ms: ending it`);
+        void this.blackoutHere(e, `the lights' sender stopped answering (nothing from it for ${(quiet / 1000).toFixed(1)} s)`);
+      });
+    }, Math.min(250, this.silentMs));
+    this.silenceTimer.unref?.();
+  }
+
+  // The engine could not black the lights out: it is ended, so nothing of it
+  // goes out after, and this thread sends the blackout to where it sent.
+  // why: the engine died (the page is told after); undefined: a close.
+  private blackoutHere(e: EngineHandle | null, why?: string): Promise<void> {
+    const lit = this.lit;
+    this.lit = null;
+    if (!lit) return Promise.resolve();
+    const blacking = (async () => {
+      let failed: string[];
+      try {
+        if (e) await e.close().catch(() => undefined);
+        const r = await sendBlackout(lit.targets, lit.override);
+        for (const [key, n] of Object.entries(r.counts)) this.counts[key] = (this.counts[key] ?? 0) + n;
+        failed = r.failed;
+        const to = Object.keys(r.counts).join(', ') || 'nowhere';
+        console.error(`[xlwv live output] ${why ?? 'the sender did not answer the close'}: blacked out from the server thread, to ${to}${failed.length ? `; not to ${failed.join(', ')}` : ''}`);
+      } catch (err) {
+        failed = [err instanceof Error ? err.message : String(err)];
+        console.error(`[xlwv live output] the blackout from the server thread failed: ${failed[0]}`);
+      } finally {
+        this.blacking = null;
+      }
+      if (why !== undefined) {
+        const outcome = failed.length === 0 ? 'The lights were blacked out.' : `The lights could not all be blacked out (${failed.join('; ')}), so they may still show the last frame sent.`;
+        this.fromEngine({ type: 'stopped', reason: `Sending stopped: ${why}. ${outcome}` });
+      }
+    })();
+    this.blacking = blacking;
+    return blacking;
   }
 
   private fromEngine(m: EngineOut): void {
@@ -297,9 +390,14 @@ export class LiveOutput {
         return;
       case 'sent':
         this.counts = m.counts;
+        // The engine's blackout went. A page that started again since keeps
+        // the lights on: this one was for the stop before.
+        if (!this.owner) this.lit = null;
         for (const w of this.sentWaiters.splice(0)) w();
         return;
       case 'stopped': {
+        // Stopped by itself, after its own blackout ('sent' comes first).
+        this.lit = null;
         const owner = this.owner;
         this.release(owner?.page);
         if (owner) {
@@ -384,7 +482,8 @@ export class LiveOutput {
   }
 
   private async start(page: string, force: boolean, client: PageClient): Promise<void> {
-    if (this.unavailable() !== undefined || (this.owner && this.owner.page !== page) || this.starting !== null) {
+    // Nothing starts while this thread blacks the lights out.
+    if (this.unavailable() !== undefined || (this.owner && this.owner.page !== page) || this.starting !== null || this.blacking !== null) {
       client.send(LIVE_STATUS_EVENT, this.status(page));
       return;
     }
@@ -406,8 +505,9 @@ export class LiveOutput {
           return;
         }
       }
-      // The networks file may have changed meanwhile, or another page taken the lights.
-      if (this.unavailable() !== undefined || this.owner !== null) {
+      // The networks file may have changed meanwhile, another page taken the
+      // lights, or this thread begun a blackout.
+      if (this.unavailable() !== undefined || this.owner !== null || this.blacking !== null) {
         client.send(LIVE_STATUS_EVENT, this.status(page));
         return;
       }
@@ -416,6 +516,8 @@ export class LiveOutput {
       this.stats = undefined;
       const e = this.ensureEngine();
       e.post({ type: 'config', targets: this.plan.targets, override: this.override, logFile: this.logFile, watchdogMs: WATCHDOG_MS });
+      this.lit = { targets: this.plan.targets, override: this.override };
+      this.watchSilence();
       this.sendSequence();
       e.post({ type: 'start' });
       this.ping = setInterval(() => {
@@ -482,7 +584,9 @@ export class LiveOutput {
 
   // The dev server is closing or restarting, or the process is going (a
   // signal): blacks the lights out when they are on and waits for that, at
-  // most SENT_WAIT_MS, then ends the engine. Once; later calls get the same.
+  // most SENT_WAIT_MS, then ends the engine. An engine that did not say its
+  // blackout went (it hung, or a stop just before had not finished) is ended
+  // first, and this thread sends the blackout. Once; later calls get the same.
   close(): Promise<void> {
     this.closing ??= (async () => {
       const e = this.engine;
@@ -498,7 +602,10 @@ export class LiveOutput {
         await sent;
       }
       this.engine = null;
-      if (e) await e.close();
+      if (this.lit) await this.blackoutHere(e);
+      else if (e) await e.close();
+      // A blackout this thread began when the engine died.
+      await this.blacking;
     })();
     return this.closing;
   }

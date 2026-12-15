@@ -52,7 +52,9 @@ export interface PlayerLike {
   resetView(): void;
   timing(): TimingTrack[];
   // options.resume: Try again after a frame read failed (see LoadOptions).
-  load(inputs: ShowInputs, options?: LoadOptions): Promise<void>;
+  // Resolves true when this load put its show on screen; false when a later
+  // load replaced it or it failed (Player.load).
+  load(inputs: ShowInputs, options?: LoadOptions): Promise<boolean>;
   startRecording(): void;
   stopRecording(): void;
   // Aiming a flood prop by clicking the house (Player.startAim): false when

@@ -192,8 +192,10 @@ export interface DirectoryHandleLike {
 }
 
 // The writing half of a FileSystemDirectoryHandle, for the one file the viewer
-// writes. Permission calls are optional: a handle without them may write.
+// writes, which it reads back before each write. Permission calls are
+// optional: a handle without them may write.
 export interface WritableFileLike {
+  getFile(): Promise<Blob>;
   createWritable(): Promise<{ write(data: string): Promise<void>; close(): Promise<void>; abort?(): Promise<void> }>;
 }
 

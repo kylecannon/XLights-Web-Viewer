@@ -544,3 +544,283 @@ test('a live log that cannot be written is dropped, and sending goes on', async 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ------------------------------------------------------------------ the engine dying while it sends
+
+// A receiver on 127.0.0.1 for a LiveOutput's packets.
+async function receiver(): Promise<{ got: Buffer[]; port: number; close(): void }> {
+  const sock = dgram.createSocket('udp4');
+  const got: Buffer[] = [];
+  sock.on('message', (m) => got.push(m));
+  await new Promise<void>((r) => sock.bind({ address: '127.0.0.1', port: 0 }, () => r()));
+  return { got, port: sock.address().port, close: () => sock.close() };
+}
+
+const isZero = (p: Buffer): boolean => p.subarray(10).every((b) => b === 0);
+// One frame of the show folder's two targets: Tree DDP (3000 channels, 1440 a
+// packet), then Yard DDP (1200, 500 a packet).
+const FRAME_LENGTHS = [1440, 1440, 120, 500, 500, 200];
+
+// The real engine, and a thread that ends 300 ms after the start: by an error
+// it does not catch, or by exiting; or that hangs there (a loop that never
+// ends), or hangs as a stop arrives, before its blackout has all gone.
+function dyingEngine(dir: string, how: 'throw' | 'exit' | 'hang' | 'hang-on-stop'): URL {
+  const file = path.join(dir, `dying-${how}.mjs`);
+  const die = how === 'throw' ? "throw new Error('sender broke mid-send')" : how === 'exit' ? 'process.exit(3)' : 'for (;;) {}';
+  const when = how === 'hang-on-stop' ? "m.type === 'stop'" : "m.type === 'start'";
+  fs.writeFileSync(
+    file,
+    `import { parentPort } from 'node:worker_threads';
+await import(${JSON.stringify(new URL('../tools/live-engine.ts', import.meta.url).href)});
+parentPort.on('message', (m) => { if (${when}) setTimeout(() => { ${die}; }, ${how === 'hang-on-stop' ? 0 : 300}); });
+`,
+  );
+  return new URL(`file://${file}`);
+}
+
+// The engine's thread hung: no error, no exit, nothing posted. Its own
+// watchdog cannot run, so without this thread the lights held the last frame
+// until the dev server stopped, the page still saying it sent.
+test('an engine that hangs mid-send: after silentMs this thread ends it, blacks the lights out and tells the page', async () => {
+  const dir = showFolder();
+  const rx = await receiver();
+  const live = new LiveOutput({ showDir: dir, ddpTarget: `127.0.0.1:${rx.port}`, engineSilentMs: 1000 }, () => workerEngine(dyingEngine(dir, 'hang')));
+  const a = new FakeClient();
+  const now = (): number => Number(process.hrtime.bigint()) / 1e6;
+  try {
+    await live.message({ kind: 'sequence', page: 'a', path: 'Seq/Test.fseq', load: 1 }, a, now());
+    await live.message({ kind: 'start', page: 'a', force: true }, a, now());
+    await live.message({ kind: 'sample', page: 'a', epoch: 1, playing: true, rate: 1, t: 1.0, at: 0, offsetMs: 0 }, a, now());
+    await until(() => a.last.stopped !== undefined, 5000);
+    assert.ok(rx.got.some((p) => !isZero(p)), 'frames went out before it hung');
+    await until(() => rx.got.length >= 18 && rx.got.slice(-18).every(isZero), 1000).catch(() => undefined);
+    const tail = rx.got.slice(rx.got.findLastIndex((p) => !isZero(p)) + 1);
+    assert.deepEqual(
+      tail.map((p) => p.length - 10),
+      [...FRAME_LENGTHS, ...FRAME_LENGTHS, ...FRAME_LENGTHS],
+    );
+    assert.equal(tail.at(-1)?.[0], 0x41, 'the last packet pushes the frame');
+    assert.match(a.last.stopped ?? '', /stopped answering .*blacked out/);
+    assert.equal(a.last.sending, false);
+  } finally {
+    await live.close();
+    rx.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The other side: a sender that is fine but has nothing to play keeps posting
+// its figures, so it is never taken for hung; nor when this thread itself was
+// held up past silentMs while those figures waited on the port.
+test('a healthy engine with nothing to play, or this thread held up, is not taken for hung', async () => {
+  const dir = showFolder();
+  fs.writeFileSync(path.join(dir, 'Seq', 'Bad.fseq'), 'not an fseq at all');
+  const rx = await receiver();
+  const live = new LiveOutput({ showDir: dir, ddpTarget: `127.0.0.1:${rx.port}`, engineSilentMs: 1000 });
+  const a = new FakeClient();
+  const now = (): number => Number(process.hrtime.bigint()) / 1e6;
+  const sampleFor = async (ms: number, playing: boolean): Promise<void> => {
+    for (let t = 0; t < ms; t += 200) {
+      await live.message({ kind: 'sample', page: 'a', epoch: 1, playing, rate: 1, t: 1.0 + t / 1000, at: t, offsetMs: 0 }, a, now());
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  };
+  try {
+    // No sequence open.
+    await live.message({ kind: 'start', page: 'a', force: true }, a, now());
+    await sampleFor(2500, false);
+    assert.equal(a.last.stopped, undefined, 'no sequence');
+    assert.equal(a.last.sending, true);
+    // Paused on a sequence.
+    await live.message({ kind: 'sequence', page: 'a', path: 'Seq/Test.fseq', load: 1 }, a, now());
+    await sampleFor(2500, false);
+    assert.equal(a.last.stopped, undefined, 'paused');
+    // A sequence the engine cannot read.
+    await live.message({ kind: 'sequence', page: 'a', path: 'Seq/Bad.fseq', load: 2 }, a, now());
+    await sampleFor(2500, true);
+    assert.equal(a.last.stopped, undefined, 'a read problem');
+    assert.match(a.last.sequence?.problem ?? '', /./);
+  } finally {
+    await live.close();
+  }
+  // This thread busy past silentMs (650 ms here: more than the engine's 500
+  // ms between figures, and the 850 ms hold-up under its own 1 s page
+  // watchdog) while the engine posts.
+  const held = new LiveOutput({ showDir: dir, ddpTarget: `127.0.0.1:${rx.port}`, engineSilentMs: 650 });
+  const b = new FakeClient();
+  try {
+    await held.message({ kind: 'start', page: 'b', force: true }, b, now());
+    for (let i = 0; i < 6; i++) {
+      await held.message({ kind: 'sample', page: 'b', epoch: 1, playing: false, rate: 1, t: 1, at: i * 200, offsetMs: 0 }, b, now());
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    assert.equal(b.last.stopped, undefined, 'before the hold-up');
+    await held.message({ kind: 'sample', page: 'b', epoch: 1, playing: false, rate: 1, t: 1, at: 1200, offsetMs: 0 }, b, now());
+    const end = Date.now() + 850;
+    while (Date.now() < end) {
+      // held up
+    }
+    await held.message({ kind: 'sample', page: 'b', epoch: 1, playing: false, rate: 1, t: 1, at: 1000, offsetMs: 0 }, b, now());
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(b.last.stopped, undefined, 'this thread held up');
+    assert.equal(b.last.sending, true);
+  } finally {
+    await held.close();
+    rx.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an engine that hangs as the switch goes off, before its blackout went: this thread sends one', async () => {
+  const dir = showFolder();
+  const rx = await receiver();
+  const live = new LiveOutput({ showDir: dir, ddpTarget: `127.0.0.1:${rx.port}`, engineSilentMs: 1000 }, () => workerEngine(dyingEngine(dir, 'hang-on-stop')));
+  const a = new FakeClient();
+  const now = (): number => Number(process.hrtime.bigint()) / 1e6;
+  try {
+    await live.message({ kind: 'sequence', page: 'a', path: 'Seq/Test.fseq', load: 1 }, a, now());
+    await live.message({ kind: 'start', page: 'a', force: true }, a, now());
+    await live.message({ kind: 'sample', page: 'a', epoch: 1, playing: true, rate: 1, t: 1.0, at: 0, offsetMs: 0 }, a, now());
+    await until(() => rx.got.some((p) => !isZero(p)));
+    await live.message({ kind: 'stop', page: 'a', reason: 'off' }, a, now());
+    assert.equal(a.last.sending, false);
+    await until(() => rx.got.length >= 18 && rx.got.slice(-18).every(isZero) && rx.got.filter(isZero).length >= 18, 5000);
+    await new Promise((r) => setTimeout(r, 1500));
+    const tail = rx.got.slice(rx.got.findLastIndex((p) => !isZero(p)) + 1);
+    assert.ok(tail.length >= 18, `zero packets after the last frame: ${tail.length}`);
+    assert.deepEqual(
+      tail.slice(-18).map((p) => p.length - 10),
+      [...FRAME_LENGTHS, ...FRAME_LENGTHS, ...FRAME_LENGTHS],
+    );
+  } finally {
+    await live.close();
+    rx.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+for (const how of ['throw', 'exit'] as const) {
+  test(`an engine that dies mid-send (${how}): this thread blacks the lights out, then lets them go`, async () => {
+    const dir = showFolder();
+    const rx = await receiver();
+    const live = new LiveOutput({ showDir: dir, ddpTarget: `127.0.0.1:${rx.port}` }, () => workerEngine(dyingEngine(dir, how)));
+    const a = new FakeClient();
+    const now = (): number => Number(process.hrtime.bigint()) / 1e6;
+    try {
+      await live.message({ kind: 'sequence', page: 'a', path: 'Seq/Test.fseq', load: 1 }, a, now());
+      await live.message({ kind: 'start', page: 'a', force: true }, a, now());
+      await live.message({ kind: 'sample', page: 'a', epoch: 1, playing: true, rate: 1, t: 1.0, at: 0, offsetMs: 0 }, a, now());
+      await until(() => a.last.stopped !== undefined);
+      assert.ok(rx.got.some((p) => !isZero(p)), 'frames went out before it died');
+      // Three rounds of zeros for both targets, and nothing lit after them.
+      await until(() => rx.got.length >= 18 && rx.got.slice(-18).every(isZero), 1000).catch(() => undefined);
+      const tail = rx.got.slice(rx.got.findLastIndex((p) => !isZero(p)) + 1);
+      assert.ok(tail.length >= 18, `zero packets after the last frame: ${tail.length}`);
+      assert.deepEqual(
+        tail.slice(-18).map((p) => p.length - 10),
+        [...FRAME_LENGTHS, ...FRAME_LENGTHS, ...FRAME_LENGTHS],
+      );
+      assert.equal(tail.at(-1)?.[0], 0x41, 'the last packet pushes the frame');
+      assert.match(a.last.stopped ?? '', how === 'throw' ? /sender broke mid-send/ : /exit code 3/);
+      assert.match(a.last.stopped ?? '', /blacked out/);
+      assert.equal(a.last.sending, false);
+    } finally {
+      await live.close();
+      rx.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test('nothing starts while this thread blacks the lights out, even after the page that was sending goes', async () => {
+  const dir = showFolder();
+  const rx = await receiver();
+  const engines: FakeEngine[] = [];
+  let end: ((why: string) => void) | null = null;
+  const live = new LiveOutput({ showDir: dir, ddpTarget: `127.0.0.1:${rx.port}` }, () => {
+    const e = new FakeEngine();
+    (e as EngineHandle).onEnd = (fn): void => {
+      end = fn;
+    };
+    engines.push(e);
+    return e;
+  });
+  const a = new FakeClient();
+  const b = new FakeClient();
+  try {
+    await live.message({ kind: 'start', page: 'a', force: true }, a, 0);
+    assert.equal(a.last.owner, 'a');
+    end?.("the lights' sender ended (exit code 1)");
+    await live.message({ kind: 'bye', page: 'a' }, a, 0);
+    await live.message({ kind: 'start', page: 'b', force: true }, b, 0);
+    assert.equal(b.last.owner, null, 'refused during the blackout');
+    assert.equal(engines.length, 1);
+    await until(() => rx.got.length >= 18, 1000);
+    await new Promise((r) => setTimeout(r, 50));
+    await live.message({ kind: 'start', page: 'b', force: true }, b, 0);
+    assert.equal(b.last.owner, 'b', 'free once it is done');
+    assert.equal(engines.length, 2);
+  } finally {
+    await live.close();
+    rx.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+for (const when of ['after a stop', 'during a close'] as const) {
+  test(`an engine that dies ${when}, before its blackout went: this thread sends one`, async () => {
+    const dir = showFolder();
+    const rx = await receiver();
+    const engine = new FakeEngine(); // never says 'sent'
+    let end: ((why: string) => void) | null = null;
+    (engine as EngineHandle).onEnd = (fn): void => {
+      end = fn;
+    };
+    const live = new LiveOutput({ showDir: dir, ddpTarget: `127.0.0.1:${rx.port}` }, () => engine);
+    const a = new FakeClient();
+    try {
+      await live.message({ kind: 'start', page: 'a', force: true }, a, 0);
+      if (when === 'after a stop') {
+        await live.message({ kind: 'stop', page: 'a', reason: 'switch' }, a, 0);
+        end?.("the lights' sender ended (exit code 1)");
+        await until(() => rx.got.length >= 18, 1000);
+        await live.close();
+      } else {
+        const closing = live.close();
+        end?.("the lights' sender ended (exit code 1)");
+        await closing;
+      }
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal(rx.got.length, 18, 'one blackout');
+      assert.ok(rx.got.every(isZero));
+    } finally {
+      rx.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test('closing the server while the engine never answers: this thread blacks the lights out', async () => {
+  const dir = showFolder();
+  const rx = await receiver();
+  const engine = new FakeEngine(); // never says 'sent'
+  let closedAt = -1;
+  engine.close = async (): Promise<void> => {
+    closedAt = rx.got.length;
+  };
+  const live = new LiveOutput({ showDir: dir, ddpTarget: `127.0.0.1:${rx.port}` }, () => engine);
+  const a = new FakeClient();
+  try {
+    await live.message({ kind: 'start', page: 'a', force: true }, a, 0);
+    assert.equal(a.last.owner, 'a');
+    await live.close();
+    assert.deepEqual(engine.got.at(-1), { type: 'stop', reason: 'closed' });
+    assert.equal(closedAt, 0, 'the engine was ended before this thread sent');
+    await until(() => rx.got.length >= 18, 1000).catch(() => undefined);
+    assert.equal(rx.got.length, 18);
+    assert.ok(rx.got.every(isZero));
+  } finally {
+    rx.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -426,8 +426,14 @@ export class Player {
     if (held && this.frames === held.cache) this.update({ status: 'error', message: held.message });
   }
 
-  async load(inputs: ShowInputs, options: LoadOptions = {}): Promise<void> {
-    if (this.disposed) return;
+  // Resolves true when this load put its show on screen: no later load began
+  // before it was ready. False when a later load replaced it, when it failed
+  // (the show on screen stays), or when the player was disposed. The page
+  // keeps its account of the sequence on screen by this, not by its own opens:
+  // a newer open that fails, or that only lists a folder, never loads, so an
+  // older load still ends on screen.
+  async load(inputs: ShowInputs, options: LoadOptions = {}): Promise<boolean> {
+    if (this.disposed) return false;
     const key = options.key ?? inputs.label;
     const point = resumeFor(this.resumePoint, key, options.resume);
     if (!point) this.resumePoint = null;
@@ -446,13 +452,13 @@ export class Player {
         if (!(inputs.sequence instanceof Blob)) throw new Error(`${inputs.sequence.name}: nothing to read the sequence from.`);
         f = await openFseq(browserFileAccess(inputs.sequence), this.blockDecoder);
       }
-      if (stale()) return;
+      if (stale()) return false;
       // The source layer has already said what it could not find.
       const sourced = inputs.notes !== undefined;
       const notes: string[] = [...(inputs.notes ?? [])];
       const rgb = inputs.rgbeffects ? await inputs.rgbeffects.text() : await this.embedded(f, 'XR', notes);
       const net = inputs.networks ? await inputs.networks.text() : await this.embedded(f, 'XN', notes);
-      if (stale()) return;
+      if (stale()) return false;
       if (rgb === undefined) throw new Error(notes.join('\n'));
       if (net === undefined) {
         notes.push('No xlights_networks.xml: start channels that name a controller fall back as xLights does without one.');
@@ -460,15 +466,15 @@ export class Player {
       const layout = loadShowLayout(rgb, net);
       const s = buildShow(layout, f);
       const meshes = await this.meshBatches(s, inputs.resolve, notes, sourced);
-      if (stale()) return;
+      if (stale()) return false;
       const tracks = await this.timingTracks(f, inputs.xsq, notes);
-      if (stale()) return;
+      if (stale()) return false;
 
       const seqSeconds = (f.info.frameCount * f.info.stepMs) / 1000;
       let clock: Clock;
       let audio = inputs.audio;
       if (!audio && f.info.mediaFile) audio = await resolveFirst(inputs.resolve, f.info.mediaFile);
-      if (stale()) return;
+      if (stale()) return false;
       if (audio) {
         song = new AudioClock();
         try {
@@ -486,22 +492,24 @@ export class Player {
       }
       if (stale()) {
         if (song) song.dispose();
-        return;
+        return false;
       }
       this.start(inputs.label, f, s, meshes, tracks, clock, song, notes, point, keep);
+      return true;
     } catch (err) {
       if (song) song.dispose();
-      if (stale()) return;
+      if (stale()) return false;
       // A reload that read a file half written (the layout, as xLights saves
       // it): the show on screen stays, quietly, when another change is coming.
       const gate = this.holdLoadError;
       if (options.reload === true && keep && gate && (await gate().catch(() => false))) {
         if (!stale()) this.update(before);
-        return;
+        return false;
       }
-      if (stale()) return;
+      if (stale()) return false;
       // A show that was playing keeps playing; the error is reported.
       this.update({ status: 'error', message: errorText(err) });
+      return false;
     }
   }
 

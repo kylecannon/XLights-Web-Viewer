@@ -341,7 +341,7 @@ test('opening a file never writes it, and a file of another version is never wri
   assert.equal(writes, 0);
 });
 
-test('a folder that cannot be written offers the file as a download, once per batch of changes', () => {
+test('a folder that cannot be written offers the file as a download, once per batch of changes', async () => {
   const s = new PropSettingsStore();
   const timers = manualTimers();
   const saver = new SettingsSaver(s, { kind: 'download' }, { timers });
@@ -351,7 +351,7 @@ test('a folder that cannot be written offers the file as a download, once per ba
   s.set('id-2', { lamp: 'flood' });
   assert.equal(saver.state.state, 'offer-download');
   assert.equal(timers.pending(), 0); // nothing downloads by itself
-  const text = saver.takeDownload();
+  const text = await saver.takeDownload();
   assert.deepEqual(new PropSettingsStore(text).ids(), ['id-1', 'id-2']);
   assert.equal(saver.state.state, 'idle');
   assert.equal(saver.unsaved, false);
@@ -540,19 +540,20 @@ test('through the dev route, a file that cannot be read is left exactly as it wa
   }
 });
 
-test('the dev route sends a small file as a keepalive request, so a save as the page closes lands', async () => {
+test('the dev route sends small changes as a keepalive request, so a save as the page closes lands', async () => {
   const seen: (boolean | undefined)[] = [];
   const fetchFn: FetchLike = async (_u, init) => {
     seen.push(init?.keepalive);
-    return new Response(null, { status: 204 });
+    assert.equal(init?.method, 'PATCH');
+    return new Response('{"version":1,"props":{}}\n', { status: 200 });
   };
   const target = settingsTarget(showRouteFolder('/__show/', { fetch: fetchFn }), fetchFn);
   assert.equal(target.kind, 'write');
-  if (target.kind !== 'write') return;
+  if (target.kind !== 'write' || !target.patch) throw new Error('the dev route patches');
   const small = '{"version":1,"props":{}}\n';
   const big = `{"version":1,"pad":"${'x'.repeat(KEEPALIVE_MAX_BYTES)}"}`;
-  await target.write(small);
-  await target.write(big);
+  await target.patch(small);
+  await target.patch(big);
   assert.deepEqual(seen, [true, false]);
   assert.equal(target.survivesUnload?.(small), true);
   assert.equal(target.survivesUnload?.(big), false);
@@ -566,7 +567,8 @@ test('the dev route sends a small file as a keepalive request, so a save as the 
   store.set('id-1', FLOOD);
   assert.equal(saver.unsaved, true);
   assert.equal(saver.atRisk, false);
-  store.set('id-2', { aim: Array.from({ length: 3000 }, (_, i) => [i, i, i] as [number, number, number]) });
+  // A patch is the changed props alone, unindented: 8192 aim points pass 64 KiB.
+  store.set('id-2', { aim: Array.from({ length: 8192 }, (_, i) => [i, i, i] as [number, number, number]) });
   assert.equal(saver.atRisk, true);
   saver.dispose();
 });
@@ -591,9 +593,12 @@ function writableHandle(dir: string, permission: { query: PermissionState; reque
       return permission.request;
     },
     async getFileHandle(name, options) {
-      assert.equal(options.create, true);
       const p = path.join(dir, name);
+      if (!options.create && !fs.existsSync(p)) throw new DOMException(`${name} not found`, 'NotFoundError');
       return {
+        async getFile() {
+          return new Blob([fs.readFileSync(p)]);
+        },
         async createWritable() {
           let body = '';
           return {
@@ -631,6 +636,381 @@ test('a picked folder is asked for write access once, on the first save', async 
   }
 });
 
+// ------------------------------------------------------------------ two tabs on one folder
+
+test('two tabs on one folder: a save keeps the props the other tab saved, and shows them here', async () => {
+  const before = '{"version":1,"props":{"id-0":{"name":"kept","lamp":"flood"}}}\n';
+  // 'no file': the file is made after both tabs open, so neither tab read it
+  // at the open, and the dev route's list of the folder lacks it.
+  for (const kind of ['route', 'route, no file', 'picked', 'picked, no file'] as const) {
+    const noFile = kind.endsWith('no file');
+    const t = tempShow({ 'xlights_rgbeffects.xml': '<xrgb/>', ...(noFile ? {} : { [SETTINGS_FILE]: before }) });
+    const server = await serve(t.dir);
+    try {
+      const port = (server.address() as AddressInfo).port;
+      const fetchFn: FetchLike = (u, i) => fetch(`http://127.0.0.1:${port}${u}`, i);
+      const open = async (): Promise<SettingsSaver> => {
+        const folder: ShowFolder =
+          kind.startsWith('picked')
+            ? { ...directoryHandleFolder(nodeDirectoryHandle(t.dir)), writable: writableHandle(t.dir, { query: 'granted', request: 'granted' }).handle }
+            : showRouteFolder('/__show/', { fetch: fetchFn });
+        return new SettingsSaver(new PropSettingsStore(await readSettingsText(folder)), settingsTarget(folder, fetchFn), { delayMs: 5 });
+      };
+      const a = await open();
+      const b = await open();
+      a.store.set('p1', FLOOD, 'P1');
+      await a.flush();
+      b.store.set('p2', { lamp: 'flood' }, 'P2');
+      await b.flush();
+      assert.equal(a.state.state, 'saved', kind);
+      assert.equal(b.state.state, 'saved', kind);
+      const disk = new PropSettingsStore(fs.readFileSync(path.join(t.dir, SETTINGS_FILE), 'utf8'));
+      assert.deepEqual(disk.get('p1'), FLOOD, `${kind}: the first tab's prop is still in the file`);
+      assert.deepEqual(disk.get('p2'), { lamp: 'flood' }, kind);
+      assert.deepEqual(disk.get('id-0'), noFile ? {} : { lamp: 'flood' }, kind);
+      assert.deepEqual(b.store.get('p1'), FLOOD, `${kind}: the second tab shows the first tab's prop`);
+      a.dispose();
+      b.dispose();
+    } finally {
+      await new Promise((r) => server.close(r));
+      t.done();
+    }
+  }
+});
+
+// One settings file that tabs share: a write target with its read.
+function sharedFile(text?: string) {
+  const file = { text, reads: 0, writes: 0 };
+  const target = (): SaveTarget => ({
+    kind: 'write',
+    read: async () => {
+      file.reads++;
+      return file.text;
+    },
+    write: async (t) => {
+      file.writes++;
+      file.text = t;
+    },
+  });
+  return { file, target };
+}
+
+test('a save replaces only the props this tab changed: set, reset, and a prop both set goes to the last to save', async () => {
+  const timers = manualTimers();
+  const { file, target } = sharedFile('{"version":1,"note":"kept","props":{"id-0":{"name":"zero","lamp":"flood","future":1}}}\n');
+  const tab = (): SettingsSaver => new SettingsSaver(new PropSettingsStore(file.text), target(), { timers });
+  const onDisk = (): PropSettingsStore => new PropSettingsStore(file.text);
+  const a = tab();
+  const b = tab();
+  const heardB: string[] = [];
+  b.store.subscribe((id) => heardB.push(id));
+
+  // Each sets a prop: both are in the file, and each tab shows the other's.
+  a.store.set('p1', FLOOD, 'P1');
+  await a.flush();
+  b.store.set('p2', { lamp: 'flood' }, 'P2');
+  heardB.length = 0;
+  await b.flush();
+  assert.deepEqual(onDisk().ids().sort(), ['id-0', 'p1', 'p2']);
+  assert.deepEqual(b.store.get('p1'), FLOOD);
+  assert.deepEqual(heardB, ['p1'], "the other tab's prop is heard, so the page redraws it");
+  // Taking in the other tab's props is not a change of this tab's: no save follows.
+  assert.equal(b.unsaved, false);
+  assert.equal(timers.pending(), 0);
+  assert.deepEqual(b.state, { state: 'saved', count: 1 });
+  assert.equal(file.writes, 2);
+
+  // A resets p1: it leaves the file, and B's p2 stays.
+  a.store.set('p1', undefined);
+  await a.flush();
+  assert.deepEqual(onDisk().ids().sort(), ['id-0', 'p2']);
+  assert.deepEqual(a.store.get('p2'), { lamp: 'flood' });
+  // B still shows p1 from its last save; its next save takes the reset in.
+  assert.deepEqual(b.store.get('p1'), FLOOD);
+  b.store.set('p2', { lamp: 'flood', beamDegrees: 90 });
+  await b.flush();
+  assert.deepEqual(onDisk().ids().sort(), ['id-0', 'p2']);
+  assert.deepEqual(b.store.get('p1'), {});
+
+  // Both set id-0: the last to save has it, in the file and, at A's next save, in A.
+  a.store.set('id-0', { lamp: 'flood', watts: 10 });
+  b.store.set('id-0', { lamp: 'flood', beamDegrees: 60 });
+  await a.flush();
+  await b.flush();
+  assert.deepEqual(onDisk().get('id-0'), { lamp: 'flood', beamDegrees: 60 });
+  a.store.set('p3', { lamp: 'flood' });
+  await a.flush();
+  assert.deepEqual(onDisk().get('id-0'), { lamp: 'flood', beamDegrees: 60 });
+  assert.deepEqual(a.store.get('id-0'), { lamp: 'flood', beamDegrees: 60 });
+  assert.deepEqual(onDisk().ids().sort(), ['id-0', 'p2', 'p3']);
+
+  // What neither viewer knows stays as it was read.
+  const doc = JSON.parse(file.text ?? '') as { note: string; props: Record<string, { future?: number; name: string }> };
+  assert.equal(doc.note, 'kept');
+  assert.equal(doc.props['id-0'].future, 1);
+  assert.equal(doc.props['id-0'].name, 'zero');
+  a.dispose();
+  b.dispose();
+});
+
+test("a prop taken from the file keeps the name the layout gives it now, as every save writes the props' names", async () => {
+  const timers = manualTimers();
+  const { file, target } = sharedFile('{"version":1,"props":{"id-0":{"name":"old name","lamp":"flood"}}}\n');
+  const saver = new SettingsSaver(new PropSettingsStore(file.text), target(), { timers });
+  saver.store.setNames([{ xlId: 'id-0', name: 'new name' }]);
+  saver.store.set('p1', FLOOD, 'P1');
+  await saver.flush();
+  const doc = JSON.parse(file.text ?? '') as { props: Record<string, { name: string }> };
+  assert.equal(doc.props['id-0'].name, 'new name');
+  assert.deepEqual(new PropSettingsStore(file.text).get('id-0'), { lamp: 'flood' });
+  saver.dispose();
+});
+
+test('a change made while a save is being written is saved next, even when the file the other tab wrote lacks it', async () => {
+  const timers = manualTimers();
+  let text: string | undefined;
+  let release: () => void = () => {};
+  let gated = true;
+  const store = new PropSettingsStore();
+  const saver = new SettingsSaver(
+    store,
+    {
+      kind: 'write',
+      read: async () => text,
+      write: async (t) => {
+        if (gated) await new Promise<void>((r) => (release = r));
+        text = t;
+      },
+    },
+    { timers },
+  );
+  store.set('p1', FLOOD);
+  timers.tick(1000);
+  await settle();
+  assert.equal(saver.state.state, 'saving');
+  store.set('p3', { lamp: 'flood' }); // while the write is in flight
+  gated = false;
+  release();
+  await settle();
+  // The other tab saves in between, from a read that had p1 and not p3.
+  text = '{"version":1,"props":{"p1":{"lamp":"flood"},"p9":{"lamp":"flood"}}}\n';
+  await saver.flush();
+  const disk = new PropSettingsStore(text);
+  assert.deepEqual(disk.ids().sort(), ['p1', 'p3', 'p9']);
+  assert.deepEqual(disk.get('p1'), { lamp: 'flood' }, 'p1 was saved, so the later write of it stands');
+  assert.deepEqual(disk.get('p3'), { lamp: 'flood' });
+  assert.equal(saver.state.state, 'saved');
+  saver.dispose();
+});
+
+test('a file that cannot be read back at a save is never written over, and the save says why', async () => {
+  const timers = manualTimers();
+  for (const [bad, why] of [
+    ['{"version":1,"props":{"a":{"lamp":"flood"},}}', 'broken'], // a hand edit's stray comma
+    ['{"version":2,"props":{}}', 'other-version'],
+  ] as const) {
+    const { file, target } = sharedFile('{"version":1,"props":{}}\n');
+    const saver = new SettingsSaver(new PropSettingsStore(file.text), target(), { timers });
+    file.text = bad; // another tab, or a person, wrote it since
+    saver.store.set('p1', FLOOD);
+    await saver.flush();
+    assert.deepEqual(saver.state, { state: 'blocked', why });
+    assert.equal(file.text, bad);
+    assert.equal(file.writes, 0);
+    assert.equal(saver.atRisk, false, 'closing loses nothing a save could have kept, and the note says so');
+    // Once the file reads again, the next change saves them both.
+    file.text = '{"version":1,"props":{"p9":{"lamp":"flood"}}}\n';
+    saver.store.set('p2', { lamp: 'flood' });
+    await saver.flush();
+    assert.equal(saver.state.state, 'saved');
+    assert.deepEqual(new PropSettingsStore(file.text).ids().sort(), ['p1', 'p2', 'p9']);
+
+    // A saver blocked so is let go when another folder opens, like one that
+    // opened a file it could not read.
+    file.text = bad;
+    saver.store.set('p3', FLOOD);
+    await saver.flush();
+    const owner = new SettingsOwner();
+    owner.adopt(saver);
+    owner.adopt(new SettingsSaver(new PropSettingsStore(), { kind: 'download' }, { timers }));
+    assert.deepEqual(owner.left(), []);
+  }
+
+  // A read that fails writes nothing and says why; trying again saves.
+  let readFails = true;
+  let text: string | undefined = '{"version":1,"props":{"p9":{"lamp":"flood"}}}\n';
+  let writes = 0;
+  const saver = new SettingsSaver(
+    new PropSettingsStore(text),
+    {
+      kind: 'write',
+      read: async () => {
+        if (readFails) throw new Error('offline');
+        return text;
+      },
+      write: async (t) => {
+        writes++;
+        text = t;
+      },
+    },
+    { timers },
+  );
+  saver.store.set('p1', FLOOD);
+  await saver.flush();
+  assert.equal(saver.state.state, 'failed');
+  assert.match(saver.state.state === 'failed' ? saver.state.reason : '', /offline/);
+  assert.equal(writes, 0);
+  readFails = false;
+  await saver.allow();
+  assert.equal(saver.state.state, 'saved');
+  assert.deepEqual(new PropSettingsStore(text).ids().sort(), ['p1', 'p9']);
+  saver.dispose();
+});
+
+test('as the page goes, the changes waiting are sent at once as a patch; a handle writes nothing', () => {
+  const timers = manualTimers();
+  const patches: string[] = [];
+  const target: SaveTarget = {
+    kind: 'write',
+    patch: (changes) => {
+      patches.push(changes);
+      return new Promise<string>(() => {}); // never answers: the page is gone first
+    },
+    survivesUnload: () => true,
+  };
+  // A change waiting out the delay: only it goes, the prop read from the file does not.
+  const store = new PropSettingsStore('{"version":1,"props":{"p0":{"lamp":"flood"}}}');
+  const saver = new SettingsSaver(store, target, { timers });
+  store.set('p1', FLOOD, 'P1');
+  store.set('p9', FLOOD);
+  store.set('p9', undefined);
+  assert.equal(saver.atRisk, false);
+  saver.unload();
+  assert.deepEqual(patches.map((p) => JSON.parse(p)), [{ version: 1, props: { p1: { name: 'P1', ...FLOOD }, p9: null } }]);
+  saver.dispose();
+
+  // A save still in flight: its changes go again with the later ones.
+  const inFlight = new PropSettingsStore();
+  const second = new SettingsSaver(inFlight, target, { timers });
+  const owner = new SettingsOwner();
+  owner.adopt(second);
+  inFlight.set('p2', FLOOD);
+  timers.tick(1000);
+  assert.equal(patches.length, 2);
+  inFlight.set('p3', FLOOD);
+  owner.unload();
+  assert.equal(patches.length, 3);
+  assert.deepEqual(Object.keys(JSON.parse(patches[2]).props), ['p2', 'p3']);
+
+  // A picked folder's handle: its write never lands as the page goes, so
+  // nothing is started (closing asks first).
+  let writes = 0;
+  const handle = new SettingsSaver(new PropSettingsStore(), { kind: 'write', read: async () => undefined, write: async () => void writes++ }, { timers });
+  handle.store.set('p1', FLOOD);
+  assert.equal(handle.atRisk, true);
+  handle.unload();
+  assert.equal(writes, 0);
+});
+
+// The reviewers' case: tab B, opened before tab A saved, changes a prop and
+// closes within the save delay. Its unload used to write B's whole copy, so
+// A's saved prop was gone from the file, and then from A at its next save.
+test('a tab closed within the save delay keeps the props another tab saved, on disk and in that tab', async () => {
+  const t = tempShow({ 'xlights_rgbeffects.xml': '<xrgb/>', [SETTINGS_FILE]: '{"version":1,"props":{"p0":{"lamp":"flood"}}}\n' });
+  const server = await serve(t.dir);
+  try {
+    const port = (server.address() as AddressInfo).port;
+    const fetchFn: FetchLike = (u, i) => fetch(`http://127.0.0.1:${port}${u}`, i);
+    const open = async (): Promise<SettingsSaver> => {
+      const folder = showRouteFolder('/__show/', { fetch: fetchFn });
+      return new SettingsSaver(new PropSettingsStore(await readSettingsText(folder)), settingsTarget(folder, fetchFn), { delayMs: 1000 });
+    };
+    const onDisk = (): PropSettingsStore => new PropSettingsStore(fs.readFileSync(path.join(t.dir, SETTINGS_FILE), 'utf8'));
+    const a = await open();
+    const b = await open();
+    a.store.set('p1', { lamp: 'flood', aim: [[1, 2, 3]] }, 'P1');
+    await a.flush();
+    assert.deepEqual(onDisk().get('p1'), { lamp: 'flood', aim: [[1, 2, 3]] });
+    b.store.set('p2', FLOOD, 'P2');
+    b.unload(); // pagehide, before B's save was due
+    for (let i = 0; i < 50 && onDisk().get('p2').lamp === undefined; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(onDisk().get('p1'), { lamp: 'flood', aim: [[1, 2, 3]] }, "A's prop is still on disk");
+    assert.deepEqual(onDisk().get('p2'), FLOOD);
+    // A's next save keeps its own prop, and takes in B's.
+    a.store.set('p3', FLOOD);
+    await a.flush();
+    assert.deepEqual(a.store.get('p1'), { lamp: 'flood', aim: [[1, 2, 3]] });
+    assert.deepEqual(a.store.get('p2'), FLOOD);
+    assert.deepEqual(onDisk().ids().sort(), ['p0', 'p1', 'p2', 'p3']);
+    a.dispose();
+    b.dispose();
+  } finally {
+    await new Promise((r) => server.close(r));
+    t.done();
+  }
+});
+
+// The reviewers' second case: saves from two tabs at the same moment. Each
+// read the file, then wrote, so one of each pair was lost while both said Saved.
+test('two tabs saving at the same moment, round after round, each keep every prop', async () => {
+  const t = tempShow({ 'xlights_rgbeffects.xml': '<xrgb/>' });
+  const server = await serve(t.dir);
+  try {
+    const port = (server.address() as AddressInfo).port;
+    const fetchFn: FetchLike = (u, i) => fetch(`http://127.0.0.1:${port}${u}`, i);
+    const open = async (): Promise<SettingsSaver> => {
+      const folder = showRouteFolder('/__show/', { fetch: fetchFn });
+      return new SettingsSaver(new PropSettingsStore(await readSettingsText(folder)), settingsTarget(folder, fetchFn), { delayMs: 1000 });
+    };
+    const a = await open();
+    const b = await open();
+    const want: string[] = [];
+    for (let i = 0; i < 9; i++) {
+      a.store.set(`qa-${i}`, FLOOD);
+      b.store.set(`qb-${i}`, FLOOD);
+      want.push(`qa-${i}`, `qb-${i}`);
+      await Promise.all([a.flush(), b.flush()]);
+      assert.equal(a.state.state, 'saved');
+      assert.equal(b.state.state, 'saved');
+    }
+    const disk = new PropSettingsStore(fs.readFileSync(path.join(t.dir, SETTINGS_FILE), 'utf8'));
+    assert.deepEqual(disk.ids().sort(), want.sort());
+    // Each tab shows them all once it saves again.
+    a.store.set('last', FLOOD);
+    await a.flush();
+    assert.equal(a.store.ids().length, 19);
+    a.dispose();
+    b.dispose();
+  } finally {
+    await new Promise((r) => server.close(r));
+    t.done();
+  }
+});
+
+// A picked folder that may not be written: its file can still be read, so
+// the download carries the props another tab put there.
+test("a refused picked folder's download takes in the file as it is now", async () => {
+  const t = tempShow({ [SETTINGS_FILE]: '{"version":1,"props":{"p0":{"lamp":"flood"}}}\n' });
+  try {
+    const { handle } = writableHandle(t.dir, { query: 'prompt', request: 'denied' });
+    const folder: ShowFolder = { ...directoryHandleFolder(nodeDirectoryHandle(t.dir)), writable: handle };
+    const saver = new SettingsSaver(new PropSettingsStore(await readSettingsText(folder)), settingsTarget(folder), { delayMs: 5 });
+    saver.store.set('p2', FLOOD);
+    await saver.flush();
+    assert.equal(saver.state.state, 'offer-download');
+    // Another tab's prop lands in the folder meanwhile (by hand, or a tab allowed to write).
+    fs.writeFileSync(path.join(t.dir, SETTINGS_FILE), '{"version":1,"props":{"p0":{"lamp":"flood"},"p1":{"lamp":"flood","beamDegrees":30}}}\n');
+    const text = await saver.takeDownload();
+    const got = new PropSettingsStore(text);
+    assert.deepEqual(got.ids().sort(), ['p0', 'p1', 'p2']);
+    assert.deepEqual(got.get('p1'), { lamp: 'flood', beamDegrees: 30 });
+    assert.equal(saver.state.state, 'idle');
+    saver.dispose();
+  } finally {
+    t.done();
+  }
+});
+
 // ------------------------------------------------------------------ the owner: opening another folder
 
 test('one subscription hears the open folder, a switch to another, and nothing from the folder left', () => {
@@ -652,7 +1032,7 @@ test('one subscription hears the open folder, a switch to another, and nothing f
   assert.equal(owner.store, b.store);
 });
 
-test('changes waiting on a download are kept when another folder opens, until downloaded or discarded', () => {
+test('changes waiting on a download are kept when another folder opens, until downloaded or discarded', async () => {
   const timers = manualTimers();
   const owner = new SettingsOwner();
   let states = 0;
@@ -667,7 +1047,7 @@ test('changes waiting on a download are kept when another folder opens, until do
   assert.deepEqual(owner.left(), [loose]);
   assert.equal(loose.state.state, 'offer-download'); // its note stays up
   assert.equal(owner.atRisk, true);
-  const text = loose.takeDownload();
+  const text = await loose.takeDownload();
   assert.deepEqual(new PropSettingsStore(text).get('id-1'), { lamp: 'flood' });
   assert.deepEqual(owner.left(), []); // downloaded: done with
   assert.equal(owner.atRisk, false);
@@ -785,6 +1165,28 @@ test('only the dev route and a picked folder are written; a dropped folder or lo
   const picked = { ...directoryHandleFolder(nodeDirectoryHandle(os.tmpdir())), writable: writableHandle(os.tmpdir(), { query: 'granted', request: 'granted' }).handle };
   assert.equal(settingsTarget(picked).kind, 'write');
   assert.equal(settingsTarget(showRouteFolder('/__show/')).kind, 'write');
-  assert.equal(settingsTarget(directoryHandleFolder(nodeDirectoryHandle(os.tmpdir()))).kind, 'download');
-  assert.equal(settingsTarget(filesFolder([new File(['x'], 'a.fseq')])).kind, 'download');
+  const dropped = settingsTarget(directoryHandleFolder(nodeDirectoryHandle(os.tmpdir())));
+  assert.equal(dropped.kind, 'download');
+  assert.equal(typeof (dropped.kind === 'download' ? dropped.read : undefined), 'function', 'a dropped folder is read again for the download');
+  const loose = settingsTarget(filesFolder([new File(['x'], 'a.fseq')]));
+  assert.deepEqual(loose, { kind: 'download' });
+});
+
+test("a dropped folder's download takes in the file as it is now; one gone or unreadable leaves the tab's copy", async () => {
+  const t = tempShow({ [SETTINGS_FILE]: '{"version":1,"props":{"p0":{"lamp":"flood"}}}\n' });
+  try {
+    const folder = directoryHandleFolder(nodeDirectoryHandle(t.dir));
+    const saver = new SettingsSaver(new PropSettingsStore(await readSettingsText(folder)), settingsTarget(folder), { delayMs: 5 });
+    saver.store.set('p2', FLOOD);
+    assert.equal(saver.state.state, 'offer-download');
+    fs.writeFileSync(path.join(t.dir, SETTINGS_FILE), '{"version":1,"props":{"p0":{"lamp":"flood"},"p1":{"lamp":"flood"}}}\n');
+    assert.deepEqual(new PropSettingsStore(await saver.takeDownload()).ids().sort(), ['p0', 'p1', 'p2']);
+    // Gone from the folder: the props this tab shows stay in the download.
+    fs.rmSync(path.join(t.dir, SETTINGS_FILE));
+    saver.store.set('p3', FLOOD);
+    assert.deepEqual(new PropSettingsStore(await saver.takeDownload()).ids().sort(), ['p0', 'p1', 'p2', 'p3']);
+    saver.dispose();
+  } finally {
+    t.done();
+  }
 });

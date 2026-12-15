@@ -8,10 +8,10 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { createShowMiddleware, SETTINGS_FILE, SETTINGS_MAX_BYTES, watchedPath, watchShow } from '../tools/show-route.ts';
+import { createShowMiddleware, SETTINGS_FILE, SETTINGS_MAX_BYTES, SETTINGS_VERSION, watchedPath, watchShow } from '../tools/show-route.ts';
 import type { IndexEntry } from '../tools/show-route.ts';
 import type { ShowFilesMessage } from '../src/web/sources/watch.ts';
-import { SETTINGS_FILE as PAGE_SETTINGS_FILE } from '../src/web/prop-settings.ts';
+import { SETTINGS_FILE as PAGE_SETTINGS_FILE, SETTINGS_VERSION as PAGE_SETTINGS_VERSION } from '../src/web/prop-settings.ts';
 
 interface Reply {
   status: number;
@@ -202,17 +202,17 @@ test('excluded folders are still served; directories, missing files and bad esca
   assert.equal((await request(port, '/__show/a%00b')).status, 400);
 });
 
-test('only GET and HEAD, and PUT of the settings file; other paths pass through', async () => {
-  for (const m of ['POST', 'DELETE', 'PATCH', 'OPTIONS']) {
+test('only GET and HEAD, and PATCH of the settings file; other paths pass through', async () => {
+  for (const m of ['POST', 'DELETE', 'PUT', 'OPTIONS']) {
     const r = await request(port, '/__show/layout.xml', m);
     assert.equal(r.status, 405, m);
     assert.equal(r.headers.allow, 'GET, HEAD');
     const s = await request(port, `/__show/${SETTINGS_FILE}`, m);
     assert.equal(s.status, 405, m);
-    assert.equal(s.headers.allow, 'GET, HEAD, PUT');
+    assert.equal(s.headers.allow, 'GET, HEAD, PATCH');
   }
-  const put = await request(port, '/__show/layout.xml', 'PUT', {}, '{"version":1}');
-  assert.equal(put.status, 403);
+  const patch = await request(port, '/__show/layout.xml', 'PATCH', {}, '{"props":{}}');
+  assert.equal(patch.status, 403);
   assert.equal(fs.readFileSync(path.join(root, 'layout.xml'), 'utf8'), '<xrgb/>\n');
   assert.equal((await request(port, '/index.html')).status, 418);
   assert.equal((await request(port, '/__showcase')).status, 418);
@@ -235,7 +235,7 @@ test('with XLWV_SHOW unset, info says unavailable and everything else is 404', a
   assert.throws(() => createShowMiddleware(path.join(tmp, 'no-such-folder')), /does not exist/);
 });
 
-// ------------------------------------------------------------------ PUT of the settings file
+// ------------------------------------------------------------------ PATCH of the settings file
 
 // Each test gets its own folder (a temporary one, never XLWV_SHOW), with a
 // file beside it that no write may reach.
@@ -268,22 +268,33 @@ function filesUnder(dir: string): string[] {
 }
 
 const DOC = '{"version":1,"props":{"id-1":{"name":"a prop","lamp":"flood"}}}\n';
+const pretty = (doc: unknown): string => `${JSON.stringify(doc, null, 2)}\n`;
 
-test('the route and the page agree on the settings file name', () => {
+test('the route and the page agree on the settings file name and version', () => {
   assert.equal(SETTINGS_FILE, PAGE_SETTINGS_FILE);
+  assert.equal(SETTINGS_VERSION, PAGE_SETTINGS_VERSION);
 });
 
-test('PUT writes the settings file at the root, replaces it, and GET reads it back', async () => {
+test('PATCH makes the settings file at the root, merges into it, answers with it, and GET reads it back', async () => {
   await withWritableShow(async (p, show) => {
-    const r = await request(p, `/__show/${SETTINGS_FILE}`, 'PUT', { 'Content-Type': 'application/json' }, DOC);
-    assert.equal(r.status, 204);
-    assert.equal(fs.readFileSync(path.join(show, SETTINGS_FILE), 'utf8'), DOC);
-    const again = '{"version":1,"props":{}}\n';
-    assert.equal((await request(p, `/__show/${SETTINGS_FILE}`, 'PUT', {}, again)).status, 204);
-    assert.equal(fs.readFileSync(path.join(show, SETTINGS_FILE), 'utf8'), again);
-    const g = await request(p, `/__show/${SETTINGS_FILE}`);
+    const url = `/__show/${SETTINGS_FILE}`;
+    const r = await request(p, url, 'PATCH', { 'Content-Type': 'application/json' }, DOC);
+    assert.equal(r.status, 200);
+    const first = pretty({ version: 1, props: { 'id-1': { name: 'a prop', lamp: 'flood' } } });
+    assert.equal(fs.readFileSync(path.join(show, SETTINGS_FILE), 'utf8'), first);
+    assert.equal(r.body.toString(), first);
+    // Another prop is added beside it; then the first is removed (null). A
+    // top-level key and a prop this request does not name stay as they were.
+    fs.writeFileSync(path.join(show, SETTINGS_FILE), '{"version":1,"later":{"x":1},"props":{"id-1":{"lamp":"flood"},"__proto__":{"lamp":"flood"}}}');
+    assert.equal((await request(p, url, 'PATCH', {}, '{"props":{"id-2":{"name":"b","lamp":"flood","future":[1]}}}')).status, 200);
+    const again = await request(p, url, 'PATCH', {}, '{"props":{"id-1":null}}');
+    assert.equal(again.status, 200);
+    const want = pretty(JSON.parse('{"version":1,"later":{"x":1},"props":{"__proto__":{"lamp":"flood"},"id-2":{"name":"b","lamp":"flood","future":[1]}}}'));
+    assert.equal(fs.readFileSync(path.join(show, SETTINGS_FILE), 'utf8'), want);
+    assert.equal(again.body.toString(), want);
+    const g = await request(p, url);
     assert.equal(g.status, 200);
-    assert.equal(g.body.toString(), again);
+    assert.equal(g.body.toString(), want);
     // No temporary file is left behind, and the index lists the file.
     assert.deepEqual(filesUnder(show), ['layout.xml', SETTINGS_FILE]);
     const index = JSON.parse((await request(p, '/__show/__index.json')).body.toString()) as { files: IndexEntry[] };
@@ -291,7 +302,7 @@ test('PUT writes the settings file at the root, replaces it, and GET reads it ba
   });
 });
 
-test('PUT to any other name or place is 403 and writes nothing', async () => {
+test('PATCH to any other name or place is 403 and writes nothing', async () => {
   await withWritableShow(async (p, show, outside) => {
     const before = filesUnder(outside);
     for (const q of [
@@ -313,7 +324,7 @@ test('PUT to any other name or place is 403 and writes nothing', async () => {
       '/__show/',
       '/__show',
     ]) {
-      const r = await request(p, q, 'PUT', {}, DOC);
+      const r = await request(p, q, 'PATCH', {}, DOC);
       assert.equal(r.status, 403, q);
     }
     assert.deepEqual(filesUnder(outside), before);
@@ -321,57 +332,85 @@ test('PUT to any other name or place is 403 and writes nothing', async () => {
   });
 });
 
-test('PUT refuses a body that is too large or not a JSON object', async () => {
+test('PATCH refuses a body that is too large or not of the shape, and a file it would make too large', async () => {
   await withWritableShow(async (p, show) => {
     const url = `/__show/${SETTINGS_FILE}`;
-    for (const bad of ['not json', '[1,2]', '"text"', 'null', '']) {
-      assert.equal((await request(p, url, 'PUT', {}, bad)).status, 400, bad);
+    for (const bad of ['not json', '[1,2]', '"text"', 'null', '', '{}', '{"props":[]}', '{"props":{"a":1}}', '{"props":{"a":[]}}', '{"props":{"a":"flood"}}']) {
+      assert.equal((await request(p, url, 'PATCH', {}, bad)).status, 400, bad);
     }
     const big = Buffer.alloc(SETTINGS_MAX_BYTES + 10, 0x20);
     big.write('{}');
-    assert.equal((await request(p, url, 'PUT', {}, big)).status, 413);
+    assert.equal((await request(p, url, 'PATCH', {}, big)).status, 413);
     // Chunked, so no Content-Length: the bytes are counted as they come.
-    assert.equal((await request(p, url, 'PUT', { 'Transfer-Encoding': 'chunked' }, big)).status, 413);
+    assert.equal((await request(p, url, 'PATCH', { 'Transfer-Encoding': 'chunked' }, big)).status, 413);
     assert.ok(!fs.existsSync(path.join(show, SETTINGS_FILE)));
-    assert.deepEqual(filesUnder(show), ['layout.xml']);
-  });
-});
-
-test('PUTs at the same moment (two tabs) each land, and leave no temporary file', async () => {
-  await withWritableShow(async (p, show) => {
-    const url = `/__show/${SETTINGS_FILE}`;
-    const docs = Array.from({ length: 8 }, (_, i) => `{"version":1,"props":{"id-${i}":{"lamp":"flood"}}}\n`);
-    const replies = await Promise.all(docs.map((d) => request(p, url, 'PUT', {}, d)));
-    assert.deepEqual(
-      replies.map((r) => r.status),
-      docs.map(() => 204),
-    );
-    assert.ok(docs.includes(fs.readFileSync(path.join(show, SETTINGS_FILE), 'utf8'))); // one whole save, not a mix
+    // Each request fits; together the file would not.
+    const half = JSON.stringify({ props: { a: { pad: 'x'.repeat(SETTINGS_MAX_BYTES / 2) } } });
+    assert.equal((await request(p, url, 'PATCH', {}, half)).status, 200);
+    const before = fs.readFileSync(path.join(show, SETTINGS_FILE), 'utf8');
+    assert.equal((await request(p, url, 'PATCH', {}, half.replace('"a"', '"b"'))).status, 413);
+    assert.equal(fs.readFileSync(path.join(show, SETTINGS_FILE), 'utf8'), before);
     assert.deepEqual(filesUnder(show), ['layout.xml', SETTINGS_FILE]);
   });
 });
 
-test('PUT from another site, or over a symlink or folder, is 403', async () => {
-  await withWritableShow(async (p, show, outside) => {
+test('PATCH leaves a file the page could not read, or of another version, as it is: 409', async () => {
+  await withWritableShow(async (p, show) => {
     const url = `/__show/${SETTINGS_FILE}`;
-    assert.equal((await request(p, url, 'PUT', { Origin: 'http://example.test' }, DOC)).status, 403);
-    assert.equal((await request(p, url, 'PUT', { Origin: `http://127.0.0.1:${p}` }, DOC)).status, 204);
-    fs.rmSync(path.join(show, SETTINGS_FILE));
-    const victim = path.join(outside, 'victim.json');
-    fs.writeFileSync(victim, 'untouched');
-    fs.symlinkSync(victim, path.join(show, SETTINGS_FILE));
-    assert.equal((await request(p, url, 'PUT', {}, DOC)).status, 403);
-    assert.equal(fs.readFileSync(victim, 'utf8'), 'untouched');
-    fs.rmSync(path.join(show, SETTINGS_FILE));
-    fs.mkdirSync(path.join(show, SETTINGS_FILE));
-    assert.equal((await request(p, url, 'PUT', {}, DOC)).status, 403);
+    for (const [text, why] of [
+      ['{"version":1,', 'broken'],
+      ['[1]', 'broken'],
+      ['{"props":{}}', 'broken'],
+      ['{"version":2,"props":{}}', 'other-version'],
+    ] as const) {
+      fs.writeFileSync(path.join(show, SETTINGS_FILE), text);
+      const r = await request(p, url, 'PATCH', {}, DOC);
+      assert.equal(r.status, 409, text);
+      assert.equal(r.body.toString().trim(), why, text);
+      assert.equal(fs.readFileSync(path.join(show, SETTINGS_FILE), 'utf8'), text);
+    }
+    // An empty file holds nothing: it is merged into as none.
+    fs.writeFileSync(path.join(show, SETTINGS_FILE), '  \n');
+    assert.equal((await request(p, url, 'PATCH', {}, DOC)).status, 200);
   });
 });
 
-test('PUT with XLWV_SHOW unset is 404', async () => {
+test('PATCHes at the same moment (two tabs) each keep the others, and leave no temporary file', async () => {
+  await withWritableShow(async (p, show) => {
+    const url = `/__show/${SETTINGS_FILE}`;
+    const ids = Array.from({ length: 16 }, (_, i) => `id-${i}`);
+    const replies = await Promise.all(ids.map((id) => request(p, url, 'PATCH', {}, JSON.stringify({ props: { [id]: { lamp: 'flood' } } }))));
+    assert.deepEqual(
+      replies.map((r) => r.status),
+      ids.map(() => 200),
+    );
+    const props = (JSON.parse(fs.readFileSync(path.join(show, SETTINGS_FILE), 'utf8')) as { props: Record<string, unknown> }).props;
+    assert.deepEqual(Object.keys(props).sort(), [...ids].sort());
+    assert.deepEqual(filesUnder(show), ['layout.xml', SETTINGS_FILE]);
+  });
+});
+
+test('PATCH from another site, or over a symlink or folder, is 403', async () => {
+  await withWritableShow(async (p, show, outside) => {
+    const url = `/__show/${SETTINGS_FILE}`;
+    assert.equal((await request(p, url, 'PATCH', { Origin: 'http://example.test' }, DOC)).status, 403);
+    assert.equal((await request(p, url, 'PATCH', { Origin: `http://127.0.0.1:${p}` }, DOC)).status, 200);
+    fs.rmSync(path.join(show, SETTINGS_FILE));
+    const victim = path.join(outside, 'victim.json');
+    fs.writeFileSync(victim, '{"version":1,"props":{}}');
+    fs.symlinkSync(victim, path.join(show, SETTINGS_FILE));
+    assert.equal((await request(p, url, 'PATCH', {}, DOC)).status, 403);
+    assert.equal(fs.readFileSync(victim, 'utf8'), '{"version":1,"props":{}}');
+    fs.rmSync(path.join(show, SETTINGS_FILE));
+    fs.mkdirSync(path.join(show, SETTINGS_FILE));
+    assert.equal((await request(p, url, 'PATCH', {}, DOC)).status, 403);
+  });
+});
+
+test('PATCH with XLWV_SHOW unset is 404', async () => {
   const s = await serve(undefined);
   try {
-    assert.equal((await request(portOf(s), `/__show/${SETTINGS_FILE}`, 'PUT', {}, DOC)).status, 404);
+    assert.equal((await request(portOf(s), `/__show/${SETTINGS_FILE}`, 'PATCH', {}, DOC)).status, 404);
   } finally {
     await close(s);
   }

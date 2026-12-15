@@ -107,6 +107,7 @@ export class FakePlayer implements PlayerLike {
   private recordingFile = '';
   private resumePoint: ResumePoint | null = null;
   private nextLoadError: string | undefined;
+  private loadToken = 0; // each load bumps it; a later one replaces an earlier
   loadDelayMs = 400; // how long a load takes; checks set it to 0
   readonly calls: string[] = []; // every command, for checks: "seek 12.5", "flyTo Demo model 03"
 
@@ -392,8 +393,11 @@ export class FakePlayer implements PlayerLike {
     return this.tracks;
   }
 
-  async load(inputs: ShowInputs, options: LoadOptions = {}): Promise<void> {
+  // As Player.load: true when this load put its show on screen, false when a
+  // later load replaced it or it failed.
+  async load(inputs: ShowInputs, options: LoadOptions = {}): Promise<boolean> {
     this.calls.push(options.reload ? `load ${inputs.label} (reload)` : options.resume ? `load ${inputs.label} (resume)` : `load ${inputs.label}`);
+    const token = ++this.loadToken;
     let point = resumeFor(this.resumePoint, inputs.label, options.resume);
     if (!point) this.resumePoint = null;
     // A reload of the sequence on screen keeps its place.
@@ -404,11 +408,12 @@ export class FakePlayer implements PlayerLike {
     this.pause();
     this.update({ status: 'loading', message: `Loading ${inputs.label}…`, label: inputs.label });
     await new Promise((r) => setTimeout(r, this.loadDelayMs));
+    if (token !== this.loadToken) return false;
     if (this.nextLoadError !== undefined) {
       const message = this.nextLoadError;
       this.nextLoadError = undefined;
       this.update({ status: 'error', message });
-      return;
+      return false;
     }
     this.ready(inputs.label);
     if (point) {
@@ -417,6 +422,7 @@ export class FakePlayer implements PlayerLike {
       if (point.cameraName !== this.snapshot.cameraName) this.setCamera(point.cameraName);
       if (resumePlaying(point, this.snapshot.duration)) this.play();
     }
+    return true;
   }
 
   // A frame read failing mid-play, as Player reports it: pauses, remembers

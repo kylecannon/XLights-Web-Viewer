@@ -1,22 +1,26 @@
 // The settings file (../prop-settings.ts) in each kind of show folder: reading
 // it when the show opens, and the target its saves go to.
 //
-//   dev server route   GET and PUT /__show/xlights-web-viewer.json
-//   picked folder      the handle, asked once for write access on the first save
+//   dev server route   GET, and PATCH /__show/xlights-web-viewer.json with the
+//                      props changed, which the server merges
+//   picked folder      the handle, read again before each write and asked once
+//                      for write access on the first save
 //   anything else      (a dropped folder, loose or picked files) a download
 //
 // Imports no DOM-only globals at module level, so Node runs it.
 
 import type { FetchLike } from './http.ts';
-import type { ShowFolder, WritableDirectoryLike } from './folder.ts';
-import { SETTINGS_FILE, SaveRefused } from '../prop-settings.ts';
+import type { ShowFolder, WritableDirectoryLike, WritableFileLike } from './folder.ts';
+import { SETTINGS_FILE, SaveBlocked, SaveRefused } from '../prop-settings.ts';
 import type { SaveTarget } from '../prop-settings.ts';
 
 // The file's text, undefined when there is none, or null when there may be
 // one that could not be read (the store then never writes over it). The show
-// opens with the defaults either way. Read once per opened folder: the dev
-// server's folder lists its files once (http.ts showRouteFolder), so a file
-// saved since is seen by the next open, which makes a new folder.
+// opens with the defaults either way. Read here once per opened folder: the
+// dev server's folder lists its files once (http.ts showRouteFolder). Each
+// save takes the file in again, past that list, so another tab's saves are
+// seen: from the dev server's answer to its PATCH, or through a picked
+// folder's handleReader.
 export async function readSettingsText(folder: ShowFolder): Promise<string | undefined | null> {
   try {
     const f = await folder.file(SETTINGS_FILE);
@@ -48,25 +52,49 @@ function keepsAlive(text: string): boolean {
   return new TextEncoder().encode(text).length <= KEEPALIVE_MAX_BYTES;
 }
 
-// PUT to the dev server's route. A small file goes as a keepalive request, so
-// a save started as the page closes still lands.
-export function routeWriter(base: string, fetchFn: FetchLike = (u, i) => globalThis.fetch(u, i)): (text: string) => Promise<void> {
-  return async (text) => {
+// PATCH to the dev server's route (tools/show-route.ts): the props this tab
+// changed, which the server merges into the file as it is then. Answers with
+// the file written. Small changes go as a keepalive request, so a save
+// started as the page closes still lands. A file there that a save may not
+// replace is SaveBlocked.
+export function routePatcher(base: string, fetchFn: FetchLike = (u, i) => globalThis.fetch(u, i)): (changes: string) => Promise<string> {
+  return async (changes) => {
     const res = await fetchFn(base + SETTINGS_FILE, {
-      method: 'PUT',
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: text,
-      keepalive: keepsAlive(text),
+      body: changes,
+      keepalive: keepsAlive(changes),
     });
+    if (res.status === 409) {
+      const why = (await res.text().catch(() => '')).trim();
+      throw new SaveBlocked(why === 'other-version' ? 'other-version' : 'broken');
+    }
     if (!res.ok) {
       const why = (await res.text().catch(() => '')).trim();
       throw new Error(`The dev server would not save ${SETTINGS_FILE} (HTTP ${res.status}${why !== '' ? `: ${why}` : ''}).`);
     }
+    return res.text();
   };
 }
 
 function errorName(err: unknown): string {
   return typeof err === 'object' && err !== null ? String((err as { name?: unknown }).name ?? '') : '';
+}
+
+// The file as it is now in a picked folder, read before each save: undefined
+// when there is none. Reading needs only the read access the folder was
+// opened with. Throws when it cannot be read, and nothing is written.
+export function handleReader(dir: WritableDirectoryLike): () => Promise<string | undefined> {
+  return async () => {
+    let file: WritableFileLike;
+    try {
+      file = await dir.getFileHandle(SETTINGS_FILE, { create: false });
+    } catch (err) {
+      if (errorName(err) === 'NotFoundError') return undefined;
+      throw err;
+    }
+    return (await file.getFile()).text();
+  };
 }
 
 // Writes through a picked folder's handle. The folder was opened for reading,
@@ -110,8 +138,20 @@ export function handleWriter(dir: WritableDirectoryLike): (text: string) => Prom
 // which finish once the page has gone, so it never survives an unload.
 export function settingsTarget(folder: ShowFolder, fetchFn?: FetchLike): SaveTarget {
   if (folder.kind === 'http' && folder.routeBase !== undefined) {
-    return { kind: 'write', write: routeWriter(folder.routeBase, fetchFn), survivesUnload: keepsAlive };
+    return { kind: 'write', patch: routePatcher(folder.routeBase, fetchFn), survivesUnload: keepsAlive };
   }
-  if (folder.writable) return { kind: 'write', write: handleWriter(folder.writable) };
+  if (folder.writable) return { kind: 'write', read: handleReader(folder.writable), write: handleWriter(folder.writable) };
+  // A dropped folder looks its files up again at each read, so the download
+  // can take in what another tab saved there. Loose files are the ones
+  // dropped or picked, as they were then: nothing to read again.
+  if (folder.kind === 'directory' || folder.kind === 'entry') {
+    return {
+      kind: 'download',
+      read: async () => {
+        const f = await folder.file(SETTINGS_FILE);
+        return f ? (await f.blob()).text() : undefined;
+      },
+    };
+  }
   return { kind: 'download' };
 }

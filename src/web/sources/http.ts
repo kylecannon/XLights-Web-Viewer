@@ -9,7 +9,7 @@ import { baseName, joinPath, splitPath } from './folder.ts';
 // The subset of fetch used here; tests pass their own.
 export type FetchLike = (
   url: string,
-  init?: { method?: string; headers?: Record<string, string>; body?: string; keepalive?: boolean },
+  init?: { method?: string; headers?: Record<string, string>; body?: string; keepalive?: boolean; cache?: RequestCache },
 ) => Promise<Response>;
 
 export const SHOW_ROUTE = '/__show/';

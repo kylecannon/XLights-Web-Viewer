@@ -9,17 +9,13 @@
 // process.hrtime, which the dev server's thread shares, so the receive times it
 // stamps on the page's samples are on this clock too.
 //
-// Every packet goes through sendTarget(), which sends only to destinationFor's
-// answer: with XLWV_DDP_TARGET set that is the one address it names, for every
-// controller. Each destination has its own socket, connected to it, so a
-// packet cannot go anywhere else; when the address is a loopback one the
-// socket is also bound to 127.0.0.1, so nothing could leave the machine.
+// Every packet goes through sendTarget(), on a socket connected to
+// destinationFor's answer (tools/ddp-socket.ts says what that guarantees).
 // (Connected sockets are also quicker: a send to an address string waits a
 // turn for its lookup, which spread a frame's packets over about 3 ms.)
 //
 // Runs under Node's type stripping, like tools/show-route.ts.
 
-import dgram from 'node:dgram';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { parentPort } from 'node:worker_threads';
@@ -27,8 +23,12 @@ import { openFseq } from '../src/core/fseq.ts';
 import type { BlockDecoder, FseqFile } from '../src/core/fseq.ts';
 import { openFileAccess } from '../src/node/file.ts';
 import type { FileAccess } from '../src/node/file.ts';
-import { copyRuns, ddpPackets, destinationFor, fillTarget, isLoopback } from '../src/core/ddp.ts';
+import { limitedError, limitedOptions } from '../src/node/decoder.ts';
+import { blockLimit, checkZstdFrames } from '../src/core/decode-limit.ts';
+import { copyRuns, ddpPackets, destinationFor, fillTarget } from '../src/core/ddp.ts';
 import type { CopyRun, DdpTarget, Destination } from '../src/core/ddp.ts';
+import { BLACKOUT_GAP_MS, BLACKOUT_REPEATS, destinationKey, openLink } from './ddp-socket.ts';
+import type { Link } from './ddp-socket.ts';
 import { ClockOffset, FrameSlots, KEEPALIVE_MS, MediaLine, SendStats, Watchdog } from '../src/core/live-clock.ts';
 import { FrameCache } from '../src/web/frames.ts';
 import type { LiveStats } from '../src/web/live-protocol.ts';
@@ -57,42 +57,44 @@ export function nowMs(): number {
   return Number(process.hrtime.bigint()) / 1e6;
 }
 
-// zstd and zlib on node:zlib's thread pool, so decoding a block never holds up a send.
-const asyncDecoder: BlockDecoder = (compressed, rawSize, kind) =>
+// zstd and zlib on node:zlib's thread pool, so decoding a block never holds up a
+// send. A block that would decode to more than blockLimit(rawSize) is refused,
+// as src/node/decoder.ts refuses it.
+export const asyncDecoder: BlockDecoder = (compressed, rawSize, kind) =>
   new Promise((resolve, reject) => {
+    const limit = blockLimit(rawSize);
+    const what = `A ${rawSize}-byte block`;
     const done = (err: Error | null, out: Buffer): void => {
       if (err) {
-        reject(err);
+        reject(limitedError(err, what, limit));
         return;
       }
       const d = new Uint8Array(out.buffer, out.byteOffset, out.length);
       if (d.length === rawSize) resolve(d);
-      else if (d.length > rawSize) resolve(d.subarray(0, rawSize));
       else {
+        // A copy: a view of a long decode would keep all of it in the cache.
         const o = new Uint8Array(rawSize);
-        o.set(d);
+        o.set(d.subarray(0, rawSize));
         resolve(o);
       }
     };
     if (rawSize === 0) resolve(new Uint8Array(0));
-    else if (kind === 'zstd') zlib.zstdDecompress(compressed, done);
-    else zlib.inflate(compressed, { finishFlush: zlib.constants.Z_SYNC_FLUSH }, done);
+    else if (kind === 'zstd') {
+      checkZstdFrames(compressed, limit, what); // throws inside the executor: rejects
+      zlib.zstdDecompress(compressed, limitedOptions(kind, limit), done);
+    }
+    else zlib.inflate(compressed, limitedOptions(kind, limit), done);
   });
 
 // How long before a slot the timer wakes; the rest is waited out a turn of the
 // event loop at a time.
 export const WAKE_EARLY_MS = 2;
-const BLACKOUT_REPEATS = 3;
-const BLACKOUT_GAP_MS = 30;
 const STATS_MS = 500;
+// The most the frames read ahead may hold (8 frames is the least read ahead
+// whatever their size; with MAX_CHANNELS, 32 MiB). Every show measured reads
+// its 400 ms ahead well under it: 16 frames of 2.27 million channels is 36 MB.
+const AHEAD_BYTES = 64 * 1024 * 1024;
 const SYNC_SETTLE_MS = 1000;
-
-// A socket connected to one destination; ready once the connect has finished.
-interface Link {
-  socket: dgram.Socket;
-  ready: boolean;
-  error?: string; // why the connect failed
-}
 
 interface OpenSequence {
   file: string;
@@ -217,7 +219,7 @@ class Engine {
     const want = new Map<string, Destination>();
     for (const t of this.targets) {
       const d = destinationFor(t, this.override);
-      want.set(`${d.host}:${d.port}`, d);
+      want.set(destinationKey(d), d);
     }
     for (const [key, link] of this.links) {
       if (!want.has(key)) {
@@ -228,22 +230,9 @@ class Engine {
     const waits: Promise<void>[] = [];
     for (const [key, dest] of want) {
       if (this.links.has(key)) continue;
-      const socket = dgram.createSocket('udp4');
-      const link: Link = { socket, ready: false };
+      const { link, connected } = openLink(dest);
       this.links.set(key, link);
-      socket.on('error', () => undefined);
-      waits.push(
-        new Promise<void>((resolve) => {
-          const connect = (): void =>
-            socket.connect(dest.port, dest.host, (err?: Error) => {
-              link.ready = !err;
-              if (err) link.error = err.message;
-              resolve();
-            });
-          if (isLoopback(dest.host)) socket.bind({ address: '127.0.0.1', port: 0 }, connect);
-          else connect();
-        }),
-      );
+      waits.push(connected);
     }
     return Promise.all(waits);
   }
@@ -320,7 +309,9 @@ class Engine {
         await access.close();
         return;
       }
-      const ahead = Math.max(8, Math.ceil(400 / fseq.info.stepMs));
+      // 400 ms of frames read ahead, at most AHEAD_BYTES of them: the step
+      // comes from the header, and a 1 ms one would hold 400 frames.
+      const ahead = Math.max(8, Math.min(Math.ceil(400 / fseq.info.stepMs), Math.floor(AHEAD_BYTES / Math.max(1, fseq.info.channelCount))));
       const cache = new FrameCache(fseq, ahead, 6);
       cache.onArrive = (n): void => {
         if (n === this.waitingFor) {
@@ -475,7 +466,7 @@ class Engine {
     const t = this.targets[k];
     if (!t) return false;
     const dest = destinationFor(t, this.override);
-    const key = `${dest.host}:${dest.port}`;
+    const key = destinationKey(dest);
     const link = this.links.get(key);
     if (!link || !link.ready) return false;
     const { packets, nextSeq } = ddpPackets(data, t.offset, t.channelsPerPacket, this.seqNum[k]);

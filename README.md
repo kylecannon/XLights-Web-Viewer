@@ -66,14 +66,17 @@ With `XLWV_SHOW` set, either server serves that folder under `/__show/`
 | `/__show/__info.json` | `{"available":true}`, or `{"available":false}` when `XLWV_SHOW` is unset |
 | `/__show/__index.json` | `{"files":[{"path","size","mtime"}]}`: every file at most 4 folders below the root, leaving out `Backup/`, `RenderCache/`, names starting with `.` and folders the server cannot read; `mtime` in ms |
 | `/__show/<path>` | the file, with single byte ranges (206), sent with `Content-Security-Policy: sandbox; default-src 'none'` and `X-Content-Type-Options: nosniff`, so an XML file opened by its URL runs no script |
-| `PUT /__show/xlights-web-viewer.json` | saves the viewer's settings file at the folder root (204) |
+| `PATCH /__show/xlights-web-viewer.json` | `{"props":{"<xlId>": entry or null}}`: merges the props a tab changed into the viewer's settings file at the folder root, and answers with the file written (200) |
 
-GET and HEAD for every file; PUT only for `xlights-web-viewer.json` at the
-root, spelled exactly so (no escapes, folders or other case): a PUT to any
+GET and HEAD for every file; PATCH only for `xlights-web-viewer.json` at the
+root, spelled exactly so (no escapes, folders or other case): a PATCH to any
 other path is 403, and so is one from another site's page or over a settings
-file that is a symlink or folder. The body must be a JSON object of at most
-4 MB (else 400 or 413); it goes to a dot-named temporary file and is renamed
-into place. Other methods are 405. A path that leaves the folder, directly or
+file that is a symlink or folder. The body must be of that shape (else 400),
+and it and the file it makes at most 4 MB (else 413). An entry replaces the
+prop's, null removes it, and every other prop and key in the file stays. A
+file there the page could not read, or of another version, is left as it is
+(409). One merge runs at a time; the file goes to a dot-named temporary file
+and is renamed into place. Other methods are 405. A path that leaves the folder, directly or
 through a symlink, is 403; a directory is 404. With `XLWV_SHOW` unset
 everything under `/__show/` except `__info.json` is 404. Sequences are read
 over byte ranges: opening one and showing 3 frames of a 15 MB sequence
@@ -200,9 +203,11 @@ the page reloads it.
 
 The lights go black (every channel 0, sent 3 times) when the switch goes
 off, when another sequence opens, when the tab closes, when the networks
-file changes, when the page stops answering for a second, and when the dev
-server stops (Ctrl-C, a closed terminal, or `kill` with its default signal).
-Only one tab sends at a time.
+file changes, when the page stops answering for a second, when the thread
+that sends the frames fails or posts nothing for 3 s (it hung; the dev server
+ends it), and when the dev server stops (Ctrl-C, a closed
+terminal, or `kill` with its default signal). Only one tab sends at a time.
+`kill -9` and a crash of the dev server itself send no blackout.
 
 **Lights offset**, in ms, moves the lights against the song: positive makes
 them later, to make up for a delay in the sound. It is real time at any
@@ -231,7 +236,8 @@ For example, to try it without real controllers, run a DDP receiver on
 `127.0.0.1:14048` and start the server with
 `XLWV_DDP_TARGET=127.0.0.1:14048`. The pieces: `tools/live-output.ts` (the
 Vite plugin: the switch, the FPP check, the watchdog), `tools/live-engine.ts`
-(the worker thread that reads frames and sends packets), `src/core/ddp.ts`
+(the worker thread that reads frames and sends packets), `tools/ddp-socket.ts`
+(the sockets both threads send on, and the blackout), `src/core/ddp.ts`
 (packets and the channel plan), `src/core/live-clock.ts` (the clock and the
 send slots), `src/web/live.ts` (the page's side) and `src/web/frame-rate.ts`
 (the chips).
@@ -277,6 +283,16 @@ downloaded or allowed, or Discard lets them go. Reopening the same folder
 keeps them in use instead, so Allow there saves them. Closing the page with changes
 that would not land asks first; a change waiting on the dev route is sent as
 the page closes.
+
+Several tabs can have one show open. Each save replaces only the props
+changed in that tab since its last save, a prop set back to a bulb included;
+every other prop is kept as the file has it, and the tab shows it from then
+on. When two tabs change one prop, the last to save has it. On the dev
+server's show the server does the merge, so saves from two tabs at the same
+moment, and the save sent as a page closes, keep each other's props. A picked
+folder's save reads the file again first and merges in the page. A file that
+no longer reads at a save is left as it is, and the note says so. A dropped folder, or a picked one that may not be
+written, reads its file again into the download; loose files cannot.
 
 `lamp: "flood"` turns a prop into flood lamps in the cinematic look (Flood
 lamps, below); `beamDegrees`, `watts` and `aim` shape them. `beamDegrees`

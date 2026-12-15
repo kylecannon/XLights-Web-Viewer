@@ -1,6 +1,8 @@
 // Reader for the .fseq files xLights renders. Browser-safe: no node: imports and
 // no Node globals. Ported from xLights src-core/render/FSEQFile.cpp (read side).
 
+import { MAX_BLOCK_BYTES, MAX_CHANNELS } from './decode-limit.ts';
+
 export interface RandomAccess {
   size: number;
   read(offset: number, length: number): Promise<Uint8Array>;
@@ -422,6 +424,16 @@ export async function openFseq(
       const end = Math.min(frameOffsets[b + 1].firstFrame, frameCount);
       blockFrames.push(end > start ? end - start : 0);
     }
+  }
+  // Every frame read allocates the channel count and every block its frames x
+  // that, both taken from the header: past MAX_CHANNELS or MAX_BLOCK_BYTES
+  // the file is refused here, before any of it is read (decode-limit.ts).
+  if (channelCount > MAX_CHANNELS) {
+    throw new Error(`fseq header asks for ${channelCount} channels, more than the ${MAX_CHANNELS} this viewer reads: the .fseq is damaged or was not written by xLights`);
+  }
+  const largest = Math.max(0, ...blockFrames.map((n) => n * channelCount));
+  if (largest > MAX_BLOCK_BYTES) {
+    throw new Error(`fseq header asks for ${largest}-byte blocks, more than the ${MAX_BLOCK_BYTES} this viewer reads: the .fseq is damaged or was not written by xLights`);
   }
 
   const info: FseqInfo = {

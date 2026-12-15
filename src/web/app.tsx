@@ -45,6 +45,8 @@ import type { FilePoll, ShowFilesMessage, Stamp } from './sources/index.ts';
 import { HotReload, loadReloadSwitch, RELOAD_STORAGE_KEY, saveReloadSwitch, watchedFiles } from './hot-reload.ts';
 import type { HeldBy } from './hot-reload.ts';
 import { LastOpen } from './retry.ts';
+import { Opens } from './opens.ts';
+import type { Turn } from './opens.ts';
 import { PropSettingsStore, SETTINGS_FILE, SettingsOwner, SettingsSaver } from './prop-settings.ts';
 import type { PropSettings, SaveState } from './prop-settings.ts';
 import { LiveLink } from './live.ts';
@@ -183,8 +185,9 @@ function syncRetry(): void {
     onRetryPlayer: shownRetry || lastOpen.available ? retryShown : undefined,
   });
 }
-// Each open bumps this; an older one that finishes late changes nothing.
-let openToken = 0;
+// Each open is a turn (src/web/opens.ts): an older one that finishes late
+// shows nothing, but its load may still end on screen.
+const opens = new Opens();
 // The notices shown for the sequence on screen.
 let shownNotices: string[] = [];
 
@@ -232,7 +235,7 @@ function noteFor(saver: SettingsSaver, before: boolean): SettingsNote | undefine
         text: before
           ? `Settings changed in the show you had open before. To keep them, download ${SETTINGS_FILE} and put it in that show's folder.`
           : `Settings changed. To keep them, download ${SETTINGS_FILE} and put it in the show folder.`,
-        action: { label: 'Download', run: () => downloadSettings(saver) },
+        action: { label: 'Download', run: () => void downloadSettings(saver) },
         dismiss,
       };
       break;
@@ -256,16 +259,21 @@ function noteFor(saver: SettingsSaver, before: boolean): SettingsNote | undefine
         dismiss,
       };
       break;
-    case 'blocked':
+    case 'blocked': {
+      // Found at the open, or when a save read the file again.
+      const why = s.why === 'broken' ? 'could not be read' : 'was written by another version of the viewer';
       note = {
         key,
         kind: 'problem',
-        text:
-          s.why === 'broken'
+        text: before
+          ? `The ${SETTINGS_FILE} of the show you had open before ${why}, so the changes made to it are not saved.`
+          : s.why === 'broken'
             ? `This show's ${SETTINGS_FILE} could not be read, so changes made here are not saved. Fix or remove the file, then open the show again.`
             : `This show's ${SETTINGS_FILE} was written by another version of the viewer, so changes made here are not saved.`,
+        dismiss,
       };
       break;
+    }
     default:
       break;
   }
@@ -315,8 +323,8 @@ player.onAim = (xlId, name, aim) => {
   if (settingsShown()) settings.set(xlId, { ...settings.get(xlId), aim }, name);
 };
 
-function downloadSettings(saver: SettingsSaver): void {
-  const url = URL.createObjectURL(new Blob([saver.takeDownload()], { type: 'application/json' }));
+async function downloadSettings(saver: SettingsSaver): Promise<void> {
+  const url = URL.createObjectURL(new Blob([await saver.takeDownload()], { type: 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
   a.download = SETTINGS_FILE;
@@ -333,11 +341,12 @@ async function openSettings(folder: ShowFolder): Promise<SettingsSaver> {
 
 // Closing the page with changes that would not land (a download not taken, a
 // click to allow, a picked folder's write) asks first. A change waiting on
-// the dev route is sent as the page goes, as a keepalive request.
+// the dev route is sent as the page goes, as a keepalive request the server
+// merges like any save (SettingsSaver.unload).
 window.addEventListener('beforeunload', (e) => {
   if (settings.atRisk) e.preventDefault();
 });
-window.addEventListener('pagehide', () => void settings.flush());
+window.addEventListener('pagehide', () => settings.unload());
 
 // ------------------------------------------------------------------ reloading when files change
 
@@ -496,7 +505,7 @@ function setReloading(on: boolean): void {
 // added to them, so the show's settings stay.
 async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPicks?: boolean } = {}): Promise<void> {
   lastOpen.remember(() => openFolder(folder, from));
-  const token = ++openToken;
+  const turn = opens.begin();
   // The sequence on screen stays watched, without reloading, until this ends.
   hot.setOpening(true);
   ui.update({ sourceBusy: folder.name !== '' ? `Reading ${folder.name}…` : 'Reading the show…', sourceError: undefined });
@@ -516,7 +525,7 @@ async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPic
         (open.unsaved && settingsFolder !== null && (await sameShowFolder(settingsFolder, folder))));
     const kept = keep ? open : null;
     const [cat, saver] = await Promise.all([catalogueShow(folder), kept ? Promise.resolve(kept) : openSettings(folder)]);
-    if (token !== openToken) {
+    if (!turn.latest) {
       if (saver !== kept) saver.dispose();
       return;
     }
@@ -525,12 +534,12 @@ async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPic
     settingsFolder = kept ? settingsFolder : folder; // a kept saver writes where it always did
     pickedSaver = from.picks === true ? saver : null;
     ui.update({ catalogue: cat.sequences.map(entryOf), currentId: undefined, sourceBusy: undefined });
-    if (cat.sequences.length === 1) await openEntry(cat.sequences[0], token);
+    if (cat.sequences.length === 1) await openEntry(cat.sequences[0], turn);
   } catch (err) {
-    if (token !== openToken) return;
+    if (!turn.latest) return;
     ui.update({ sourceBusy: undefined, sourceError: errorText(err) });
   } finally {
-    if (token === openToken) hot.setOpening(false);
+    if (turn.latest) hot.setOpening(false);
   }
 }
 
@@ -547,7 +556,7 @@ async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPic
 // aiming started while it read the files (hot-reload.ts keeps them due).
 async function openEntry(
   entry: SequenceEntry,
-  token = ++openToken,
+  turn: Turn = opens.begin(),
   retry = false,
   from: Catalogue | null = catalogue,
   again?: 'retry' | 'changed',
@@ -571,7 +580,7 @@ async function openEntry(
       if (current) catalogue = cat;
     }
     const opened = await openSequence(cat, entry);
-    if (token !== openToken) return;
+    if (!turn.latest) return;
     // A recording or aiming started while the files were read: loading now
     // would end it, so the reload waits for it after all.
     if (again === 'changed' && heldBy() !== undefined) {
@@ -579,6 +588,9 @@ async function openEntry(
       return 'held';
     }
     const listed = cat.sequences;
+    // Whether the entry's folder is still the one open: another folder may
+    // have opened while this one loaded.
+    const stillCurrent = (): boolean => listed === catalogue?.sequences;
     const shownOpen = (): void => {
       lastOpened = opened;
       // Opened again in place with the same notices: dismissed ones stay dismissed.
@@ -586,7 +598,7 @@ async function openEntry(
       if (!(again && notices.join('\n') === shownNotices.join('\n'))) shownNotices = notices;
       ui.update({
         notices: shownNotices,
-        ...(current ? { catalogue: listed.map(entryOf) } : {}), // the song match may have changed
+        ...(stillCurrent() ? { catalogue: listed.map(entryOf) } : {}), // the song match may have changed
       });
     };
     ui.update({ sourceBusy: undefined });
@@ -594,20 +606,21 @@ async function openEntry(
     // read a file half written and failed quietly (Player.holdLoadError) leaves
     // the show, its notices and the count as they were.
     if (again !== 'changed') shownOpen();
-    const before = player.show;
-    await player.load(opened.inputs, { resume: retry, reload: again !== undefined, key: entry.path });
-    if (again === 'changed') {
-      if (token !== openToken || player.show === before) return;
-      shownOpen();
-    }
-    if (token === openToken) {
-      if (current) {
-        settings.store?.setNames(player.models());
-        shownSaver = settings.saver;
-        showProps();
-      }
-      if (player.getState().status === 'ready') {
-        const shown = cat;
+    // What the page keeps about the sequence on screen (the lights' sequence,
+    // Try again, the watched files, the settings it writes to) follows the
+    // load, newest open or not (Turn.load).
+    const shown = cat;
+    await turn.load(
+      () => player.load(opened.inputs, { resume: retry, reload: again !== undefined, key: entry.path }),
+      () => {
+        if (again === 'changed') shownOpen();
+        if (stillCurrent()) {
+          settings.store?.setNames(player.models());
+          shownSaver = settings.saver;
+          showProps();
+          // The list marks what is on screen, also after a newer open failed.
+          ui.update({ currentId: entry.path });
+        }
         shownEntry = entry;
         // Only the dev server's own show can be read by the server to send it.
         live?.setSequence(shown.folder.kind === 'http' ? entry.path : null);
@@ -618,20 +631,25 @@ async function openEntry(
           setReloadNote({ key: 'reload', kind: 'saved', text: 'Updated from disk' });
         }
         syncRetry();
-      }
-    }
+      },
+    );
   } catch (err) {
-    if (token !== openToken) return;
+    if (!turn.latest) return;
     // A reload that read a file half written (the .fseq's header, as xLights
     // starts a render): quiet when another change is coming, which reloads.
     if (again === 'changed' && (await hot.loadFailed())) {
-      if (token === openToken) ui.update({ sourceBusy: undefined });
+      if (turn.latest) ui.update({ sourceBusy: undefined });
       return;
     }
-    if (token !== openToken) return;
-    ui.update({ sourceBusy: undefined, sourceError: errorText(err) });
+    if (!turn.latest) return;
+    ui.update({
+      sourceBusy: undefined,
+      sourceError: errorText(err),
+      // The list marks the sequence still on screen, not the one that failed.
+      ...(current ? { currentId: shownEntry !== null && cat.sequences.includes(shownEntry) ? shownEntry.path : undefined } : {}),
+    });
   } finally {
-    if (token === openToken) hot.setOpening(false);
+    if (turn.latest) hot.setOpening(false);
   }
 }
 

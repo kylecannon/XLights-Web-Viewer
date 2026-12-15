@@ -21,6 +21,15 @@
 // sets that prop. A file it cannot read at all, or of another version, is
 // never written over (the saver reports it); an empty file counts as none.
 //
+// Several tabs may have one folder open. A save replaces only the props this
+// tab changed since its last save (set, reset or cleared); every other prop,
+// and the top-level keys, are taken from the file as it is now, and the tab
+// shows them. Two tabs that change one prop: the last to save has it. On the
+// dev server the server does that merge, in one request, so two saves at once
+// and a save sent as the page closes keep the other tab's props too; a picked
+// folder's save reads the file first and merges here. A file that cannot be
+// read back at a save is never written over, as at the open.
+//
 // PropSettingsStore holds the settings in memory and tells listeners of each
 // change; SettingsSaver writes the file about a second after the last change,
 // or offers it as a download where the page cannot write to the folder;
@@ -122,8 +131,10 @@ export class PropSettingsStore {
   readonly status: LoadStatus;
   private readonly entries = new Map<string, Entry>();
   private readonly extraTop = new Map<string, unknown>();
-  private readonly listeners = new Set<(xlId: string) => void>();
+  private readonly listeners = new Set<(xlId: string, fromFile: boolean) => void>();
   private revisionCount = 0;
+  // The revision of each prop's last change here, for merge().
+  private readonly changedAt = new Map<string, number>();
 
   // The settings in a file's text; undefined text is no file, null a file
   // that could not be read.
@@ -211,8 +222,37 @@ export class PropSettingsStore {
     else if (e) e.settings = next;
     else this.entries.set(xlId, { settings: next, held: new Map(), extra: new Map(), name: name ?? '' });
     this.revisionCount++;
-    for (const fn of this.listeners) fn(xlId);
+    this.changedAt.set(xlId, this.revisionCount);
+    for (const fn of this.listeners) fn(xlId, false);
     return true;
+  }
+
+  // Takes in the file as it is now, before a save writes over it. Each prop
+  // not changed here since revision since (the last read or write) becomes
+  // the file's: added, replaced or gone. So do the top-level keys. The props
+  // changed since stay as they are here, a reset or cleared one included.
+  // Listeners hear each prop whose settings this changed, with fromFile true;
+  // the revision stays, as there is nothing new here to save. Returns the
+  // file's status; from a file a save may not replace, nothing is taken.
+  merge(text: string | undefined, since: number): LoadStatus {
+    const disk = new PropSettingsStore(text);
+    if (!disk.writable) return disk.status;
+    this.extraTop.clear();
+    for (const [k, v] of disk.extraTop) this.extraTop.set(k, v);
+    const heard: string[] = [];
+    for (const id of new Set([...this.entries.keys(), ...disk.entries.keys()])) {
+      if ((this.changedAt.get(id) ?? 0) > since) continue;
+      const mine = this.entries.get(id);
+      const theirs = disk.entries.get(id);
+      // The name stays this tab's (setNames: the layout's name now).
+      if (theirs && mine && mine.name !== '') theirs.name = mine.name;
+      if (theirs) this.entries.set(id, theirs);
+      else this.entries.delete(id);
+      if (!sameSettings(mine?.settings ?? {}, theirs?.settings ?? {})) heard.push(id);
+    }
+    for (const [id, at] of this.changedAt) if (at <= since) this.changedAt.delete(id);
+    for (const id of heard) for (const fn of this.listeners) fn(id, true);
+    return disk.status;
   }
 
   // The props' names now, written to the file at the next save. Not a change.
@@ -223,35 +263,86 @@ export class PropSettingsStore {
     }
   }
 
-  // fn(xlId) after each change. Returns the function that stops it.
-  subscribe(fn: (xlId: string) => void): () => void {
+  // fn(xlId, fromFile) after each change: fromFile false for set(), true for
+  // a prop merge() took from the file. Returns the function that stops it.
+  subscribe(fn: (xlId: string, fromFile: boolean) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
 
-  // The file's text: version first, then the props by xlId, each with its
-  // name, its settings and the values kept from the file read.
+  // One prop as the file has it: its name, its settings and the values kept
+  // from the file read.
+  private static entryJson(e: Entry): Record<string, unknown> {
+    return Object.fromEntries([['name', e.name], ...Object.entries(copySettings(e.settings)), ...e.held, ...e.extra]);
+  }
+
+  // The file's text: version first, then the props by xlId.
   toText(): string {
-    const props = Object.fromEntries(
-      [...this.entries].map(([id, e]) => [
-        id,
-        Object.fromEntries([['name', e.name], ...Object.entries(copySettings(e.settings)), ...e.held, ...e.extra]),
-      ]),
-    );
+    const props = Object.fromEntries([...this.entries].map(([id, e]) => [id, PropSettingsStore.entryJson(e)]));
     const doc = Object.fromEntries([['version', SETTINGS_VERSION], ...this.extraTop, ['props', props]]);
     return `${JSON.stringify(doc, null, 2)}\n`;
+  }
+
+  // The props changed here since revision since, for a server that merges
+  // them into the file (tools/show-route.ts PATCH): {"version":1,"props":{}}
+  // with each such prop as toText writes it, or null for one gone back to the
+  // defaults.
+  patchText(since: number): string {
+    const props = Object.fromEntries(
+      [...this.changedAt]
+        .filter(([, at]) => at > since)
+        .map(([id]) => {
+          const e = this.entries.get(id);
+          return [id, e ? PropSettingsStore.entryJson(e) : null];
+        }),
+    );
+    return `${JSON.stringify({ version: SETTINGS_VERSION, props })}\n`;
   }
 }
 
 // ------------------------------------------------------------------ saving
 
-// Where the file goes. 'write': into the show folder (the dev server's route,
-// or a picked folder's handle). 'download': the page offers the file and the
-// person puts it in the folder. survivesUnload(text): whether a write of text
-// started as the page closes still lands (sources/settings-file.ts).
+// Where the file goes. 'write': into the show folder, through one of two:
+//   patch(changes): the dev server's route, which merges the props this tab
+//     changed (PropSettingsStore.patchText) into the file as it is then, in
+//     one request, and answers with the file it wrote; throws SaveBlocked when
+//     the file there is one a save may not replace. survivesUnload(changes):
+//     whether such a request started as the page closes still lands
+//     (sources/settings-file.ts).
+//   write(text), with read(): a picked folder's handle. read() is the file as
+//     it is now, undefined when there is none, and throws when it cannot be
+//     read; each save reads it first and merges, so another tab's props are
+//     kept (PropSettingsStore.merge), then writes the whole file.
+// 'download': the page offers the file and the person puts it in the folder;
+// with read() (a dropped folder, or a picked one that may not be written),
+// the file is read and merged before it is offered.
 export type SaveTarget =
-  | { kind: 'write'; write(text: string): Promise<void>; survivesUnload?(text: string): boolean }
-  | { kind: 'download' };
+  | {
+      kind: 'write';
+      patch(changes: string): Promise<string>;
+      survivesUnload?(changes: string): boolean;
+      write?: undefined;
+      read?: undefined;
+    }
+  | {
+      kind: 'write';
+      write(text: string): Promise<void>;
+      read?(): Promise<string | undefined>;
+      patch?: undefined;
+      survivesUnload?: undefined;
+    }
+  | { kind: 'download'; read?(): Promise<string | undefined> };
+
+// Thrown by a patch the server would not apply: the file there is one this
+// viewer could not read, or of another version. Nothing was written.
+export class SaveBlocked extends Error {
+  readonly why: 'broken' | 'other-version';
+  constructor(why: 'broken' | 'other-version') {
+    super(why === 'broken' ? 'The settings file in the show folder could not be read.' : 'The settings file in the show folder is of another version.');
+    this.name = 'SaveBlocked';
+    this.why = why;
+  }
+}
 
 // Thrown by a writer that may not write: 'denied' when the person refused
 // access (the saver then offers a download), 'needs-gesture' when the browser
@@ -285,8 +376,9 @@ const realTimers: Timers = {
   clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
 };
 
-// Saves the store delayMs after its last change, one write at a time; a
-// change made during a write is saved after it.
+// Saves the store delayMs after its last change, one save at a time; a change
+// made during a save is saved after it. A save reads the file first, when the
+// target can, and merges (PropSettingsStore.merge).
 export class SettingsSaver {
   private target: SaveTarget;
   private stateNow: SaveState = { state: 'idle' };
@@ -307,7 +399,10 @@ export class SettingsSaver {
     this.saved = store.revision;
     this.delayMs = options.delayMs ?? SAVE_DELAY_MS;
     this.timers = options.timers ?? realTimers;
-    this.unsubscribe = store.subscribe(() => this.changed());
+    // A prop taken in from the file is on disk already: nothing to save.
+    this.unsubscribe = store.subscribe((_id, fromFile) => {
+      if (!fromFile) this.changed();
+    });
   }
 
   get state(): SaveState {
@@ -336,11 +431,11 @@ export class SettingsSaver {
   // Whether closing the page now would lose changes: there are some, and no
   // write started as the page goes would land them.
   get atRisk(): boolean {
-    if (!this.unsaved || !this.store.writable) return false; // blocked changes are lost anyway, and the note says so
-    const t = this.target;
     const s = this.stateNow.state;
-    if (t.kind !== 'write' || s === 'needs-permission' || s === 'failed') return true;
-    return !(t.survivesUnload?.(this.store.toText()) ?? false);
+    if (!this.unsaved || !this.store.writable || s === 'blocked') return false; // blocked changes are lost anyway, and the note says so
+    const t = this.target;
+    if (t.kind !== 'write' || !t.patch || s === 'needs-permission' || s === 'failed') return true;
+    return !(t.survivesUnload?.(this.store.patchText(this.saved)) ?? false);
   }
 
   private changed(): void {
@@ -369,17 +464,35 @@ export class SettingsSaver {
     if (this.writing) return this.writing; // the write in flight saves again when it ends
     const target = this.target;
     if (target.kind !== 'write' || !this.unsaved || !this.store.writable) return;
-    const revision = this.store.revision;
-    const text = this.store.toText();
     this.setState({ state: 'saving' });
     this.writing = (async () => {
       try {
-        await target.write(text);
+        const revision = this.store.revision;
+        if (target.patch) {
+          // The server merges and answers with the file it wrote: the props
+          // another tab saved are taken in from it, any changed here since
+          // the request went are kept.
+          this.store.merge(await target.patch(this.store.patchText(this.saved)), revision);
+        } else {
+          if (target.read) {
+            const status: LoadStatus = this.store.merge(await target.read(), this.saved);
+            // Left as it is: the next change tries again.
+            if (status === 'broken' || status === 'other-version') {
+              this.setState({ state: 'blocked', why: status });
+              return;
+            }
+          }
+          await target.write(this.store.toText());
+        }
         this.saved = revision;
         if (!this.unsaved) this.setState({ state: 'saved', count: ++this.saves });
       } catch (err) {
-        if (err instanceof SaveRefused && err.reason === 'denied') {
-          this.target = { kind: 'download' };
+        if (err instanceof SaveBlocked) {
+          // Left as it is: the next change tries again.
+          this.setState({ state: 'blocked', why: err.why });
+        } else if (err instanceof SaveRefused && err.reason === 'denied') {
+          // A picked folder may still be read: its file is merged into the download.
+          this.target = { kind: 'download', read: target.read };
           this.setState({ state: 'offer-download' });
         } else if (err instanceof SaveRefused) {
           this.setState({ state: 'needs-permission' });
@@ -409,6 +522,22 @@ export class SettingsSaver {
     if (this.target.kind === 'write' && this.stateNow.state !== 'needs-permission' && this.store.writable) await this.run();
   }
 
+  // The page is going: sends what waits within this call, since nothing after
+  // an await runs once the page has gone. Only a patch (the dev route) can:
+  // the server merges it, so props another tab saved stay. Every change since
+  // the last save goes, those in a request still in flight too, which the
+  // server applies again with the same values. A handle's write takes several
+  // steps that never finish once the page has gone (atRisk asks first).
+  unload(): void {
+    if (this.timer !== undefined) {
+      this.timers.clear(this.timer);
+      this.timer = undefined;
+    }
+    const t = this.target;
+    if (t.kind !== 'write' || !t.patch || !this.unsaved || !this.store.writable || this.stateNow.state === 'blocked') return;
+    void t.patch(this.store.patchText(this.saved)).catch(() => {});
+  }
+
   // From a click: asks for access again (needs-permission) or retries a
   // failed write.
   allow(): Promise<void> {
@@ -420,8 +549,20 @@ export class SettingsSaver {
   }
 
   // The file to download; counts as saved, so the offer goes away until the
-  // next change.
-  takeDownload(): string {
+  // next change. The folder's file, where it can be read again (a picked or
+  // dropped folder), is merged first, as a save would. One that is not
+  // there, cannot be read, or that a save may not replace leaves this tab's
+  // own copy to download: a read that only failed must not drop props.
+  async takeDownload(): Promise<string> {
+    const t = this.target;
+    if (t.kind === 'download' && t.read) {
+      try {
+        const text = await t.read();
+        if (text !== undefined) this.store.merge(text, this.saved);
+      } catch {
+        // this tab's own copy
+      }
+    }
     const text = this.store.toText();
     this.saved = this.store.revision;
     this.setState({ state: 'idle' });
@@ -517,7 +658,7 @@ export class SettingsOwner {
   }
 
   private hold(saver: SettingsSaver): void {
-    if (!saver.unsaved || !saver.store.writable) {
+    if (!saver.unsaved || !saver.store.writable || saver.state.state === 'blocked') {
       saver.dispose(); // nothing to save, or never saved (its note said so)
       return;
     }
@@ -541,6 +682,11 @@ export class SettingsOwner {
   // Writes now what every saver has waiting.
   async flush(): Promise<void> {
     await Promise.all([this.current, ...this.leftSavers.keys()].map((s) => s?.flush()));
+  }
+
+  // The page is going: every saver writes what waits, within this call.
+  unload(): void {
+    for (const s of [this.current, ...this.leftSavers.keys()]) s?.unload();
   }
 
   // Whether closing the page now would lose changes.

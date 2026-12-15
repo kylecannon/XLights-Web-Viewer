@@ -15,6 +15,6 @@ export type { Catalogue, MeshMatch, OpenedSequence, SequenceEntry, SongMatch, So
 export { ShowSourceError, catalogueShow, matchPath, matchSongs, meshObjects, openSequence, openSequenceFile, showResolver } from './catalogue.ts';
 export { canPickFolder, fromFileInput, pickShowFolder, takeDrop } from './browser.ts';
 export type { WritableDirectoryLike, WritableFileLike } from './folder.ts';
-export { handleWriter, readSettingsText, routeWriter, sameShowFolder, settingsTarget } from './settings-file.ts';
+export { handleReader, handleWriter, readSettingsText, routePatcher, sameShowFolder, settingsTarget } from './settings-file.ts';
 export type { FilePoll, PollOptions, ShowFilesMessage, Stamp } from './watch.ts';
 export { SETTLE_MS, SHOW_FILES_EVENT, Settler, isShowFilesMessage, pollFiles, sameStamp } from './watch.ts';
