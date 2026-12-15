@@ -114,6 +114,28 @@ test('the index lists files four folders deep, without Backup, RenderCache or do
   assert.equal(a.mtime, mtime);
 });
 
+test('a folder the server cannot read is left out of the index, not a failure', { skip: process.platform === 'win32' || process.getuid?.() === 0 ? 'chmod does not lock this user out' : false }, async () => {
+  const own = fs.mkdtempSync(path.join(os.tmpdir(), 'xlwv-show-locked-'));
+  const locked = path.join(own, 'Locked');
+  fs.mkdirSync(locked);
+  fs.writeFileSync(path.join(locked, 'inside.txt'), 'x');
+  fs.writeFileSync(path.join(own, 'layout.xml'), '<xrgb/>\n');
+  fs.chmodSync(locked, 0o000);
+  const s = await serve(own);
+  try {
+    const r = await request(portOf(s), '/__show/__index.json');
+    assert.equal(r.status, 200);
+    assert.deepEqual(
+      (JSON.parse(r.body.toString()) as { files: IndexEntry[] }).files.map((f) => f.path),
+      ['layout.xml'],
+    );
+  } finally {
+    await close(s);
+    fs.chmodSync(locked, 0o755);
+    fs.rmSync(own, { recursive: true, force: true });
+  }
+});
+
 test('a file is served whole, and HEAD sends its headers only', async () => {
   const r = await request(port, '/__show/Sequences/a.fseq');
   assert.equal(r.status, 200);
@@ -128,6 +150,9 @@ test('a file is served whole, and HEAD sends its headers only', async () => {
   assert.equal(x.status, 200);
   assert.match(String(x.headers['content-type']), /^application\/xml/);
   assert.equal(x.body.toString(), '<xrgb/>\n');
+  // Opened by its URL, an XML file holding an XHTML script must not run on this origin.
+  assert.equal(x.headers['content-security-policy'], "sandbox; default-src 'none'");
+  assert.equal(x.headers['x-content-type-options'], 'nosniff');
   const e = await request(port, '/__show/empty.bin');
   assert.equal(e.status, 200);
   assert.equal(e.body.length, 0);

@@ -6,9 +6,10 @@
 //   GET /__show/__info.json   {"available":true} or {"available":false}
 //   GET /__show/__index.json  {"files":[{"path","size","mtime"}]}, every file
 //                             at most 4 folders below the root, leaving out
-//                             Backup/, RenderCache/ and anything whose name
-//                             starts with "."
-//   GET /__show/<path>        the file, with single byte ranges (206)
+//                             Backup/, RenderCache/, anything whose name
+//                             starts with "." and folders it cannot read
+//   GET /__show/<path>        the file, with single byte ranges (206), sent
+//                             with a sandboxing CSP and nosniff
 //
 //   PUT /__show/xlights-web-viewer.json
 //                             the viewer's settings file (src/web/prop-settings.ts):
@@ -103,7 +104,16 @@ function isInside(child: string, root: string): boolean {
 export async function listShow(root: string): Promise<IndexEntry[]> {
   const out: IndexEntry[] = [];
   async function walk(dir: string, depth: number): Promise<void> {
-    const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    let entries: fs.Dirent[];
+    try {
+      entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    } catch (err) {
+      // The root failing to list is an error; a folder below it that cannot be
+      // read (no permission, or removed meanwhile) is passed over, as the
+      // page's own walk does (src/web/sources/folder.ts walkFolder).
+      if (depth === 0) throw err;
+      return;
+    }
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const e of entries) {
       if (e.name.startsWith('.')) continue;
@@ -166,6 +176,12 @@ async function sendFile(req: IncomingMessage, res: ServerResponse, file: string)
   res.setHeader('Content-Type', CONTENT_TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream');
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Cache-Control', 'no-cache');
+  // The show's files are data for the page, never pages of this origin: an
+  // .xml or .xsq holding an XHTML <script>, opened by its URL, would otherwise
+  // run here with the whole folder and the settings PUT in reach. The page's
+  // fetch() reads are not affected by either header.
+  res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   let start = 0;
   let end = size - 1;
   let status = 200;

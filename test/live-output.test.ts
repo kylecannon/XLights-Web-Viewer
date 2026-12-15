@@ -13,7 +13,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { Worker } from 'node:worker_threads';
 import type { AddressInfo } from 'node:net';
-import { checkPlayers, LiveOutput, readFppStatus, resolveSequence } from '../tools/live-output.ts';
+import { checkPlayers, LiveOutput, readFppStatus, resolveSequence, workerEngine } from '../tools/live-output.ts';
 import type { EngineHandle, PageClient } from '../tools/live-output.ts';
 import type { EngineIn, EngineOut } from '../tools/live-engine.ts';
 import { LIVE_STATUS_EVENT } from '../src/web/live-protocol.ts';
@@ -483,6 +483,64 @@ test('the engine, another sequence opened while playing: the old one stops at on
   } finally {
     await worker.terminate();
     sock.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ------------------------------------------------------------------ the engine failing
+
+async function until(ok: () => boolean, ms = 3000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error(`not so after ${ms} ms`);
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+test('an engine that throws ends sending, tells the page why, and leaves the server running', async () => {
+  const dir = showFolder();
+  const throwing = new URL(
+    `data:text/javascript,${encodeURIComponent("import { parentPort } from 'node:worker_threads'; parentPort.on('message', (m) => { if (m.type === 'start') throw new Error('sender broke'); });")}`,
+  );
+  let made = 0;
+  const live = new LiveOutput({ showDir: dir, ddpTarget: '127.0.0.1:14999' }, () => {
+    made++;
+    return workerEngine(throwing);
+  });
+  const a = new FakeClient();
+  const b = new FakeClient();
+  try {
+    await live.message({ kind: 'hello', page: 'b' }, b, 0);
+    await live.message({ kind: 'start', page: 'a', force: true }, a, 0);
+    assert.equal(a.last.owner, 'a');
+    await until(() => a.last.stopped !== undefined);
+    assert.match(a.last.stopped ?? '', /sender broke/);
+    assert.equal(a.last.sending, false);
+    assert.equal(b.last.owner, null, 'the other page hears the lights are free');
+    // The next start makes a new engine rather than posting to the dead one.
+    await live.message({ kind: 'start', page: 'a', force: true }, a, 0);
+    assert.equal(made, 2);
+  } finally {
+    await live.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a live log that cannot be written is dropped, and sending goes on', async () => {
+  const dir = showFolder();
+  const live = new LiveOutput({ showDir: dir, ddpTarget: '127.0.0.1:14999', logFile: path.join(dir, 'no such folder', 'live.log') });
+  const a = new FakeClient();
+  try {
+    await live.message({ kind: 'sequence', page: 'a', path: 'Seq/Test.fseq', load: 1 }, a, 0);
+    await live.message({ kind: 'start', page: 'a', force: true }, a, 0);
+    assert.equal(a.last.owner, 'a');
+    // Long enough for the log's open to fail, short of the 1 s watchdog.
+    await new Promise((r) => setTimeout(r, 300));
+    await live.message({ kind: 'hello', page: 'a' }, a, 0);
+    assert.equal(a.last.sending, true);
+    assert.equal(a.last.stopped, undefined);
+  } finally {
+    await live.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

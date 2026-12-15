@@ -67,16 +67,39 @@ export interface PageClient {
 export interface EngineHandle {
   post(m: EngineIn): void;
   onMessage(fn: (m: EngineOut) => void): void;
+  // fn(why) once if the engine ends by itself (an error it did not catch, or
+  // its thread exiting), not when close() ends it.
+  onEnd?(fn: (why: string) => void): void;
   close(): Promise<void>;
 }
 
-function workerEngine(): EngineHandle {
-  const w = new Worker(new URL('./live-engine.ts', import.meta.url));
+// script: the engine's module; tests pass another.
+export function workerEngine(script: URL = new URL('./live-engine.ts', import.meta.url)): EngineHandle {
+  const w = new Worker(script);
   w.unref();
+  const ends: ((why: string) => void)[] = [];
+  let over = false;
+  const end = (why: string): void => {
+    if (over) return;
+    over = true;
+    for (const fn of ends) fn(why);
+  };
+  // Without an error listener, an error the worker does not catch is thrown
+  // again on this thread and ends the dev server, with no blackout sent.
+  w.on('error', (err: unknown) => {
+    const text = err instanceof Error ? err.message : String(err);
+    console.error(`[xlwv live output] the sender failed: ${text}`);
+    end(`Sending stopped: the lights' sender failed (${text}). The lights may still show the last frame sent.`);
+  });
+  w.on('exit', (code: number) => end(`Sending stopped: the lights' sender ended (exit code ${code}). The lights may still show the last frame sent.`));
   return {
     post: (m) => w.postMessage(m),
     onMessage: (fn) => w.on('message', fn),
+    onEnd: (fn) => {
+      ends.push(fn);
+    },
     close: async () => {
+      over = true;
       await w.terminate();
     },
   };
@@ -254,6 +277,14 @@ export class LiveOutput {
     if (this.engine) return this.engine;
     const e = this.makeEngine();
     e.onMessage((m) => this.fromEngine(m));
+    // An engine that died is let go, so the next start makes a new one, and
+    // the page sending is told it stopped and why.
+    e.onEnd?.((why) => {
+      if (this.engine !== e) return;
+      this.engine = null;
+      for (const w of this.sentWaiters.splice(0)) w();
+      this.fromEngine({ type: 'stopped', reason: why });
+    });
     this.engine = e;
     return e;
   }

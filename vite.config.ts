@@ -28,6 +28,9 @@ const isolation = {
 
 export default defineConfig({
   root: webRoot,
+  // Relative asset URLs in the build, so dist/ works wherever it is hosted
+  // (a site's root or a folder under it); the dev server still uses '/'.
+  base: './',
   input,
   plugins: [
     react(),

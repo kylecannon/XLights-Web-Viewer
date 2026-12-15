@@ -153,7 +153,16 @@ class Engine {
         this.seqNum = m.targets.map(() => 1);
         this.buffers = m.targets.map((t) => new Uint8Array(t.channels));
         this.watchdog = new Watchdog(m.watchdogMs ?? 1000);
-        if (m.logFile && !this.log) this.log = fs.createWriteStream(m.logFile, { flags: 'a' });
+        if (m.logFile && !this.log) {
+          const log = fs.createWriteStream(m.logFile, { flags: 'a' });
+          // A log that cannot be written (its folder missing, say) is dropped
+          // and sending goes on; unheard, the error would end the engine.
+          log.on('error', (err) => {
+            console.error(`[xlwv live output] XLWV_LIVE_LOG not written: ${err.message}`);
+            if (this.log === log) this.log = null;
+          });
+          this.log = log;
+        }
         if (this.seq) this.seq.runs = this.targets.map((t) => copyRuns(t, (abs) => this.seq!.fseq.storedOffset(abs)));
         return;
       case 'start':

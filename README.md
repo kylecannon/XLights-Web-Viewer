@@ -45,7 +45,9 @@ and decodes zstd with `fzstd`, so the old type-strip-only path
 those scripts remain only for their own tests.
 
 Vite's root is `src/web`. Every page is an entry: `index.html` (the viewer)
-and each `src/web/dev/*.html` (test pages, at `/dev/<name>.html`). Both servers
+and each `src/web/dev/*.html` (test pages, at `/dev/<name>.html`). The build's
+asset URLs are relative (`base: './'`), so `dist/` works at a site's root or in
+a folder under it. Both servers
 bind to 127.0.0.1 only, fail rather than move to another port when theirs is
 taken, and send COOP `same-origin` and COEP `require-corp`.
 
@@ -62,8 +64,8 @@ With `XLWV_SHOW` set, either server serves that folder under `/__show/`
 | path | answer |
 | --- | --- |
 | `/__show/__info.json` | `{"available":true}`, or `{"available":false}` when `XLWV_SHOW` is unset |
-| `/__show/__index.json` | `{"files":[{"path","size","mtime"}]}`: every file at most 4 folders below the root, leaving out `Backup/`, `RenderCache/` and names starting with `.`; `mtime` in ms |
-| `/__show/<path>` | the file, with single byte ranges (206) |
+| `/__show/__index.json` | `{"files":[{"path","size","mtime"}]}`: every file at most 4 folders below the root, leaving out `Backup/`, `RenderCache/`, names starting with `.` and folders the server cannot read; `mtime` in ms |
+| `/__show/<path>` | the file, with single byte ranges (206), sent with `Content-Security-Policy: sandbox; default-src 'none'` and `X-Content-Type-Options: nosniff`, so an XML file opened by its URL runs no script |
 | `PUT /__show/xlights-web-viewer.json` | saves the viewer's settings file at the folder root (204) |
 
 GET and HEAD for every file; PUT only for `xlights-web-viewer.json` at the
