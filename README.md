@@ -155,9 +155,8 @@ install --frozen-lockfile && pnpm build:pages`, starting from pnpm 10.11.1
 (the v3 image's default, which switched itself to 10.30.3 from
 `packageManager`) with `CF_PAGES=1`, and from 10.30.3 without it; the clone
 was clean after the install, so the guard passed both times. Both ran every
-test and gave the same 8
-files as this Mac: 7 byte for byte, and a source archive with the same files
-(its gzip bytes depend on the git version). `wrangler pages dev dist`
+test and gave the same 8 files as this Mac, byte for byte, the source
+archive too (git 2.39.5 there, 2.54.0 here). `wrangler pages dev dist`
 (Cloudflare's own asset server, run in a container) sent the same headers as
 `pnpm preview` on `/`, an asset, a 404 and the licence and source files, and
 Chromium played a show copy from preview with no policy violation or page

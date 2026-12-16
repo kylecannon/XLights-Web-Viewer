@@ -168,6 +168,7 @@ html.xlwv-idle * {
 }
 
 .notices a {
+  white-space: nowrap;
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
