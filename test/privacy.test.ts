@@ -26,11 +26,11 @@ function tempDir(): string {
   return fs.mkdtempSync(path.join(local, '.privacy-'));
 }
 
-test('the leak check matches whole terms in any case, numbers with or without sign, and file names', () => {
+test('the leak check matches whole terms in any case, joined by spaces, hyphens, underscores or nothing, numbers with or without sign, and file names', () => {
   const tmp = tempDir();
   try {
     const f = path.join(tmp, 'a.ts');
-    fs.writeFileSync(f, "const a = 'porch rail left';\nconst b = 77.125;\nconst c = 'Porch Rail Lefty';\nconst d = 177.1250;\n");
+    fs.writeFileSync(f, "const a = 'porch rail left';\nconst b = 77.125;\nconst c = 'Porch Rail Lefty';\nconst d = 177.1250;\nconst e = 'local/porch-rail-left/x';\nconst f = 'porch_rail_left';\nconst g = 'PorchRailLeft';\nconst h = 'porch-rail-lefty';\n");
     const g = path.join(tmp, 'porch rail left.json');
     fs.writeFileSync(g, '{}\n');
     const h = path.join(tmp, 'Porch Rail Left.mp3');
@@ -39,6 +39,9 @@ test('the leak check matches whole terms in any case, numbers with or without si
     assert.deepEqual(hits, [
       'a.ts:1 "Porch Rail Left"',
       'a.ts:2 "-77.125"',
+      'a.ts:5 "Porch Rail Left"',
+      'a.ts:6 "Porch Rail Left"',
+      'a.ts:7 "Porch Rail Left"',
       'porch rail left.json (file name) "Porch Rail Left"',
       'Porch Rail Left.mp3 (file name) "Porch Rail Left"',
     ]);

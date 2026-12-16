@@ -104,7 +104,12 @@ function escape(s: string): string {
 // Each term found, as "<file>:<line> "<term>"" or "<file> (file name) "<term>"".
 export function findLeaks(terms: Terms, files: string[], root: string): string[] {
   const patterns: { term: string; re: RegExp }[] = [];
-  for (const w of terms.words) patterns.push({ term: w, re: new RegExp(`(?<![A-Za-z0-9])${escape(w)}(?![A-Za-z0-9])`, 'i') });
+  // The words of a name may be joined by spaces, hyphens or underscores, or not
+  // at all: a folder named after a song is caught as well as the song's title.
+  for (const w of terms.words) {
+    const joined = w.trim().split(/\s+/).map(escape).join('[\\s_-]*');
+    patterns.push({ term: w, re: new RegExp(`(?<![A-Za-z0-9])${joined}(?![A-Za-z0-9])`, 'i') });
+  }
   // A number matches with or without its sign: -12.5 in the file is found as 12.5 too.
   for (const n of terms.numbers) patterns.push({ term: n, re: new RegExp(`(?<![0-9.])${escape(n.replace(/^-/, ''))}(?![0-9])`) });
   const hits: string[] = [];
