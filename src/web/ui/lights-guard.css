@@ -132,11 +132,12 @@
 }
 
 /* Stop is the control to hit fast: it takes presses out to the label's
-   edges, 45px tall, without making the label taller. */
+   edges, about 45px tall, without making the label taller. The inset counts
+   from inside the button's 1px border. */
 .lights-guard-stop::after {
   content: '';
   position: absolute;
-  inset: -7px -7px -7px -8px;
+  inset: -8px -7px -8px -8px;
 }
 
 .lights-guard-stop:hover {
@@ -188,6 +189,25 @@
   }
   .xlwv[data-drawer] .lights-guard-dot {
     display: none;
+  }
+
+  /* The tour's card docked across the top fills the room above the
+     controls, so the label cannot sit above it. The label takes the card's
+     top right corner, where the card has nothing, and the card's buttons
+     sit at its foot, clear of the label. */
+  .xlwv:has(.tour-card.is-docked) .lights-guard-label {
+    top: 6px;
+    left: auto;
+    right: 12px;
+    transform: none;
+    gap: 10px;
+    padding-left: 12px;
+  }
+  .xlwv:has(.tour-card.is-docked) .lights-guard-dot {
+    display: none;
+  }
+  .xlwv:has(.lights-guard-sending) .tour-card.is-docked .tour-actions {
+    align-self: end;
   }
 }
 
