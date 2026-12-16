@@ -996,9 +996,15 @@ function FilesSection({ reload }: { reload: ReloadSwitch }) {
             </button>
           </div>
           <p className="scene-hint" id="reload-switch-hint">
-            When xLights saves or renders this sequence, or saves the layout, it opens again where you were. Works for the dev server&apos;s show and a folder
-            chosen with Choose show folder, not for picked files. Kept in this browser.
+            When xLights saves or renders this sequence, or saves the layout, it opens again where you were. Works for a folder chosen with Choose show
+            folder or dropped on the page in Chrome or Edge{reload.devShow ? <>, and for the dev server&apos;s show</> : null}; not for picked files.
+            Kept in this browser.
           </p>
+          {reload.watchable === false && (
+            <p className="scene-hint" id="reload-switch-unavailable">
+              Not for the sequence open now: the browser gave the page copies of its files, not the folder, so it cannot see them change.
+            </p>
+          )}
         </li>
       </ul>
     </section>
@@ -1446,6 +1452,10 @@ export interface PlayerChromeProps {
 export interface ReloadSwitch {
   on: boolean;
   onChange(on: boolean): void;
+  // False: what is on screen cannot reload (picked files). Absent, not known.
+  watchable?: boolean;
+  // The dev server's show can reload as well; the hint says so only then.
+  devShow?: boolean;
 }
 
 // While a flood prop is being aimed: which light the next click aims, over

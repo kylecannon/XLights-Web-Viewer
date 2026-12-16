@@ -64,6 +64,11 @@ export interface AppDeps {
   // The Scene drawer's "Reload when files change" switch; absent, no switch.
   reloadOnChange?: boolean;
   onReloadOnChange?(on: boolean): void;
+  // Whether the sequence on screen can reload: false when it came from picked
+  // files or a folder the browser gave no handle for. Absent, not yet known.
+  reloadWatchable?: boolean;
+  // The dev server's show can reload too; the switch's hint names it only there.
+  reloadDevShow?: boolean;
   // The open show's per-prop settings, a new object after each change: the
   // Models drawer's Lamp choice and Aim read and change them. Absent, the
   // drawer has neither.
@@ -451,7 +456,9 @@ export function App(deps: AppDeps) {
           onHover={setHoverChrome}
           lamps={lamps}
           reload={
-            deps.reloadOnChange !== undefined && deps.onReloadOnChange ? { on: deps.reloadOnChange, onChange: deps.onReloadOnChange } : undefined
+            deps.reloadOnChange !== undefined && deps.onReloadOnChange
+              ? { on: deps.reloadOnChange, onChange: deps.onReloadOnChange, watchable: deps.reloadWatchable, devShow: deps.reloadDevShow === true }
+              : undefined
           }
           lights={deps.lights}
         />

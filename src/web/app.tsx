@@ -3,7 +3,7 @@
 // person gives (a show folder, dropped files, picked files, or the dev server's
 // show) into what the player loads.
 //
-// window.__xlwv, for browser checks:
+// window.__xlwv, for browser checks, on the dev server only:
 //   player      the Player
 //   state()     player.getState()
 //   live()      player.debug(): clock time, frame on screen, frame wanted, draws
@@ -456,8 +456,10 @@ function startWatching(cat: Catalogue, opened: OpenedSequence, reload: () => Pro
   const kind = cat.folder.kind;
   if (!(kind === 'directory' || (kind === 'http' && import.meta.hot))) {
     stopWatching();
+    ui.update({ reloadWatchable: false });
     return;
   }
+  ui.update({ reloadWatchable: true });
   const paths = watchedFiles(cat, opened);
   const samePoll = poll !== null && watched?.folder === cat.folder && watched.paths.join('\n') === paths.join('\n');
   // A new poll starts from the files as they were read: what the old one saw
@@ -671,7 +673,9 @@ function pickFolder(): void {
   );
 }
 
+// The dev server's show; the build has no button for it and leaves this out.
 function openDevShow(): void {
+  if (!import.meta.hot) return;
   lastOpen.remember(openDevShow);
   ui.update({ sourceError: undefined });
   openShowRoute().then(
@@ -712,6 +716,7 @@ const ui = mountApp(uiRoot, {
   },
   reloadOnChange: hot.enabled,
   onReloadOnChange: setReloading,
+  reloadDevShow: Boolean(import.meta.hot),
 });
 
 // The switch lasts from visit to visit, and reaches the other tabs, like the
@@ -775,15 +780,18 @@ player.subscribe(() => {
 });
 
 // The dev server offers its own show folder (XLWV_SHOW); the open screen then
-// has a button for it.
-fetch('/__show/__info.json')
-  .then((r) => (r.ok ? r.json() : undefined))
-  .then((j: { available?: boolean } | undefined) => {
-    if (j?.available === true) ui.update({ devShowAvailable: true });
-  })
-  .catch(() => undefined);
+// has a button for it. Only the dev server has the route: the build asks nothing.
+if (import.meta.hot) {
+  fetch('/__show/__info.json')
+    .then((r) => (r.ok ? r.json() : undefined))
+    .then((j: { available?: boolean } | undefined) => {
+      if (j?.available === true) ui.update({ devShowAvailable: true });
+    })
+    .catch(() => undefined);
+}
 
-(window as unknown as { __xlwv: unknown }).__xlwv = {
+// The browser checks' handle, on the dev server only: the build leaves it out.
+if (import.meta.hot) (window as unknown as { __xlwv: unknown }).__xlwv = {
   player,
   state: () => player.getState(),
   live: () => player.debug(),

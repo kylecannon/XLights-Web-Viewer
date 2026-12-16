@@ -2,9 +2,15 @@
 // Both servers bind to 127.0.0.1 only and serve the show folder named by
 // XLWV_SHOW under /__show/ (tools/show-route.ts). The dev server also sends the
 // sequence playing to the lights when the page asks (tools/live-output.ts).
+//
+// The build is the viewer page only, for hosting (README "Deploying to
+// Cloudflare Pages"): minified for build.target, no source maps unless
+// XLWV_SOURCEMAP=1, src/web/public copied as is (_headers, 404.html), and the
+// licence files written from LICENSE and node_modules.
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig } from 'vite';
+import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { showRoute } from './tools/show-route.ts';
 import { liveOutput } from './tools/live-output.ts';
@@ -13,27 +19,50 @@ const projectRoot = import.meta.dirname;
 const webRoot = path.join(projectRoot, 'src/web');
 const devDir = path.join(webRoot, 'dev');
 
-// Every page: the viewer plus each test page under src/web/dev.
-const input: Record<string, string> = { index: path.join(webRoot, 'index.html') };
-for (const name of fs.readdirSync(devDir).sort()) {
-  if (name.endsWith('.html')) input[`dev/${name.slice(0, -5)}`] = path.join(devDir, name);
+// The licence files in the build, linked from the page (src/web/ui/Notices.tsx
+// names them too; test/dist.test.ts checks both ends).
+const LICENSE_FILE = 'LICENSE.txt';
+const THIRD_PARTY_FILE = 'THIRD-PARTY-LICENSES.txt';
+
+// The viewer, plus each test page under src/web/dev on the dev server only:
+// they stay out of the build.
+function pages(withDev: boolean): Record<string, string> {
+  const input: Record<string, string> = { index: path.join(webRoot, 'index.html') };
+  if (!withDev) return input;
+  for (const name of fs.readdirSync(devDir).sort()) {
+    if (name.endsWith('.html')) input[`dev/${name.slice(0, -5)}`] = path.join(devDir, name);
+  }
+  return input;
+}
+
+// The project's own licence (GPL-3.0), from the LICENSE at the repo root.
+function projectLicense(): Plugin {
+  return {
+    name: 'xlwv-project-license',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: LICENSE_FILE, source: fs.readFileSync(path.join(projectRoot, 'LICENSE'), 'utf8') });
+    },
+  };
 }
 
 // Cross-origin isolation, for SharedArrayBuffer in workers later. Everything
 // the page loads (scripts, the show route, picked files as blobs) is same-origin.
+// The hosted build sends the same two headers from src/web/public/_headers.
 const isolation = {
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Cross-Origin-Embedder-Policy': 'require-corp',
 };
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   root: webRoot,
   // Relative asset URLs in the build, so dist/ works wherever it is hosted
   // (a site's root or a folder under it); the dev server still uses '/'.
   base: './',
-  input,
+  input: pages(command === 'serve'),
   plugins: [
     react(),
+    projectLicense(),
     showRoute(process.env.XLWV_SHOW),
     liveOutput({
       showDir: process.env.XLWV_SHOW,
@@ -45,6 +74,21 @@ export default defineConfig({
   build: {
     outDir: path.join(projectRoot, 'dist'),
     emptyOutDir: true,
+    // Vite's default, stated: Chrome and Edge 111, Firefox 114, Safari and
+    // iOS 16.4. The page needs WebGL2 and DecompressionStream, so Safari 16.4
+    // is its floor anyway.
+    target: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'],
+    minify: true,
+    cssMinify: true,
+    sourcemap: process.env.XLWV_SOURCEMAP === '1',
+    // One page, one bundle, no dynamic import: the built page has no
+    // <link rel=modulepreload>, so the polyfill for it would do nothing.
+    modulePreload: { polyfill: false },
+    // The viewer is one script the page needs whole before it can draw;
+    // splitting it would not load anything later. About 200 kB gzipped.
+    chunkSizeWarningLimit: 800,
+    // The licences of every package the bundle holds, read from node_modules.
+    license: { fileName: THIRD_PARTY_FILE },
   },
   server: {
     host: '127.0.0.1',
@@ -62,4 +106,4 @@ export default defineConfig({
     headers: isolation,
     cors: false,
   },
-});
+}));
