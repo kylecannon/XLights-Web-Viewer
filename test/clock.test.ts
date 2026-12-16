@@ -1062,6 +1062,16 @@ test('holdOutputAwake: a hold playing counts as activity until it stops or lets 
   // Playing again wakes it, with no input.
   b.playing(true);
   assert.equal(ctx.awake().length, 1);
+  // Hidden while playing: it keeps running; a hidden page not playing stops.
+  p.setHidden(true);
+  assert.equal(ctx.awake().length, 1);
+  p.advance(3 * KEEP_AWAKE_IDLE_MS);
+  assert.equal(ctx.awake().length, 1);
+  b.playing(false);
+  assert.equal(ctx.awake().length, 0);
+  b.playing(true);
+  assert.equal(ctx.awake().length, 1);
+  p.setHidden(false);
   // A playing hold let go stops counting, and the limit runs from then.
   b.release();
   assert.equal(p.pending, 1);
@@ -1149,8 +1159,15 @@ test('AudioClock: the idle limit runs from the last play, pause or frame step, a
   presence.advance(KEEP_AWAKE_IDLE_MS + 1000);
   assert.equal(ctx.awake().length, 1);
   assert.equal(presence.pending, 0);
-  // Hidden while playing: it stops as ever, and comes back when shown.
+  // Hidden while playing (the lights play on from a background tab): it keeps
+  // running, so a muted song never lets the output park.
   presence.setHidden(true);
+  assert.equal(ctx.awake().length, 1);
+  presence.advance(KEEP_AWAKE_IDLE_MS + 1000);
+  assert.equal(ctx.awake().length, 1);
+  assert.equal(presence.pending, 0);
+  // Paused while hidden: it stops at once; shown again, it runs for the limit.
+  clock.pause();
   assert.equal(ctx.awake().length, 0);
   presence.setHidden(false);
   assert.equal(ctx.awake().length, 1);

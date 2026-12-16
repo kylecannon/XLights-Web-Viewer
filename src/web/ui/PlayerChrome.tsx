@@ -441,6 +441,7 @@ function nodes(n: number): string {
 export interface LampControls {
   props: PropSettingsView;
   look: Look;
+  flat?: boolean; // a 2D layout: nothing for a flood to light (lampRow)
   aiming?: AimingState;
   floodLampCount(name: string): FloodCount; // PlayerLike.floodLampCount
   onLamp(model: ModelInfo, lamp: Lamp): void;
@@ -467,7 +468,7 @@ interface ModelsDrawerProps {
 function LampTools({ model, c }: { model: ModelInfo; c: LampControls }) {
   const id = useId();
   const settings = c.props.get(model.xlId);
-  const row = lampRow(model, settings, c.look, lampOf(settings) === 'flood' ? c.floodLampCount(model.name) : NO_FLOODS, c.aiming);
+  const row = lampRow(model, settings, c.look, lampOf(settings) === 'flood' ? c.floodLampCount(model.name) : NO_FLOODS, c.aiming, c.flat);
   const blocked = row.blocked;
   const aim = row.aim;
   const aiming = aim?.status === 'aiming';
@@ -977,12 +978,16 @@ function TimeOfDayRow({
 }
 
 // The gesture speeds, for both looks, with their own Reset.
+// A 2D layout (flat) has no turn speeds: its drag and swipe pan, following the
+// pointer.
 function ControlsSection({
   controls,
+  flat,
   onControls,
   sectionRef,
 }: {
   controls: ControlSettings;
+  flat: boolean;
   onControls(changes: Partial<ControlSettings>): void;
   sectionRef: RefObject<HTMLElement | null>;
 }) {
@@ -993,8 +998,9 @@ function ControlsSection({
         Controls
       </h3>
       <p className="drawer-note">How fast the view answers each gesture, in both looks. Kept in this browser.</p>
+      {flat && <p className="drawer-note">This show is laid out in 2D: a drag or swipe pans, following the pointer, so it has no turn speeds.</p>}
       <ul className="scene-list">
-        {CONTROL_SLIDERS.map((c) => (
+        {CONTROL_SLIDERS.filter((c) => !(flat && c.turn)).map((c) => (
           <SliderRow
             key={c.key}
             id={`controls-${c.key}`}
@@ -1074,6 +1080,7 @@ function SceneDrawer({
   scene,
   controls,
   look,
+  flat,
   atControls,
   onScene,
   onControls,
@@ -1084,6 +1091,7 @@ function SceneDrawer({
   scene: SceneSettings;
   controls: ControlSettings;
   look: Look;
+  flat: boolean; // a 2D layout (ControlsSection)
   atControls: boolean; // opened at the Controls section (the shortcut sheet's link)
   onScene(changes: Partial<SceneSettings>): void;
   onControls(changes: Partial<ControlSettings>): void;
@@ -1195,7 +1203,7 @@ function SceneDrawer({
         </button>
         <p className="drawer-note">Double-click a slider to reset just that one.</p>
       </div>
-      <ControlsSection controls={controls} onControls={onControls} sectionRef={controlsRef} />
+      <ControlsSection controls={controls} flat={flat} onControls={onControls} sectionRef={controlsRef} />
       {reload && <FilesSection reload={reload} />}
     </Drawer>
   );
@@ -1818,7 +1826,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
           selected={s.selectedModel}
           canReset={p.freeCamera || s.selectedModel !== undefined}
           filterRef={p.filterRef}
-          lamps={p.lamps && { ...p.lamps, look: s.look, aiming: s.aiming, onLook: p.onLook }}
+          lamps={p.lamps && { ...p.lamps, look: s.look, flat: s.layout2d, aiming: s.aiming, onLook: p.onLook }}
           onPick={p.onPickModel}
           onResetView={p.onResetView}
           onClose={() => p.onPanel('none')}
@@ -1829,6 +1837,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
           scene={s.scene}
           controls={s.controls}
           look={s.look}
+          flat={s.layout2d}
           atControls={sceneAtControls}
           onScene={p.onScene}
           onControls={p.onControls}

@@ -908,6 +908,25 @@ function loadCameras(vp: XmlElement | undefined): LayoutCamera[] {
   return children(vp, 'Camera').map(createCamera);
 }
 
+// Whether the layout is drawn in 3D. The file's LayoutMode3D setting decides
+// when it has one. Without it xLights uses the machine's own preference
+// (config LayoutMode3D, default off), which the viewer cannot read. xLights
+// writes the setting into the file only when the file has no settings at all
+// (as "0") or when the 3D box is toggled, so a file with other settings and
+// none for the mode was last used with whatever the machine preferred. A saved
+// 3D viewpoint or an active mesh (drawn only in 3D) says that was 3D; with
+// neither it is 2D, xLights' own default. A file with no settings at all is
+// 2D: xLights writes "0" into it on load.
+// port of src-ui-wx/app-shell/TabSequence.cpp:681 (is_3d from config, then GetXmlSetting)
+// with src-ui-wx/app-shell/TabSequence.cpp:309 (settings written when empty)
+// and src-ui-wx/layout/LayoutPanel.cpp:13875 (written on toggle)
+export function layoutIs3d(settings: Record<string, string>, cameras: readonly LayoutCamera[], viewObjects: readonly ViewObject[]): boolean {
+  const set = settings.LayoutMode3D;
+  if (set !== undefined) return set === '1';
+  if (Object.keys(settings).length === 0) return false;
+  return cameras.some((c) => c.is3d) || viewObjects.some((v) => v.displayAs === 'Mesh' && pugiInt(v.element, 'Active', 1) !== 0);
+}
+
 const VIEW_OBJECT_TYPES = new Set(['Gridlines', 'Image', 'Mesh', 'Terrain', 'Terrian', 'Ruler', 'Controller']);
 
 // port of src-core/models/ViewObjectManager.cpp:158 ViewObjectManager::LoadViewObjects
@@ -1035,8 +1054,9 @@ export function loadLayout(
   const settings: Record<string, string> = Object.fromEntries(
     (settingsNode?.children ?? []).map((s) => [s.name, pugiStr(s, 'value', '')]),
   );
-  // xLights falls back to the app preference when the file has no LayoutMode3D.
-  const is3d = (settings.LayoutMode3D ?? '0') === '1';
+  const cameras = loadCameras(child(rgbeffects, 'Viewpoints'));
+  const viewObjects = loadViewObjects(child(rgbeffects, 'view_objects'));
+  const is3d = layoutIs3d(settings, cameras, viewObjects);
   const xlightsVersion = settings.xlightsVersion ?? '';
 
   const effectsNode = child(rgbeffects, 'effects');
@@ -1202,8 +1222,8 @@ export function loadLayout(
   return {
     models: layoutModels,
     skipped: [...visibleSkipped, ...skipped],
-    cameras: loadCameras(child(rgbeffects, 'Viewpoints')),
-    viewObjects: loadViewObjects(child(rgbeffects, 'view_objects')),
+    cameras,
+    viewObjects,
     settings,
     is3d,
     xlightsVersion,

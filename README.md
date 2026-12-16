@@ -670,16 +670,23 @@ subscribes to its `SettingsOwner`, which outlasts opening another show.
 A sequence starts in the cinematic look on the layout's first saved 3D camera;
 a layout with none gets a camera framing every drawn model.
 
+A layout file without a LayoutMode3D setting is 3D when it has a saved 3D
+viewpoint or an active mesh and 2D otherwise: xLights falls back to the
+machine's own preference there, which the viewer cannot read.
+
 A 2D layout (xLights' LayoutMode3D off) is shown straight on: every light on
 one plane (z dropped, as xLights' orthographic 2D view drops it), one camera
 fitted to every model above the bar, no ground, no meshes (xLights draws
 them only in 3D; the Status drawer lists each one left out), and a drag, one-finger touch
-or trackpad swipe pans where it would turn the view. Its saved viewpoints are
+or trackpad swipe pans where it would turn the view (Scene > Controls has no
+turn speeds for it). A flood prop cannot be aimed there: there is no house or
+ground for it to light. Its saved viewpoints are
 not offered: a 2D one depends on the size xLights' window had when it was
 saved, which the file does not keep. xLights' 2D preview itself and its
 background image are not drawn. A note beside the player says so when such a
 show opens, until "Got it", which keeps it away for that show in this browser
-(stored as digests of a few model xlIds, `xlwv.layout2d.v1`); the Status
+(stored as digests of a few model xlIds, or of the whole list of model names
+for a layout without xlIds, `xlwv.layout2d.v1`); the Status
 drawer's Notes keep a line about it either way.
 
 The bar has
@@ -740,16 +747,16 @@ button (and M) mutes and unmutes; unmuting with the slider at 0 sets it to
 and the speakers (`src/web/audio.ts` `setSongVolume`), so it changes the song
 and the frame steps at every speed and nothing else: a recording taps the bus
 before it and keeps the song at full level, and the clock's time and its
-output-lag correction do not move. On a phone under 385 px wide only the
-button shows; the phone's own keys set the level. Up and Down are not volume
+output-lag correction do not move. On phones from 360 to 384 px wide the
+slider is shorter (30 to 44 px); under 360 px only the button shows. Up and Down are not volume
 keys: the sequence list, the menus, the Models drawer and a focused slider
 use them. After a mouse drag the slider lets go of focus, so the arrows seek
 again; reached with Tab it keeps them.
 
 The output is kept awake (a -120 dBFS constant straight to the speakers, not
-through the volume) while the page is in use and while a song plays, so a
-muted song does not let Chromium park the output, and unmuting is heard at
-once.
+through the volume) while the page is in use and while a song plays, in a
+hidden tab too, so a muted song does not let Chromium park the output, and
+unmuting is heard at once.
 
 Memory: a session that stays at 1x holds the song once, as the decoded float
 buffer (about 23 MB per minute of stereo song at 48 kHz). The WAV for the

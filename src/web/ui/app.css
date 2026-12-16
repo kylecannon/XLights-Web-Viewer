@@ -1974,12 +1974,35 @@ html.xlwv-idle * {
   }
 }
 
-/* Narrower phones (375 and 360 px): the speaker button alone, which still
-   mutes; the phone's own volume keys set the level. With the slider the look
-   toggle would wrap to a row of its own. */
+/* Narrower phones (375 and 360 px): a shorter slider, as wide as the row has
+   room for (44 px at 375, 30 px at 360), so the look toggle stays on the row.
+   Under 360 px the speaker button alone, which still mutes. */
 @media (max-width: 384px) {
+  .volume .volume-btn {
+    width: 28px;
+  }
+  .volume-range {
+    width: clamp(30px, calc(100vw - 330px), 44px);
+    margin-right: 0;
+  }
+}
+
+@media (max-width: 359px) {
   .volume-range {
     display: none;
+  }
+}
+
+/* Between the phone layout and 1200 px the view controls are close to
+   wrapping a row: the phone's narrower volume leaves more of that range on
+   one row (from 1160 px rather than 1200). */
+@media (min-width: 721px) and (max-width: 1199px) {
+  .volume .volume-btn {
+    width: 30px;
+  }
+  .volume-range {
+    width: 52px;
+    margin-right: 2px;
   }
 }
 

@@ -340,6 +340,49 @@ test('the 2D notice: shown for a 2D show until Got it, never for a 3D one, again
   assert.equal(noticeDue(true, showIds(edited), loadDismissed(store)), false);
 });
 
+test('the 2D notice: a layout without xlIds is known by its whole list of names, so one shared name is not the same show', () => {
+  const store = memoryStore();
+  const plain = (names: string[]): { xlId: string; name: string }[] => names.map((name) => ({ xlId: '', name }));
+  const a = plain(['Arch 1', 'Arch 2', 'Arch 3', 'Mega Tree']);
+  const b = plain(['Arch 1', 'Matrix']);
+  assert.equal(showIds(a).length, 1);
+  assert.deepEqual(showIds(plain(['B', 'A', 'B'])), showIds(plain(['A', 'B'])), 'sorted, without repeats');
+  // The separator cannot be forged by a name: ['a', 'b'] is not ['a\nb'].
+  assert.notDeepEqual(showIds(plain(['a', 'b'])), showIds(plain(['a\nb'])));
+  saveDismissed(store, withDismissed(loadDismissed(store), showIds(a)));
+  assert.equal(noticeDue(true, showIds(a), loadDismissed(store)), false, 'gone after Got it');
+  assert.equal(noticeDue(true, showIds(b), loadDismissed(store)), true, 'another show sharing "Arch 1" still gets it');
+  const raw = store.map.get(LAYOUT_2D_STORAGE_KEY) ?? '';
+  assert.ok(!raw.includes('Arch'), 'no name in the store');
+  // A show with xlIds is not matched by a show of the same names without them.
+  const withIds = a.map((m, i) => ({ ...m, xlId: `00000000-0000-4000-8000-00000000000${i}` }));
+  assert.equal(noticeDue(true, showIds(withIds), loadDismissed(store)), true);
+});
+
+test('a layout with no LayoutMode3D setting is 3D when it has a saved 3D viewpoint or an active mesh, else 2D', () => {
+  const lights = `<models type="rgb_effects">${line('Fence', 1, -100, 250, 80)}</models>`;
+  const cam = (is3d: 0 | 1): string => `<Viewpoints><Camera name="Street" is_3d="${is3d}" angleX="20" distance="1500"/></Viewpoints>`;
+  const mesh = (active: 0 | 1): string => `<view_objects><view_object name="House" DisplayAs="Mesh" Active="${active}" ObjFile="house.obj"/></view_objects>`;
+  const is3d = (settings: string, rest: string): boolean =>
+    loadShowLayout(`<xrgb><settings><previewWidth value="1280"/>${settings}</settings>${lights}${rest}</xrgb>`).is3d;
+  // The file's own setting always wins.
+  assert.equal(is3d('<LayoutMode3D value="0"/>', cam(1) + mesh(1)), false);
+  assert.equal(is3d('<LayoutMode3D value="1"/>', ''), true);
+  // Missing: a saved 3D viewpoint or an active mesh says the machine was in 3D.
+  assert.equal(is3d('', cam(1)), true, 'a 3D viewpoint');
+  assert.equal(is3d('', mesh(1)), true, 'an active mesh');
+  assert.equal(is3d('', ''), false, 'neither: xLights default, 2D');
+  assert.equal(is3d('', cam(0)), false, 'a 2D viewpoint only');
+  assert.equal(is3d('', mesh(0)), false, 'an inactive mesh does not count');
+  // No settings at all: xLights writes LayoutMode3D 0 on load.
+  assert.equal(loadShowLayout(`<xrgb><settings/>${lights}${cam(1)}</xrgb>`).is3d, false);
+  // And the lights follow: z kept for the inferred 3D layout, zeroed for 2D.
+  const z = (rest: string): number =>
+    buildShow(loadShowLayout(`<xrgb><settings><previewWidth value="1280"/></settings>${lights}${rest}</xrgb>`), ALL_STORED).pixels.positions[2];
+  assert.equal(z(cam(1)), 250);
+  assert.equal(z(''), 0);
+});
+
 test('the 2D notice stores digests only, at most IDS_KEPT per show and MAX_DIGESTS in all', () => {
   const store = memoryStore();
   saveDismissed(store, withDismissed(loadDismissed(store), showIds(SHOW_A)));
@@ -351,8 +394,8 @@ test('the 2D notice stores digests only, at most IDS_KEPT per show and MAX_DIGES
   assert.match(digest('id:x'), /^[0-9a-f]{16}$/);
   assert.equal(digest('id:x'), digest('id:x'));
   assert.notEqual(digest('id:x'), digest('id:y'));
-  // Models without an xlId are known by their names.
-  assert.deepEqual(showIds([{ xlId: '', name: 'Old' }, { xlId: 'b', name: 'New' }, { xlId: 'b', name: 'Dup' }]), ['id:b', 'name:Old']);
+  // In a layout with xlIds, a model without one is left out.
+  assert.deepEqual(showIds([{ xlId: '', name: 'Old' }, { xlId: 'b', name: 'New' }, { xlId: 'b', name: 'Dup' }]), ['id:b']);
   // Junk in the store is dropped; the store never grows past MAX_DIGESTS.
   store.map.set(LAYOUT_2D_STORAGE_KEY, JSON.stringify(['nope', 7, 'ABCDEF0123456789', '0123456789abcdef']));
   assert.deepEqual(loadDismissed(store), ['0123456789abcdef']);

@@ -35,6 +35,15 @@ test('a flood row: ready to aim in the cinematic look, saying how it is aimed', 
   assert.equal(byHand.aim?.hint, '1 light as floods, aimed by hand.');
 });
 
+test('a flood row in a 2D layout cannot aim, and says why; its lamp can still change', () => {
+  const row = lampRow(PROP, { lamp: 'flood' }, 'cinematic', lit(4), undefined, true);
+  assert.equal(row.aim?.status, 'unlit');
+  assert.match(row.aim?.hint ?? '', /2D/);
+  assert.equal(row.blocked, undefined);
+  // The xLights look says what it always says.
+  assert.equal(lampRow(PROP, { lamp: 'flood' }, 'faithful', lit(4), undefined, true).aim?.status, 'faithful');
+});
+
 test('a flood row with some lights aimed by hand says how many, and the rest are auto-aimed', () => {
   const row = lampRow(PROP, { lamp: 'flood', aim: [null, [1, 2, 3]] }, 'cinematic', lit(4), undefined);
   assert.equal(row.aim?.byHand, true, 'Auto-aim has something to put back');

@@ -205,13 +205,15 @@ export function setSongVolume(gain: number): void {
 // that stops the Mac idle-sleeping, and earbuds on the output stay in use. So
 // the constant runs only while the page is shown and the person has used it
 // (pointer, key, wheel, focus, play, pause, a frame step) within
-// KEEP_AWAKE_IDLE_MS, or while a song plays (AwakeHold.playing). Past that, or
-// once the page is hidden, it stops, and 30 s later Chromium stops the device
-// as it did before. The next input on the page starts it again; a Play that
-// soon after finds a cold device again. A song playing kept the device awake
-// by itself until the volume could be 0 (volume.ts): muted or at 0 it plays
-// silence, so playing counts as activity, and unmuting after a long hands-off
-// stretch finds the device still running.
+// KEEP_AWAKE_IDLE_MS, or while a song plays (AwakeHold.playing), shown or
+// hidden. Past that, or once the page is hidden with no song playing, it
+// stops, and 30 s later Chromium stops the device as it did before. The next
+// input on the page starts it again; a Play that soon after finds a cold
+// device again. A song playing kept the device awake by itself until the
+// volume could be 0 (volume.ts): muted or at 0 it plays silence, so playing
+// counts as activity in a hidden page too (the lights can play on from a
+// background tab), and unmuting after a long hands-off stretch finds the
+// device still running. That costs nothing an audible song did not.
 //
 // Only in Chromium, the browser with the stand-in sink (browserPresence). In
 // WebKit any non-zero output marks the page as playing audio.
@@ -285,7 +287,10 @@ function settleAwake(a: Awake): void {
   a.timer = undefined;
   const left = a.lastActive + KEEP_AWAKE_IDLE_MS - p.now();
   const playing = a.playing > 0;
-  if (a.holders > 0 && !p.hidden() && (playing || left > 0)) {
+  // A song playing keeps it running even in a hidden page: audible, the song
+  // holds the output anyway, and muted it would otherwise go silent and move
+  // the output onto the stand-in sink, and the clock's lag with it.
+  if (a.holders > 0 && (playing || (!p.hidden() && left > 0))) {
     if (!a.node) {
       const node = a.ctx.createConstantSource();
       node.offset.value = KEEP_AWAKE_LEVEL;

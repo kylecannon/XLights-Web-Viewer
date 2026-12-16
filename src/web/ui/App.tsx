@@ -571,7 +571,9 @@ export function App(deps: AppDeps) {
           </button>
         </div>
       )}
-      {screen === 'player' && shownNotes.length > 0 && (
+      {/* Hidden under the shortcut sheet, which they would cover (its Close
+          among it); back when it closes. */}
+      {screen === 'player' && panel !== 'help' && shownNotes.length > 0 && (
         <div className="settings-notes">
           {shownNotes.map((note) => (
             <div key={note.key} className={`settings-note is-${note.kind}`} role="status">

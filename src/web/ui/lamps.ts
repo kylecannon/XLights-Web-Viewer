@@ -55,13 +55,15 @@ export function lampOf(s: PropSettings): Lamp {
 
 // The row for model m with settings s. count: its lights drawn as floods now
 // and whether the most that light the house is reached
-// (PlayerLike.floodLampCount); aiming: the player's aiming state.
+// (PlayerLike.floodLampCount); aiming: the player's aiming state; flat: the
+// show is laid out in 2D, which has no house or ground for a flood to light.
 export function lampRow(
   m: Pick<ModelInfo, 'name' | 'xlId' | 'nodeCount'>,
   s: PropSettings,
   look: Look,
   count: FloodCount,
   aiming: AimingState | undefined,
+  flat = false,
 ): LampRow {
   const lamp = lampOf(s);
   const blocked = m.xlId === '' ? 'This prop has no xLights id (its layout was saved by an older xLights), so it cannot keep settings.' : undefined;
@@ -73,6 +75,13 @@ export function lampRow(
   const lights = (n: number): string => `${n} ${n === 1 ? 'light' : 'lights'}`;
   if (look !== 'cinematic') {
     return { lamp, blocked, aim: { status: 'faithful', hint: 'Floods show and are aimed in the Cinematic look; the xLights look draws this prop as xLights does.', byHand } };
+  }
+  if (flat) {
+    return {
+      lamp,
+      blocked,
+      aim: { status: 'unlit', hint: 'This show is laid out in 2D, with no house or ground for a flood to light, so there is nothing to aim at.', byHand },
+    };
   }
   if (lit === 0) {
     const hint = count.full

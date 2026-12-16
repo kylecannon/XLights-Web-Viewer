@@ -9,9 +9,10 @@
 // is: only a digest of each of a few of its ids, so the browser's storage
 // holds no model name or id. A show counts as dismissed when any of its ids'
 // digests was stored, so adding or removing models does not bring the notice
-// back (removing every model whose digest was kept would). Models without an
-// xlId (layouts older than xlIds) are known by their names, digested alike.
-// Pure but for the storage passed in; test/layout-notice.test.ts.
+// back (removing every model whose digest was kept would). A layout without
+// xlIds (older than xlIds, or saved by an xLights that drops them) is known by
+// its whole list of model names, digested alike (showIds).
+// Pure but for the storage passed in; test/layout2d.test.ts.
 
 import { readStored, writeStored } from './stored.ts';
 import type { SettingsStore } from './stored.ts';
@@ -40,12 +41,18 @@ export function digest(text: string): string {
   return h.toString(16).padStart(16, '0');
 }
 
-// What a show's models are known by: each xlId, or for a model without one
-// its name, in a fixed order (sorted), without repeats.
+// What a show is known by: its models' xlIds, sorted, without repeats. A
+// layout with no xlIds at all is known by one entry, its whole sorted list of
+// model names: a single name such as "Arch 1" is in many shows, so matching
+// any one of them would take another show's "Got it" for this one. Adding,
+// removing or renaming a model in such a show brings the notice back once.
+// Models without an xlId in a layout that has some are left out.
 export function showIds(models: readonly { xlId: string; name: string }[]): string[] {
   const ids = new Set<string>();
-  for (const m of models) ids.add(m.xlId !== '' ? `id:${m.xlId}` : `name:${m.name}`);
-  return [...ids].sort();
+  for (const m of models) if (m.xlId !== '') ids.add(`id:${m.xlId}`);
+  if (ids.size > 0) return [...ids].sort();
+  const names = [...new Set(models.map((m) => m.name))].sort();
+  return names.length === 0 ? [] : [`names:${JSON.stringify(names)}`];
 }
 
 // The digests kept, cleaned: hex strings of 16 digits, at most MAX_DIGESTS.

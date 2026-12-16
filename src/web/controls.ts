@@ -17,6 +17,9 @@ export interface ControlSlider {
   key: ControlKey;
   label: string;
   hint: string;
+  // How fast a gesture turns the view: a 2D layout pans instead, following
+  // the pointer, so its drawer leaves these out.
+  turn?: true;
   // The values accepted, saved or set: a value outside them is not used.
   min: number;
   max: number;
@@ -65,6 +68,7 @@ export const CONTROL_SLIDERS: readonly ControlSlider[] = [
     key: 'swipeSpeed',
     label: 'Swipe turn speed',
     hint: 'How far a trackpad two-finger swipe turns the view',
+    turn: true,
     min: 0.25,
     max: 3,
     def: 1,
@@ -75,6 +79,7 @@ export const CONTROL_SLIDERS: readonly ControlSlider[] = [
     key: 'dragSpeed',
     label: 'Drag turn speed',
     hint: 'Mouse drag, trackpad click and drag, and one finger on a touch screen',
+    turn: true,
     min: 0.25,
     max: 3,
     def: 1,
