@@ -668,7 +668,20 @@ checks. The store is `src/web/prop-settings.ts`; code that uses the settings
 subscribes to its `SettingsOwner`, which outlasts opening another show.
 
 A sequence starts in the cinematic look on the layout's first saved 3D camera;
-a layout with none gets a camera framing every drawn model. The bar has
+a layout with none gets a camera framing every drawn model.
+
+A 2D layout (xLights' LayoutMode3D off) is shown straight on: every light on
+one plane (z dropped, as xLights' orthographic 2D view drops it), one camera
+fitted to every model above the bar, no ground, and a drag, one-finger touch
+or trackpad swipe pans where it would turn the view. Its saved viewpoints are
+not offered: a 2D one depends on the size xLights' window had when it was
+saved, which the file does not keep. xLights' 2D preview itself and its
+background image are not drawn. A note beside the player says so when such a
+show opens, until "Got it", which keeps it away for that show in this browser
+(stored as digests of a few model xlIds, `xlwv.layout2d.v1`); the Status
+drawer's Notes keep a line about it either way.
+
+The bar has
 back to the start, previous/next section (only when the sequence has
 sections), one frame back and forward either side of play/pause, the time
 (while paused to the millisecond, with "frame N of M"), the timeline (sections as labelled bands,

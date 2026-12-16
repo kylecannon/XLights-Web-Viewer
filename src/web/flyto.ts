@@ -26,7 +26,7 @@
 
 import type { LayoutCamera } from '../core/layout.ts';
 import { radians } from '../core/math.ts';
-import { projectionMatrix, viewMatrix } from './camera.ts';
+import { pointOnFlat, projectionMatrix, viewMatrix } from './camera.ts';
 import { padBox } from './pick.ts';
 
 const f32 = Math.fround;
@@ -250,8 +250,9 @@ function spanFraction(q: Float64Array, a: number, p0: number, p5: number, w: num
 }
 
 // The camera that frames the box [min, max] (world space) in a viewport of the
-// given drawing-buffer size, starting from cam. Pure.
-export function frameBox(cam: LayoutCamera, min: ArrayLike<number>, max: ArrayLike<number>, vp: FlyViewport, fill = FRAME_FILL): LayoutCamera {
+// given drawing-buffer size, starting from cam. keepAngles keeps cam's angles
+// even when they see the box edge-on (a 2D layout's straight-on view). Pure.
+export function frameBox(cam: LayoutCamera, min: ArrayLike<number>, max: ArrayLike<number>, vp: FlyViewport, fill = FRAME_FILL, keepAngles = false): LayoutCamera {
   const w = Math.max(1, vp.width);
   const h = Math.max(1, vp.height);
   const lo: V3 = [min[0], min[1], min[2]];
@@ -259,7 +260,7 @@ export function frameBox(cam: LayoutCamera, min: ArrayLike<number>, max: ArrayLi
   // A box under 4 units on a side grows as xLights' selection box does, so a
   // one-light model still has a size to frame.
   padBox(lo, hi, lo, hi, 0);
-  const { angleX, angleY } = chooseAngles(cam, min, max);
+  const { angleX, angleY } = keepAngles ? { angleX: cam.angleX, angleY: cam.angleY } : chooseAngles(cam, min, max);
   const r = cameraRotation(angleX, angleY, cam.angleZ);
   const c: V3 = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
 
@@ -315,6 +316,84 @@ export function frameBox(cam: LayoutCamera, min: ArrayLike<number>, max: ArrayLi
     panY: p[1] - f32(cam.posY),
     panZ: p[2] - f32(cam.posZ),
   };
+}
+
+// How much of each viewport side frameFlat leaves empty at each edge.
+export const FLAT_MARGIN = 0.05;
+
+// The part of the viewport a 2D layout is framed into: insetBottom pixels of
+// the bottom edge (drawing-buffer pixels) are left out, where the player's
+// controls cover the view.
+export interface FlatViewport extends FlyViewport {
+  insetBottom?: number;
+}
+
+// The straight-on camera (every angle 0: looking down -z, y up) that fits the
+// box [min, max] (world space) in the viewport: the box's width and height
+// both fit, with FLAT_MARGIN of the visible area left at each edge, its
+// centre in the middle of that area. A 2D layout opens on it. Distance and
+// the pos of cam are kept, the depth goes into zoom as frameBox does. Pure.
+export function frameFlat(cam: LayoutCamera, min: ArrayLike<number>, max: ArrayLike<number>, vp: FlatViewport, margin = FLAT_MARGIN): LayoutCamera {
+  const w = Math.max(1, vp.width);
+  const h = Math.max(1, vp.height);
+  // The visible area may not be under half the viewport's height.
+  const inset = Math.min(Math.max(0, vp.insetBottom ?? 0), h / 2);
+  const lo: V3 = [min[0], min[1], min[2]];
+  const hi: V3 = [max[0], max[1], max[2]];
+  padBox(lo, hi, lo, hi, 0);
+  const proj = projectionMatrix(w, h);
+  const p0 = proj[0];
+  const p5 = proj[5];
+  const hx = (hi[0] - lo[0]) / 2;
+  const hy = (hi[1] - lo[1]) / 2;
+  const hz = (hi[2] - lo[2]) / 2;
+  // The visible area's half height in NDC (1 with no inset), and how far its
+  // centre is below the screen's centre.
+  const visible = 1 - inset / h;
+  const shift = inset / h;
+  const fill = Math.max(1e-6, 1 - 2 * margin);
+  // The box's front face (depth a - hz) fits when p0 hx / (a - hz) <= fill
+  // and p5 hy / (a - hz) <= fill * visible.
+  const a = hz + Math.max(1 + 1e-6, (p0 * hx) / fill, (p5 * hy) / (fill * visible));
+  const r = cameraRotation(0, 0, 0);
+  // The box centre goes at NDC (0, shift): the look point sits that far below it.
+  const c: V3 = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2 - (shift * a) / p5, (lo[2] + hi[2]) / 2];
+  let distance = cam.distance;
+  let zoom: number;
+  if (f32(distance) < -1e-3) {
+    zoom = -a / f32(distance);
+  } else {
+    distance = -a;
+    zoom = 1;
+  }
+  const p = panFor(r, c);
+  return {
+    ...cam,
+    angleX: 0,
+    angleY: 0,
+    angleZ: 0,
+    distance,
+    zoom,
+    panX: p[0] - f32(cam.posX),
+    panY: p[1] - f32(cam.posY),
+    panZ: p[2] - f32(cam.posZ),
+  };
+}
+
+// How far past the models' box a double-click on a 2D layout still glides,
+// as a fraction of the box's larger side; further out it flies back.
+export const FLAT_SPOT_GROW = 0.1;
+
+// Where a double-click at (nx, ny) (NDC; p0, p5 from projectionMatrix) on a
+// 2D layout glides to: the point of the layout's plane, z = 0, under it, when
+// that is within the box [min, max] of every model grown by FLAT_SPOT_GROW;
+// else null, as for the sky in 3D. Pure.
+export function flatSpot(cam: LayoutCamera, nx: number, ny: number, p0: number, p5: number, min: ArrayLike<number>, max: ArrayLike<number>): V3 | null {
+  const p = pointOnFlat(cam, nx, ny, p0, p5);
+  if (!p) return null;
+  const g = FLAT_SPOT_GROW * Math.max(max[0] - min[0], max[1] - min[1], 0);
+  if (p[0] < min[0] - g || p[0] > max[0] + g || p[1] < min[1] - g || p[1] > max[1] + g) return null;
+  return [p[0], p[1], p[2]];
 }
 
 function lerp(a: number, b: number, t: number): number {
@@ -425,9 +504,10 @@ export class CameraFlight {
     return this.to ? { ...this.to } : null;
   }
 
-  // Fly to frame a world box, in a viewport of the given drawing-buffer size.
-  flyToBox(min: ArrayLike<number>, max: ArrayLike<number>, vp: FlyViewport): void {
-    this.start(frameBox(this.controller.current(), min, max, vp));
+  // Fly to frame a world box, in a viewport of the given drawing-buffer size;
+  // keepAngles as in frameBox.
+  flyToBox(min: ArrayLike<number>, max: ArrayLike<number>, vp: FlyViewport, keepAngles = false): void {
+    this.start(frameBox(this.controller.current(), min, max, vp, FRAME_FILL, keepAngles));
   }
 
   // Fly back to a saved camera; it ends on that camera field for field.

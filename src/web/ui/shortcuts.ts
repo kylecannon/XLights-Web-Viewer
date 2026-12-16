@@ -69,6 +69,10 @@ export interface PointerControl {
   gesture: string;
   macGesture?: string; // the wording on a Mac, where it differs
   what: string;
+  // For a 2D show, where nothing turns the view: the gesture and what it does
+  // there (gesture absent: the same gesture), or null when it does nothing
+  // there. Absent: the same as in 3D.
+  flat?: { gesture?: string; what: string } | null;
 }
 
 export type Shortcut = KeyShortcut | PointerControl;
@@ -101,24 +105,31 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { kind: 'key', group: 'Camera', id: 'camera', combos: [{ key: 'c' }], what: 'Next saved camera' },
   { kind: 'key', group: 'Camera', id: 'escape', combos: [{ key: 'Escape', anyShift: true }], what: 'Close a menu, drawer or this sheet; else fly back to the chosen camera' },
   { kind: 'key', group: 'Camera', combos: [{ key: 'ArrowDown' }, { key: 'ArrowUp' }, { key: 'Home' }, { key: 'End' }], what: 'In the Camera or Speed menu: move through it' },
-  { kind: 'pointer', group: 'Camera', device: 'Mouse', gesture: 'Drag', what: 'Turn the view, around the light or house pressed' },
+  { kind: 'pointer', group: 'Camera', device: 'Mouse', gesture: 'Drag', what: 'Turn the view, around the light or house pressed', flat: { what: 'Pan' } },
   { kind: 'pointer', group: 'Camera', device: 'Mouse', gesture: 'Right or middle drag', what: 'Pan' },
   { kind: 'pointer', group: 'Camera', device: 'Mouse', mods: ['shift'], gesture: 'drag', what: 'Pan' },
   { kind: 'pointer', group: 'Camera', device: 'Mouse', mods: ['ctrl'], gesture: 'drag', macGesture: 'Ctrl-click and drag', what: 'Pan' },
   { kind: 'pointer', group: 'Camera', device: 'Mouse', gesture: 'Wheel', what: 'Zoom toward the pointer' },
   { kind: 'pointer', group: 'Camera', device: 'Mouse', mods: ['shift'], gesture: 'wheel', what: 'Pan' },
-  { kind: 'pointer', group: 'Camera', device: 'Mouse', gesture: 'Double-click the house or ground', what: 'Glide halfway there, that spot centred (again to go closer); a drag on the sky then turns around it' },
-  { kind: 'pointer', group: 'Camera', device: 'Mouse', gesture: 'Double-click the sky', what: 'Fly back to the chosen camera' },
-  { kind: 'pointer', group: 'Camera', device: 'Trackpad', gesture: 'Two-finger swipe', what: 'Turn the view' },
+  {
+    kind: 'pointer',
+    group: 'Camera',
+    device: 'Mouse',
+    gesture: 'Double-click the house or ground',
+    what: 'Glide halfway there, that spot centred (again to go closer); a drag on the sky then turns around it',
+    flat: { gesture: 'Double-click the show', what: 'Glide halfway there, that spot centred (again to go closer)' },
+  },
+  { kind: 'pointer', group: 'Camera', device: 'Mouse', gesture: 'Double-click the sky', what: 'Fly back to the chosen camera', flat: { gesture: 'Double-click well outside the show', what: 'Fly back to the camera' } },
+  { kind: 'pointer', group: 'Camera', device: 'Trackpad', gesture: 'Two-finger swipe', what: 'Turn the view', flat: { what: 'Pan' } },
   { kind: 'pointer', group: 'Camera', device: 'Trackpad', mods: ['shift'], gesture: 'two-finger swipe', what: 'Pan' },
   { kind: 'pointer', group: 'Camera', device: 'Trackpad', gesture: 'Pinch', what: 'Zoom toward the pointer' },
-  { kind: 'pointer', group: 'Camera', device: 'Trackpad', gesture: 'Click and drag', what: 'Turn the view' },
+  { kind: 'pointer', group: 'Camera', device: 'Trackpad', gesture: 'Click and drag', what: 'Turn the view', flat: { what: 'Pan' } },
   { kind: 'pointer', group: 'Camera', device: 'Trackpad', mods: ['ctrl'], gesture: 'click and drag', macGesture: 'Ctrl-click and drag', what: 'Pan' },
-  { kind: 'pointer', group: 'Camera', device: 'Trackpad', gesture: 'Two-finger twist (Safari)', what: 'Turn the view' },
-  { kind: 'pointer', group: 'Camera', device: 'Touch', gesture: 'One-finger drag', what: 'Turn the view' },
+  { kind: 'pointer', group: 'Camera', device: 'Trackpad', gesture: 'Two-finger twist (Safari)', what: 'Turn the view', flat: null },
+  { kind: 'pointer', group: 'Camera', device: 'Touch', gesture: 'One-finger drag', what: 'Turn the view', flat: { what: 'Pan' } },
   { kind: 'pointer', group: 'Camera', device: 'Touch', gesture: 'Two fingers', what: 'Pinch to zoom, move together to pan' },
-  { kind: 'pointer', group: 'Camera', device: 'Touch', gesture: 'Double tap the house or ground', what: 'Glide halfway there, as a double-click does' },
-  { kind: 'pointer', group: 'Camera', device: 'Touch', gesture: 'Double tap the sky', what: 'Fly back to the chosen camera' },
+  { kind: 'pointer', group: 'Camera', device: 'Touch', gesture: 'Double tap the house or ground', what: 'Glide halfway there, as a double-click does', flat: { gesture: 'Double tap the show', what: 'Glide halfway there, as a double-click does' } },
+  { kind: 'pointer', group: 'Camera', device: 'Touch', gesture: 'Double tap the sky', what: 'Fly back to the chosen camera', flat: { gesture: 'Double tap well outside the show', what: 'Fly back to the camera' } },
 
   // ---------------------------------------------------------------- models
   { kind: 'key', group: 'Models', id: 'filter', combos: [{ key: '/', anyShift: true }], what: 'Open the Models drawer at its filter', repeats: true },
@@ -143,6 +154,18 @@ export const SHORTCUTS: readonly Shortcut[] = [
 ];
 
 export const KEY_SHORTCUTS: readonly KeyShortcut[] = SHORTCUTS.filter((s): s is KeyShortcut => s.kind === 'key');
+
+// The list as the sheet shows it: for a 2D show (flat) each control as it
+// works there, and none that does nothing there.
+export function shownShortcuts(flat: boolean): Shortcut[] {
+  if (!flat) return SHORTCUTS.slice();
+  const out: Shortcut[] = [];
+  for (const s of SHORTCUTS) {
+    if (s.kind === 'key' || s.flat === undefined) out.push(s);
+    else if (s.flat !== null) out.push({ ...s, gesture: s.flat.gesture ?? s.gesture, macGesture: s.flat.gesture === undefined ? s.macGesture : undefined, what: s.flat.what });
+  }
+  return out;
+}
 
 // The fields of a KeyboardEvent matchKey reads.
 export interface KeyLike {
@@ -297,9 +320,10 @@ export function keyHint(id: KeyId, mac: boolean): string {
 }
 
 // The sheet's line on the wheel device the camera last detected; notchPercent
-// is how far a notch zooms (the Scene drawer's Controls).
-export function wheelLine(device: WheelDevice | null, notchPercent = 10): string {
-  if (device === 'trackpad') return 'Last wheel input: a trackpad. Two-finger swipes turn the view and a pinch zooms.';
+// is how far a notch zooms (the Scene drawer's Controls); flat, a 2D show,
+// where swipes pan.
+export function wheelLine(device: WheelDevice | null, notchPercent = 10, flat = false): string {
+  if (device === 'trackpad') return `Last wheel input: a trackpad. Two-finger swipes ${flat ? 'pan' : 'turn the view'} and a pinch zooms.`;
   if (device === 'mouse') return `Last wheel input: a mouse wheel. Each notch zooms ${Math.round(notchPercent)}%.`;
   return 'No wheel or trackpad scroll over the scene yet. Scroll over it, then open this again to see which one the viewer detected.';
 }

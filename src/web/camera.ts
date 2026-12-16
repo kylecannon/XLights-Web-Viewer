@@ -45,7 +45,10 @@ export function projectionMatrix(widthPx: number, heightPx: number): Mat4 {
 
 // The 3D preview camera for a saved viewpoint. xLights uses this path only for
 // is_3d cameras; 2D viewpoints (an ortho projection over the virtual canvas)
-// are not ported, and this returns the 3D matrices for them too.
+// are not ported, and this returns the 3D matrices for them too. A 2D layout
+// is drawn with this camera looking straight on (all angles 0) at lights put
+// on z = 0 (src/core/show.ts), which places them as the ortho view does, and
+// is never offered its saved viewpoints (src/web/player.ts startCameras).
 export function cameraMatrices(cam: LayoutCamera, widthPx: number, heightPx: number): { view: Float64Array; proj: Float64Array } {
   return { view: viewMatrix(cam), proj: projectionMatrix(widthPx, heightPx) };
 }
@@ -174,6 +177,22 @@ export function worldAtDepth(cam: LayoutCamera, nx: number, ny: number, ez: numb
   const r = rotateBack(v, (nx * -ez) / p0 - 1, (ny * -ez) / p5 - 1, ez - eyeDepth(cam));
   const c = sumPos(cam);
   return [r[0] - c[0], r[1] - c[1], r[2] - c[2]];
+}
+
+// The point of the plane z = 0 (where a 2D layout's lights are) drawn at
+// (nx, ny), or null when the line of sight there does not cross the plane in
+// front of the camera.
+export function pointOnFlat(cam: LayoutCamera, nx: number, ny: number, p0: number, p5: number): Vec3 | null {
+  // Two points of the line of sight, at eye depths -1 and -2.
+  const a = worldAtDepth(cam, nx, ny, -1, p0, p5);
+  const b = worldAtDepth(cam, nx, ny, -2, p0, p5);
+  if (!a || !b) return null;
+  const dz = b[2] - a[2];
+  if (!(Math.abs(dz) > 1e-12)) return null;
+  const t = -a[2] / dz;
+  // Eye depth -1 - t: in front of the camera when t > -1.
+  if (!(t > -1) || !Number.isFinite(t)) return null;
+  return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 0];
 }
 
 // A pan by (dxPx, dyPx) cursor pixels (y down) of the point at the orbit
@@ -426,8 +445,23 @@ export const DOUBLE_CLICK_MS = 500;
 export const DOUBLE_CLICK_SLOP_PX = 6;
 export const DOUBLE_TAP_SLOP_PX = 24;
 
-type DragMode = 'none' | 'rotate' | 'pan';
-type TouchMode = 'none' | 'rotate' | 'pinch';
+export type DragMode = 'none' | 'rotate' | 'pan';
+type TouchMode = 'none' | 'rotate' | 'pan' | 'pinch';
+
+// What a mouse press starts: the left button turns the view, or pans with
+// Shift or Ctrl (a Mac's Ctrl-click is its right click); the middle and right
+// buttons pan. In a flat view (a 2D layout, OrbitController.flat) nothing
+// turns, so the left button pans too.
+export function pressMode(button: number, shift: boolean, ctrl: boolean, flat: boolean): DragMode {
+  if (button === 0) return shift || ctrl || flat ? 'pan' : 'rotate';
+  if (button === 1 || button === 2) return 'pan';
+  return 'none';
+}
+
+// What a one-finger touch drag does: turns the view, or pans a flat one.
+export function oneFingerMode(flat: boolean): 'rotate' | 'pan' {
+  return flat ? 'pan' : 'rotate';
+}
 
 interface TouchPoint {
   x: number;
@@ -465,6 +499,10 @@ interface TouchPoint {
 //   the pointer, 10% per notch by default; a trackpad two-finger swipe orbits; a pinch
 //   (ctrl + wheel in Chrome and Firefox, gesture events in Safari, two
 //   fingers on touch) zooms toward the pointer.
+// - Flat (a 2D layout): nothing turns the view. A left drag and a one-finger
+//   touch pan as a right drag does (pressMode, oneFingerMode), a trackpad
+//   swipe pans as a Shift + swipe does, and a Safari twist does nothing. Zoom
+//   and double-clicks are as above.
 // A press that moves less than DRAG_SLOP_PX is a click and leaves the camera
 // alone. Two left clicks (not Ctrl-clicks, which are a Mac's right click) or
 // two taps close together call onDoubleClick, unless onClick took either.
@@ -489,6 +527,10 @@ export class OrbitController {
   // or null for empty space. Set by the player from its Picker; null means every press
   // is on empty space.
   pointAt: ((clientX: number, clientY: number) => Vec3 | null) | null = null;
+  // A 2D layout: every gesture that would turn the view pans it or does
+  // nothing (see above). The player sets it for each show it loads; a press
+  // already under way keeps what it started as.
+  flat = false;
 
   private cam: LayoutCamera;
   // The world point a pan keeps under the cursor, and the one a rotate turns
@@ -733,6 +775,13 @@ export class OrbitController {
     this.pivot = this.rotatePivot(clientX, clientY);
   }
 
+  // Starts what one finger does (touchMode, already set): a rotate, or a
+  // grab pan.
+  private startOneFinger(clientX: number, clientY: number): void {
+    if (this.touchMode === 'pan') this.startGrab(clientX, clientY);
+    else this.startRotate(clientX, clientY);
+  }
+
   private changed(): void {
     if (this.onChange) this.onChange();
   }
@@ -767,9 +816,7 @@ export class OrbitController {
       return;
     }
     if (this.mode !== 'none') return;
-    let mode: DragMode = 'none';
-    if (e.button === 0) mode = e.shiftKey || e.ctrlKey ? 'pan' : 'rotate';
-    else if (e.button === 1 || e.button === 2) mode = 'pan';
+    const mode = pressMode(e.button, e.shiftKey, e.ctrlKey, this.flat);
     if (mode === 'none') return;
     e.preventDefault();
     this.interrupt();
@@ -855,12 +902,12 @@ export class OrbitController {
     this.el.setPointerCapture(e.pointerId);
     this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.touches.size === 1) {
-      this.touchMode = 'rotate';
+      this.touchMode = oneFingerMode(this.flat);
       this.dragging = false;
       this.touchTap = true;
       this.downX = this.lastX = e.clientX;
       this.downY = this.lastY = e.clientY;
-      this.startRotate(e.clientX, e.clientY);
+      this.startOneFinger(e.clientX, e.clientY);
     } else if (this.touches.size === 2) {
       this.touchMode = 'pinch';
       this.dragging = false;
@@ -875,13 +922,14 @@ export class OrbitController {
     if (!t) return;
     t.x = e.clientX;
     t.y = e.clientY;
-    if (this.touchMode === 'rotate') {
+    if (this.touchMode === 'rotate' || this.touchMode === 'pan') {
       if (!this.dragging) {
         if (Math.hypot(t.x - this.downX, t.y - this.downY) < DRAG_SLOP_PX) return;
         this.dragging = true;
         this.touchTap = false;
       }
-      orbitBy(this.cam, (t.y - this.lastY) * this.rate.degreesPerPx, (t.x - this.lastX) * this.rate.degreesPerPx, this.pivot);
+      if (this.touchMode === 'pan') this.grabTo(t.x, t.y);
+      else orbitBy(this.cam, (t.y - this.lastY) * this.rate.degreesPerPx, (t.x - this.lastX) * this.rate.degreesPerPx, this.pivot);
       this.lastX = t.x;
       this.lastY = t.y;
       this.changed();
@@ -905,7 +953,7 @@ export class OrbitController {
   private touchUp(e: PointerEvent): void {
     if (!this.touches.delete(e.pointerId)) return;
     if (this.el && this.el.hasPointerCapture(e.pointerId)) this.el.releasePointerCapture(e.pointerId);
-    if (this.touchMode === 'rotate') {
+    if (this.touchMode === 'rotate' || this.touchMode === 'pan') {
       const dragged = this.dragging;
       if (dragged) this.changed();
       this.touchMode = 'none';
@@ -917,15 +965,15 @@ export class OrbitController {
       if (this.touches.size >= 2) {
         this.startPinch();
       } else if (this.touches.size === 1) {
-        // The finger left on the glass rotates from where it is now, so the
-        // view does not jump.
+        // The finger left on the glass rotates (or pans) from where it is
+        // now, so the view does not jump.
         const rest = this.touches.values().next().value as TouchPoint;
-        this.touchMode = 'rotate';
+        this.touchMode = oneFingerMode(this.flat);
         this.dragging = false;
         this.touchTap = false;
         this.downX = this.lastX = rest.x;
         this.downY = this.lastY = rest.y;
-        this.startRotate(rest.x, rest.y);
+        this.startOneFinger(rest.x, rest.y);
       } else {
         this.touchMode = 'none';
       }
@@ -1037,9 +1085,12 @@ export class OrbitController {
       if (n === 0) return;
       this.zoomToward(Math.pow(this.rate.notchZoom, -n), e.clientX, e.clientY);
     } else {
-      // Not while a mouse drag or a touch is rotating the same angles.
+      // Not while a mouse drag or a touch is moving the same camera.
       if (this.mode !== 'none' || this.touches.size > 0) return;
-      if (!this.orbit(-s.deltaX, -s.deltaY, e.clientX, e.clientY)) return;
+      if (this.flat) {
+        // A flat view does not turn: the swipe pans, as with Shift.
+        if (!this.panPixelsBy(-s.deltaX, -s.deltaY)) return;
+      } else if (!this.orbit(-s.deltaX, -s.deltaY, e.clientX, e.clientY)) return;
     }
     this.changed();
   }
@@ -1085,7 +1136,8 @@ export class OrbitController {
       }
       this.gestureScale = scale;
     }
-    if (Number.isFinite(rotation)) {
+    // A flat view does not turn, so a twist does nothing there.
+    if (!this.flat && Number.isFinite(rotation)) {
       // A pinch always twists a little; the twist only turns the scene once it
       // passes TWIST_START_DEGREES, and then from where it is, so it does not jump.
       if (!this.twistLive && Math.abs(rotation) >= TWIST_START_DEGREES) {

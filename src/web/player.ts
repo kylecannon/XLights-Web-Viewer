@@ -44,7 +44,8 @@ import type { ObjMaterials } from './mesh.ts';
 import { Picker } from './pick.ts';
 import type { PickViewport } from './pick.ts';
 import { SurfaceHits } from './surface.ts';
-import { CameraFlight, frameBox, glideMinDistance, routeDoubleClick } from './flyto.ts';
+import { CameraFlight, flatSpot, frameBox, frameFlat, glideMinDistance, routeDoubleClick } from './flyto.ts';
+import type { FlatViewport } from './flyto.ts';
 import { decompressEmbedded, zstdBlockDecoder } from './zstd.ts';
 import type { Clock, Motion, SongTap } from './audio.ts';
 import { AudioClock, openSongTap, TailClock, TimerClock } from './audio.ts';
@@ -137,16 +138,10 @@ export function showPathCandidates(p: string): string[] {
   return out;
 }
 
-// The cameras a show offers and the one it starts on: the saved cameras in
-// layout order, then xLights' default. It starts on the first saved 3D camera;
-// a layout with none gets a camera framing every model with lights, named
-// ALL_MODELS_CAMERA and put before the default. vp is the drawing buffer.
-export function startCameras(saved: LayoutCamera[], models: ModelInfo[], vp: { width: number; height: number }): { list: LayoutCamera[]; index: number } {
-  const list = cameraChoices(saved);
-  const first3d = saved.findIndex((c) => c.is3d);
-  if (first3d >= 0) return { list, index: first3d };
-  const min = [Infinity, Infinity, Infinity];
-  const max = [-Infinity, -Infinity, -Infinity];
+// The world box of every model with lights, or null when none has any.
+export function modelsBox(models: ModelInfo[]): { min: Vec3; max: Vec3 } | null {
+  const min: Vec3 = [Infinity, Infinity, Infinity];
+  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (const m of models) {
     if (m.nodeCount === 0) continue;
     for (let k = 0; k < 3; k++) {
@@ -154,8 +149,33 @@ export function startCameras(saved: LayoutCamera[], models: ModelInfo[], vp: { w
       max[k] = Math.max(max[k], m.bboxMax[k]);
     }
   }
-  if (!(min[0] <= max[0])) return { list, index: list.length - 1 };
-  const all = { ...frameBox(list[list.length - 1], min, max, vp), name: ALL_MODELS_CAMERA };
+  return min[0] <= max[0] ? { min, max } : null;
+}
+
+// The cameras a show offers and the one it starts on: the saved cameras in
+// layout order, then xLights' default. It starts on the first saved 3D camera;
+// a layout with none gets a camera framing every model with lights, named
+// ALL_MODELS_CAMERA and put before the default. vp is the drawing buffer.
+//
+// A 2D layout (is3d false) offers that one camera only, straight on and
+// fitted (frameFlat, which reads vp.insetBottom): its saved 2D viewpoints
+// cannot be placed, since xLights' 2D view scales and pans by the size its
+// window had when they were saved, which is not stored
+// (src-ui-wx/layout/ModelPreview.cpp:1764 StartDrawing, 2D branch: scale2d and
+// scale_corrx from mWindowWidth and mWindowHeight); and its 3D ones, and
+// xLights' default, look down at an angle a 2D layout is not drawn for.
+export function startCameras(saved: LayoutCamera[], models: ModelInfo[], vp: FlatViewport, is3d = true): { list: LayoutCamera[]; index: number } {
+  const list = cameraChoices(saved);
+  const box = modelsBox(models);
+  if (!is3d) {
+    const base = list[list.length - 1];
+    const cam = box ? frameFlat(base, box.min, box.max, vp) : { ...base, angleX: 0, angleY: 0, angleZ: 0 };
+    return { list: [{ ...cam, name: ALL_MODELS_CAMERA }], index: 0 };
+  }
+  const first3d = saved.findIndex((c) => c.is3d);
+  if (first3d >= 0) return { list, index: first3d };
+  if (!box) return { list, index: list.length - 1 };
+  const all = { ...frameBox(list[list.length - 1], box.min, box.max, vp), name: ALL_MODELS_CAMERA };
   list.splice(list.length - 1, 0, all);
   return { list, index: list.length - 2 };
 }
@@ -231,6 +251,12 @@ export class Player {
   private floodsPastMax = 0;
   // The nearest a double-click glide comes to its spot (glideMinDistance).
   private glideMin = glideMinDistance(0);
+  // For a 2D layout, the box of every model with lights, which its one
+  // camera is fitted to and double-clicks glide within; null for a 3D one.
+  private flatBox: { min: Vec3; max: Vec3 } | null = null;
+  // How much of the canvas's bottom edge the page's controls cover, in CSS
+  // pixels (setViewInset): a 2D layout is fitted above it.
+  private insetBottomCss = 0;
   private readonly flight: CameraFlight;
   // Whether the look's own notes (lookInfo) have been added to the report since
   // the last load or look change.
@@ -328,6 +354,7 @@ export class Player {
       cameraName: this.cameraList[this.cameraIndex].name,
       cameraMoved: false,
       cameras: this.cameraList.map((c) => c.name),
+      layout2d: false,
       skipped: [],
       notStored: [],
       hasAudio: false,
@@ -591,6 +618,9 @@ export class Player {
     // failed read paused the clock; whether it was playing is in its point.
     let point = resumeAt;
     const same = keep && this.clock !== null && this.shownKey === this.loadingKey;
+    // A layout switched between 2D and 3D since (a reload after LayoutMode3D
+    // changed) has other cameras: the view starts afresh on its first.
+    const sameMode = this.loadedShow === null || this.loadedShow.layout.is3d === s.layout.is3d;
     // The prop selected stays selected, if the layout still has it.
     const selected = same ? this.snapshot.selectedModel : undefined;
     if (same && this.clock) {
@@ -650,7 +680,9 @@ export class Player {
     this.modelInfos = modelInfo(s);
     this.selectedInfo = selected === undefined ? undefined : this.modelInfos.find((x) => x.name === selected);
     this.outlineDirty = true;
-    // The renderer has the lights and meshes by now, so its ground is this show's.
+    // The renderer has the lights and meshes by now, so its ground is this
+    // show's; a 2D layout has none.
+    this.rendererImpl.setFlat(!s.layout.is3d);
     const ground = this.rendererImpl.groundPlane();
     const surfaces = new SurfaceHits(meshes, ground ? { y: ground.y, cx: ground.cx, cz: ground.cz, reach: ground.radius * GROUND_FOG_END } : null);
     this.picker = new Picker(s.pixels, surfaces);
@@ -658,10 +690,14 @@ export class Player {
     this.endAim();
     this.applyPropSettings();
     this.glideMin = glideMinDistance(ground ? ground.radius : 0);
+    this.flatBox = null;
     this.resize();
-    const cams = startCameras(s.layout.cameras, this.modelInfos, { width: Math.max(1, this.canvas.width), height: Math.max(1, this.canvas.height) });
+    const flat = !s.layout.is3d;
+    const cams = startCameras(s.layout.cameras, this.modelInfos, this.flatViewport(), s.layout.is3d);
     this.cameraList = cams.list;
     this.cameraIndex = cams.index;
+    this.flatBox = flat ? modelsBox(this.modelInfos) : null;
+    this.controller.flat = flat;
     this.controller.set(this.cameraList[this.cameraIndex]);
     // Time of day's sun stands behind-left of this opening camera, for the show.
     this.rendererImpl.setSunHeading(this.cameraList[this.cameraIndex].angleY);
@@ -676,12 +712,12 @@ export class Player {
       this.resumePoint = null;
       clock.seek(resumeTime(point, clock.duration));
       this.liveTime = clock.time;
-      const named = this.cameraList.findIndex((c) => c.name === point.cameraName);
+      const named = sameMode ? this.cameraList.findIndex((c) => c.name === point.cameraName) : -1;
       if (named >= 0) {
         this.cameraIndex = named;
         this.controller.set(this.cameraList[named]);
       }
-      if (point.movedCamera) {
+      if (sameMode && point.movedCamera) {
         this.controller.set(point.movedCamera);
         cameraMoved = true;
       }
@@ -701,6 +737,7 @@ export class Player {
       cameraName: this.cameraList[this.cameraIndex].name,
       cameraMoved,
       cameras: this.cameraList.map((c) => c.name),
+      layout2d: flat,
       selectedModel: this.selectedInfo?.name,
       aiming: undefined,
       skipped: s.layout.skipped.map((m) => ({ name: m.name, reason: `${m.displayAs}: ${m.reason}` })),
@@ -1105,27 +1142,36 @@ export class Player {
 
   // The point of the house, a mesh or the ground at a point of the canvas
   // (client coordinates), or null for the sky: where a double-click glides.
+  // A 2D layout has neither: there it is the point of the layout's plane
+  // within reach of the models (flatSpot), else null.
   private spotAt(clientX: number, clientY: number): Vec3 | null {
     const pk = this.picker;
     const at = this.bufferPoint(clientX, clientY);
     if (!this.loadedShow || !pk || !at) return null;
+    const box = this.flatBox;
+    if (box) {
+      const nx = (at.x / at.vp.width) * 2 - 1;
+      const ny = 1 - (at.y / at.vp.height) * 2;
+      return flatSpot(this.controller.current(), nx, ny, this.proj[0], this.proj[5], box.min, box.max);
+    }
     const hit = pk.spotAt(at.x, at.y, this.view, this.proj, at.vp);
     return hit ? hit.point : null;
   }
 
   // Glides toward a spot (src/web/flyto.ts glideCamera): centred at half the
-  // distance where nothing is in the way, else along the line of sight.
+  // distance where nothing is in the way, else along the line of sight. On a
+  // 2D layout nothing is ever in the way.
   private glideTo(spot: Vec3): void {
-    const surfaces = this.picker?.surfaces;
+    const surfaces = this.flatBox ? undefined : this.picker?.surfaces;
     this.flight.glideTo(spot, this.glideMin, surfaces ? (from, to, eye): boolean => surfaces.clear(from, to, eye) : undefined);
   }
 
   // Flies the camera to frame a model. A model with no lights has no box and
-  // is skipped.
+  // is skipped. A 2D layout keeps looking straight on.
   flyTo(modelName: string): void {
     const m = this.modelInfos.find((x) => x.name === modelName);
     if (!m || m.nodeCount === 0) return;
-    this.flight.flyToBox(m.bboxMin, m.bboxMax, { width: this.canvas.width, height: this.canvas.height });
+    this.flight.flyToBox(m.bboxMin, m.bboxMax, { width: this.canvas.width, height: this.canvas.height }, this.flatBox !== null);
   }
 
   // The loaded sequence's timing tracks (src/core/timing.ts), in the .xsq's
@@ -1168,6 +1214,40 @@ export class Player {
     this.proj = projectionMatrix(this.canvas.width, this.canvas.height);
     this.dirty = true;
     this.outlineDirty = true;
+    this.refitFlat();
+  }
+
+  // The drawing buffer, and the part of its bottom edge the page's controls
+  // cover (setViewInset), in drawing-buffer pixels.
+  private flatViewport(): FlatViewport {
+    const width = Math.max(1, this.canvas.width);
+    const height = Math.max(1, this.canvas.height);
+    const r = this.canvas.getBoundingClientRect();
+    const k = r.height > 0 ? height / r.height : 1;
+    return { width, height, insetBottom: this.insetBottomCss * k };
+  }
+
+  // How much of the canvas's bottom edge (CSS pixels) the page's controls
+  // cover. A 2D layout's camera is fitted above it, and fitted again when it
+  // changes, as on a resize, while the view is still on that camera.
+  setViewInset(bottomCss: number): void {
+    const v = Number.isFinite(bottomCss) ? Math.max(0, bottomCss) : 0;
+    if (v === this.insetBottomCss) return;
+    this.insetBottomCss = v;
+    this.refitFlat();
+  }
+
+  // A 2D layout's camera fitted again to the viewport as it is now, when the
+  // view has not moved off it.
+  private refitFlat(): void {
+    const box = this.flatBox;
+    if (!box || this.cameraIndex !== 0 || this.cameraList.length !== 1) return;
+    if (this.snapshot.cameraMoved || this.flight.active) return;
+    const was = this.cameraList[0];
+    const cam = { ...frameFlat(was, box.min, box.max, this.flatViewport()), name: was.name };
+    if (sameCamera(cam, was)) return;
+    this.cameraList[0] = cam;
+    this.controller.set(cam);
   }
 
   // Draws the selected model's outline with the matrices the lights are drawn
@@ -1380,6 +1460,9 @@ function report(f: FseqFile, s: Show, meshes: MeshBatch[], notes: string[]): Sho
     notStored: s.notStored.map((m) => ({ name: `${m.name} (${m.displayAs})`, reason: formatChannels(m.startChannel, m.channels) })),
     partlyStored: s.partlyStored.map((m) => ({ name: `${m.name} (${m.displayAs})`, reason: `${m.unstoredChannels} of ${m.channels} channels not stored` })),
     inactive: s.inactive.slice(),
-    notes: [...notes, ...s.warnings],
+    notes: [...(s.layout.is3d ? [] : [LAYOUT_2D_NOTE]), ...notes, ...s.warnings],
   };
 }
+
+// The Status drawer's note for a 2D layout, whatever the page's notice did.
+export const LAYOUT_2D_NOTE = "2D layout: shown straight-on; xLights' 2D preview and background image are not supported yet.";

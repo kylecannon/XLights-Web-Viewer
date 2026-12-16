@@ -17,6 +17,7 @@ export const TOUR_FOCUS_FALLBACK = 'play';
 export interface TourContext {
   coarse: boolean; // touch first: matchMedia('(pointer: coarse)')
   sections: boolean; // the show has song sections on its timeline
+  flat?: boolean; // a 2D show: a drag pans, nothing turns the view
 }
 
 export interface TourStep {
@@ -35,10 +36,16 @@ export const TOUR_STEPS: readonly TourStep[] = [
   },
   {
     title: 'Move around the house',
-    text: (c) =>
-      c.coarse
+    text: (c) => {
+      if (c.flat) {
+        return c.coarse
+          ? 'Drag to pan, pinch to zoom. Double-tap the show to glide closer, well outside it to fly back.'
+          : 'Drag to pan, scroll to zoom. Double-click the show to glide closer, well outside it to fly back.';
+      }
+      return c.coarse
         ? 'Drag to turn the view, pinch to zoom, two fingers to pan. Double-tap the house to glide closer, the sky to fly back.'
-        : 'Drag to turn the view, scroll to zoom, right-drag to pan. Double-click the house to glide closer, the sky to fly back.',
+        : 'Drag to turn the view, scroll to zoom, right-drag to pan. Double-click the house to glide closer, the sky to fly back.';
+    },
   },
   {
     anchor: 'look',

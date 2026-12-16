@@ -139,6 +139,7 @@ export class FakePlayer implements PlayerLike {
       cameraName: 'Default',
       cameraMoved: false,
       cameras: ['Default'],
+      layout2d: false,
       skipped: [],
       notStored: [],
       hasAudio: false,

@@ -1784,6 +1784,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
           mac={MAC}
           wheel={p.wheelDevice()}
           notchPercent={s.controls.wheelPercent}
+          flat={s.layout2d}
           onOpenControls={openControls}
           onStartTour={p.onStartTour}
           onClose={() => p.onPanel('none')}

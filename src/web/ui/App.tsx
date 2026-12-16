@@ -30,7 +30,7 @@ import type { KeyId } from './shortcuts.ts';
 import { withAutoAim, withLamp } from './lamps.ts';
 import type { PropSettingsView } from './lamps.ts';
 import { Tour } from './Tour.tsx';
-import { tourStarts } from './tour.ts';
+import { TOUR_CLEAR_ATTR, tourStarts } from './tour.ts';
 
 export interface AppDeps {
   player: PlayerLike;
@@ -434,6 +434,24 @@ export function App(deps: AppDeps) {
   useEffect(() => {
     if (screen !== 'player') setTour(null);
   }, [screen]);
+  // How much of the view the bar covers, from its first row (the one the tour
+  // keeps clear) down: a 2D layout is fitted above it. Measured again when the
+  // bar or the window changes size; hiding the bar moves nothing.
+  useEffect(() => {
+    const root = rootRef.current;
+    const setInset = player.setViewInset?.bind(player);
+    if (screen !== 'player' || !root || !setInset || typeof ResizeObserver === 'undefined') return;
+    const measure = (): void => {
+      const row = root.querySelector(`[${TOUR_CLEAR_ATTR}]`);
+      if (row) setInset(Math.max(0, root.getBoundingClientRect().bottom - row.getBoundingClientRect().top));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(root);
+    const bar = root.querySelector(`[${TOUR_CLEAR_ATTR}]`)?.parentElement;
+    if (bar) ro.observe(bar);
+    return () => ro.disconnect();
+  }, [screen, player]);
   // Esc is the tour's only when nothing open (a drawer, a menu, the sheet) or
   // aiming takes it first.
   const escFirst = useRef(false);
@@ -590,6 +608,7 @@ export function App(deps: AppDeps) {
         <Tour
           step={tour}
           sections={timing.sections.length > 0}
+          flat={s.layout2d}
           hidden={panel === 'help'}
           covered={panel !== 'none'}
           escBlocked={escBlocked}

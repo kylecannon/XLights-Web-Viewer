@@ -134,6 +134,17 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const models: ShowModel[] = [];
   const warnings: string[] = [];
 
+  // A 2D layout's lights all go on z = 0. xLights draws it through an
+  // orthographic projection, which drops z, and only boxed and poly-point
+  // models zero it themselves: two- and three-point models (lines, arches)
+  // keep their WorldPosZ and z2. The viewer's perspective camera would draw
+  // those nearer or further than the rest, so z goes here, and a camera
+  // looking straight down -z then places every light where xLights' 2D
+  // preview does, up to scale.
+  // port of src-ui-wx/layout/ModelPreview.cpp:1764 StartDrawing (2D ProjMatrix glm::ortho, at :1823)
+  // and src-core/models/PolyPointScreenLocation.cpp:139 PrepareToDraw (z zeroed when !is_3d, at :160)
+  const flat = !layout.is3d;
+
   let node = 0;
   let light = 0;
   for (let mi = 0; mi < drawn.length; mi++) {
@@ -194,7 +205,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
       for (const c of n.coords) {
         positions[light * 3] = c[0];
         positions[light * 3 + 1] = c[1];
-        positions[light * 3 + 2] = c[2];
+        positions[light * 3 + 2] = flat ? 0 : c[2];
         nodeIndex[light] = node;
         sizePx[light] = ps;
         style[light] = st;

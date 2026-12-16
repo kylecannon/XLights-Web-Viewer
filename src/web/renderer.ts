@@ -240,6 +240,7 @@ export class Renderer implements LookRenderer {
   private drawnOptions: CinematicOptions = atTimeOfDay(this.cinematicOptions);
   // angleY of the camera the show opened on; the sun stands behind-left of it.
   private sunHeading = 0;
+  private flat = false; // a 2D layout: no ground (setFlat)
   // Counts setMeshes calls, so the sun's shadow frame knows the casters changed.
   private meshVersion = 0;
   // The sun's shadow frame and what it was worked out from (sunShadowFor).
@@ -380,6 +381,14 @@ export class Renderer implements LookRenderer {
   // moves the camera.
   setSunHeading(angleYDegrees: number): void {
     this.sunHeading = angleYDegrees;
+  }
+
+  // A 2D layout (set per show): it has no ground. Its lights stand on one
+  // upright plane seen straight on, and a ground under them would be a line
+  // at best, and a wall hiding every light once the eye is below it (a pan
+  // down, or a show fitted above the controls on a tall phone).
+  setFlat(flat: boolean): void {
+    this.flat = flat;
   }
 
   getCinematicOptions(): CinematicOptions {
@@ -939,10 +948,12 @@ export class Renderer implements LookRenderer {
   }
 
   // The ground under the scene (lights and meshes): its height, centre and
-  // the scene's radius across it, or null with nothing loaded. The cinematic
+  // the scene's radius across it, or null with nothing loaded or a 2D layout
+  // (setFlat). The cinematic
   // look draws it and fogs it from GROUND_FOG_START to GROUND_FOG_END radii
   // out; a double-click glide (src/web/pick.ts spotAt) lands on it.
   groundPlane(): { y: number; cx: number; cz: number; radius: number } | null {
+    if (this.flat) return null;
     const box = this.sceneBox();
     if (!box) return null;
     const cx = (box.min[0] + box.max[0]) / 2;

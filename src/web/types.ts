@@ -82,6 +82,9 @@ export interface PlayerState {
   cameraName: string; // the saved camera last chosen
   cameraMoved: boolean; // the view is not that camera (mouse, touch or a fly-to moved it)
   cameras: string[]; // saved cameras in layout order, then xLights' default
+  // The show's layout is 2D (LayoutMode3D off): drawn straight on, and the
+  // camera pans where it would turn. False with nothing loaded.
+  layout2d: boolean;
   selectedModel?: string;
   skipped: { name: string; reason: string }[]; // models no builder could draw
   notStored: string[]; // names of drawn models with no stored channels

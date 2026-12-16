@@ -36,6 +36,7 @@ import type { Rect, Size, TourContext } from './tour.ts';
 export interface TourProps {
   step: number;
   sections: boolean; // the show on screen has song sections
+  flat?: boolean; // the show on screen is a 2D layout: a drag pans
   hidden: boolean; // the shortcut sheet is open: draw nothing, keep the step
   covered: boolean; // a drawer, a menu or the sequence list is open
   escBlocked(): boolean; // something open takes Esc first
@@ -93,14 +94,14 @@ function anchorRect(name: string | undefined, viewport: Size): Rect | null {
   return anchorShown(rect, viewport) ? rect : null;
 }
 
-export function Tour({ step, sections, hidden, covered, escBlocked, onStep, onEnd }: TourProps) {
+export function Tour({ step, sections, flat = false, hidden, covered, escBlocked, onStep, onEnd }: TourProps) {
   const s = TOUR_STEPS[step];
   const last = step === TOUR_STEPS.length - 1;
   const titleId = useId();
   const textId = useId();
   const cardRef = useRef<HTMLDivElement>(null);
   const [coarse] = useState(() => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
-  const ctx: TourContext = { coarse, sections };
+  const ctx: TourContext = { coarse, sections, flat };
   const [seen, setSeen] = useState<Seen>(() => ({
     anchor: null,
     card: { width: 360, height: 160 },

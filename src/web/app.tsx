@@ -25,6 +25,7 @@ import { Player } from './player.ts';
 import { loadScene, saveScene, SCENE_STORAGE_KEY } from './scene.ts';
 import { CONTROLS_STORAGE_KEY, loadControls, saveControls } from './controls.ts';
 import { browserStore, keepStored } from './stored.ts';
+import { LAYOUT_2D_NOTICE, loadDismissed, noticeDue, saveDismissed, showIds, withDismissed } from './layout-notice.ts';
 import { mountApp } from './ui/mount.tsx';
 import type { CatalogueEntry } from './ui/player-like.ts';
 import type { SettingsNote } from './ui/App.tsx';
@@ -286,11 +287,47 @@ function noteFor(saver: SettingsSaver, before: boolean): SettingsNote | undefine
 }
 
 function settingsNotes(): SettingsNote[] {
-  const notes = [settings.saver && noteFor(settings.saver, false), ...settings.left().map((s) => noteFor(s, true))];
+  const notes = [layoutNote, settings.saver && noteFor(settings.saver, false), ...settings.left().map((s) => noteFor(s, true))];
   return notes.filter((n): n is SettingsNote => n !== undefined && n !== null);
 }
 
 settings.onState(() => ui.update({ settingsNotes: settingsNotes() }));
+
+// ------------------------------------------------------------------ 2D layouts
+
+// A show laid out in 2D gets a notice beside the settings notes when it
+// opens, until "Got it", which keeps it away for that show in this browser
+// (layout-notice.ts). Each load on screen (a new report) decides again; a
+// load of the same show after "Got it" finds it dismissed.
+let layoutNote: SettingsNote | undefined;
+let layoutReport: unknown;
+function setLayoutNote(note: SettingsNote | undefined): void {
+  if (note === layoutNote) return;
+  layoutNote = note;
+  ui.update({ settingsNotes: settingsNotes() });
+}
+player.subscribe((s) => {
+  if (s.status !== 'ready' || s.report === layoutReport) return;
+  layoutReport = s.report;
+  const ids = showIds(player.models());
+  if (!noticeDue(s.layout2d, ids, loadDismissed(store))) {
+    setLayoutNote(undefined);
+    return;
+  }
+  if (layoutNote) return; // already up for this show (a reload)
+  setLayoutNote({
+    key: 'layout-2d',
+    kind: 'offer',
+    text: LAYOUT_2D_NOTICE,
+    dismiss: {
+      label: 'Got it',
+      run: () => {
+        saveDismissed(store, withDismissed(loadDismissed(store), ids));
+        setLayoutNote(undefined);
+      },
+    },
+  });
+});
 
 // The player draws each prop as its settings say (a flood lamp, for one):
 // it reads them through settings, and hears of every change, including

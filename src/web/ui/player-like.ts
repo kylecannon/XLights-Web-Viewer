@@ -66,6 +66,10 @@ export interface PlayerLike {
   // now (0 for a bulb prop and for one past the most that are lit), and
   // whether that most is reached.
   floodLampCount(name: string): FloodCount;
+  // How much of the view's bottom edge (CSS pixels) the controls cover, for
+  // fitting a 2D layout above them (Player.setViewInset). Absent, nothing
+  // is fitted around the controls.
+  setViewInset?(bottomCss: number): void;
 }
 
 // One sequence the page can open, as the integration lists them.

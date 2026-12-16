@@ -14,14 +14,15 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { WheelDevice } from '../camera.ts';
 import { useModalFocus, wrapTab } from './hooks.ts';
 import { Notices } from './Notices.tsx';
-import { formatCombo, formatGesture, SHORTCUT_GROUPS, SHORTCUTS, sheetKey, wheelLine } from './shortcuts.ts';
+import { formatCombo, formatGesture, SHORTCUT_GROUPS, sheetKey, shownShortcuts, wheelLine } from './shortcuts.ts';
 import type { Device, Shortcut, ShortcutGroup } from './shortcuts.ts';
 
 const DEVICE_ORDER: Device[] = ['Mouse', 'Trackpad', 'Touch'];
 
-// Keys first, then mouse, trackpad and touch, each in list order.
-function rowsOf(group: ShortcutGroup): Shortcut[] {
-  const rows = SHORTCUTS.filter((s) => s.group === group);
+// Keys first, then mouse, trackpad and touch, each in list order; for a 2D
+// show (flat) as they work there.
+function rowsOf(group: ShortcutGroup, flat: boolean): Shortcut[] {
+  const rows = shownShortcuts(flat).filter((s) => s.group === group);
   const rank = (s: Shortcut): number => (s.kind === 'key' ? 0 : 1 + DEVICE_ORDER.indexOf(s.device));
   return rows.map((s, i) => ({ s, i })).sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i).map((x) => x.s);
 }
@@ -30,6 +31,7 @@ export function ShortcutHelp({
   mac,
   wheel,
   notchPercent,
+  flat = false,
   onOpenControls,
   onStartTour,
   onClose,
@@ -37,6 +39,7 @@ export function ShortcutHelp({
   mac: boolean;
   wheel: WheelDevice | null;
   notchPercent: number; // how far a wheel notch zooms now
+  flat?: boolean; // a 2D show: nothing turns the view
   onOpenControls(): void; // closes the sheet and opens the Scene drawer at Controls
   onStartTour?(): void; // closes the sheet and starts the tour; absent, no link
   onClose(): void;
@@ -76,7 +79,7 @@ export function ShortcutHelp({
           </button>
         </header>
         <p className="help-wheel" role="status">
-          {wheelLine(wheel, notchPercent)}
+          {wheelLine(wheel, notchPercent, flat)}
         </p>
         <p className="help-controls">
           <button type="button" className="help-link" onClick={onOpenControls}>
@@ -93,7 +96,7 @@ export function ShortcutHelp({
             <section key={g} className="help-group" aria-label={g}>
               <h3 className="help-group-title">{g}</h3>
               <ul className="help-list">
-                {rowsOf(g).map((s, i) => (
+                {rowsOf(g, flat).map((s, i) => (
                   <li key={i} className="help-row">
                     <span className="help-how">
                       {s.kind === 'key' ? (
