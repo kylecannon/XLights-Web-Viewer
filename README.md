@@ -40,7 +40,7 @@ XLWV_SHOW="/path/to/show folder" pnpm dev
 | command | what it does |
 | --- | --- |
 | `pnpm dev` | Vite dev server on http://127.0.0.1:5180/ (`--port <n>` for another) |
-| `pnpm build` | type-check, then the production build into `dist/`, which fails if the build is not fit to deploy (see Deploying to Cloudflare Pages) |
+| `pnpm build` | type-check, then the production build into `dist/`, which fails if the build is not fit to deploy (see Deploying to Cloudflare) |
 | `pnpm build:prod` | the build to deploy: refuses uncommitted changes, runs the tests, then `pnpm build`'s steps |
 | `pnpm preview` | serves `dist/` on http://127.0.0.1:5181/ as Pages does: the headers from `dist/_headers`, and `404.html` with status 404 for a path that is not a file |
 | `pnpm typecheck` | `tsc -p .` (TypeScript 7, native) |
@@ -115,10 +115,11 @@ being written, and `{"kind":"settled","paths":[…]}` once its size and date
 have held for 600 ms. It never reloads the page itself. Reloading when files
 change, below, is what listens.
 
-## Deploying to Cloudflare Pages
+## Deploying to Cloudflare
 
-`pnpm build:prod` makes the site to deploy, in `dist/`, for either way of
-deploying. It refuses a working tree that differs from HEAD (uncommitted or
+`pnpm build:prod` makes the site to deploy, in `dist/`, for a Cloudflare
+Worker (static assets, no Worker script) or a Pages project, built by
+Cloudflare on each push or uploaded from here. It refuses a working tree that differs from HEAD (uncommitted or
 untracked files) and the local-only switches `XLWV_PREVIEW_SHOW` and
 `XLWV_SOURCEMAP` (`tools/release-guard.ts`), runs every test, then type-checks
 and builds:
@@ -126,8 +127,8 @@ and builds:
 | file | what it is |
 | --- | --- |
 | `index.html`, `assets/*.js`, `assets/*.css` | the viewer, minified, with content-hashed names |
-| `_headers` | the response headers Pages applies (from `src/web/public/_headers`) |
-| `404.html` | Pages' answer, with status 404, for any path that is not a file (from `src/web/public/`) |
+| `_headers` | the response headers Cloudflare applies, read and never served (from `src/web/public/_headers`) |
+| `404.html` | the answer, with status 404, for any path that is not a file (from `src/web/public/`) |
 | `LICENSE.txt` | this project's GPL-3.0, copied from `LICENSE` by the build |
 | `THIRD-PARTY-LICENSES.txt` | each bundled package's licence, written by the build from `node_modules` (`build.license`), then the project's copyright and the notices of the code ported from xLights, GLM, pugixml and tinyobjloader (`licenses/ported-code.md`) |
 | `xlights-web-viewer-source.tgz` | the complete source: `git archive HEAD` as a gzipped tar, about 0.7 MB (`.tgz`, because a server may send a `*.gz` file as `Content-Encoding: gzip` and the browser then saves the unpacked tar) |
@@ -149,27 +150,119 @@ COOP `same-origin` and COEP `require-corp`, as the dev server does;
 `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
 `X-Frame-Options: DENY` and a Permissions-Policy that turns off camera,
 microphone, location, motion sensors, payment and USB. `/assets/*` is cached
-for a year as immutable; `/` revalidates on every visit (ETag, 304). A 404 is
-never cached: Pages sends `Cache-Control: no-store` for it. The top-level
-`404.html` also turns off Pages' fallback of serving `index.html` for unknown
-paths, which left a blank page at any path two folders deep.
+for a year as immutable; `/` revalidates on every visit (ETag, 304). The
+source archive goes out as `application/gzip` with no `Content-Encoding`, so
+the browser saves it as it is: Wrangler knows no type for `.tgz` and a Worker
+would send none, and Pages would send `application/octet-stream`. The
+top-level `404.html` also turns off the fallback of serving `index.html` for
+unknown paths, which left a blank page at any path two folders deep.
 
-Checked on 2026-12-16: the branch cloned from a `git bundle` in a
+The two hosts cache a 404 differently. Pages sends `Cache-Control: no-store`
+for it whatever `_headers` says. A Worker applies `_headers` to a 404 as to
+any answer: a 404 gets `public, max-age=0, must-revalidate` with an ETag, and
+a missing file under `/assets/` gets the year-long immutable rule. That last
+case needs a browser that has the new page to ask a location still on the old
+version for a new asset, in the few seconds a deploy takes to spread; that
+browser then keeps the 404 for that file until it evicts it. Only a Worker
+script could set headers by status, so the site accepts this.
+
+Checked on 2026-12-16, the Worker path: the branch cloned from a `git bundle`
+in a `linux/amd64` `node:26.15.0-bookworm` container, `CI=true pnpm install
+--frozen-lockfile`, then Wrangler 4.172.1. With `wrangler.jsonc` committed,
+`WORKERS_CI=1 wrangler setup` (the automatic configuration) answered "Your
+project is already setup to deploy to Cloudflare" and changed nothing: no
+`@cloudflare` package in `node_modules`, `package.json` or the lockfile, and
+`git status` empty. `WORKERS_CI=1 pnpm build:prod` passed with 9 files in
+`dist/`, `wrangler deploy --dry-run` read them with no bindings, and the tree
+stayed clean through `wrangler dev`. `wrangler dev` sent every header above on
+`/`, the assets, the licence files and the archive (`application/gzip`);
+`max-age=31536000, immutable` on the assets; 404 with `404.html`'s bytes for
+`/nope`, `/a/b/c` and `/assets/x.js`; 404 for `/_headers`; a 307 from
+`/index.html` to `/`; and 304 for a repeat of `/` with its ETag. Nothing was
+deployed to Cloudflare from here.
+
+Checked on 2026-12-16, the Pages path: the branch cloned from a `git bundle` in a
 `linux/amd64` `node:26.15.0-bookworm` container and built with `CI=true pnpm
 install --frozen-lockfile && pnpm build:prod`, starting from pnpm 10.11.1
 (the v3 image's default, which switched itself to 10.30.3 from
 `packageManager`) with `CF_PAGES=1`, and from 10.30.3 without it; the clone
 was clean after the install, so the guard passed both times. Both ran every
-test and gave the same 8 files as this Mac, byte for byte, the source
+test and gave the same files as this Mac, byte for byte, the source
 archive too (git 2.39.5 there, 2.54.0 here). `wrangler pages dev dist`
 (Cloudflare's own asset server, run in a container) sent the same headers as
 `pnpm preview` on `/`, an asset, a 404 and the licence and source files, and
 Chromium played a show copy from preview with no policy violation or page
-error.
+error. Run again with `wrangler.jsonc` committed, `wrangler pages dev dist`
+still sent `no-store` on 404s, `application/gzip` for the archive and the
+same headers.
 
-### Git integration (Cloudflare builds on each push)
+### Cloudflare Workers, Git integration (Cloudflare builds on each push)
 
-In the Cloudflare dashboard, Workers & Pages, Create, Pages, Connect to Git:
+This is the Worker that Workers & Pages, Create, Import a repository makes.
+`wrangler.jsonc` at the repository root configures it: `dist/` as static
+assets with no Worker script, `404.html` with status 404 for unknown paths
+(no single-page fallback), production at
+`<worker>.<account-subdomain>.workers.dev`, and no public preview URL for
+each uploaded version. Cloudflare's automatic configuration runs only where
+Wrangler finds no configuration file, so the committed file keeps it from
+running. Without the file, Workers Builds adds `@cloudflare/vite-plugin` to
+the build, the plugin writes `wrangler.json` and `.assetsignore` into
+`dist/`, and the build's check fails with a message naming the setting below.
+No dashboard setting turns automatic configuration off.
+
+In the Worker's Settings, Build:
+
+| setting | value |
+| --- | --- |
+| Git repository | this repository |
+| Build command | `pnpm build:prod` (the import fills in `pnpm run build`, which skips the release guard and the tests) |
+| Deploy command | `npx wrangler@4.172.1 deploy` |
+| Non-production branch deploy command (newer dashboards: Preview command) | leave the default; it runs only for non-production builds, which are off |
+| Root directory | empty (the repository root, which holds `wrangler.jsonc`) |
+| Build variables and secrets | none |
+| Branch control, Production branch | `main` |
+| Branch control, Builds for non-production branches (newer dashboards: Enable Preview Builds) | off |
+| Build watch paths | the default (every file) |
+
+In Settings, Domains & Routes, workers.dev is on and Preview URLs are off;
+each deploy sets both from `wrangler.jsonc` (`workers_dev`, `preview_urls`).
+
+- The deploy command names a Wrangler version because Wrangler is not a
+  dependency of this project: the default `npx wrangler deploy` works too, but
+  fetches the latest Wrangler on every build. 4.172.1 is the version the
+  container check used; raise it here when moving on.
+- Node and pnpm need no variable; set neither `NODE_VERSION` nor
+  `PNPM_VERSION`. Cloudflare's build image documentation says Node comes from
+  `.node-version` (26.15.0, not one of the image's preinstalled 24.22.1 and
+  22.23.4) and that pnpm runs through Corepack, which takes 10.30.3 from
+  `packageManager` ahead of `PNPM_VERSION`. It installs from `pnpm-lock.yaml`
+  with `CI=true`, which makes pnpm's install frozen; the documentation does
+  not say so itself. The first build log confirms all three.
+- Workers Builds sets `WORKERS_CI=1`, and the release guard then lists any
+  change it finds in the clone instead of refusing it, as on Pages; the
+  build's own check of `dist/` stays the gate.
+- Automatic configuration comes back if Root directory names a folder without
+  `wrangler.jsonc`, or a branch without the file is built.
+- `wrangler.jsonc` names the Worker `xlights-web-viewer`. If the dashboard's
+  Worker has another name, change `name` to match before merging: with a
+  different name Wrangler 4.172.1 warns, deploys under the dashboard's name,
+  and Workers Builds may open a pull request to rename it.
+- To turn previews on later, use `npx wrangler@4.172.1 preview` as the
+  Preview command (or `npx wrangler@4.172.1 versions upload` as the
+  Non-production branch deploy command) and add a `previews` block to
+  `wrangler.jsonc`. Previews are public. Not tried here.
+
+After the first build on `main`, the build log should show Node 26.15.0,
+`pnpm v10.30.3`, no `@cloudflare/vite-plugin`, and the deploy step reading 10
+files from `dist`. Then `curl -sI` on `/` (the policy, COOP and COEP,
+`max-age=0, must-revalidate`), an `/assets/` file (`immutable`), `/nope`
+(404) and `/xlights-web-viewer-source.tgz` (200, `application/gzip`).
+
+### Cloudflare Pages, Git integration (Cloudflare builds on each push)
+
+Pages ignores `wrangler.jsonc`: without `pages_build_output_dir` it is not a
+Pages configuration. In the Cloudflare dashboard, Workers & Pages, Create,
+Pages, Connect to Git:
 
 | setting | value |
 | --- | --- |
@@ -184,8 +277,9 @@ In the Cloudflare dashboard, Workers & Pages, Create, Pages, Connect to Git:
 Node comes from `.node-version` (26.15.0), so `NODE_VERSION` is not needed.
 Cloudflare installs from `pnpm-lock.yaml` before the build command; with its
 `CI=true` the install is frozen. `PNPM_VERSION` is the only pnpm pin the Pages
-documentation names; without it pnpm 10.11.1 starts and switches itself to
-`packageManager`'s 10.30.3, as the container check showed. Cloudflare builds
+documentation names, and Pages needs it where a Worker does not; without it
+pnpm 10.11.1 starts and switches itself to `packageManager`'s 10.30.3, as the
+container check showed. Cloudflare builds
 from a fresh clone (`CF_PAGES=1`), so there the guard lists any change it
 finds instead of refusing it.
 
@@ -200,8 +294,17 @@ direct-upload project, or the other way round.
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm build:prod
+# a Worker: reads wrangler.jsonc
+pnpm dlx wrangler@4.172.1 deploy
+# or a Pages project
 pnpm dlx wrangler pages deploy dist --project-name <project> --branch main
 ```
+
+The Worker upload is the deploy command Workers Builds runs, from this Mac.
+`pnpm dlx wrangler@4.172.1 deploy --dry-run` was run in the container (it
+read the 10 files and left the tree clean; pnpm skips the build scripts of
+Wrangler's esbuild and workerd, and the dry run did not need them); an upload to
+Cloudflare was not.
 
 With `XLWV_SHOW="/path/to/show folder"` in front of `pnpm build:prod`, the
 tests and the build also look for that show's names in the repository and in
@@ -232,9 +335,10 @@ same files.
   `window.__xlwv` and the test pages under `/dev/`. `?debug=input` (the
   wheel and gesture readout) still works; it shows only on that page and
   sends nothing.
-- Production at `<project>.pages.dev` is indexed by search engines. With a
-  custom domain, add a rule to `src/web/public/_headers` so the pages.dev
-  copy is not: `https://<project>.pages.dev/*` with `X-Robots-Tag: noindex`.
+- Production at `<worker>.<account-subdomain>.workers.dev` or
+  `<project>.pages.dev` is indexed by search engines. With a custom domain,
+  add a rule to `src/web/public/_headers` so that copy is not: for example
+  `https://<project>.pages.dev/*` with `X-Robots-Tag: noindex`.
 
 ### The source offer
 

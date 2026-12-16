@@ -8,6 +8,7 @@ import { spawnSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { AUTOCONFIG_HINT } from '../tools/check-dist.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -21,10 +22,12 @@ function readJsonc(file: string): Record<string, unknown> {
   return JSON.parse(text) as Record<string, unknown>;
 }
 
-// Deleting the file would bring automatic configuration back: this test then
-// fails on the missing file.
+// Deleting the file would bring automatic configuration back, so this test
+// and the next fail with the same advice as the build's check of dist/.
 test('wrangler.jsonc: dist/ as static assets, no Worker script, 404.html for unknown paths, no Pages output', () => {
-  const c = readJsonc(path.join(ROOT, 'wrangler.jsonc'));
+  const file = path.join(ROOT, 'wrangler.jsonc');
+  assert.ok(fs.existsSync(file), `wrangler.jsonc is missing. ${AUTOCONFIG_HINT}`);
+  const c = readJsonc(file);
   assert.equal(typeof c.name, 'string');
   assert.match(c.name as string, /^[a-z0-9-]+$/);
   assert.match(c.compatibility_date as string, /^\d{4}-\d{2}-\d{2}$/);
@@ -40,9 +43,9 @@ test('wrangler.jsonc: dist/ as static assets, no Worker script, 404.html for unk
 test('no Cloudflare plugin or Wrangler in the project: the dashboard runs Wrangler, the build stays plain Vite', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>;
   const deps = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.optionalDependencies, ...pkg.peerDependencies };
-  for (const name of Object.keys(deps)) assert.ok(name !== 'wrangler' && !name.startsWith('@cloudflare/'), name);
+  for (const name of Object.keys(deps)) assert.ok(name !== 'wrangler' && !name.startsWith('@cloudflare/'), `package.json has ${name}. ${AUTOCONFIG_HINT}`);
   for (const f of ['vite.config.ts', 'pnpm-lock.yaml']) {
-    assert.doesNotMatch(fs.readFileSync(path.join(ROOT, f), 'utf8'), /@cloudflare\/vite-plugin|\bwrangler@/, f);
+    assert.doesNotMatch(fs.readFileSync(path.join(ROOT, f), 'utf8'), /@cloudflare\/vite-plugin|\bwrangler@/, `${f} names Wrangler or its plugin. ${AUTOCONFIG_HINT}`);
   }
 });
 
