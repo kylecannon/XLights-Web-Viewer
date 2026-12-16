@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --config vite.config.ts",
     "build": "tsc -p . && vite build --config vite.config.ts",
+    "build:pages": "node tools/release-guard.ts && node --test test/ && tsc -p . && vite build --config vite.config.ts",
     "preview": "vite preview --config vite.config.ts",
     "typecheck": "tsc -p .",
     "test": "node --test test/",

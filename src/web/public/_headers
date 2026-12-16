@@ -7,7 +7,8 @@
 # The policy allows what the page uses, measured in Chromium: its own script
 # and stylesheet, the data: favicon, and the song as a blob: URL (<audio>, for
 # speeds other than 1x). Opened files are read in the page and never fetched.
-# Isolation matches the dev and preview servers (vite.config.ts).
+# `pnpm preview` sends every header here and the dev server the isolation pair
+# (tools/pages-headers.ts), so this file is their one home.
 /*
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Cross-Origin-Opener-Policy: same-origin

@@ -3,7 +3,7 @@
 // person gives (a show folder, dropped files, picked files, or the dev server's
 // show) into what the player loads.
 //
-// window.__xlwv, for browser checks, on the dev server only:
+// window.__xlwv, for browser checks, where the server's show is (SERVER_SHOW):
 //   player      the Player
 //   state()     player.getState()
 //   live()      player.debug(): clock time, frame on screen, frame wanted, draws
@@ -673,9 +673,14 @@ function pickFolder(): void {
   );
 }
 
-// The dev server's show; the build has no button for it and leaves this out.
+// The local server's show (XLWV_SHOW) and window.__xlwv: on the dev server, and
+// in a build for `pnpm preview` made with XLWV_PREVIEW_SHOW=1. The build to
+// deploy leaves both out, and asks no server for a show.
+const SERVER_SHOW = __XLWV_PREVIEW_SHOW__ || Boolean(import.meta.hot);
+
+// The server's show; the deployed page has no button for it and leaves this out.
 function openDevShow(): void {
-  if (!import.meta.hot) return;
+  if (!SERVER_SHOW) return;
   lastOpen.remember(openDevShow);
   ui.update({ sourceError: undefined });
   openShowRoute().then(
@@ -779,9 +784,9 @@ player.subscribe(() => {
   wasHeld = held;
 });
 
-// The dev server offers its own show folder (XLWV_SHOW); the open screen then
-// has a button for it. Only the dev server has the route: the build asks nothing.
-if (import.meta.hot) {
+// The local server offers its own show folder (XLWV_SHOW); the open screen then
+// has a button for it. The deployed page asks nothing.
+if (SERVER_SHOW) {
   fetch('/__show/__info.json')
     .then((r) => (r.ok ? r.json() : undefined))
     .then((j: { available?: boolean } | undefined) => {
@@ -790,8 +795,8 @@ if (import.meta.hot) {
     .catch(() => undefined);
 }
 
-// The browser checks' handle, on the dev server only: the build leaves it out.
-if (import.meta.hot) (window as unknown as { __xlwv: unknown }).__xlwv = {
+// The browser checks' handle, with the server's show: the deployed page leaves it out.
+if (SERVER_SHOW) (window as unknown as { __xlwv: unknown }).__xlwv = {
   player,
   state: () => player.getState(),
   live: () => player.debug(),
