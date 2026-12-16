@@ -1205,6 +1205,30 @@ const heardBuffer = (ctx: FakeContext): number => {
   return playing[0].heardAt(ctx.currentTime - ctx.lag);
 };
 
+test('AudioClock: a song played out in a hidden page lets the output go without the time being read; a seek back holds it again', async () => {
+  (sharedAudioContext() as unknown as FakeContext).state = 'closed';
+  const ctx = sharedAudioContext() as unknown as FakeContext;
+  ctx.bufferSources = [];
+  const presence = new FakePresence();
+  const clock = new AudioClock({ media: () => new FakeMedia() as unknown as HTMLAudioElement, now: () => ctx.perfMs, presence });
+  await clock.load(new Blob([new Uint8Array(16)]));
+  clock.seek(29);
+  clock.play();
+  presence.setHidden(true);
+  assert.equal(ctx.awake().length, 1, 'playing, hidden: held');
+  // The source renders its last sample; nothing reads the time (no frames
+  // drawn in a hidden page), so the run has not ended yet.
+  ctx.playingBuffers()[0].onended?.();
+  assert.equal(ctx.awake().length, 0, 'played out, hidden: let go');
+  // A seek back before the run ends: it sounds again, and is held.
+  clock.seek(10);
+  assert.equal(ctx.awake().length, 1);
+  clock.pause();
+  assert.equal(ctx.awake().length, 0);
+  clock.dispose();
+  assert.equal(presence.listening + presence.pending, 0);
+});
+
 test('AudioClock at 1x: the buffer source starts at the render head, and the time is what it makes heard', async () => {
   const { clock, el, ctx, run, made } = await rig();
   clock.seek(3);

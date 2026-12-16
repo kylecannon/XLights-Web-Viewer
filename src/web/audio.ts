@@ -758,7 +758,16 @@ export class AudioClock implements Clock {
     if (this.waiting) this.line.changeRate(this.context().currentTime, this.speed);
     this.waiting = false;
     this.endedAt = this.audibleTime(this.context());
+    this.songOver();
   };
+
+  // The song has nothing left to sound: the output no longer needs holding
+  // for it. The run itself ends when the time is next read, which a hidden
+  // page with no frames to draw may not do for a long while, so the hold
+  // cannot wait for that.
+  private songOver(): void {
+    this.awake?.playing(false);
+  }
 
   // The clock's own play() and pause() set isPlaying before they reach the
   // element, and these events arrive a task later, so they are judged by the
@@ -972,6 +981,8 @@ export class AudioClock implements Clock {
       return;
     }
     this.endedAt = Number.NaN;
+    // Back from a song that had played out (songOver): it sounds again.
+    this.awake?.playing(true);
     this.settleHandover(this.context().currentTime);
     const el = this.el;
     if (this.speed === 1 || !el) {
@@ -1145,6 +1156,7 @@ export class AudioClock implements Clock {
     src.onended = (): void => {
       if (src !== this.bufferSource || !this.isPlaying) return;
       this.endedAt = this.audibleTime(this.context());
+      this.songOver();
     };
     src.start(at, pos);
     this.bufferSource = src;

@@ -1994,8 +1994,9 @@ html.xlwv-idle * {
 }
 
 /* Between the phone layout and 1200 px the view controls are close to
-   wrapping a row: the phone's narrower volume leaves more of that range on
-   one row (from 1160 px rather than 1200). */
+   wrapping a row, at a width that depends on which chips the show has: the
+   phone's narrower volume keeps more of that range on one row (with every
+   chip, from 1155 px rather than 1200). */
 @media (min-width: 721px) and (max-width: 1199px) {
   .volume .volume-btn {
     width: 30px;
