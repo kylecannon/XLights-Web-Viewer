@@ -171,8 +171,7 @@ browser then keeps the 404 for that file until it evicts it. Only a Worker
 script could set headers by status, so the site accepts this.
 
 The two container checks below ran while the build still shipped the source
-archive (the tree of 0e26f39), so their file counts and the archive they name
-describe that build. They have not been run again since.
+archive, so their file counts and the archive they name describe that build. They have not been run again since.
 
 Checked on 2026-12-16, the Worker path: the branch cloned from a `git bundle`
 in a `linux/amd64` `node:26.15.0-bookworm` container, `CI=true pnpm install
@@ -270,16 +269,16 @@ turning workers.dev on in the dashboard lasts only until the next deploy.
 
 After the first build on `main`, the build log should show Node 26.15.0,
 `pnpm v10.30.3`, no `@cloudflare/vite-plugin`, and the deploy step reading
-the files of `dist` (10 while the archive shipped; one fewer since, not yet
-seen on Cloudflare). Then, at the Worker's private address (Private until
+the files of `dist` (10 while the archive shipped; the count without it has
+not been seen on Cloudflare). Then, at the Worker's private address (Private until
 release, below) and signed in, the browser's network panel should show on `/`
 the policy, COOP and COEP and `max-age=0, must-revalidate`; on an `/assets/`
 file `immutable`; 404 for `/nope` and for `/xlights-web-viewer-source.tgz`.
 
 ### Cloudflare Pages, Git integration (Cloudflare builds on each push)
 
-Not before release: a Pages project is always public at
-`<project>.pages.dev`, and `workers_dev: false` does not apply to it.
+Not before release: a Pages project is public at `<project>.pages.dev`
+unless Access is put on it, and `workers_dev: false` does not apply to it.
 
 Pages ignores `wrangler.jsonc`: without `pages_build_output_dir` it is not a
 Pages configuration. In the Cloudflare dashboard, Workers & Pages, Create,
@@ -385,8 +384,8 @@ Cloudflare's documentation's:
    which covers every address it gets, with a policy that allows only your
    email address.
 2. Workers & Pages, the Worker, Settings, Domains & Routes (newer dashboards:
-   the Domains tab), Add, Custom Domain: a hostname on a zone in the same
-   account, such as `viewer.example.com`. Add it after step 1, so it never
+   the Domains tab), Add, Custom Domain: a hostname on a zone you have on
+   Cloudflare, such as `viewer.example.com`. Add it after step 1, so it never
    answers without sign-in.
 
 Without either, `pnpm build:prod && pnpm preview` shows the same build on
@@ -400,7 +399,9 @@ Before a public release:
    `git archive HEAD` as `xlights-web-viewer-source.tgz` beside the page and
    the notices linked it (`vite.config.ts`, `tools/check-dist.ts`,
    `src/web/public/_headers`, `Notices.tsx`), and the archive refusal in
-   `tools/check-dist.ts` comes out.
+   `tools/check-dist.ts` comes out. Either way, replace the private-deployment
+   sentence at the top of `licenses/ported-code.md`, which ships in
+   `THIRD-PARTY-LICENSES.txt`, with where the source is.
 2. Set `workers_dev` to `true` in `wrangler.jsonc` and in
    `test/deploy-config.test.ts`.
 

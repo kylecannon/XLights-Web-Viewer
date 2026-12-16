@@ -51,7 +51,7 @@ test('no Cloudflare plugin or Wrangler in the project: the dashboard runs Wrangl
 });
 
 test('.wrangler/ is ignored, so a local wrangler dev leaves the tree clean for build:prod', () => {
-  const out = spawnSync('git', ['check-ignore', '-q', '.wrangler/state'], { cwd: ROOT });
+  const out = spawnSync('git', ['check-ignore', '-q', '.wrangler/state'], { cwd: ROOT, env: cleanEnv() });
   assert.equal(out.status, 0);
 });
 
