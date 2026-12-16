@@ -318,7 +318,7 @@ function LookToggle({ look, onLook }: { look: Look; onLook(l: Look): void }) {
     { value: 'faithful', text: 'xLights' },
   ];
   return (
-    <div className="seg" role="group" aria-label={`Look (${keys('look')} toggles)`}>
+    <div className="seg" role="group" aria-label={`Look (${keys('look')} toggles)`} data-tour="look">
       {options.map((o) => (
         <button key={o.value} type="button" className="seg-btn" aria-pressed={look === o.value} onClick={() => onLook(o.value)}>
           {o.text}
@@ -1447,6 +1447,8 @@ export interface PlayerChromeProps {
   reload?: ReloadSwitch;
   // Send to lights, on the dev server only; absent, no Lights button.
   lights?: LightsControls;
+  // The shortcut sheet's "Take the tour": closes the sheet and starts the tour.
+  onStartTour?(): void;
 }
 
 export interface ReloadSwitch {
@@ -1499,7 +1501,7 @@ function AimingBar({ aiming, onStop, focusAfter }: { aiming: AimingState; onStop
 // Whether Esc belongs to something open inside the page before aiming: a
 // modal dialog (the shortcut sheet, wherever focus is), a menu, or a text
 // field with text to clear.
-function escTakenInside(target: EventTarget | null): boolean {
+export function escTakenInside(target: EventTarget | null): boolean {
   if (document.querySelector('[role="dialog"][aria-modal="true"]')) return true;
   const t = target instanceof Element ? target : null;
   if (t?.closest('[role="menu"]')) return true;
@@ -1595,7 +1597,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
         onPointerEnter={() => p.onHover(true)}
         onPointerLeave={() => p.onHover(false)}
       >
-        <div className="bar-row">
+        <div className="bar-row" data-tour-clear="">
           <div className="transport">
             <button
               type="button"
@@ -1623,6 +1625,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
             <button
               type="button"
               className="btn icon-btn play-btn"
+              data-tour="play"
               onClick={p.onToggle}
               aria-label={s.playing ? 'Pause' : 'Play'}
               aria-keyshortcuts={ariaKeys('play')}
@@ -1663,7 +1666,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
             <SpeedMenu speed={s.speed} open={p.panel === 'speed'} onOpen={(o) => p.onPanel(o ? 'speed' : 'none')} onChoose={p.onSpeed} />
             <LookToggle look={s.look} onLook={p.onLook} />
             <CameraMenu cameras={s.cameras} current={s.cameraName} free={p.freeCamera} open={p.panel === 'camera'} onOpen={(o) => p.onPanel(o ? 'camera' : 'none')} onChoose={p.onCamera} />
-            <button ref={modelsButton} type="button" className="btn chip" aria-expanded={p.panel === 'models'} onClick={() => toggle('models')}>
+            <button ref={modelsButton} type="button" className="btn chip" data-tour="models" aria-expanded={p.panel === 'models'} onClick={() => toggle('models')}>
               Models <span className="chip-count">{p.models.length}</span>
             </button>
             <button
@@ -1700,13 +1703,14 @@ export function PlayerChrome(p: PlayerChromeProps) {
               Status {skippedCount > 0 && <span className="chip-count">{skippedCount}</span>}
             </button>
             {p.hasCatalogue && (
-              <button type="button" className="btn chip" aria-expanded={p.panel === 'sequences'} onClick={() => toggle('sequences')}>
+              <button type="button" className="btn chip" data-tour="sequences" aria-expanded={p.panel === 'sequences'} onClick={() => toggle('sequences')}>
                 Sequences
               </button>
             )}
             <button
               type="button"
               className="btn icon-btn help-btn"
+              data-tour="help"
               aria-haspopup="dialog"
               aria-expanded={p.panel === 'help'}
               aria-label="Keys and gestures"
@@ -1769,7 +1773,14 @@ export function PlayerChrome(p: PlayerChromeProps) {
       {p.panel === 'status' && <StatusDrawer state={s} lights={p.lights?.view} onClose={() => p.onPanel('none')} />}
       {p.panel === 'lights' && p.lights && <LightsDrawer lights={p.lights} onClose={() => p.onPanel('none')} />}
       {p.panel === 'help' && (
-        <ShortcutHelp mac={MAC} wheel={p.wheelDevice()} notchPercent={s.controls.wheelPercent} onOpenControls={openControls} onClose={() => p.onPanel('none')} />
+        <ShortcutHelp
+          mac={MAC}
+          wheel={p.wheelDevice()}
+          notchPercent={s.controls.wheelPercent}
+          onOpenControls={openControls}
+          onStartTour={p.onStartTour}
+          onClose={() => p.onPanel('none')}
+        />
       )}
     </>
   );

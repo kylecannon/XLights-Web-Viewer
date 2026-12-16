@@ -182,7 +182,7 @@ export function Timeline({ state, sections, beats, onSeek, onScrubbing }: Timeli
   const readoutIdx = scrubT !== null ? current : hoverIdx;
 
   return (
-    <div className="timeline">
+    <div className="timeline" data-tour="timeline">
       <div
         ref={trackRef}
         className={scrubT !== null ? 'tl-track is-scrubbing' : 'tl-track'}

@@ -34,7 +34,7 @@ html.xlwv-idle * {
   z-index: 10;
 }
 
-.xlwv :where(button, input, [role='slider'], .open, .seqs, .bar, .drawer, .menu, .toast, .help-veil) {
+.xlwv :where(button, input, [role='slider'], .open, .seqs, .bar, .drawer, .menu, .toast, .help-veil, .tour-card) {
   pointer-events: auto;
 }
 
@@ -1562,6 +1562,9 @@ html.xlwv-idle * {
 .help-controls {
   padding: 0 20px 10px;
   font-size: 13px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
 }
 
 .help-link {
@@ -1763,6 +1766,83 @@ html.xlwv-idle * {
   font-weight: 700;
 }
 
+/* ------------------------------------------------------------ tour */
+
+/* The ring marks the real control and takes no pointer; nothing dims the
+   page, so the control stays usable. */
+.tour-ring {
+  position: fixed;
+  box-sizing: border-box;
+  border: 2px solid var(--filament);
+  border-radius: 10px;
+  box-shadow: 0 0 0 4px var(--filament-soft);
+  pointer-events: none;
+  transition: top 0.2s, left 0.2s, width 0.2s, height 0.2s;
+  animation: tour-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes tour-pulse {
+  50% {
+    box-shadow: 0 0 0 7px var(--filament-soft);
+  }
+}
+
+.tour-card {
+  position: fixed;
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 32px));
+  padding: 16px 18px;
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(12px);
+}
+
+/* Narrow or short windows: across the top. */
+.tour-card.is-docked {
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  width: auto;
+}
+
+.tour-step {
+  font-size: 13px;
+  color: var(--faint);
+}
+
+.tour-title {
+  margin-top: 2px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.tour-text {
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.tour-actions {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tour-actions-end {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.tour-actions .btn-quiet:first-child {
+  margin-left: -10px;
+}
+
 /* ------------------------------------------------------------ small screens, motion */
 
 @media (max-width: 720px) {
@@ -1821,7 +1901,8 @@ html.xlwv-idle * {
     transition: none !important;
   }
   .record-dot,
-  .settings-note.is-saved {
+  .settings-note.is-saved,
+  .tour-ring {
     animation: none;
   }
 }

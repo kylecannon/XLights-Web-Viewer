@@ -10,6 +10,7 @@
 //   &sections=<n>                            how many sections (default 24; 0 for none)
 //   &duration=<seconds>                      the song's length (default 400)
 //   &wheel=trackpad | mouse                  the wheel device the shortcut sheet reports
+//   &tour=<1-6>                              start the tour at that step
 //
 // While playing, the chrome hides after 3 s without input: move the pointer
 // before a screenshot, or load with ?play=0&t=<seconds> to keep it up.
@@ -58,6 +59,8 @@ const ui = mountApp(root, {
   onPickFiles: () => console.info('[dev] pick files'),
   onDrop: (dt) => console.info(`[dev] drop: ${dt.items.length} item(s)`),
   onOpenDevShow: () => console.info('[dev] open the dev show'),
+  onOpenDemo: () => console.info('[dev] open the demo show'),
+  onTakeTour: () => console.info('[dev] take the tour'),
   onChooseSequence: (entry) => {
     currentId = entry.id;
     ui.update({ currentId });
@@ -68,6 +71,28 @@ const ui = mountApp(root, {
 
 if (params.has('t')) player.seek(Number(params.get('t')));
 if (screen === 'player' && params.get('play') !== '0') player.play();
+
+// The tour, started as app.tsx starts it (a new tourRequest once the app has
+// mounted; one sent before is the value at mount, which never starts it),
+// then moved on to the step asked for with its own Next button.
+const tourAt = Number(params.get('tour'));
+if (screen === 'player' && Number.isInteger(tourAt) && tourAt >= 1) {
+  const start = (): void => {
+    if (!document.querySelector('[data-tour="play"]')) {
+      setTimeout(start, 50);
+      return;
+    }
+    ui.update({ tourRequest: 1 });
+    let left = tourAt - 1;
+    const next = (): void => {
+      if (left-- <= 0) return;
+      document.querySelector<HTMLButtonElement>('[data-tour-card] .btn-primary')?.click();
+      setTimeout(next, 50);
+    };
+    setTimeout(next, 100);
+  };
+  start();
+}
 
 // A row of stand-in lights coloured by the section playing, pulsing on the
 // beat, so a screenshot has something under the chrome.

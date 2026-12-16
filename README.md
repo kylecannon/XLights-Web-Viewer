@@ -5,6 +5,11 @@ folder, pick a sequence, and it plays the `.fseq` xLights wrote in your own 3D
 layout, with the song, the house mesh and its textures, and your saved
 cameras. Nothing is uploaded: the files are read in the browser.
 
+With no show at hand, the open screen's "Try the demo show" plays a 32-second
+show made in the browser (src/web/demo/), and "Take the tour" plays it with
+six short steps over the controls; the tour is also in the shortcut sheet and
+never opens by itself.
+
 Status: slice 2. It reads xLights' own files as they are, zstd-compressed
 sequences included. Supported model types: Arches, Custom, Matrix
 (Horiz/Vert), Poly Line, Single Line, Tree (all variants), Window Frame. Other

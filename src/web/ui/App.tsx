@@ -29,6 +29,8 @@ import { matchKey, seekTarget, sheetKey } from './shortcuts.ts';
 import type { KeyId } from './shortcuts.ts';
 import { withAutoAim, withLamp } from './lamps.ts';
 import type { PropSettingsView } from './lamps.ts';
+import { Tour } from './Tour.tsx';
+import { tourStarts } from './tour.ts';
 
 export interface AppDeps {
   player: PlayerLike;
@@ -129,6 +131,19 @@ export function App(deps: AppDeps) {
   const [recordNoticeDismissed, setRecordNoticeDismissed] = useState<{ text: string } | undefined>(undefined);
   const [notesGone, setNotesGone] = useState<ReadonlySet<SettingsNote>>(new Set());
   const idle = useIdle(IDLE_MS);
+  // The tour's step, or null when it is not running (tour.ts: it starts only
+  // from a new tourRequest or the shortcut sheet's link, never by itself).
+  const [tour, setTour] = useState<number | null>(null);
+  const seenTourRequest = useRef(deps.tourRequest); // the value at mount never starts it
+  const startTour = useCallback((): void => {
+    setPanel('none');
+    setTour(0);
+  }, []);
+  useEffect(() => {
+    if (!tourStarts(seenTourRequest.current, deps.tourRequest)) return;
+    seenTourRequest.current = deps.tourRequest;
+    startTour();
+  }, [deps.tourRequest, startTour]);
   // "Free" is either chosen in the menu or the player's report that the view
   // has moved off the saved camera.
   const freeCamera = free || s.cameraMoved;
@@ -260,6 +275,9 @@ export function App(deps: AppDeps) {
     if (t?.closest('[data-own-keys]') && SLIDER_KEYS.has(e.key) && !e.altKey) return;
     const sc = matchKey(e);
     if (!sc) return;
+    // The tour card's buttons take Space themselves (Enter is never App's);
+    // its other keys (L, /, ?) act as anywhere, as its steps say.
+    if (sc.id === 'play' && t?.closest('[data-tour-card]')) return;
     // The shortcut sheet is a modal dialog: only its own close keys act, and
     // not on a held key's repeats.
     if (panel === 'help') {
@@ -376,7 +394,7 @@ export function App(deps: AppDeps) {
   // Focus reached with Tab keeps the chrome up; focus left by a click does not.
   const active = typeof document !== 'undefined' ? document.activeElement : null;
   const keyboardFocusInside = lastInput.current === 'keyboard' && !!active && active !== document.body && !!rootRef.current?.contains(active);
-  const hidden = hasShow && s.playing && idle && panel === 'none' && !scrubbing && !hoverChrome && !keyboardFocusInside && !dragging;
+  const hidden = hasShow && s.playing && idle && panel === 'none' && !scrubbing && !hoverChrome && !keyboardFocusInside && !dragging && tour === null;
   useEffect(() => {
     const el = document.documentElement;
     el.classList.toggle('xlwv-idle', hidden);
@@ -402,6 +420,15 @@ export function App(deps: AppDeps) {
   // A folder of one sequence opens it at once: the open screen says so while
   // it loads, instead of flashing a list of one.
   if (!hasShow) screen = catalogue.length > 1 || (catalogue.length === 1 && !busyText) ? 'list' : 'open';
+  // The tour ends with the player: a load that fails, or the show going.
+  useEffect(() => {
+    if (screen !== 'player') setTour(null);
+  }, [screen]);
+  // Esc is the tour's only when nothing open (a drawer, a menu, the sheet) or
+  // aiming takes it first.
+  const escFirst = useRef(false);
+  escFirst.current = panel !== 'none' || s.aiming !== undefined;
+  const escBlocked = useCallback(() => escFirst.current, []);
 
   return (
     <div
@@ -472,6 +499,7 @@ export function App(deps: AppDeps) {
               : undefined
           }
           lights={deps.lights}
+          onStartTour={startTour}
         />
       )}
       {screen === 'player' && panel === 'sequences' && (
@@ -545,6 +573,17 @@ export function App(deps: AppDeps) {
         <div className="drop-veil" aria-hidden="true">
           <p>Drop to open</p>
         </div>
+      )}
+      {/* Last, so it sits over the bar and the drawers. */}
+      {screen === 'player' && tour !== null && (
+        <Tour
+          step={tour}
+          sections={timing.sections.length > 0}
+          hidden={panel === 'help'}
+          escBlocked={escBlocked}
+          onStep={setTour}
+          onEnd={() => setTour(null)}
+        />
       )}
     </div>
   );

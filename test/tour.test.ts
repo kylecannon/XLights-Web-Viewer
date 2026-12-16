@@ -1,0 +1,161 @@
+// The tour (src/web/ui/tour.ts, Tour.tsx): its steps point at controls that
+// exist, its captions are short and name only keys that are bound, its card
+// lands where it should at every window size, and it never starts by itself.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { SHORTCUTS } from '../src/web/ui/shortcuts.ts';
+import { anchorShown, CARD_MAX_WIDTH, EDGE, GAP, isNarrow, placeCard, RING_PAD, stepAnnouncement, TOUR_FOCUS_FALLBACK, TOUR_STEPS, tourStarts } from '../src/web/ui/tour.ts';
+import type { TourContext } from '../src/web/ui/tour.ts';
+
+const UI = path.resolve(import.meta.dirname, '../src/web/ui');
+const CONTEXTS: TourContext[] = [
+  { coarse: false, sections: true },
+  { coarse: false, sections: false },
+  { coarse: true, sections: true },
+  { coarse: true, sections: false },
+];
+
+function uiSources(): string {
+  return fs
+    .readdirSync(UI)
+    .filter((f) => f.endsWith('.tsx'))
+    .map((f) => fs.readFileSync(path.join(UI, f), 'utf8'))
+    .join('\n');
+}
+
+test('tour: every anchor, and the focus fallback, is a data-tour attribute in the interface', () => {
+  const src = uiSources();
+  const anchors = [...new Set(TOUR_STEPS.map((s) => s.anchor).filter((a) => a !== undefined)), TOUR_FOCUS_FALLBACK];
+  assert.deepEqual(anchors, ['timeline', 'look', 'models', 'help', 'sequences', 'play']);
+  for (const a of anchors) assert.ok(src.includes(`data-tour="${a}"`), `data-tour="${a}"`);
+});
+
+test('tour: seven steps or fewer, each caption 160 characters or fewer in every variant', () => {
+  assert.ok(TOUR_STEPS.length <= 7);
+  assert.equal(TOUR_STEPS.length, 6);
+  for (const c of CONTEXTS) {
+    for (const s of TOUR_STEPS) {
+      const text = s.text(c);
+      assert.ok(text.length <= 160, `${s.title}: ${text.length}`);
+      assert.ok(s.title.length > 0 && !/[.!]$/.test(s.title));
+    }
+  }
+  assert.match(TOUR_STEPS[0].text(CONTEXTS[0]), /section of the song/);
+  assert.doesNotMatch(TOUR_STEPS[0].text(CONTEXTS[1]), /section/);
+  assert.match(TOUR_STEPS[1].text(CONTEXTS[0]), /scroll to zoom/);
+  assert.match(TOUR_STEPS[1].text(CONTEXTS[2]), /pinch to zoom/);
+  assert.equal(stepAnnouncement(2, CONTEXTS[0]), `Step 3 of 6. Two looks. ${TOUR_STEPS[2].text(CONTEXTS[0])}`);
+});
+
+test('tour: every key a caption names is bound in shortcuts.ts', () => {
+  const bound = (key: string): boolean => SHORTCUTS.some((s) => s.kind === 'key' && s.id !== undefined && s.combos.some((c) => c.key.toLowerCase() === key.toLowerCase()));
+  const names: Record<string, string> = { Space: ' ', L: 'l', '/': '/', '?': '?' };
+  const named = new Set<string>();
+  for (const c of CONTEXTS) {
+    for (const s of TOUR_STEPS) {
+      const text = s.text(c);
+      if (/\bSpace\b/.test(text)) named.add('Space');
+      if (/(^|\s)L(\s|\.|,)/.test(text)) named.add('L');
+      if (/(^|\s)\/(\s|\.|,)/.test(text)) named.add('/');
+      if (/(^|\s)\?(\s|\.|,)/.test(text)) named.add('?');
+    }
+  }
+  assert.deepEqual([...named].sort(), ['/', '?', 'L', 'Space']);
+  for (const n of named) assert.ok(bound(names[n]), `${n} is bound`);
+});
+
+test('placeCard: wide, above the anchor and centred on it, kept inside the window', () => {
+  const vp = { width: 1400, height: 900 };
+  const card = { width: 360, height: 150 };
+  const a = { top: 800, left: 600, width: 100, height: 36 };
+  const p = placeCard(a, card, vp);
+  assert.equal(p.docked, false);
+  assert.equal(p.left, 600 + 50 - 180);
+  assert.equal(p.top, 800 - RING_PAD - GAP - 150);
+  // Near the right edge: pulled in.
+  const r = placeCard({ top: 800, left: 1370, width: 24, height: 24 }, card, vp);
+  assert.equal(r.left, 1400 - EDGE - CARD_MAX_WIDTH);
+  const l = placeCard({ top: 800, left: 2, width: 24, height: 24 }, card, vp);
+  assert.equal(l.left, EDGE);
+});
+
+test('placeCard: an anchor among the controls puts the card above all of them', () => {
+  const vp = { width: 1400, height: 900 };
+  const card = { width: 360, height: 180 };
+  const a = { top: 838, left: 28, width: 1344, height: 38 }; // the timeline
+  assert.equal(placeCard(a, card, vp, 716).top, 716 - GAP - 180);
+  // An anchor above the controls' top is placed by its own top.
+  assert.equal(placeCard({ top: 400, left: 600, width: 40, height: 40 }, card, vp, 716).top, 400 - RING_PAD - GAP - 180);
+});
+
+test('placeCard: no room above goes below; no anchor goes to the top third', () => {
+  const vp = { width: 1400, height: 900 };
+  const card = { width: 360, height: 150 };
+  const below = placeCard({ top: 40, left: 600, width: 100, height: 30 }, card, vp);
+  assert.equal(below.top, 40 + 30 + RING_PAD + GAP);
+  const none = placeCard(null, card, vp);
+  assert.equal(none.docked, false);
+  assert.equal(none.top, 300 - 75);
+  assert.equal(none.left, (1400 - 360) / 2);
+});
+
+test('placeCard: narrow or short windows dock the card at the top', () => {
+  assert.ok(isNarrow({ width: 390, height: 844 }));
+  assert.ok(isNarrow({ width: 720, height: 900 }));
+  assert.ok(isNarrow({ width: 1400, height: 520 }));
+  assert.ok(!isNarrow({ width: 721, height: 521 }));
+  for (const vp of [
+    { width: 390, height: 844 },
+    { width: 844, height: 390 },
+  ]) {
+    assert.deepEqual(placeCard({ top: 700, left: 20, width: 300, height: 30 }, { width: 366, height: 170 }, vp), { top: 12, left: 12, docked: true });
+    assert.deepEqual(placeCard(null, { width: 366, height: 170 }, vp), { top: 12, left: 12, docked: true });
+  }
+});
+
+test('anchorShown: an anchor with no size or off the window gets no ring', () => {
+  const vp = { width: 1000, height: 800 };
+  assert.equal(anchorShown(null, vp), false);
+  assert.equal(anchorShown({ top: 10, left: 10, width: 0, height: 20 }, vp), false);
+  assert.equal(anchorShown({ top: 900, left: 10, width: 40, height: 20 }, vp), false);
+  assert.equal(anchorShown({ top: 10, left: -60, width: 40, height: 20 }, vp), false);
+  assert.equal(anchorShown({ top: 10, left: 10, width: 40, height: 20 }, vp), true);
+});
+
+test('tour start: only a new tourRequest starts it, never the value present at mount or the same value again', () => {
+  // What App does: the value at mount is seen; each later value is checked.
+  const run = (atMount: number | undefined, later: (number | undefined)[]): number => {
+    let seen = atMount;
+    let starts = 0;
+    for (const v of [atMount, ...later]) {
+      if (tourStarts(seen, v)) {
+        seen = v;
+        starts++;
+      }
+    }
+    return starts;
+  };
+  assert.equal(run(undefined, []), 0, 'a first visit');
+  assert.equal(run(undefined, [undefined, undefined]), 0, 're-renders');
+  assert.equal(run(3, [3, 3]), 0, 'a value present at mount');
+  assert.equal(run(undefined, [1]), 1, 'Take the tour');
+  assert.equal(run(undefined, [1, 1, 1]), 1, 'the same request again');
+  assert.equal(run(undefined, [1, 2]), 2, 'Take the tour twice');
+});
+
+test('tour start: nothing about the tour is stored, and only two places start it', () => {
+  for (const f of ['tour.ts', 'Tour.tsx']) {
+    const src = fs.readFileSync(path.join(UI, f), 'utf8');
+    assert.doesNotMatch(src, /localStorage|sessionStorage|indexedDB|document\.cookie|keepStored|browserStore/, f);
+  }
+  const app = fs.readFileSync(path.join(UI, 'App.tsx'), 'utf8');
+  assert.equal(app.match(/setTour\(0\)/g)?.length, 1, 'startTour alone sets step 0');
+  assert.equal(app.match(/startTour\b/g)?.length, 4, 'declared, used by the tourRequest effect (twice) and passed to the sheet');
+  const page = fs.readFileSync(path.join(UI, '../app.tsx'), 'utf8');
+  assert.equal(page.match(/\{ tourRequest:/g)?.length, 1, 'the page sends tourRequest in one place');
+  assert.match(page, /if \(tour\) ui\.update\(\{ tourRequest: \+\+tourRequests \}\)/);
+  assert.match(page, /onOpenDemo: \(\) => openDemo\(false\)/);
+  assert.match(page, /onTakeTour: \(\) => openDemo\(true\)/);
+});
