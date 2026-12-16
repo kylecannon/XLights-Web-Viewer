@@ -47,6 +47,13 @@ test('tour: seven steps or fewer, each caption 160 characters or fewer in every 
   assert.match(TOUR_STEPS[1].text(CONTEXTS[0]), /scroll to zoom/);
   assert.match(TOUR_STEPS[1].text(CONTEXTS[2]), /pinch to zoom/);
   assert.equal(stepAnnouncement(2, CONTEXTS[0]), `Step 3 of 6. Two looks. ${TOUR_STEPS[2].text(CONTEXTS[0])}`);
+  // Touch first: no keys, no clicks, no scrolling.
+  for (const c of CONTEXTS.filter((x) => x.coarse)) {
+    for (const s of TOUR_STEPS) {
+      const text = s.text(c);
+      assert.doesNotMatch(text, /\bSpace\b|(^|\s)[L/?](\s|\.|,|$)|\bclick|\bscroll/i, `${s.title}: ${text}`);
+    }
+  }
 });
 
 test('tour: every key a caption names is bound in shortcuts.ts', () => {
@@ -101,7 +108,7 @@ test('placeCard: no room above goes below; no anchor goes to the top third', () 
   assert.equal(none.left, (1400 - 360) / 2);
 });
 
-test('placeCard: narrow or short windows dock the card at the top', () => {
+test('placeCard: narrow or short windows dock the card at the top, clear of the controls and of a bar at the top', () => {
   assert.ok(isNarrow({ width: 390, height: 844 }));
   assert.ok(isNarrow({ width: 720, height: 900 }));
   assert.ok(isNarrow({ width: 1400, height: 520 }));
@@ -113,6 +120,39 @@ test('placeCard: narrow or short windows dock the card at the top', () => {
     assert.deepEqual(placeCard({ top: 700, left: 20, width: 300, height: 30 }, { width: 366, height: 170 }, vp), { top: 12, left: 12, docked: true });
     assert.deepEqual(placeCard(null, { width: 366, height: 170 }, vp), { top: 12, left: 12, docked: true });
   }
+  const tall = { width: 390, height: 844 };
+  const card = { width: 366, height: 204 };
+  // The phone upright: the controls start at 466; the selection bar ends at 94.
+  assert.equal(placeCard(null, card, tall, 466).top, 12);
+  assert.equal(placeCard(null, card, tall, 466, 94).top, 94 + GAP, 'below the selection bar');
+  // A bar too low to go under and stay clear of the controls: as high as fits.
+  assert.equal(placeCard(null, card, tall, 466, 300).top, 466 - GAP - 204);
+  // The phone sideways: the compact card fits above the controls at 150.
+  const wide = { width: 844, height: 390 };
+  assert.equal(placeCard(null, { width: 820, height: 100 }, wide, 150).top, 12);
+  assert.equal(placeCard(null, { width: 820, height: 100 }, wide, 150, 90).top, 150 - GAP - 100, 'between the bar and the controls');
+  // Nothing fits: the top.
+  assert.equal(placeCard(null, { width: 820, height: 170 }, wide, 150).top, 12);
+});
+
+test('placeCard: an open panel moves a wide card to its free side, else sends it away; a docked card always goes away', () => {
+  const vp = { width: 1024, height: 700 };
+  const card = { width: 360, height: 183 };
+  const models = { top: 600, left: 450, width: 120, height: 40 }; // centred: the card lands at 330..690
+  const drawer = { top: 16, left: 626, width: 382, height: 484 };
+  assert.equal(placeCard(models, card, vp, 520).left, 330);
+  const moved = placeCard(models, card, vp, 520, undefined, drawer);
+  assert.equal(moved.away, undefined);
+  assert.equal(moved.left, 626 - GAP - 360, 'left of the drawer');
+  // A drawer on the left: to its right.
+  const right = placeCard(models, card, vp, 520, undefined, { top: 16, left: 16, width: 382, height: 484 });
+  assert.equal(right.left, 16 + 382 + GAP);
+  // Nowhere to go: away.
+  assert.equal(placeCard(models, card, vp, 520, undefined, { top: 16, left: 200, width: 640, height: 484 }).away, true);
+  // Not in its way: left alone.
+  assert.equal(placeCard(models, card, vp, 520, undefined, { top: 16, left: 626, width: 382, height: 100 }).left, 330);
+  // Docked: away whenever a panel is open.
+  assert.equal(placeCard(null, card, { width: 390, height: 844 }, 466, undefined, { top: 16, left: 14, width: 360, height: 442 }).away, true);
 });
 
 test('anchorShown: an anchor with no size or off the window gets no ring', () => {

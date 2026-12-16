@@ -25,12 +25,13 @@ export interface TourStep {
   text(c: TourContext): string;
 }
 
+// Touch first, a step names the buttons and gestures, never a key.
 export const TOUR_STEPS: readonly TourStep[] = [
   {
     anchor: 'timeline',
     title: 'Play and jump around',
     text: (c) =>
-      `Space plays and pauses. Click or drag the timeline to jump${c.sections ? '; each coloured band is a section of the song.' : '.'}`,
+      `${c.coarse ? 'The play button plays and pauses. Tap or drag' : 'Space plays and pauses. Click or drag'} the timeline to jump${c.sections ? '; each coloured band is a section of the song.' : '.'}`,
   },
   {
     title: 'Move around the house',
@@ -42,17 +43,18 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     anchor: 'look',
     title: 'Two looks',
-    text: () => 'xLights draws the lights the way xLights does. Cinematic shows them at night, glowing, with the house lit by them. L switches.',
+    text: (c) =>
+      `xLights draws the lights the way xLights does. Cinematic shows them at night, glowing, with the house lit by them.${c.coarse ? '' : ' L switches.'}`,
   },
   {
     anchor: 'models',
     title: 'Every prop by name',
-    text: () => 'Models lists every prop. Type to filter, pick one to fly to it. / opens it ready to type.',
+    text: (c) => `Models lists every prop. Type to filter, pick one to fly to it.${c.coarse ? '' : ' / opens it ready to type.'}`,
   },
   {
     anchor: 'help',
     title: 'Every key and gesture',
-    text: () => 'This button, or ?, lists every key and gesture. The tour is there too.',
+    text: (c) => (c.coarse ? 'This button lists every gesture and key. The tour is there too.' : 'This button, or ?, lists every key and gesture. The tour is there too.'),
   },
   {
     anchor: 'sequences',
@@ -93,7 +95,8 @@ export interface Size {
 export interface CardPlace {
   top: number;
   left: number;
-  docked: boolean; // narrow: across the top, full width less the inset
+  docked: boolean; // narrow: across the window, full width less the inset
+  away?: true; // an open panel leaves it no room: draw nothing, keep the step
 }
 
 export const CARD_MAX_WIDTH = 360;
@@ -112,22 +115,62 @@ export function isNarrow(viewport: Size): boolean {
 // controls; the ring alone marks the anchor.
 export const TOUR_CLEAR_ATTR = 'data-tour-clear';
 
+// What a bar across the top of the scene marks itself with (the selection
+// bar): a docked card goes below it when there is room above the controls.
+export const TOUR_AVOID_ATTR = 'data-tour-avoid';
+
 // Where the card goes: above its anchor (or above the controls' top, when the
 // anchor is among them) and centred on it, kept inside the window; below it
-// when there is no room above; in the top third with no anchor. Docked at the
-// top on a narrow window.
-export function placeCard(anchor: Rect | null, card: Size, viewport: Size, controlsTop?: number): CardPlace {
-  if (isNarrow(viewport)) return { top: DOCK_INSET, left: DOCK_INSET, docked: true };
+// when there is no room above; in the top third with no anchor.
+//
+// Docked on a narrow or short window: across the top, over the sky, below a
+// bar at the top (avoidBottom, the lowest edge of one) and clear of the
+// controls when it fits; when it does not, as high as it can go while clear
+// of the controls; at the top when nothing fits. Away while a panel (a
+// drawer, a menu, the sequence list) is open, since there is no room beside
+// one there.
+//
+// panel: the open panel's box. A wide card that would cover it moves to the
+// side away from it, and is away when there is no room there either.
+export function placeCard(
+  anchor: Rect | null,
+  card: Size,
+  viewport: Size,
+  controlsTop?: number,
+  avoidBottom?: number,
+  panel?: Rect,
+): CardPlace {
+  if (isNarrow(viewport)) {
+    const h = card.height;
+    const floor = controlsTop !== undefined ? controlsTop - GAP : viewport.height - DOCK_INSET;
+    let top = avoidBottom !== undefined ? Math.max(DOCK_INSET, avoidBottom + GAP) : DOCK_INSET;
+    if (top + h > floor) top = Math.max(DOCK_INSET, floor - h);
+    return panel ? { top: Math.round(top), left: DOCK_INSET, docked: true, away: true } : { top: Math.round(top), left: DOCK_INSET, docked: true };
+  }
   const w = Math.min(card.width, CARD_MAX_WIDTH, viewport.width - 2 * EDGE);
   const h = card.height;
   const clampLeft = (x: number): number => Math.max(EDGE, Math.min(viewport.width - EDGE - w, x));
   const clampTop = (y: number): number => Math.max(EDGE, Math.min(viewport.height - EDGE - h, y));
-  if (!anchor) return { top: clampTop(Math.round(viewport.height / 3 - h / 2)), left: Math.round(clampLeft((viewport.width - w) / 2)), docked: false };
+  const clearOf = (p: CardPlace): CardPlace => {
+    if (!panel || !meets({ top: p.top, left: p.left, width: w, height: h }, panel)) return p;
+    // To the side of the panel with more room, if the card fits there.
+    const leftRoom = panel.left - GAP - EDGE;
+    const rightRoom = viewport.width - EDGE - (panel.left + panel.width + GAP);
+    if (leftRoom >= w && leftRoom >= rightRoom) return { ...p, left: Math.round(Math.min(p.left, panel.left - GAP - w)) };
+    if (rightRoom >= w) return { ...p, left: Math.round(Math.max(p.left, panel.left + panel.width + GAP)) };
+    return { ...p, away: true };
+  };
+  if (!anchor) return clearOf({ top: clampTop(Math.round(viewport.height / 3 - h / 2)), left: Math.round(clampLeft((viewport.width - w) / 2)), docked: false });
   const left = Math.round(clampLeft(anchor.left + anchor.width / 2 - w / 2));
   const ceiling = controlsTop !== undefined && anchor.top >= controlsTop ? controlsTop : anchor.top - RING_PAD;
   const above = ceiling - GAP - h;
-  if (above >= EDGE) return { top: Math.round(above), left, docked: false };
-  return { top: Math.round(clampTop(anchor.top + anchor.height + RING_PAD + GAP)), left, docked: false };
+  if (above >= EDGE) return clearOf({ top: Math.round(above), left, docked: false });
+  return clearOf({ top: Math.round(clampTop(anchor.top + anchor.height + RING_PAD + GAP)), left, docked: false });
+}
+
+// Whether two boxes overlap.
+export function meets(a: Rect, b: Rect): boolean {
+  return a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
 }
 
 // Whether an anchor's box can be pointed at: it has a size and lies at least

@@ -135,10 +135,19 @@ export function App(deps: AppDeps) {
   // from a new tourRequest or the shortcut sheet's link, never by itself).
   const [tour, setTour] = useState<number | null>(null);
   const seenTourRequest = useRef(deps.tourRequest); // the value at mount never starts it
+  // The show the tour runs over; another one opening (the last step asks for
+  // that) ends it.
+  const currentIdRef = useRef(deps.currentId);
+  currentIdRef.current = deps.currentId;
+  const tourShow = useRef<string | undefined>(undefined);
   const startTour = useCallback((): void => {
+    tourShow.current = currentIdRef.current;
     setPanel('none');
     setTour(0);
   }, []);
+  useEffect(() => {
+    if (deps.currentId !== tourShow.current) setTour(null);
+  }, [deps.currentId]);
   useEffect(() => {
     if (!tourStarts(seenTourRequest.current, deps.tourRequest)) return;
     seenTourRequest.current = deps.tourRequest;
@@ -276,8 +285,9 @@ export function App(deps: AppDeps) {
     const sc = matchKey(e);
     if (!sc) return;
     // The tour card's buttons take Space themselves (Enter is never App's);
-    // its other keys (L, /, ?) act as anywhere, as its steps say.
-    if (sc.id === 'play' && t?.closest('[data-tour-card]')) return;
+    // on the card itself Space plays and pauses, and its other keys (L, /,
+    // ?) act as anywhere, as its steps say.
+    if (sc.id === 'play' && t?.closest('[data-tour-card] button')) return;
     // The shortcut sheet is a modal dialog: only its own close keys act, and
     // not on a held key's repeats.
     if (panel === 'help') {
@@ -580,6 +590,7 @@ export function App(deps: AppDeps) {
           step={tour}
           sections={timing.sections.length > 0}
           hidden={panel === 'help'}
+          covered={panel !== 'none'}
           escBlocked={escBlocked}
           onStep={setTour}
           onEnd={() => setTour(null)}

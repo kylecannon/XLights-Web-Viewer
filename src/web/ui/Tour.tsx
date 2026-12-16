@@ -1,12 +1,17 @@
 // The tour's ring and card (steps and placement in tour.ts). The ring marks
 // the real control and takes no pointer, so the control stays usable; there
-// is no scrim. The card is a non-modal dialog: focus goes to Next at each
-// step, and Tab reaches the rest of the page.
+// is no scrim. The card is a non-modal dialog: focus goes to the card itself
+// at each step, so Space still plays and pauses and L, / and ? act as the
+// steps say; Enter there moves on, and Tab reaches its buttons and the rest
+// of the page.
 //
 // It follows its anchor while it runs (a requestAnimationFrame loop reading
 // the anchor's box), so the bar wrapping, a resize or a drawer opening moves
 // the ring with it. An anchor absent, hidden or off screen gets no ring, and
-// the card sits in the top third.
+// the card sits in the top third. While a drawer, a menu or the sequence list
+// is open, a wide card moves to the side away from it, and a docked card (a
+// narrow or short window), or a wide one with no room to the side, steps
+// aside: it draws nothing and keeps its step until the panel closes.
 //
 // Esc ends it unless something else takes Esc first: an open panel (a drawer,
 // a menu or the shortcut sheet; App passes escBlocked), a menu or a text field
@@ -14,14 +19,25 @@
 // focus goes back where it was, else to the play button.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { escTakenInside } from './PlayerChrome.tsx';
-import { anchorShown, placeCard, stepAnnouncement, TOUR_ATTR, TOUR_CLEAR_ATTR, TOUR_FOCUS_FALLBACK, TOUR_STEPS } from './tour.ts';
+import {
+  anchorShown,
+  placeCard,
+  stepAnnouncement,
+  TOUR_ATTR,
+  TOUR_AVOID_ATTR,
+  TOUR_CLEAR_ATTR,
+  TOUR_FOCUS_FALLBACK,
+  TOUR_STEPS,
+} from './tour.ts';
 import type { Rect, Size, TourContext } from './tour.ts';
 
 export interface TourProps {
   step: number;
   sections: boolean; // the show on screen has song sections
   hidden: boolean; // the shortcut sheet is open: draw nothing, keep the step
+  covered: boolean; // a drawer, a menu or the sequence list is open
   escBlocked(): boolean; // something open takes Esc first
   onStep(step: number): void;
   onEnd(): void;
@@ -32,6 +48,20 @@ interface Seen {
   card: Size;
   viewport: Size;
   controlsTop: number | undefined;
+  avoidBottom: number | undefined;
+  panel: Rect | null;
+}
+
+// The panels the card keeps off: the drawers, the sequence list, the menus.
+const PANELS = '.drawer, .seqs, [role="menu"]';
+
+function panelNow(): Rect | null {
+  for (const el of document.querySelectorAll(PANELS)) {
+    if (el.getClientRects().length === 0) continue;
+    const r = el.getBoundingClientRect();
+    return { top: Math.round(r.top), left: Math.round(r.left), width: Math.round(r.width), height: Math.round(r.height) };
+  }
+  return null;
 }
 
 function controlsTopNow(): number | undefined {
@@ -39,18 +69,20 @@ function controlsTopNow(): number | undefined {
   return el && el.getClientRects().length > 0 ? Math.round(el.getBoundingClientRect().top) : undefined;
 }
 
+// The lowest edge of the bars across the top of the scene, when one shows.
+function avoidBottomNow(): number | undefined {
+  let bottom: number | undefined;
+  for (const el of document.querySelectorAll(`[${TOUR_AVOID_ATTR}]`)) {
+    if (el.getClientRects().length === 0) continue;
+    const b = Math.round(el.getBoundingClientRect().bottom);
+    bottom = bottom === undefined ? b : Math.max(bottom, b);
+  }
+  return bottom;
+}
+
 const near = (a: number, b: number): boolean => Math.abs(a - b) < 1;
 const sameRect = (a: Rect | null, b: Rect | null): boolean =>
   a === b || (!!a && !!b && near(a.top, b.top) && near(a.left, b.left) && near(a.width, b.width) && near(a.height, b.height));
-
-// The card moves between steps, so the second click of a double-click on Next
-// lands on whatever the next card has there (Skip tour, at step 3 to 4). The
-// buttons act on the first click only; Space and Enter (detail 0) always act.
-const firstClick =
-  (act: () => void) =>
-  (e: { detail: number }): void => {
-    if (e.detail <= 1) act();
-  };
 
 function anchorRect(name: string | undefined, viewport: Size): Rect | null {
   if (!name) return null;
@@ -61,16 +93,22 @@ function anchorRect(name: string | undefined, viewport: Size): Rect | null {
   return anchorShown(rect, viewport) ? rect : null;
 }
 
-export function Tour({ step, sections, hidden, escBlocked, onStep, onEnd }: TourProps) {
+export function Tour({ step, sections, hidden, covered, escBlocked, onStep, onEnd }: TourProps) {
   const s = TOUR_STEPS[step];
   const last = step === TOUR_STEPS.length - 1;
   const titleId = useId();
   const textId = useId();
   const cardRef = useRef<HTMLDivElement>(null);
-  const nextRef = useRef<HTMLButtonElement>(null);
   const [coarse] = useState(() => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
   const ctx: TourContext = { coarse, sections };
-  const [seen, setSeen] = useState<Seen>(() => ({ anchor: null, card: { width: 360, height: 160 }, viewport: { width: innerWidth, height: innerHeight }, controlsTop: undefined }));
+  const [seen, setSeen] = useState<Seen>(() => ({
+    anchor: null,
+    card: { width: 360, height: 160 },
+    viewport: { width: innerWidth, height: innerHeight },
+    controlsTop: undefined,
+    avoidBottom: undefined,
+    panel: null,
+  }));
   const seenRef = useRef(seen);
 
   // Where focus was when the tour started. Taken in the first effect, after
@@ -88,17 +126,37 @@ export function Tour({ step, sections, hidden, escBlocked, onStep, onEnd }: Tour
   endRef.current = end;
   const blockedRef = useRef(escBlocked);
   blockedRef.current = escBlocked;
+  const next = (): void => (last ? end() : onStep(step + 1));
+
+  // The card moves between steps, so the second click of a double-click on
+  // Next can land on whatever the next card has there (Skip tour, at step 3
+  // to 4). A click that is the second of a pair acts only on the button that
+  // took the first: two taps on a docked card's Next, which stays put, move
+  // two steps. Space and Enter (detail 0) always act.
+  const lastClicked = useRef<EventTarget | null>(null);
+  const onClick =
+    (act: () => void) =>
+    (e: ReactMouseEvent<HTMLButtonElement>): void => {
+      if (e.detail > 1 && e.currentTarget !== lastClicked.current) return;
+      lastClicked.current = e.currentTarget;
+      act();
+    };
 
   useEffect(() => {
     if (before.current === undefined) before.current = document.activeElement;
   }, []);
 
-  // Focus on Next at the start, at each step, and when the sheet closes over it.
-  useEffect(() => {
-    if (!hidden) nextRef.current?.focus({ preventScroll: true });
-  }, [step, hidden]);
+  const place = placeCard(seen.anchor, seen.card, seen.viewport, seen.controlsTop, seen.avoidBottom, seen.panel ?? undefined);
+  // covered: App knows of a panel in the same render it opens, before it
+  // can be measured.
+  const away = hidden || place.away === true || (place.docked && covered);
 
-  // Follow the anchor, the card's size and the window.
+  // Focus on the card at the start, at each step, and when it comes back.
+  useEffect(() => {
+    if (!away) cardRef.current?.focus({ preventScroll: true });
+  }, [step, away]);
+
+  // Follow the anchor, the card's size, the bars and the window.
   useLayoutEffect(() => {
     let raf = 0;
     const look = (): void => {
@@ -109,6 +167,8 @@ export function Tour({ step, sections, hidden, escBlocked, onStep, onEnd }: Tour
       const p = seenRef.current;
       const card = el ? { width: el.offsetWidth, height: el.offsetHeight } : p.card;
       const controlsTop = controlsTopNow();
+      const avoidBottom = avoidBottomNow();
+      const panel = panelNow();
       // State only on a move of a pixel or more.
       if (
         sameRect(p.anchor, anchor) &&
@@ -116,10 +176,12 @@ export function Tour({ step, sections, hidden, escBlocked, onStep, onEnd }: Tour
         near(p.card.height, card.height) &&
         p.viewport.width === viewport.width &&
         p.viewport.height === viewport.height &&
-        p.controlsTop === controlsTop
+        p.controlsTop === controlsTop &&
+        p.avoidBottom === avoidBottom &&
+        sameRect(p.panel, panel)
       )
         return;
-      seenRef.current = { anchor, card, viewport, controlsTop };
+      seenRef.current = { anchor, card, viewport, controlsTop, avoidBottom, panel };
       setSeen(seenRef.current);
     };
     look();
@@ -140,8 +202,14 @@ export function Tour({ step, sections, hidden, escBlocked, onStep, onEnd }: Tour
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  if (hidden) return null;
-  const place = placeCard(seen.anchor, seen.card, seen.viewport, seen.controlsTop);
+  // Enter on the card itself (where focus goes at each step) is Next.
+  const onCardKey = (e: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (e.key !== 'Enter' || e.target !== e.currentTarget || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    e.preventDefault();
+    next();
+  };
+
+  if (away) return null;
   const a = seen.anchor;
   return (
     <>
@@ -159,8 +227,10 @@ export function Tour({ step, sections, hidden, escBlocked, onStep, onEnd }: Tour
         aria-modal="false"
         aria-labelledby={titleId}
         aria-describedby={textId}
+        tabIndex={-1}
         data-tour-card=""
-        style={place.docked ? undefined : { top: place.top, left: place.left }}
+        onKeyDown={onCardKey}
+        style={place.docked ? { top: place.top } : { top: place.top, left: place.left }}
       >
         <p className="tour-step">
           {step + 1} of {TOUR_STEPS.length}
@@ -172,16 +242,16 @@ export function Tour({ step, sections, hidden, escBlocked, onStep, onEnd }: Tour
           {s.text(ctx)}
         </p>
         <div className="tour-actions">
-          <button type="button" className="btn btn-quiet" onClick={firstClick(end)}>
+          <button type="button" className="btn btn-quiet" onClick={onClick(end)}>
             Skip tour
           </button>
           <span className="tour-actions-end">
             {step > 0 && (
-              <button type="button" className="btn btn-quiet" onClick={firstClick(() => onStep(step - 1))}>
+              <button type="button" className="btn btn-quiet" onClick={onClick(() => onStep(step - 1))}>
                 Back
               </button>
             )}
-            <button ref={nextRef} type="button" className="btn btn-primary" onClick={firstClick(() => (last ? end() : onStep(step + 1)))}>
+            <button type="button" className="btn btn-primary" onClick={onClick(next)}>
               {last ? 'Done' : 'Next'}
             </button>
           </span>
