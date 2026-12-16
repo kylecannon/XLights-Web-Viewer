@@ -242,11 +242,18 @@ each deploy sets both from `wrangler.jsonc` (`workers_dev`, `preview_urls`).
   change it finds in the clone instead of refusing it, as on Pages; the
   build's own check of `dist/` stays the gate.
 - Automatic configuration comes back if Root directory names a folder without
-  `wrangler.jsonc`, or a branch without the file is built.
-- `wrangler.jsonc` names the Worker `xlights-web-viewer`. If the dashboard's
-  Worker has another name, change `name` to match before merging: with a
-  different name Wrangler 4.172.1 warns, deploys under the dashboard's name,
-  and Workers Builds may open a pull request to rename it.
+  `wrangler.jsonc`, or a branch without the file is built. Its edits get into
+  the code if Cloudflare's configuration pull request is merged or `wrangler
+  setup` is run here and committed; the build's check then fails with the
+  same message, and the fix is to take `@cloudflare/vite-plugin` and
+  `wrangler` out of `package.json` and the lockfile and `cloudflare()` out of
+  `vite.config.ts`.
+- `wrangler.jsonc` names the Worker `xlights-web-viewer`, and the Worker in
+  the dashboard must have the same name: change `name` to match before
+  merging. Cloudflare's Workers Builds documentation says a different name
+  fails the build; Wrangler 4.172.1 in the container instead warned and
+  deployed under the dashboard's name. Which of the two happens on
+  Cloudflare was not tried.
 - To turn previews on later, use `npx wrangler@4.172.1 preview` as the
   Preview command (or `npx wrangler@4.172.1 versions upload` as the
   Non-production branch deploy command) and add a `previews` block to
@@ -311,12 +318,16 @@ tests and the build also look for that show's names in the repository and in
 `dist/`.
 
 Wrangler is not a dependency of this project; `pnpm dlx` fetches it for the
-one command, and the first run asks to log in to Cloudflare. Without
-`--branch main` Wrangler takes the branch from git, so a run from any other
-branch makes a preview, not production. Run it from the repository root,
-which has no `functions/` folder (Wrangler uploads one if it finds it).
-Dragging the `dist/` folder onto the dashboard's upload page deploys the
-same files.
+one command, and the first run asks to log in to Cloudflare.
+
+- The Worker: `wrangler deploy` has no branch. From whatever branch is
+  checked out, it makes a new version and sends all traffic to it, so it
+  replaces production at once. Run it only from `main`.
+- Pages: without `--branch main` Wrangler takes the branch from git, so a run
+  from any other branch makes a preview, not production. Run it from the
+  repository root, which has no `functions/` folder (Wrangler uploads one if
+  it finds it). Dragging the `dist/` folder onto the Pages project's upload
+  page deploys the same files.
 
 ### What the hosted site does
 
