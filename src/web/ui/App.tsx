@@ -399,7 +399,9 @@ export function App(deps: AppDeps) {
   const showRecordNotice = recordNotice !== undefined && recordNotice !== recordNoticeDismissed;
   const noticeLines = [...(showRecordNotice ? [recordNotice.text] : []), ...(showNotices ? notices : [])];
   let screen: 'open' | 'list' | 'player' = 'player';
-  if (!hasShow) screen = catalogue.length > 0 ? 'list' : 'open';
+  // A folder of one sequence opens it at once: the open screen says so while
+  // it loads, instead of flashing a list of one.
+  if (!hasShow) screen = catalogue.length > 1 || (catalogue.length === 1 && !busyText) ? 'list' : 'open';
 
   return (
     <div
@@ -418,6 +420,8 @@ export function App(deps: AppDeps) {
           onPickFolder={deps.onPickFolder}
           onPickFiles={deps.onPickFiles}
           onOpenDevShow={deps.onOpenDevShow}
+          onOpenDemo={deps.onOpenDemo}
+          onTakeTour={deps.onTakeTour}
         />
       )}
       {screen === 'list' && (

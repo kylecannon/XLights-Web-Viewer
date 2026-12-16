@@ -159,6 +159,57 @@ html.xlwv-idle * {
   font-size: 14px;
   color: var(--faint);
   max-width: 36rem;
+  overflow-wrap: anywhere; /* the file names break on a phone */
+}
+
+/* No show at hand: the demo and the tour, quieter than the pickers. */
+.open-demo {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--glass-line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  font-size: 15px;
+  max-width: 36rem;
+}
+
+.open-demo-lead {
+  color: var(--faint);
+}
+
+.open-demo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.open-link {
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  color: var(--muted);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.open-link:hover,
+.open-link:focus-visible {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+@media (max-width: 720px) {
+  .open-actions .btn {
+    flex: 1 1 auto;
+  }
+  .open-demo-lead {
+    flex-basis: 100%;
+  }
 }
 
 /* The licence and source line (Notices.tsx): small, last, out of the way. */

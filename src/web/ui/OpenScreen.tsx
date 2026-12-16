@@ -1,4 +1,7 @@
-// The first screen, when nothing is loaded and no show folder is open.
+// The first screen, when nothing is loaded and no show folder is open. The
+// drop zone and the pickers are the main action; under the hint, a quiet row
+// offers the demo show and the tour, for a visitor with no show at hand.
+// Nothing here opens by itself.
 
 import { Notices } from './Notices.tsx';
 
@@ -11,6 +14,9 @@ export interface OpenScreenProps {
   onPickFolder(): void;
   onPickFiles(): void;
   onOpenDevShow(): void;
+  // The demo row shows only when both are given.
+  onOpenDemo?(): void;
+  onTakeTour?(): void;
 }
 
 export function OpenScreen(p: OpenScreenProps) {
@@ -21,7 +27,8 @@ export function OpenScreen(p: OpenScreenProps) {
           Drop your xLights show folder or a .fseq here
         </h1>
         <p className="open-lede">
-          The viewer plays sequences xLights has already rendered, in your own layout, with the song. Nothing leaves this computer.
+          Plays the sequences xLights has rendered, in your own layout, with the song. See them as xLights draws them or as a night photograph of
+          the house. Your files never leave this browser.
         </p>
         <div className="open-actions">
           <button type="button" className="btn btn-primary" onClick={p.onPickFolder}>
@@ -40,6 +47,19 @@ export function OpenScreen(p: OpenScreenProps) {
           A show folder holds <code>xlights_rgbeffects.xml</code>. With files, pick the <code>.fseq</code>, and add the layout, the song and the
           house <code>.obj</code> if you have them.
         </p>
+        {p.onOpenDemo && p.onTakeTour && (
+          <div className="open-demo">
+            <span className="open-demo-lead">No show at hand?</span>
+            <span className="open-demo-actions">
+              <button type="button" className="btn" onClick={p.onOpenDemo}>
+                Try the demo show
+              </button>
+              <button type="button" className="open-link" onClick={p.onTakeTour}>
+                Take the tour
+              </button>
+            </span>
+          </div>
+        )}
         {p.busy && (
           <p className="open-status" role="status">
             {p.busy}
