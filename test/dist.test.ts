@@ -115,7 +115,7 @@ test('the build ships no source and the page links none: no archive, no source p
 });
 
 test('the source check refuses an archive by its name, whatever it holds', () => {
-  for (const name of ['xlights-web-viewer-source.tgz', 'src.tar', 'a.gz', 'assets/b.zip']) {
+  for (const name of ['source.tgz', 'src.tar', 'a.gz', 'assets/b.zip']) {
     const problems = sourceProblems((dir) => fs.writeFileSync(path.join(dir, name), 'not really'));
     assert.ok(problems.some((p) => p.includes(`archive ${name}`) && SHIPS_NONE.test(p)), `${name}: ${problems.join('\n')}`);
   }
