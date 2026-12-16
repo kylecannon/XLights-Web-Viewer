@@ -38,6 +38,13 @@ export interface AppDeps {
   onDrop(items: DataTransfer): void;
   devShowAvailable: boolean;
   onOpenDevShow(): void;
+  // The open screen's "Try the demo show" and "Take the tour" (which opens
+  // the demo, then asks for the tour with tourRequest). Absent, neither shows.
+  onOpenDemo?(): void;
+  onTakeTour?(): void;
+  // A new number starts the tour at its first step over the show on screen.
+  // The tour starts only from this or from the Help sheet, never by itself.
+  tourRequest?: number;
   catalogue: CatalogueEntry[];
   currentId?: string; // the catalogue entry loaded or loading
   onChooseSequence(entry: CatalogueEntry): void;

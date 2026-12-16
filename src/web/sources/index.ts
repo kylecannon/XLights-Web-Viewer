@@ -8,7 +8,7 @@
 //   player.load(opened.inputs);                 // see SourceShowInputs
 
 export type { DirectoryEntryLike, DirectoryHandleLike, FolderEntry, ShowFolder, SourceFile, WalkedFile } from './folder.ts';
-export { MAX_DEPTH, directoryEntryFolder, directoryHandleFolder, filesFolder, findFile, walkFolder } from './folder.ts';
+export { MAX_DEPTH, directoryEntryFolder, directoryHandleFolder, filesFolder, findFile, memoryFolder, walkFolder } from './folder.ts';
 export type { FetchLike, HttpAccessOptions } from './http.ts';
 export { SHOW_ROUTE, httpAccess, openShowRoute, showRouteFolder } from './http.ts';
 export type { Catalogue, MeshMatch, OpenedSequence, SequenceEntry, SongMatch, SourceErrorCode, SourceProblem, SourceShowInputs } from './catalogue.ts';

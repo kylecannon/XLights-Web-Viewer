@@ -12,7 +12,8 @@ import { parseTimingTracks, pickBeatTrack, pickSectionsTrack } from '../src/core
 import { parseXml } from '../src/core/xml.ts';
 import { projectionMatrix, viewMatrix } from '../src/web/camera.ts';
 import { parseMtl, parseObj } from '../src/web/mesh.ts';
-import { DEMO_TITLE, demoFiles, SONG_FILE } from '../src/web/demo/index.ts';
+import { DEMO_TITLE, demoFiles, demoFolder, SONG_FILE } from '../src/web/demo/index.ts';
+import { catalogueShow, memoryFolder, openSequence, readSettingsText, settingsTarget } from '../src/web/sources/index.ts';
 import { FADE_TO_S } from '../src/web/demo/effects.ts';
 import { DROP_S, FRAMES, HITS, SECONDS, SECTIONS, STEP_MS } from '../src/web/demo/score.ts';
 import { SONG_RATE } from '../src/web/demo/song.ts';
@@ -200,6 +201,42 @@ test('demo camera: every light inside the view at 16:9, 16:10 and wider; none sa
     }
   }
   assert.equal(loadShowLayout(yardFiles(390 / 844).rgbeffects).cameras.length, 0);
+});
+
+test('demo folder: opens through the normal loader with its song, its house and no problems; settings save into it', async () => {
+  const folder = memoryFolder(DEMO_TITLE, new Map(await files()));
+  const cat = await catalogueShow(folder);
+  assert.deepEqual(
+    cat.sequences.map((s) => [s.path, s.title, s.song.status]),
+    [['Demo show.fseq', 'Demo show', 'found']],
+  );
+  const o = await openSequence(cat, cat.sequences[0]);
+  assert.equal(o.layoutFrom, 'folder');
+  assert.equal(o.networksFrom, 'folder');
+  assert.equal(o.xsqFrom, 'folder');
+  assert.equal(o.song.status, 'found');
+  assert.deepEqual(
+    o.meshes.map((m) => [m.name, m.path]),
+    [['Demo House', 'demo-house.obj']],
+  );
+  assert.deepEqual(o.problems, []);
+  assert.ok(await o.inputs.resolve?.('demo-house.mtl'), 'the .mtl resolves');
+  const settings = JSON.parse((await readSettingsText(folder)) ?? '{}') as { props: Record<string, { lamp?: string }> };
+  assert.deepEqual(
+    Object.values(settings.props).map((p) => p.lamp),
+    ['flood'],
+  );
+  assert.equal(settingsTarget(folder).kind, 'write');
+});
+
+test('demoFolder: made once a visit, the same folder each time', async () => {
+  const a = demoFolder({ aspect: 16 / 9 });
+  const b = demoFolder({ aspect: 1 });
+  assert.equal(a, b);
+  const folder = await a;
+  assert.equal(folder.kind, 'files');
+  assert.equal(folder.name, DEMO_TITLE);
+  assert.ok(folder.writable);
 });
 
 test('demo: two runs make the same files', async () => {

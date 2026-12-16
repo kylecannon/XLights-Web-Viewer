@@ -4,11 +4,16 @@
 // opened through the viewer's normal loader as a folder of files in memory.
 //
 //   demoFiles({ aspect })   the show folder's files, by path
+//   demoFolder({ aspect })  those files as a ShowFolder (sources/folder.ts
+//                           memoryFolder), made once a visit: opening it again
+//                           keeps the settings saved into it
 //
 // Nothing is fetched and nothing comes from anyone's real show.
 
 import { loadShowLayout } from '../../core/show.ts';
 import { fseqV2UncompressedHeader, xsqText } from '../../core/show-writer.ts';
+import { memoryFolder } from '../sources/folder.ts';
+import type { ShowFolder } from '../sources/folder.ts';
 import { demoEffects } from './effects.ts';
 import { beatMarks, FRAMES, sectionMarks, STEP_MS } from './score.ts';
 import { songWav, synthSong } from './song.ts';
@@ -78,4 +83,19 @@ export async function demoFiles(o: DemoOptions): Promise<Map<string, Blob>> {
     [HOUSE_MTL, text(yard.mtl, 'text/plain')],
     ['xlights-web-viewer.json', text(yard.settings, 'application/json')],
   ]);
+}
+
+let made: Promise<ShowFolder> | undefined;
+
+// The camera is fitted to the aspect of the first call; later calls get the
+// same folder. One that fails is not kept, so the next call tries again.
+export function demoFolder(o: { aspect: number }): Promise<ShowFolder> {
+  if (!made) {
+    const p = demoFiles({ aspect: o.aspect }).then((files) => memoryFolder(DEMO_TITLE, files));
+    made = p;
+    p.catch(() => {
+      if (made === p) made = undefined;
+    });
+  }
+  return made;
 }

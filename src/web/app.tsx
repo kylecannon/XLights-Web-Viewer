@@ -1,7 +1,8 @@
 // The viewer page: one Player on the canvas, the React interface over it
 // (src/web/ui), and the show sources (src/web/sources) that turn what the
 // person gives (a show folder, dropped files, picked files, or the dev server's
-// show) into what the player loads.
+// show) into what the player loads. The demo show (src/web/demo) is made in
+// the page on request and opened the same way.
 //
 // window.__xlwv, for browser checks, where the server's show is (SERVER_SHOW):
 //   player      the Player
@@ -19,6 +20,7 @@
 //               owner (the SettingsOwner)
 
 import { startInputLog } from './dev/input-log.ts';
+import { sharedAudioContext } from './audio.ts';
 import { Player } from './player.ts';
 import { loadScene, saveScene, SCENE_STORAGE_KEY } from './scene.ts';
 import { CONTROLS_STORAGE_KEY, loadControls, saveControls } from './controls.ts';
@@ -505,7 +507,8 @@ function setReloading(on: boolean): void {
 
 // from.picks: the folder is the files picked so far; addingPicks: this go
 // added to them, so the show's settings stay.
-async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPicks?: boolean } = {}): Promise<void> {
+// Resolves whether this open is still the newest one as it ends.
+async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPicks?: boolean } = {}): Promise<boolean> {
   lastOpen.remember(() => openFolder(folder, from));
   const turn = opens.begin();
   // The sequence on screen stays watched, without reloading, until this ends.
@@ -529,7 +532,7 @@ async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPic
     const [cat, saver] = await Promise.all([catalogueShow(folder), kept ? Promise.resolve(kept) : openSettings(folder)]);
     if (!turn.latest) {
       if (saver !== kept) saver.dispose();
-      return;
+      return false;
     }
     catalogue = cat;
     settings.adopt(saver);
@@ -538,11 +541,49 @@ async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPic
     ui.update({ catalogue: cat.sequences.map(entryOf), currentId: undefined, sourceBusy: undefined });
     if (cat.sequences.length === 1) await openEntry(cat.sequences[0], turn);
   } catch (err) {
-    if (!turn.latest) return;
+    if (!turn.latest) return false;
     ui.update({ sourceBusy: undefined, sourceError: errorText(err) });
   } finally {
     if (turn.latest) hot.setOpening(false);
   }
+  return turn.latest;
+}
+
+// ------------------------------------------------------------------ the demo show
+
+// tourRequest: a new number asks the interface to start the tour (App.tsx).
+let tourRequests = 0;
+
+// Makes the demo show (src/web/demo, loaded only now), opens it like any
+// folder and plays it; with tour, then starts the tour over it. Nothing else
+// ever starts the tour from here. Runs from the click: the AudioContext is
+// resumed inside it, since play() comes after the awaits (Safari plays only
+// what a gesture allowed).
+function openDemo(tour: boolean): void {
+  lastOpen.remember(() => openDemo(tour));
+  picked = [];
+  void sharedAudioContext()
+    .resume()
+    .catch(() => undefined);
+  ui.update({ sourceBusy: 'Making the demo show…', sourceError: undefined });
+  const turn = opens.begin();
+  void (async () => {
+    let folder: ShowFolder;
+    try {
+      const { demoFolder } = await import('./demo/index.ts');
+      folder = await demoFolder({ aspect: window.innerWidth / Math.max(1, window.innerHeight) });
+    } catch (err) {
+      if (turn.latest) ui.update({ sourceBusy: undefined, sourceError: `The demo show could not be made: ${errorText(err)}` });
+      return;
+    }
+    if (!turn.latest) return;
+    const newest = await openFolder(folder);
+    // Only when this open is the one on screen, and nothing newer began.
+    const onScreen = newest && catalogue?.folder === folder && shownEntry !== null && catalogue.sequences.includes(shownEntry);
+    if (!onScreen || player.getState().status !== 'ready') return;
+    player.play();
+    if (tour) ui.update({ tourRequest: ++tourRequests });
+  })();
 }
 
 // retry: this is Try again, so after a frame read failed the player puts the
@@ -715,6 +756,8 @@ const ui = mountApp(uiRoot, {
     );
   },
   onOpenDevShow: openDevShow,
+  onOpenDemo: () => openDemo(false),
+  onTakeTour: () => openDemo(true),
   onChooseSequence: (entry) => {
     const e = catalogue?.sequences.find((s) => s.path === entry.id);
     if (e) void openEntry(e);

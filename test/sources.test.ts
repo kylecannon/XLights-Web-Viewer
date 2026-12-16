@@ -32,11 +32,16 @@ import {
   findFile,
   httpAccess,
   matchSongs,
+  memoryFolder,
   openSequence,
   openShowRoute,
   pickShowFolder,
+  readSettingsText,
+  sameShowFolder,
+  settingsTarget,
   showRouteFolder,
   takeDrop,
+  walkFolder,
 } from '../src/web/sources/index.ts';
 import type { Catalogue, DirectoryEntryLike, DirectoryHandleLike, FetchLike, ShowFolder } from '../src/web/sources/index.ts';
 import type { DropItemLike } from '../src/web/sources/browser.ts';
@@ -602,6 +607,48 @@ test('a dropped folder is taken synchronously: through getAsFileSystemHandle, el
   await assert.rejects(p2, (e: unknown) => e instanceof ShowSourceError && e.code === 'one-folder');
 
   assert.equal(await takeDrop({ items: [] }), undefined);
+});
+
+test('memoryFolder: lists and reads its map, folders from the paths; the settings file writes back into it', async () => {
+  const files = new Map<string, Blob>([
+    ['xlights_rgbeffects.xml', new Blob(['<xrgb/>'])],
+    ['Sequences/One.fseq', new Blob([new Uint8Array(8)])],
+    ['Sequences/Old/Two.fseq', new Blob([new Uint8Array(4)])],
+  ]);
+  const folder = memoryFolder('Made', files);
+  assert.equal(folder.kind, 'files');
+  assert.equal(folder.name, 'Made');
+  assert.deepEqual(
+    (await folder.list(''))?.map((e) => `${e.kind} ${e.name}`).sort(),
+    ['directory Sequences', 'file xlights_rgbeffects.xml'],
+  );
+  assert.deepEqual(
+    (await folder.list('Sequences'))?.map((e) => `${e.kind} ${e.name}`).sort(),
+    ['directory Old', 'file One.fseq'],
+  );
+  assert.equal(await folder.list('Nowhere'), undefined);
+  assert.deepEqual(
+    (await walkFolder(folder)).map((f) => f.path),
+    ['Sequences/Old/Two.fseq', 'Sequences/One.fseq', 'xlights_rgbeffects.xml'],
+  );
+  const one = await folder.file('Sequences/One.fseq');
+  assert.equal(one?.size, 8);
+  assert.equal(one?.name, 'One.fseq');
+  assert.equal(await folder.file('Sequences/None.fseq'), undefined);
+  assert.equal(await folder.file('../xlights_rgbeffects.xml'), undefined);
+
+  // The settings file: none yet, then written through the writable, read back.
+  assert.equal(await readSettingsText(folder), undefined);
+  const target = settingsTarget(folder);
+  assert.equal(target.kind, 'write');
+  assert.ok(target.kind === 'write' && target.write && target.read);
+  assert.equal(await target.read(), undefined, 'no file yet: the reader says so, not an error');
+  await target.write('{"version":1,"props":{}}\n');
+  assert.equal(await readSettingsText(folder), '{"version":1,"props":{}}\n');
+  assert.equal(await target.read(), '{"version":1,"props":{}}\n');
+  assert.ok(files.has('xlights-web-viewer.json'), 'written into the same map');
+  assert.equal(await sameShowFolder(folder, folder), true);
+  assert.equal(await sameShowFolder(folder, memoryFolder('Made', new Map())), false);
 });
 
 test('the folder picker: unsupported says so, a cancel is nothing, a pick is a folder', async () => {

@@ -6,6 +6,7 @@
 //   filesFolder            plain File objects (<input type=file multiple>, a drop
 //                          of loose files, or <input webkitdirectory>)
 //   showRouteFolder        the dev server's /__show/ route (./http.ts)
+//   memoryFolder           files made in the page (the demo show), by path
 // The catalogue, the song and mesh lookups and the resolver sit on top of it
 // (./catalogue.ts). Imports no DOM-only globals at module level, so Node runs it.
 
@@ -365,6 +366,66 @@ export function filesFolder(files: ArrayLike<File>): ShowFolder {
       const p = parts.join('/');
       const f = byPath.get(p);
       return f ? fileFromBlob(p, f) : undefined;
+    },
+  };
+}
+
+// ------------------------------------------------------------------ in memory
+
+// Files made in the page, by '/'-separated path. The 'files' kind, so it opens
+// as picked files do: not watched, not sent to the lights, and Try again
+// repeats the open. Unlike picked files it has a writable that puts what is
+// written back into the same map, so the settings file saves (and reads back)
+// for the rest of the visit.
+export function memoryFolder(name: string, files: Map<string, Blob>): ShowFolder {
+  const notFound = (path: string): Error => Object.assign(new Error(`${path} is not in ${name}`), { name: 'NotFoundError' });
+  const writable: WritableDirectoryLike = {
+    async getFileHandle(fileName, { create }) {
+      if (!files.has(fileName)) {
+        if (!create) throw notFound(fileName);
+        files.set(fileName, new Blob([]));
+      }
+      return {
+        getFile: async () => files.get(fileName) ?? new Blob([]),
+        createWritable: async () => {
+          let parts: string[] = [];
+          return {
+            write: async (data: string) => {
+              parts.push(data);
+            },
+            close: async () => {
+              files.set(fileName, new Blob(parts));
+            },
+            abort: async () => {
+              parts = [];
+            },
+          };
+        },
+      };
+    },
+  };
+  return {
+    name,
+    kind: 'files',
+    writable,
+    async list(dir) {
+      const parts = splitPath(dir);
+      if (!parts) return undefined;
+      const prefix = parts.length > 0 ? `${parts.join('/')}/` : '';
+      const out = new Map<string, FolderEntry>();
+      for (const key of files.keys()) {
+        if (!key.startsWith(prefix)) continue;
+        const rest = key.slice(prefix.length).split('/');
+        out.set(rest[0], { name: rest[0], kind: rest.length > 1 ? 'directory' : 'file' });
+      }
+      return out.size > 0 || parts.length === 0 ? [...out.values()] : undefined;
+    },
+    async file(path) {
+      const parts = splitPath(path);
+      if (!parts || parts.length === 0) return undefined;
+      const p = parts.join('/');
+      const b = files.get(p);
+      return b ? fileFromBlob(p, b) : undefined;
     },
   };
 }
