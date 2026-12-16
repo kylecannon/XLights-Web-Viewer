@@ -103,3 +103,35 @@ test('the release guard: a dirty tree is refused here, listed on Cloudflare (Pag
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// Run under a git hook, this file's tests inherit GIT_DIR and GIT_INDEX_FILE.
+// Once that made the scratch `git init` rewrite the hook's repository (its
+// config gained core.bare = true). With those variables pointing at another
+// repository, the scratch repository must leave it byte for byte as it was.
+test('the scratch repository never touches the repository named by GIT_DIR', () => {
+  const outer = fs.mkdtempSync(path.join(os.tmpdir(), 'xlwv-outer-'));
+  const saved = { GIT_DIR: process.env.GIT_DIR, GIT_INDEX_FILE: process.env.GIT_INDEX_FILE };
+  let scratch: string | undefined;
+  try {
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: outer, stdio: 'ignore', env: cleanEnv() });
+    git('init', '-q');
+    fs.writeFileSync(path.join(outer, 'a.txt'), 'a');
+    git('add', 'a.txt');
+    git('commit', '-q', '-m', 'outer');
+    const gitDir = path.join(outer, '.git');
+    const before = { config: fs.readFileSync(path.join(gitDir, 'config')), index: fs.readFileSync(path.join(gitDir, 'index')) };
+    process.env.GIT_DIR = gitDir;
+    process.env.GIT_INDEX_FILE = path.join(gitDir, 'index');
+    scratch = guardRepo();
+    assert.deepEqual(fs.readFileSync(path.join(gitDir, 'config')), before.config, 'outer config unchanged');
+    assert.deepEqual(fs.readFileSync(path.join(gitDir, 'index')), before.index, 'outer index unchanged');
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    fs.rmSync(outer, { recursive: true, force: true });
+    if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
