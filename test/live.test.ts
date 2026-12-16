@@ -18,6 +18,10 @@ class Transport implements LiveTransport {
   onStatus(fn: (s: LiveStatus) => void): void {
     this.fn = fn;
   }
+  lostFn: (() => void) | null = null;
+  onLost(fn: () => void): void {
+    this.lostFn = fn;
+  }
   beacon(m: PageMessage): void {
     this.beacons.push(m);
   }
@@ -213,6 +217,29 @@ test('the red frame: only while this page sends, and gone the moment anything en
   on();
   t.status({ available: false, owner: null, stopped: 'The networks file changed.' });
   assert.equal(showsSending(link.view), false);
+  // The dev server stopped or crashed: no status will come, the page goes off itself.
+  t.status({ targets: [TREE] });
+  on();
+  const n = t.sent.length;
+  t.lostFn?.();
+  assert.equal(showsSending(link.view), false);
+  assert.equal(link.view.available, false);
+  assert.match(link.view.notice ?? '', /connection to the dev server was lost/);
+  link.changed();
+  link.requestOn();
+  assert.equal(showsConfirm(link.view), false);
+  assert.equal(t.sent.length, n);
+});
+
+test('the connection lost while the confirmation is open: it closes', () => {
+  const { t, link } = setup();
+  t.status({ targets: [TREE] });
+  link.requestOn();
+  t.lostFn?.();
+  assert.equal(showsConfirm(link.view), false);
+  assert.equal(link.view.notice, undefined); // it was not sending
+  link.confirmOn();
+  assert.equal(t.sent.filter((m) => m.kind === 'start').length, 0);
 });
 
 test('each change of playback is a new epoch, sent at once', () => {

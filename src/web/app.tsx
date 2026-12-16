@@ -800,6 +800,7 @@ if (viteHot) {
         viteHot.on(LIVE_STATUS_EVENT, (d) => {
           if (isLiveStatus(d)) fn(d);
         }),
+      onLost: (fn) => viteHot.on('vite:ws:disconnect', () => fn()),
       beacon: (m) => {
         navigator.sendBeacon(LIVE_BYE_PATH, new Blob([JSON.stringify(m)], { type: 'application/json' }));
       },

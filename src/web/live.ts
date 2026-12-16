@@ -19,7 +19,9 @@
 //     blacks them out when it has heard nothing for a second. A websocket
 //     message wakes even a background tab, where timers are slowed down.
 // As the page goes (pagehide) it says goodbye over the websocket and with
-// navigator.sendBeacon, and the server blacks the lights out.
+// navigator.sendBeacon, and the server blacks the lights out. When the
+// websocket is lost (the dev server stopped or crashed) the page counts itself
+// off at once.
 //
 // The lights offset (ms, kept in this browser) shifts the lights against the
 // sound: positive makes the lights later.
@@ -38,6 +40,9 @@ export const OFFSET_LIMIT_MS = 2000;
 export interface LiveTransport {
   send(m: PageMessage): void;
   onStatus(fn: (s: LiveStatus) => void): void;
+  // fn() when the websocket to the dev server is lost (it stopped, restarted
+  // or crashed); Vite reloads the page when it is back.
+  onLost(fn: () => void): void;
   beacon(m: PageMessage): void;
 }
 
@@ -154,6 +159,7 @@ export class LiveLink {
       offsetMs: loadOffset(store),
     };
     transport.onStatus((s) => this.status(s));
+    transport.onLost(() => this.lost());
     transport.send({ kind: 'hello', page: this.page });
   }
 
@@ -378,6 +384,30 @@ export class LiveLink {
     if (s.stopped) changes.notice = s.stopped;
     if (changes.pending === false) this.clearPending();
     this.set(changes);
+  }
+
+  // The dev server is gone: this page sends nothing now, and nothing can be
+  // switched on until the page reloads with the server back.
+  private lost(): void {
+    const was = this.view.on || this.view.pending;
+    this.stopDense();
+    this.clearPending();
+    this.latch.clear();
+    this.set({
+      available: false,
+      reason: 'The connection to the dev server was lost. The page reloads when it is back.',
+      on: false,
+      pending: false,
+      confirming: false,
+      confirmCheck: undefined,
+      needsConfirm: false,
+      otherPage: false,
+      stats: undefined,
+      behind: undefined,
+      notice: was
+        ? 'The connection to the dev server was lost, so this page stopped sending. A dev server that stops normally blacks the lights out first; one that crashed may leave them on the last frame.'
+        : this.view.notice,
+    });
   }
 
   private clearPending(): void {
