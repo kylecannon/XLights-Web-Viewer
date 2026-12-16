@@ -1,9 +1,11 @@
 // First step of `pnpm build:prod`, the build to deploy (README "Deploying to
-// Cloudflare Pages"). Refuses what would make dist/ differ from the committed
+// Cloudflare"). Refuses what would make dist/ differ from the committed
 // source it ships (xlights-web-viewer-source.tgz is `git archive HEAD`):
 // uncommitted or untracked files, and the build switches that are for local
-// use only. On Cloudflare's own build (CF_PAGES=1) the checkout is a fresh
-// clone, so changes there are listed but not refused.
+// use only. On Cloudflare's own builds (Pages: CF_PAGES=1, Workers Builds:
+// WORKERS_CI=1) the checkout is a fresh clone, so changes there are listed but
+// not refused; the build's own check (tools/check-dist.ts) still fails on
+// anything Cloudflare adds to dist/.
 import { execFileSync } from 'node:child_process';
 
 const problems: string[] = [];
@@ -20,7 +22,7 @@ try {
 }
 if (dirty !== '') {
   const list = `The working tree differs from HEAD:\n${dirty}`;
-  if (process.env.CF_PAGES === '1') console.warn(list);
+  if (process.env.CF_PAGES === '1' || process.env.WORKERS_CI === '1') console.warn(list);
   else problems.push(`${list}\nCommit or remove these first: the deployed source is HEAD.`);
 }
 

@@ -44,6 +44,12 @@ test('the site: the policy and isolation on every path, caching per path', () =>
   assert.match(headersFor(rules, '/').get('cache-control') ?? '', /must-revalidate/);
   assert.match(headersFor(rules, '/assets/x-abcdefgh.css').get('cache-control') ?? '', /immutable/);
   assert.equal(headersFor(rules, '/LICENSE.txt').get('cache-control'), undefined);
+  // The source archive: a type, which a Worker would otherwise not send.
+  const tgz = headersFor(rules, '/xlights-web-viewer-source.tgz');
+  assert.equal(tgz.get('content-type'), 'application/gzip');
+  assert.equal(tgz.get('content-encoding'), undefined);
+  assert.equal(tgz.get('cache-control'), undefined);
+  assert.equal(headersFor(rules, '/').get('content-type'), undefined);
 });
 
 test('the dev server sends the isolation pair from _headers', () => {

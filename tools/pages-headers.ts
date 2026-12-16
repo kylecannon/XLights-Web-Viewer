@@ -1,6 +1,6 @@
-// Cloudflare Pages' `_headers` file (src/web/public/_headers, copied to dist/):
-// parsed, and the headers a request path gets from it, by the rules Pages
-// documents. Every rule whose pattern matches applies, in file order: the first
+// Cloudflare's `_headers` file (src/web/public/_headers, copied to dist/), read
+// the same way by Pages and by a Worker's static assets: parsed, and the
+// headers a request path gets from it, by the rules Cloudflare documents. Every rule whose pattern matches applies, in file order: the first
 // to set a header sets it, a later one appends its value after a comma, and
 // "! Name" removes it. A pattern is a path, or an absolute URL that also names
 // the host; `*` matches anything (slashes too), `:name` one path segment.

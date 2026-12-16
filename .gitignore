@@ -2,6 +2,8 @@
 local/
 dist/
 node_modules/
+# wrangler dev and wrangler pages dev write their state here.
+.wrangler/
 .DS_Store
 *.fseq
 *.xsq

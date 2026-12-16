@@ -1,8 +1,10 @@
-# Response headers for Cloudflare Pages (README "Deploying to Cloudflare Pages").
+# Response headers for Cloudflare, as a Worker's static assets or on Pages
+# (README "Deploying to Cloudflare"); both read this file the same way.
 # Every matching rule applies, in order. The first rule to set a header
-# replaces Pages' default for it and a later one appends to it, so each path
-# gets Cache-Control from exactly one rule and /* sets none. Pages answers a
-# 404 with Cache-Control: no-store whatever this file says.
+# replaces Cloudflare's default for it and a later one appends to it, so each
+# path gets Cache-Control from exactly one rule and /* sets none. Pages answers
+# a 404 with Cache-Control: no-store whatever this file says; a Worker applies
+# these rules to its 404 too.
 #
 # The policy allows what the page uses, measured in Chromium: its own script
 # and stylesheet, the data: favicon, and the song as a blob: URL (<audio>, for
@@ -25,3 +27,9 @@
 # The page itself: asked again on every visit, answered 304 when unchanged.
 /
   Cache-Control: public, max-age=0, must-revalidate
+
+# The source archive: a Worker would send it with no Content-Type (Wrangler
+# knows no type for .tgz) and Pages as application/octet-stream. No
+# Content-Encoding, so the browser saves the archive as it is.
+/xlights-web-viewer-source.tgz
+  Content-Type: application/gzip

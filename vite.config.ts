@@ -4,7 +4,7 @@
 // sequence playing to the lights when the page asks (tools/live-output.ts).
 //
 // The build is the viewer page only, for hosting (README "Deploying to
-// Cloudflare Pages"): minified for build.target, no source maps unless
+// Cloudflare"): minified for build.target, no source maps unless
 // XLWV_SOURCEMAP=1, src/web/public copied as is (_headers, 404.html), the
 // licence files written from LICENSE, node_modules and licenses/, and the
 // source as `git archive HEAD`. It then checks what it wrote

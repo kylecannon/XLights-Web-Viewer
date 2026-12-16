@@ -59,14 +59,25 @@ export interface Check {
 
 const TEXT_FILES = (d: Dist): string[] => d.files.filter((f) => f !== SOURCE_FILE);
 
+// What @cloudflare/vite-plugin writes beside the site. Workers Builds' automatic
+// configuration adds that plugin when Wrangler finds no valid configuration
+// file where the build runs; the committed wrangler.jsonc at the repository
+// root is the only way to stop it, so the setting to change is where the build
+// runs, or the branch it builds.
+export const CLOUDFLARE_PLUGIN_FILES = ['wrangler.json', '.assetsignore'];
+export const AUTOCONFIG_HINT =
+  "Cloudflare's automatic configuration added @cloudflare/vite-plugin to this build. It runs when Wrangler finds no valid wrangler.jsonc where the build runs: in the Worker's Settings > Build, set Root directory to empty (the repository root, which holds wrangler.jsonc), and build only branches that have wrangler.jsonc (README \"Deploying to Cloudflare\")";
+
 export const CHECKS: Check[] = [
   {
-    name: 'the build is the viewer page, its assets, the Pages files, the licences and the source: nothing else',
+    name: 'the build is the viewer page, its assets, the host files, the licences and the source: nothing else',
     run(d, o) {
       const p: string[] = [];
       const top = d.files.filter((f) => !f.startsWith('assets/'));
       const want = ['404.html', LICENSE_FILE, THIRD_PARTY_FILE, '_headers', 'index.html', SOURCE_FILE].sort();
       if (JSON.stringify(top) !== JSON.stringify(want)) p.push(`top-level files ${top.join(', ')}; want ${want.join(', ')}`);
+      const injected = top.filter((f) => CLOUDFLARE_PLUGIN_FILES.includes(f));
+      if (injected.length > 0) p.push(`${injected.join(', ')}: ${AUTOCONFIG_HINT}`);
       const assets = d.files.filter((f) => f.startsWith('assets/'));
       if (assets.length < 2) p.push(`assets: ${assets.join(', ')}`);
       // One folder deep, content-hashed names, scripts and styles only.
@@ -146,7 +157,7 @@ export const CHECKS: Check[] = [
       const p: string[] = [];
       const rules = parseHeaders(d.read('_headers'));
       const patterns = rules.map((r) => r.pattern);
-      if (JSON.stringify(patterns) !== JSON.stringify(['/*', '/assets/*', '/'])) p.push(`rules ${patterns.join(' ')}`);
+      if (JSON.stringify(patterns) !== JSON.stringify(['/*', '/assets/*', '/', `/${SOURCE_FILE}`])) p.push(`rules ${patterns.join(' ')}`);
       const page = headersFor(rules, '/');
       const csp = page.get('content-security-policy') ?? '';
       const directives = csp.split(';').map((s) => s.trim());
@@ -161,7 +172,7 @@ export const CHECKS: Check[] = [
         ['x-frame-options', /^DENY$/],
         ['referrer-policy', /./],
         ['permissions-policy', /camera=\(\)/],
-        // One rule per path sets Cache-Control: Pages would append a second.
+        // One rule per path sets Cache-Control: Cloudflare would append a second.
         ['cache-control', /^public, max-age=0, must-revalidate$/],
       ];
       for (const [k, re] of want) if (!re.test(page.get(k) ?? '')) p.push(`/ gets ${k}: ${page.get(k)}`);
@@ -169,6 +180,11 @@ export const CHECKS: Check[] = [
       if (!/^public, max-age=31536000, immutable$/.test(asset.get('cache-control') ?? '')) p.push(`/assets/* gets cache-control: ${asset.get('cache-control')}`);
       if (asset.get('content-security-policy') !== csp) p.push('/assets/* gets another policy');
       if (headersFor(rules, '/a/b').get('cache-control') !== undefined) p.push('/a/b gets a cache-control');
+      // A Worker sends the archive with no type of its own; never an encoding,
+      // which would have the browser unpack it.
+      const source = headersFor(rules, `/${SOURCE_FILE}`);
+      if (source.get('content-type') !== 'application/gzip' || source.has('content-encoding')) p.push(`/${SOURCE_FILE} gets content-type ${source.get('content-type')}, content-encoding ${source.get('content-encoding')}`);
+      if (source.get('content-security-policy') !== csp) p.push(`/${SOURCE_FILE} gets another policy`);
       return p;
     },
   },
