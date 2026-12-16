@@ -577,6 +577,11 @@ export class Player {
     for (const vo of s.layout.viewObjects) {
       if (vo.displayAs !== 'Mesh') continue;
       if (pugiInt(vo.element, 'Active', 1) === 0) continue;
+      // port of src-ui-wx/layout/ModelPreview.cpp:1280 ShouldDrawViewObject (3D-only objects skipped in 2D)
+      if (!s.layout.is3d) {
+        notes.push(`Mesh "${vo.name}" is not drawn: xLights draws meshes only in a 3D layout.`);
+        continue;
+      }
       const objPath = pugiStr(vo.element, 'ObjFile', '');
       const file = await resolveFirst(resolve, objPath);
       if (!file) {

@@ -301,6 +301,7 @@ settings.onState(() => ui.update({ settingsNotes: settingsNotes() }));
 // load of the same show after "Got it" finds it dismissed.
 let layoutNote: SettingsNote | undefined;
 let layoutReport: unknown;
+let layoutShow = ''; // the ids of the show layoutNote is for
 function setLayoutNote(note: SettingsNote | undefined): void {
   if (note === layoutNote) return;
   layoutNote = note;
@@ -314,7 +315,11 @@ player.subscribe((s) => {
     setLayoutNote(undefined);
     return;
   }
-  if (layoutNote) return; // already up for this show (a reload)
+  // Already up for this show (a reload); another 2D show gets its own, so
+  // "Got it" keeps away the show on screen.
+  const show = ids.join('\n');
+  if (layoutNote && show === layoutShow) return;
+  layoutShow = show;
   setLayoutNote({
     key: 'layout-2d',
     kind: 'offer',
