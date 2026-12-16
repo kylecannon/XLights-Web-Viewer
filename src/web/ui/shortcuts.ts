@@ -31,6 +31,7 @@ export type KeyId =
   | 'end'
   | 'slower'
   | 'faster'
+  | 'mute'
   | 'camera'
   | 'escape'
   | 'filter'
@@ -96,6 +97,9 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { kind: 'key', group: 'Playback', id: 'frameForward', combos: [{ key: '.' }], what: 'Forward one frame, with its sound', repeats: true },
   { kind: 'key', group: 'Playback', id: 'slower', combos: [{ key: '<', anyShift: true }], what: 'Slower (one step of the speed menu)' },
   { kind: 'key', group: 'Playback', id: 'faster', combos: [{ key: '>', anyShift: true }], what: 'Faster' },
+  // Up and Down are not volume: the Sequences list, the menus, the Models
+  // drawer and a focused slider already move with them.
+  { kind: 'key', group: 'Playback', id: 'mute', combos: [{ key: 'm' }], what: 'Mute or unmute the song (a recording keeps it)' },
   { kind: 'key', group: 'Playback', combos: [{ key: 'ArrowDown' }, { key: 'ArrowUp' }, { key: 'PageDown' }, { key: 'PageUp' }], what: 'In the Sequences list: move through it' },
   { kind: 'key', group: 'Playback', combos: [{ key: 'Enter' }], what: 'In the Sequences list: open the one highlighted' },
   { kind: 'key', group: 'Playback', combos: [{ key: 'Escape' }], what: 'In the Sequences list: clear the search, else close the list' },
@@ -149,7 +153,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { kind: 'key', group: 'Scene and recording', id: 'look', combos: [{ key: 'l' }], what: 'Switch between the Cinematic and xLights looks' },
   { kind: 'key', group: 'Scene and recording', id: 'record', combos: [{ key: 'r' }], what: 'Record, or stop and save the video' },
   { kind: 'key', group: 'Scene and recording', id: 'help', combos: [{ key: '?', anyShift: true }], what: 'Show or hide this sheet' },
-  { kind: 'key', group: 'Scene and recording', combos: [{ key: 'ArrowLeft' }, { key: 'ArrowRight' }, { key: 'Home' }, { key: 'End' }, { key: 'PageUp' }, { key: 'PageDown' }], what: 'On a Scene slider: move it (these keys do not seek there)' },
+  { kind: 'key', group: 'Scene and recording', combos: [{ key: 'ArrowLeft' }, { key: 'ArrowRight' }, { key: 'Home' }, { key: 'End' }, { key: 'PageUp' }, { key: 'PageDown' }], what: 'On a Scene slider or the volume slider: move it (these keys do not seek there)' },
   { kind: 'pointer', group: 'Scene and recording', device: 'Mouse', gesture: 'Double-click a Scene slider', what: 'Reset that slider' },
 ];
 

@@ -1,6 +1,7 @@
-// The controls over the canvas: transport, record, timeline, speed menu, camera
-// menu, look toggle, the selected model's bar, and the models, scene and status
-// drawers. The scene drawer also holds the gesture speeds (Controls).
+// The controls over the canvas: transport, record, timeline, volume, speed
+// menu, camera menu, look toggle, the selected model's bar, and the models,
+// scene and status drawers. The scene drawer also holds the gesture speeds
+// (Controls).
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ComponentType, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
@@ -16,6 +17,8 @@ import type { SceneSettings } from '../scene.ts';
 import { CONTROL_SLIDERS, DEFAULT_CONTROLS, sameControls } from '../controls.ts';
 import type { ControlSettings } from '../controls.ts';
 import { SPEEDS, speedLabel } from '../speed.ts';
+import { isSilent, setLevel, toggleMute, volumeText } from '../volume.ts';
+import type { VolumeSettings } from '../volume.ts';
 import { clock, clockReadout } from './format.ts';
 import { frameStepBlocked } from '../frame-step.ts';
 import { filterModels, groupModels, isGroupOpen, loadModelListPrefs, revealGroup, saveModelListPrefs } from './model-list.ts';
@@ -306,6 +309,61 @@ function SpeedMenu({ speed, open, onOpen, onChoose }: { speed: number; open: boo
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ volume
+
+// A speaker, and its waves or a cross.
+const SPEAKER = 'M3.5 9h4l5.5-4.8v15.6L7.5 15h-4z';
+const WAVE_NEAR = 'M15.6 8.4a5.1 5.1 0 0 1 0 7.2l-1.2-1.2a3.4 3.4 0 0 0 0-4.8z';
+const WAVE_FAR = 'M18.4 5.6a9 9 0 0 1 0 12.8l-1.2-1.2a7.3 7.3 0 0 0 0-10.4z';
+const SPEAKER_CROSS = 'M15.4 10.3l1.1-1.1 1.7 1.7 1.7-1.7 1.1 1.1-1.7 1.7 1.7 1.7-1.1 1.1-1.7-1.7-1.7 1.7-1.1-1.1 1.7-1.7z';
+
+// The speaker button (mute, pressed while silent: muted or at 0, where a
+// press brings the sound back) and the level slider. A
+// slider let go after a drag gives the arrows back to seeking; one reached
+// with Tab keeps them.
+function VolumeControl({ volume, onVolume }: { volume: VolumeSettings; onVolume(v: VolumeSettings): void }) {
+  const silent = isSilent(volume);
+  const icon = silent ? SPEAKER + SPEAKER_CROSS : volume.level < 50 ? SPEAKER + WAVE_NEAR : SPEAKER + WAVE_NEAR + WAVE_FAR;
+  const text = volumeText(volume);
+  return (
+    <div className={silent ? 'volume is-silent' : 'volume'}>
+      <button
+        type="button"
+        className="btn icon-btn volume-btn"
+        aria-label="Mute"
+        aria-pressed={silent}
+        aria-keyshortcuts={ariaKeys('mute')}
+        title={`${silent ? 'Unmute' : 'Mute'} the song (${keys('mute')}); a recording keeps it`}
+        onClick={() => onVolume(toggleMute(volume))}
+      >
+        <Icon d={icon} />
+      </button>
+      <input
+        type="range"
+        className="volume-range"
+        min={0}
+        max={100}
+        step={1}
+        value={volume.level}
+        aria-label="Volume"
+        aria-valuetext={text}
+        title={text}
+        onChange={(e) => onVolume(setLevel(volume, Number(e.currentTarget.value)))}
+        onPointerDown={(e) => {
+          const el = e.currentTarget;
+          window.addEventListener(
+            'pointerup',
+            () => {
+              if (document.activeElement === el) el.blur();
+            },
+            { once: true },
+          );
+        }}
+      />
     </div>
   );
 }
@@ -1438,6 +1496,7 @@ export interface PlayerChromeProps {
   wheelDevice(): WheelDevice | null;
   onScrubbing(active: boolean): void;
   onSpeed(speed: number): void;
+  onVolume(volume: VolumeSettings): void;
   onCamera(name: string | null): void; // null: Free
   onLook(look: Look): void;
   onScene(changes: Partial<SceneSettings>): void;
@@ -1670,6 +1729,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
 
           <div className="view-controls">
             <RateChips lights={p.lights?.view} screen={s.screenRate} />
+            <VolumeControl volume={s.volume} onVolume={p.onVolume} />
             <SpeedMenu speed={s.speed} open={p.panel === 'speed'} onOpen={(o) => p.onPanel(o ? 'speed' : 'none')} onChoose={p.onSpeed} />
             <LookToggle look={s.look} onLook={p.onLook} />
             <CameraMenu cameras={s.cameras} current={s.cameraName} free={p.freeCamera} open={p.panel === 'camera'} onOpen={(o) => p.onPanel(o ? 'camera' : 'none')} onChoose={p.onCamera} />

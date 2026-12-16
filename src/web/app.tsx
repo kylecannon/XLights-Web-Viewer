@@ -24,6 +24,7 @@ import { sharedAudioContext } from './audio.ts';
 import { Player } from './player.ts';
 import { loadScene, saveScene, SCENE_STORAGE_KEY } from './scene.ts';
 import { CONTROLS_STORAGE_KEY, loadControls, saveControls } from './controls.ts';
+import { loadVolume, saveVolume, VOLUME_STORAGE_KEY } from './volume.ts';
 import { browserStore, keepStored } from './stored.ts';
 import { LAYOUT_2D_NOTICE, loadDismissed, noticeDue, saveDismissed, showIds, withDismissed } from './layout-notice.ts';
 import { mountApp } from './ui/mount.tsx';
@@ -82,9 +83,10 @@ if (new URLSearchParams(location.search).get('debug') === 'input') {
   startInputLog(() => player.camera.current().zoom);
 }
 
-// The Scene panel's settings and its Controls last from visit to visit in this
-// browser, and a change in one tab reaches the others (the storage event), so
-// a tab never saves over another's newer settings with its stale copy.
+// The Scene panel's settings, its Controls and the volume last from visit to
+// visit in this browser, and a change in one tab reaches the others (the
+// storage event), so a tab never saves over another's newer settings with its
+// stale copy.
 const store = browserStore();
 const subscribe = (fn: () => void): (() => void) => player.subscribe(fn);
 keepStored({
@@ -103,6 +105,16 @@ keepStored({
   save: (c) => saveControls(store, c),
   read: () => player.getState().controls,
   apply: (c) => player.setControls(c),
+  subscribe,
+});
+// The player bar's volume and mute, the same way.
+keepStored({
+  key: VOLUME_STORAGE_KEY,
+  events: window,
+  load: () => loadVolume(store),
+  save: (v) => saveVolume(store, v),
+  read: () => player.getState().volume,
+  apply: (v) => player.setVolume(v),
   subscribe,
 });
 

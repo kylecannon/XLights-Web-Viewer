@@ -20,6 +20,8 @@ import { cleanScene, DEFAULT_SCENE, sameScene } from '../scene.ts';
 import type { SceneSettings } from '../scene.ts';
 import { cleanControls, DEFAULT_CONTROLS, sameControls } from '../controls.ts';
 import type { ControlSettings } from '../controls.ts';
+import { cleanVolume, DEFAULT_VOLUME, sameVolume } from '../volume.ts';
+import type { VolumeSettings } from '../volume.ts';
 import { recordingFileName, stopNotice } from '../recorder.ts';
 import type { StopReason } from '../recorder.ts';
 import { cleanSpeed } from '../speed.ts';
@@ -133,6 +135,7 @@ export class FakePlayer implements PlayerLike {
       stepMs: 0,
       playing: false,
       speed: 1,
+      volume: { ...DEFAULT_VOLUME },
       look: 'cinematic',
       scene: { ...DEFAULT_SCENE },
       controls: { ...DEFAULT_CONTROLS },
@@ -317,6 +320,13 @@ export class FakePlayer implements PlayerLike {
     this.base = this.liveTime();
     this.startedAt = performance.now();
     this.update({ speed });
+  }
+
+  setVolume(changes: Partial<VolumeSettings>): void {
+    this.calls.push(`setVolume ${JSON.stringify(changes)}`);
+    const volume = cleanVolume(changes, this.snapshot.volume);
+    if (sameVolume(volume, this.snapshot.volume)) return;
+    this.update({ volume });
   }
 
   // ------------------------------------------------------------ view

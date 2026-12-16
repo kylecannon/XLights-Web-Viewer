@@ -481,8 +481,10 @@ test('AudioClock plays a frame through the gain the song plays through, at 1x at
   await clock.playFrame(3, 25); // nothing loaded: silent
   assert.equal(ctx.sources.length, 0);
   await clock.load(new Blob([new Uint8Array(8)]));
-  // The clock's gain is the one feeding the song bus, which feeds the speakers.
-  const bus = ctx.gains.find((g) => g.outputs.includes(ctx.destination));
+  // The clock's gain is the one feeding the song bus, which feeds the speakers
+  // through the volume.
+  const volume = ctx.gains.find((g) => g.outputs.includes(ctx.destination));
+  const bus = ctx.gains.find((g) => volume && g.outputs.includes(volume));
   const songGain = ctx.gains.filter((g) => bus && g.outputs.includes(bus)).at(-1);
   assert.ok(songGain);
   // At 1x no element is made: the slice comes from the one decoded copy.

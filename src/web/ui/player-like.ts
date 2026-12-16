@@ -19,6 +19,7 @@ import type { TimingTrack } from '../../core/timing.ts';
 import type { FloodCount, LoadOptions, Look, ModelInfo, PlayerState, ShowInputs } from '../types.ts';
 import type { SceneSettings } from '../scene.ts';
 import type { ControlSettings } from '../controls.ts';
+import type { VolumeSettings } from '../volume.ts';
 import type { WheelDevice } from '../camera.ts';
 
 export interface PlayerLike {
@@ -40,6 +41,10 @@ export interface PlayerLike {
   // before any wheel or two-finger swipe over the scene.
   wheelDevice(): WheelDevice | null;
   setSpeed(rate: number): void;
+  // The song's volume at the speakers (volume.ts); a value that cannot be used
+  // keeps the current one, and state.volume follows at once. The stand-in is
+  // silent and only keeps the state.
+  setVolume(changes: Partial<VolumeSettings>): void;
   setCamera(name: string): void;
   setLook(look: Look): void;
   setScene(changes: Partial<SceneSettings>): void;

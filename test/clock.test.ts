@@ -1042,6 +1042,37 @@ test('holdOutputAwake: stops after the idle limit or when the page is hidden, an
   assert.equal(ctx.awake().length, 0);
 });
 
+test('holdOutputAwake: a hold playing counts as activity until it stops or lets go, so a muted song keeps the output awake', () => {
+  const p = new FakePresence();
+  const ctx = new FakeContext();
+  const a = holdOutputAwake(ctx as unknown as AudioContext, p);
+  const b = holdOutputAwake(ctx as unknown as AudioContext, p);
+  a.playing(true);
+  a.playing(true); // twice counts once
+  assert.equal(p.pending, 0, 'no idle timer while playing');
+  p.advance(3 * KEEP_AWAKE_IDLE_MS);
+  assert.equal(ctx.awake().length, 1);
+  // Stopping starts the limit from then.
+  a.playing(false);
+  a.playing(false);
+  p.advance(KEEP_AWAKE_IDLE_MS - 1);
+  assert.equal(ctx.awake().length, 1);
+  p.advance(1);
+  assert.equal(ctx.awake().length, 0);
+  // Playing again wakes it, with no input.
+  b.playing(true);
+  assert.equal(ctx.awake().length, 1);
+  // A playing hold let go stops counting, and the limit runs from then.
+  b.release();
+  assert.equal(p.pending, 1);
+  p.advance(KEEP_AWAKE_IDLE_MS);
+  assert.equal(ctx.awake().length, 0);
+  b.playing(true); // after release: nothing
+  assert.equal(ctx.awake().length, 0);
+  a.release();
+  assert.equal(p.listening + p.pending, 0);
+});
+
 test('holdOutputAwake: with no presence (outside Chromium) it holds nothing', () => {
   const ctx = new FakeContext();
   const hold = holdOutputAwake(ctx as unknown as AudioContext, null);
@@ -1111,11 +1142,18 @@ test('AudioClock: the idle limit runs from the last play, pause or frame step, a
   const clock = new AudioClock({ media: () => new FakeMedia() as unknown as HTMLAudioElement, now: () => ctx.perfMs, presence });
   await clock.load(new Blob([new Uint8Array(16)]));
   assert.equal(ctx.awake().length, 1);
-  // A hands-off play longer than the limit: the song sounds, the constant
-  // may stop, and the pause after starts it again with a full limit.
+  // A hands-off play longer than the limit: the song may be muted (volume.ts),
+  // so the constant runs throughout, with no timer, and the pause after
+  // starts the limit.
   clock.play();
   presence.advance(KEEP_AWAKE_IDLE_MS + 1000);
+  assert.equal(ctx.awake().length, 1);
+  assert.equal(presence.pending, 0);
+  // Hidden while playing: it stops as ever, and comes back when shown.
+  presence.setHidden(true);
   assert.equal(ctx.awake().length, 0);
+  presence.setHidden(false);
+  assert.equal(ctx.awake().length, 1);
   clock.pause();
   assert.equal(ctx.awake().length, 1);
   presence.advance(KEEP_AWAKE_IDLE_MS - 1);

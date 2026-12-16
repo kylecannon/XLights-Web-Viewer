@@ -867,6 +867,33 @@ html.xlwv-idle * {
   text-align: right;
 }
 
+/* Volume: the speaker button and its slider. Dimmed while silent (muted, or
+   the slider at 0). */
+.volume {
+  display: inline-flex;
+  align-items: center;
+}
+
+.volume .volume-btn {
+  width: 38px;
+  height: 38px;
+}
+
+.volume-range {
+  width: 84px;
+  margin: 0 6px 0 0;
+  accent-color: var(--filament);
+  cursor: pointer;
+}
+
+.volume.is-silent .volume-btn {
+  color: var(--muted);
+}
+
+.volume.is-silent .volume-range {
+  opacity: 0.5;
+}
+
 /* The speed chip: lit in the filament colour when not at 1x. */
 .speed-chip .chip-value {
   font-variant-numeric: tabular-nums;
@@ -1933,7 +1960,25 @@ html.xlwv-idle * {
   .record-btn {
     padding: 10px;
   }
+  /* Narrow enough that volume, speed and look share a row on a 390 px phone,
+     so the bar is no taller than before it had a volume. */
+  .volume .volume-btn {
+    width: 30px;
+  }
+  .volume-range {
+    width: 52px;
+    margin-right: 2px;
+  }
   .seqs-meta .seqs-folder {
+    display: none;
+  }
+}
+
+/* Narrower phones (375 and 360 px): the speaker button alone, which still
+   mutes; the phone's own volume keys set the level. With the slider the look
+   toggle would wrap to a row of its own. */
+@media (max-width: 384px) {
+  .volume-range {
     display: none;
   }
 }

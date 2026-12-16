@@ -686,7 +686,7 @@ The bar has
 back to the start, previous/next section (only when the sequence has
 sections), one frame back and forward either side of play/pause, the time
 (while paused to the millisecond, with "frame N of M"), the timeline (sections as labelled bands,
-beat ticks; click or drag to seek), the speed menu, the look toggle (Cinematic,
+beat ticks; click or drag to seek), the volume, the speed menu, the look toggle (Cinematic,
 or xLights for what xLights' 3D preview draws), the camera menu, the Models drawer (pick a
 model to fly to it), the Scene drawer, the Status drawer (skipped models,
 models whose channels the sequence does not store, notes), for a folder,
@@ -730,6 +730,26 @@ page (a media key, the system's Now Playing, headphones taken out) pauses the
 lights with the song at speeds other than 1x; a play from outside is refused
 at any speed. Previous/next section and the 5 s arrow seeks start from the
 clock's time at the key press.
+
+Volume: a speaker button and a slider beside the speed chip, and M. The
+button (and M) mutes and unmutes; unmuting with the slider at 0 sets it to
+50%. The slider goes from 0 to 100% and the song's gain is the level squared
+(50% is -12 dB, 10% is -40 dB); moving it unmutes. Changes glide over about
+20 ms, so they do not click. The level and mute are kept in this browser
+(`xlwv.volume.v1`) and shared by open tabs. The gain sits between the song bus
+and the speakers (`src/web/audio.ts` `setSongVolume`), so it changes the song
+and the frame steps at every speed and nothing else: a recording taps the bus
+before it and keeps the song at full level, and the clock's time and its
+output-lag correction do not move. On a phone under 385 px wide only the
+button shows; the phone's own keys set the level. Up and Down are not volume
+keys: the sequence list, the menus, the Models drawer and a focused slider
+use them. After a mouse drag the slider lets go of focus, so the arrows seek
+again; reached with Tab it keeps them.
+
+The output is kept awake (a -120 dBFS constant straight to the speakers, not
+through the volume) while the page is in use and while a song plays, so a
+muted song does not let Chromium park the output, and unmuting is heard at
+once.
 
 Memory: a session that stays at 1x holds the song once, as the decoded float
 buffer (about 23 MB per minute of stereo song at 48 kHz). The WAV for the

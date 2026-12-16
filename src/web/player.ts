@@ -48,7 +48,7 @@ import { CameraFlight, flatSpot, frameBox, frameFlat, glideMinDistance, routeDou
 import type { FlatViewport } from './flyto.ts';
 import { decompressEmbedded, zstdBlockDecoder } from './zstd.ts';
 import type { Clock, Motion, SongTap } from './audio.ts';
-import { AudioClock, openSongTap, TailClock, TimerClock } from './audio.ts';
+import { AudioClock, openSongTap, setSongVolume, TailClock, TimerClock } from './audio.ts';
 import { FrameCache } from './frames.ts';
 import { browserRecordUnavailable, CanvasRecording, stopNotice } from './recorder.ts';
 import type { StopReason } from './recorder.ts';
@@ -62,6 +62,8 @@ import { cleanScene, DEFAULT_SCENE, sameScene } from './scene.ts';
 import type { SceneSettings } from './scene.ts';
 import { applyControls, DEFAULT_CONTROLS } from './controls.ts';
 import type { ControlSettings } from './controls.ts';
+import { cleanVolume, DEFAULT_VOLUME, sameVolume, volumeGain } from './volume.ts';
+import type { VolumeSettings } from './volume.ts';
 import { outputSummary } from '../core/controller-output.ts';
 import { aimGuide, drawAimGuide, drawOutline, MAX_SEGMENTS, outlineSegments, SEGMENT_FLOATS } from './outline.ts';
 import type { OutlineCounts } from './outline.ts';
@@ -348,6 +350,7 @@ export class Player {
       stepMs: 0,
       playing: false,
       speed: 1,
+      volume: { ...DEFAULT_VOLUME },
       look: DEFAULT_LOOK,
       scene: { ...DEFAULT_SCENE },
       controls: { ...DEFAULT_CONTROLS },
@@ -852,6 +855,17 @@ export class Player {
     }
     this.update({ speed });
     this.playbackChanged();
+  }
+
+  // The song's volume at the speakers (volume.ts), for the song and frame
+  // steps at every speed; a recording keeps the song at full level and the
+  // clock is not touched. A value that cannot be used keeps the current one.
+  // Holds for the life of the player, across loads.
+  setVolume(changes: Partial<VolumeSettings>): void {
+    const volume = cleanVolume(changes, this.snapshot.volume);
+    if (sameVolume(volume, this.snapshot.volume)) return;
+    setSongVolume(volumeGain(volume));
+    this.update({ volume });
   }
 
   // ---------------------------------------------------------------- recording

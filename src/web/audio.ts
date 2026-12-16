@@ -63,10 +63,13 @@
 // pause is heard at once.
 //
 // Every AudioClock's gain feeds one song bus (songBus), and the bus feeds the
-// speakers. A recording taps the bus (openSongTap), not a clock's own nodes, so
-// the tap outlives the sources a pause or seek replaces and the gain a new
-// clock brings. The tap's delay follows the output lag the clock takes off; the
-// lag is real seconds at any speed.
+// speakers through the volume (songVolume, set by setSongVolume from the
+// player bar's volume, volume.ts). A recording taps the bus (openSongTap), not
+// a clock's own nodes, so the tap outlives the sources a pause or seek
+// replaces and the gain a new clock brings, and records the song at full level
+// whatever the volume. The tap's delay follows the output lag the clock takes
+// off; the lag is real seconds at any speed. The volume is a gain and nothing
+// more: no latency, so the clock's sync does not change with it.
 //
 // A frame step plays one sequence frame of the song (AudioClock.playFrame,
 // frame-sound.ts), copied out of the decoded buffer, into the same gain node,
@@ -124,15 +127,61 @@ export function sharedAudioContext(): AudioContext {
 }
 
 let sharedBus: GainNode | null = null;
+let sharedVolume: GainNode | null = null;
+// The volume's gain (volume.ts volumeGain), kept here so a bus made later
+// starts at it.
+let songGain = 1;
 
-// The node every song plays into, connected to the speakers; one per context.
-// Exported for the sync check (dev/sync.ts), which listens to it.
+// How long a volume change takes: setTargetAtTime with a third of this as its
+// time constant is 95% of the way there at VOLUME_RAMP_S, with no step to click.
+export const VOLUME_RAMP_S = 0.02;
+// When the gain is set to its target exactly, so mute ends in true silence
+// rather than an exponential tail.
+const VOLUME_SETTLE_S = 0.15;
+
+// The node every song plays into, connected to the speakers through the
+// volume (songVolume); one per context. A recording's tap (openSongTap) and
+// the sync check (dev/sync.ts) listen to the bus, before the volume, so they
+// hear the song at full level whatever the volume is.
 export function songBus(ctx: AudioContext): GainNode {
   if (!sharedBus || sharedBus.context !== ctx) {
     sharedBus = ctx.createGain();
-    sharedBus.connect(ctx.destination);
+    sharedVolume = ctx.createGain();
+    sharedVolume.gain.value = songGain;
+    sharedBus.connect(sharedVolume);
+    sharedVolume.connect(ctx.destination);
   }
   return sharedBus;
+}
+
+// The volume node between the song bus and the speakers. Exported for tests
+// and browser checks.
+export function songVolume(ctx: AudioContext): GainNode {
+  songBus(ctx);
+  return sharedVolume as GainNode;
+}
+
+// Sets the song's gain at the speakers (volume.ts volumeGain): song and frame
+// steps at every speed. Makes no AudioContext: before there is one the gain
+// waits for the bus. On a running context it glides over VOLUME_RAMP_S; on one
+// not running it is set at once, so a ramp scheduled there cannot play out on
+// the next Play as a blip at the old level.
+export function setSongVolume(gain: number): void {
+  const g = Number.isFinite(gain) ? Math.min(1, Math.max(0, gain)) : 1;
+  songGain = g;
+  const node = sharedVolume;
+  if (!node || node.context.state === 'closed') return;
+  const param = node.gain;
+  const ctx = node.context;
+  if (ctx.state !== 'running') {
+    param.cancelScheduledValues(0);
+    param.value = g;
+    return;
+  }
+  const now = ctx.currentTime;
+  param.cancelScheduledValues(now);
+  param.setTargetAtTime(g, now, VOLUME_RAMP_S / 3);
+  param.setValueAtTime(g, now + VOLUME_SETTLE_S);
 }
 
 // The output is kept awake while a song is loaded and the person is at the
@@ -156,9 +205,13 @@ export function songBus(ctx: AudioContext): GainNode {
 // that stops the Mac idle-sleeping, and earbuds on the output stay in use. So
 // the constant runs only while the page is shown and the person has used it
 // (pointer, key, wheel, focus, play, pause, a frame step) within
-// KEEP_AWAKE_IDLE_MS. Past that, or once the page is hidden, it stops, and 30 s
-// later Chromium stops the device as it did before. The next input on the page
-// starts it again; a Play that soon after finds a cold device again.
+// KEEP_AWAKE_IDLE_MS, or while a song plays (AwakeHold.playing). Past that, or
+// once the page is hidden, it stops, and 30 s later Chromium stops the device
+// as it did before. The next input on the page starts it again; a Play that
+// soon after finds a cold device again. A song playing kept the device awake
+// by itself until the volume could be 0 (volume.ts): muted or at 0 it plays
+// silence, so playing counts as activity, and unmuting after a long hands-off
+// stretch finds the device still running.
 //
 // Only in Chromium, the browser with the stand-in sink (browserPresence). In
 // WebKit any non-zero output marks the page as playing audio.
@@ -203,10 +256,12 @@ export function browserPresence(): Presence | null {
   };
 }
 
-// A hold on the output: touch() counts as the person's activity; release()
-// lets go (more calls do nothing).
+// A hold on the output: touch() counts as the person's activity; playing(true)
+// counts as activity until playing(false), from which the idle limit runs;
+// release() lets go (more calls do nothing).
 export interface AwakeHold {
   touch(): void;
+  playing(on: boolean): void;
   release(): void;
 }
 
@@ -214,6 +269,7 @@ interface Awake {
   ctx: BaseAudioContext;
   presence: Presence;
   holders: number;
+  playing: number; // holds playing now
   node: ConstantSourceNode | null; // the constant, while it runs
   lastActive: number; // presence.now() at the last activity
   timer: unknown; // when the idle limit runs out, while the node runs
@@ -228,7 +284,8 @@ function settleAwake(a: Awake): void {
   if (a.timer !== undefined) p.clearTimer(a.timer);
   a.timer = undefined;
   const left = a.lastActive + KEEP_AWAKE_IDLE_MS - p.now();
-  if (a.holders > 0 && !p.hidden() && left > 0) {
+  const playing = a.playing > 0;
+  if (a.holders > 0 && !p.hidden() && (playing || left > 0)) {
     if (!a.node) {
       const node = a.ctx.createConstantSource();
       node.offset.value = KEEP_AWAKE_LEVEL;
@@ -236,6 +293,9 @@ function settleAwake(a: Awake): void {
       node.start();
       a.node = node;
     }
+    // While a song plays there is no limit to time; the last playing(false)
+    // settles again.
+    if (playing) return;
     a.timer = p.setTimer(() => {
       a.timer = undefined;
       settleAwake(a);
@@ -256,7 +316,7 @@ function wakeAwake(a: Awake): void {
   if (!a.node) settleAwake(a);
 }
 
-const NO_HOLD: AwakeHold = { touch(): void {}, release(): void {} };
+const NO_HOLD: AwakeHold = { touch(): void {}, playing(): void {}, release(): void {} };
 
 // Holds the output awake on ctx (above) until released. One constant and one
 // set of listeners per context, made by its first holder, whose presence the
@@ -270,6 +330,7 @@ export function holdOutputAwake(ctx: BaseAudioContext, presence: Presence | null
       ctx,
       presence,
       holders: 0,
+      playing: 0,
       node: null,
       lastActive: presence.now(),
       timer: undefined,
@@ -286,14 +347,29 @@ export function holdOutputAwake(ctx: BaseAudioContext, presence: Presence | null
   mine.holders++;
   wakeAwake(mine);
   let open = true;
+  let playing = false;
   return {
     touch(): void {
       if (open) wakeAwake(mine);
     },
+    playing(on: boolean): void {
+      if (!open || on === playing) return;
+      playing = on;
+      mine.playing += on ? 1 : -1;
+      mine.lastActive = presence.now();
+      settleAwake(mine);
+    },
     release(): void {
       if (!open) return;
       open = false;
-      if (--mine.holders > 0) return;
+      if (playing) {
+        playing = false;
+        mine.playing--;
+      }
+      if (--mine.holders > 0) {
+        settleAwake(mine);
+        return;
+      }
       settleAwake(mine);
       mine.unlisten();
       awakeOn.delete(ctx);
@@ -727,6 +803,7 @@ export class AudioClock implements Clock {
   async load(file: Blob): Promise<void> {
     this.release();
     this.isPlaying = false;
+    this.awake?.playing(false);
     this.waiting = false;
     this.endedAt = Number.NaN;
     this.offset = 0;
@@ -835,6 +912,7 @@ export class AudioClock implements Clock {
     if (this.offset >= this.length) this.offset = 0;
     this.frameSound?.stop();
     this.isPlaying = true;
+    this.awake?.playing(true);
     this.endedAt = Number.NaN;
     if (this.speed !== 1) this.prepareElement();
     const el = this.el;
@@ -1086,6 +1164,7 @@ export class AudioClock implements Clock {
     // hands-off leaves the output awake after it.
     if (this.isPlaying) this.awake?.touch();
     this.isPlaying = false;
+    this.awake?.playing(false);
     this.endedAt = Number.NaN;
     this.quietElement();
     this.stopBuffer();

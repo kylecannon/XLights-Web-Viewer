@@ -5,6 +5,7 @@ import type { FseqFile } from '../core/fseq.ts';
 import type { SceneSettings } from './scene.ts';
 import type { ControlSettings } from './controls.ts';
 import type { ScreenRate } from './frame-rate.ts';
+import type { VolumeSettings } from './volume.ts';
 
 // Returns the file at a path relative to the show folder root ('/' separators),
 // or undefined when there is none. A resolver should fall back to a
@@ -76,6 +77,9 @@ export interface PlayerState {
   stepMs: number;
   playing: boolean;
   speed: number; // song seconds per real second (speed.ts SPEEDS); kept across loads
+  // What the speakers get of the song (volume.ts); a recording keeps it at
+  // full level. Kept across loads; a new object only when it changes.
+  volume: VolumeSettings;
   look: Look;
   scene: SceneSettings; // the cinematic look's settings (the Scene panel)
   controls: ControlSettings; // the camera's gesture speeds (the Scene panel's Controls), both looks

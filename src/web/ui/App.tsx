@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Look, ModelInfo } from '../types.ts';
 import type { Lamp } from '../prop-settings.ts';
 import { stepSpeed } from '../speed.ts';
+import { toggleMute } from '../volume.ts';
 import { useIdle, usePlayerState, useShowData } from './hooks.ts';
 import { OpenScreen } from './OpenScreen.tsx';
 import { PlayerChrome } from './PlayerChrome.tsx';
@@ -323,6 +324,9 @@ export function App(deps: AppDeps) {
       case 'faster':
         player.setSpeed(stepSpeed(s.speed, sc.id === 'faster' ? 1 : -1));
         return;
+      case 'mute':
+        player.setVolume(toggleMute(s.volume));
+        return;
       case 'camera':
         cycleCamera();
         return;
@@ -512,6 +516,7 @@ export function App(deps: AppDeps) {
           wheelDevice={() => player.wheelDevice()}
           onScrubbing={setScrubbing}
           onSpeed={(speed) => player.setSpeed(speed)}
+          onVolume={(volume) => player.setVolume(volume)}
           onCamera={chooseCamera}
           onLook={setLook}
           onScene={(changes) => player.setScene(changes)}
