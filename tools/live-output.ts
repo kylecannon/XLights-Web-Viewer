@@ -222,6 +222,9 @@ export class LiveOutput {
   private seqInfo: LiveStatus['sequence'];
   private openFile: string | null = null;
   private fpp: FppCheck[] | undefined;
+  // Counts the times each FPP was asked (a start or a check): an answer that
+  // comes back after a newer one was asked for is not what the FPP does now.
+  private fppAsked = 0;
   private needsConfirm = false;
   private stopped: { page: string; text: string } | null = null;
   private stats: LiveStats | undefined;
@@ -295,6 +298,15 @@ export class LiveOutput {
       this.stopped = null;
     }
     return st;
+  }
+
+  // Asks each FPP in the networks file what it is doing. The answer becomes
+  // the FPP's state (fpp in every status) unless a newer one was asked for.
+  private async askPlayers(): Promise<FppCheck[]> {
+    const asked = ++this.fppAsked;
+    const fpp = await checkPlayers(this.plan.players, this.fppUrl, this.override !== undefined);
+    if (asked === this.fppAsked) this.fpp = fpp;
+    return fpp;
   }
 
   private ensureEngine(): EngineHandle {
@@ -439,10 +451,12 @@ export class LiveOutput {
         await this.start(m.page, m.force, client);
         return;
       case 'check': {
-        // The page's confirmation shows what each FPP is doing; nothing starts.
-        const fpp = await checkPlayers(this.plan.players, this.fppUrl, this.override !== undefined);
-        this.fpp = fpp;
-        client.send(LIVE_STATUS_EVENT, { ...this.status(m.page), check: m.id });
+        // The page's confirmation shows what each FPP is doing; nothing
+        // starts. It opened again, so a start held earlier is not waiting.
+        this.needsConfirm = false;
+        const fpp = await this.askPlayers();
+        // Its own answer, whatever came back first; never a start's question.
+        client.send(LIVE_STATUS_EVENT, { ...this.status(m.page), fpp, check: m.id, needsConfirm: undefined });
         return;
       }
       case 'stop':
@@ -503,13 +517,12 @@ export class LiveOutput {
     this.starting = starting;
     try {
       if (!force) {
-        const fpp = await checkPlayers(this.plan.players, this.fppUrl, this.override !== undefined);
+        const fpp = await this.askPlayers();
         // Switched off or gone while the FPP was asked: nothing starts.
         if (starting.cancelled) return;
-        this.fpp = fpp;
-        if (this.fpp.some((f) => f.state === 'playing')) {
+        if (fpp.some((f) => f.state === 'playing')) {
           this.needsConfirm = true;
-          client.send(LIVE_STATUS_EVENT, this.status(page));
+          client.send(LIVE_STATUS_EVENT, { ...this.status(page), fpp });
           return;
         }
       }

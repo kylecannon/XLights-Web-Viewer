@@ -186,6 +186,65 @@ test('an FPP the confirmation showed playing: confirming goes on with force; una
   assert.deepEqual(early.t.sent.at(-1), { kind: 'start', page: 'page1', force: true });
 });
 
+test("a check's answer never holds or settles a start: only the start's own answer does", () => {
+  const { t, link } = setup();
+  t.status({ targets: [TREE] });
+  // Confirmed before the check answered; the server holds the start.
+  link.requestOn();
+  link.confirmOn();
+  t.status({ targets: [TREE], needsConfirm: true, fpp: [FPP_PLAYING] });
+  assert.equal(link.view.needsConfirm, true);
+  // The switch again instead of the prompt; confirmed while still asking.
+  link.requestOn();
+  link.confirmOn();
+  assert.equal(link.view.pending, true);
+  assert.deepEqual(t.sent.at(-1), { kind: 'start', page: 'page1', force: false });
+  // The check's answer comes first, still carrying the held start's flag.
+  t.status({ targets: [TREE], needsConfirm: true, fpp: [FPP_IDLE], check: 2 });
+  assert.equal(link.view.pending, true);
+  assert.equal(link.view.needsConfirm, false);
+  // The start's answer: on, and no Send anyway beside the red frame.
+  t.status({ targets: [TREE], owner: 'page1', sending: true });
+  assert.equal(showsSending(link.view), true);
+  assert.equal(link.view.needsConfirm, false);
+});
+
+test("a cancelled check's late answer does not replace the open confirmation's", () => {
+  const { t, link } = setup();
+  t.status({ targets: [TREE] });
+  link.requestOn(); // check 1: its FPP is slow
+  link.cancelOn();
+  link.requestOn(); // check 2
+  t.status({ targets: [TREE], fpp: [FPP_PLAYING], check: 2 });
+  assert.equal(link.view.confirmCheck, 'answered');
+  const unreachable = { controller: 'Show Player', ip: '192.0.2.20', state: 'unreachable' as const, detail: 'no answer in time' };
+  t.status({ targets: [TREE], fpp: [unreachable], check: 1 });
+  assert.deepEqual(link.view.fpp, [FPP_PLAYING]);
+  link.confirmOn();
+  assert.deepEqual(t.sent.at(-1), { kind: 'start', page: 'page1', force: true });
+});
+
+test('a status already on its way when Stop was pressed does not bring the red frame back', () => {
+  const { t, link } = setup();
+  switchOn(link, t);
+  t.status({ targets: [TREE], owner: 'page1', sending: true });
+  assert.equal(showsSending(link.view), true);
+  link.switchOff();
+  const n = t.sent.length;
+  // A ping the server sent just before it read the stop.
+  t.status({ targets: [TREE], owner: 'page1', sending: true });
+  assert.equal(showsSending(link.view), false);
+  assert.equal(link.view.otherPage, false);
+  assert.equal(t.sent.length, n, 'no sample answers it');
+  // The stop's answer, then on again: the frame comes back with the new start.
+  t.status({ targets: [TREE] });
+  link.requestOn();
+  link.confirmOn();
+  t.status({ targets: [TREE], owner: 'page1', sending: true });
+  assert.equal(showsSending(link.view), true);
+  assert.equal(t.sent.at(-1)?.kind, 'sample');
+});
+
 test('the red frame: only while this page sends, and gone the moment anything ends it', () => {
   const { t, link } = setup();
   const on = (): void => {

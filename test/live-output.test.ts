@@ -275,6 +275,41 @@ test('a check (the confirmation opening): each FPP is asked, the page is told wi
   }
 });
 
+test("a check clears a held start's question, and an older check that answers late is not the FPP's state", async () => {
+  const dir = showFolder();
+  const live = new LiveOutput({ showDir: dir, ddpTarget: '127.0.0.1:14999', fppUrl }, () => new FakeEngine());
+  const a = new FakeClient();
+  try {
+    // A start held over a playing FPP, then the confirmation opened again.
+    fppMode = 'playing';
+    await live.message({ kind: 'start', page: 'a', force: false }, a, 0);
+    assert.equal(a.last.needsConfirm, true);
+    fppMode = 'idle';
+    await live.message({ kind: 'check', page: 'a', id: 2 }, a, 0);
+    assert.equal(a.last.needsConfirm, undefined);
+    await live.message({ kind: 'hello', page: 'a' }, a, 0);
+    assert.equal(a.last.needsConfirm, undefined);
+    // Check 3's FPP never answers; check 4's does, first.
+    fppMode = 'slow';
+    const late = live.message({ kind: 'check', page: 'a', id: 3 }, a, 0);
+    await new Promise((r) => setTimeout(r, 50));
+    fppMode = 'playing';
+    await live.message({ kind: 'check', page: 'a', id: 4 }, a, 0);
+    assert.equal(a.last.fpp?.[0].state, 'playing');
+    await late;
+    // Check 3's own answer says what it found, under its id...
+    assert.equal(a.last.check, 3);
+    assert.equal(a.last.fpp?.[0].state, 'unreachable');
+    // ...but the FPP's state stays the newer answer.
+    await live.message({ kind: 'hello', page: 'a' }, a, 0);
+    assert.equal(a.last.fpp?.[0].state, 'playing');
+  } finally {
+    fppMode = 'idle';
+    await live.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('switched off or gone while the FPP is asked: nothing starts', async () => {
   const dir = showFolder();
   const engine = new FakeEngine();

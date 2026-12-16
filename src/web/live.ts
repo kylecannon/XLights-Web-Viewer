@@ -138,6 +138,10 @@ export class LiveLink {
   private newSequenceTimer: ReturnType<typeof setTimeout> | null = null;
   // The confirmation's FPP check; a status answering an older one is not it.
   private checkId = 0;
+  // Switched off, and the server has not answered the stop yet: a status it
+  // sent before it read the stop (a ping) still names this page the owner,
+  // and is not this page sending again.
+  private stopping = false;
   view: LiveView;
 
   constructor(transport: LiveTransport, player: LivePlayback, store: SettingsStore | undefined, now: () => number = () => performance.now(), page = pageId()) {
@@ -263,6 +267,7 @@ export class LiveLink {
     this.stopDense();
     this.clearPending();
     this.latch.clear();
+    this.stopping = true;
     this.set({ pending: false, needsConfirm: false, confirming: false, confirmCheck: undefined, on: false, behind: undefined, stats: undefined });
     this.transport.send({ kind: 'stop', page: this.page, reason: 'switch' });
   }
@@ -326,7 +331,14 @@ export class LiveLink {
   }
 
   private status(s: LiveStatus): void {
-    const mine = s.owner === this.page;
+    // The stop's answer (the websocket keeps order) ends the wait.
+    if (s.owner !== this.page) this.stopping = false;
+    const mine = s.owner === this.page && !this.stopping;
+    const other = s.owner !== null && s.owner !== this.page;
+    // The answer to a check is about the FPP alone: never a start's answer.
+    // One answering an older check (cancelled, and slow) is not news.
+    const isCheck = s.check !== undefined;
+    const staleCheck = isCheck && s.check !== this.checkId;
     const wasOn = this.view.on;
     // A status while this page sends is also the server asking for a sample.
     // Just switched on: a new epoch, so the lights start where the page is.
@@ -340,12 +352,13 @@ export class LiveLink {
       targets: s.targets,
       notSent: s.notSent,
       override: s.override,
-      otherPage: s.owner !== null && !mine,
-      fpp: s.fpp ?? this.view.fpp,
+      otherPage: other,
+      fpp: staleCheck ? this.view.fpp : (s.fpp ?? this.view.fpp),
       on: mine,
     };
     if (mine) {
       changes.pending = false;
+      changes.needsConfirm = false;
       changes.stats = s.stats;
       changes.sequenceProblem = s.sequence?.problem;
       const w = s.stats?.window;
@@ -359,12 +372,12 @@ export class LiveLink {
       changes.stats = undefined;
       changes.behind = undefined;
       this.latch.clear();
-      if (this.view.pending) {
+      if (this.view.pending && !isCheck) {
         if (s.needsConfirm) {
           // An FPP is playing: the drawer asks whether to go on.
           changes.pending = false;
           changes.needsConfirm = true;
-        } else if (!s.available || s.owner !== null) {
+        } else if (!s.available || other) {
           // Refused: nothing to send to, or another tab sends.
           changes.pending = false;
         }
@@ -373,7 +386,7 @@ export class LiveLink {
       if (this.view.confirming) {
         // Nothing to send to now, or another tab took the lights: the
         // confirmation closes, and the drawer says why.
-        if (!s.available || s.owner !== null) {
+        if (!s.available || other) {
           changes.confirming = false;
           changes.confirmCheck = undefined;
         } else if (s.check === this.checkId) {
@@ -393,6 +406,7 @@ export class LiveLink {
     this.stopDense();
     this.clearPending();
     this.latch.clear();
+    this.stopping = false;
     this.set({
       available: false,
       reason: 'The connection to the dev server was lost. The page reloads when it is back.',
