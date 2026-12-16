@@ -1,6 +1,6 @@
 // First step of `pnpm build:pages`, the build to deploy (README "Deploying to
 // Cloudflare Pages"). Refuses what would make dist/ differ from the committed
-// source it ships (xlights-web-viewer-source.tar.gz is `git archive HEAD`):
+// source it ships (xlights-web-viewer-source.tgz is `git archive HEAD`):
 // uncommitted or untracked files, and the build switches that are for local
 // use only. On Cloudflare's own build (CF_PAGES=1) the checkout is a fresh
 // clone, so changes there are listed but not refused.

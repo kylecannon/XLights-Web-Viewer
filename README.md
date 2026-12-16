@@ -125,7 +125,7 @@ and builds:
 | `404.html` | Pages' answer, with status 404, for any path that is not a file (from `src/web/public/`) |
 | `LICENSE.txt` | this project's GPL-3.0, copied from `LICENSE` by the build |
 | `THIRD-PARTY-LICENSES.txt` | each bundled package's licence, written by the build from `node_modules` (`build.license`), then the project's copyright and the notices of the code ported from xLights, GLM, pugixml and tinyobjloader (`licenses/ported-code.md`) |
-| `xlights-web-viewer-source.tar.gz` | the complete source: `git archive HEAD`, about 0.7 MB |
+| `xlights-web-viewer-source.tgz` | the complete source: `git archive HEAD` as a gzipped tar, about 0.7 MB (`.tgz`, because a server may send a `*.gz` file as `Content-Encoding: gzip` and the browser then saves the unpacked tar) |
 
 The build targets Chrome and Edge 111, Firefox 114, Safari and iOS 16.4
 (Vite's `baseline-widely-available`, stated in `vite.config.ts`). It writes no
@@ -236,7 +236,7 @@ same files.
 
 GPL-3.0 section 6 asks that everyone who gets the page can get its complete
 source. The site offers it itself, from the same place (section 6(d)): the
-build writes `git archive HEAD` as `xlights-web-viewer-source.tar.gz` beside
+build writes `git archive HEAD` as `xlights-web-viewer-source.tgz` beside
 the page, and the page's "Source code" link downloads it. So every deployment,
 previews included, carries the source of the commit it was built from,
 whether or not the repository is public, and deploying publishes that

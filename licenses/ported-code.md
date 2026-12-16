@@ -8,7 +8,7 @@ the terms of the GNU General Public License as published by the Free Software
 Foundation, version 3 (LICENSE.txt). It is distributed WITHOUT ANY WARRANTY;
 without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
 PARTICULAR PURPOSE. See the GNU General Public License for more details. Its
-complete source is xlights-web-viewer-source.tar.gz, beside this file.
+complete source is xlights-web-viewer-source.tgz, beside this file.
 
 Parts of it are translated by hand from the projects below. Each part keeps
 its authors' copyright and licence, given here in full.

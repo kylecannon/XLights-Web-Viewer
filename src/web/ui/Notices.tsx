@@ -9,7 +9,7 @@
 export const COPYRIGHT = '© 2026 the xLights Web Viewer authors';
 export const LICENSE_HREF = './LICENSE.txt';
 export const THIRD_PARTY_HREF = './THIRD-PARTY-LICENSES.txt';
-export const SOURCE_HREF = './xlights-web-viewer-source.tar.gz';
+export const SOURCE_HREF = './xlights-web-viewer-source.tgz';
 
 export function Notices({ className }: { className?: string }) {
   const out = { target: '_blank', rel: 'noopener noreferrer' } as const;

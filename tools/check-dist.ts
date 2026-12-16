@@ -12,7 +12,9 @@ import { headersFor, parseHeaders } from './pages-headers.ts';
 // The files beside index.html that the page links (src/web/ui/Notices.tsx).
 export const LICENSE_FILE = 'LICENSE.txt';
 export const THIRD_PARTY_FILE = 'THIRD-PARTY-LICENSES.txt';
-export const SOURCE_FILE = 'xlights-web-viewer-source.tar.gz';
+// .tgz, not .tar.gz: a server may send a *.gz file as Content-Encoding: gzip
+// (Vite's preview does), and the browser then saves the unpacked tar.
+export const SOURCE_FILE = 'xlights-web-viewer-source.tgz';
 // The folder the source archive unpacks into.
 export const SOURCE_PREFIX = 'xlights-web-viewer/';
 // Appended to THIRD_PARTY_FILE: the project's copyright and the code ported

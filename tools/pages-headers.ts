@@ -130,6 +130,8 @@ export function pagesPreview(showDir: string | undefined): Plugin {
         const headers = headersFor(parseHeaders(fs.readFileSync(file, 'utf8')), url.pathname, req.headers.host ?? '');
         const csp = headers.get('content-security-policy');
         if (showDir && csp !== undefined) headers.set('content-security-policy', `${csp}; connect-src 'self'`);
+        // Pages' own default where _headers sets none.
+        if (!headers.has('cache-control')) headers.set('cache-control', 'public, max-age=0, must-revalidate');
         for (const [k, v] of headers) res.setHeader(k, v);
         // These win over what Vite's static server sets later (its
         // Cache-Control: no-cache), as Pages' own rules give way to _headers.
