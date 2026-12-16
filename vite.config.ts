@@ -7,7 +7,8 @@
 // Cloudflare"): minified for build.target, no source maps unless
 // XLWV_SOURCEMAP=1, src/web/public copied as is (_headers, 404.html), the
 // licence files written from LICENSE, node_modules and licenses/. It ships no
-// source (README "Private until release"). It then checks what it wrote
+// source (README "Private until release"), the shaders' comments included
+// (tools/shader-comments.ts). It then checks what it wrote
 // (tools/check-dist.ts) and fails on any problem, a file that ships source
 // included.
 import fs from 'node:fs';
@@ -19,6 +20,7 @@ import { showRoute } from './tools/show-route.ts';
 import { liveOutput } from './tools/live-output.ts';
 import { isolationHeaders, pagesPreview } from './tools/pages-headers.ts';
 import { checkDist, LICENSE_FILE, PORTED_NOTICES, THIRD_PARTY_FILE } from './tools/check-dist.ts';
+import { stripShaderComments } from './tools/shader-comments.ts';
 
 const projectRoot = import.meta.dirname;
 const webRoot = path.join(projectRoot, 'src/web');
@@ -38,6 +40,24 @@ function pages(withDev: boolean): Record<string, string> {
     if (name.endsWith('.html')) input[`dev/${name.slice(0, -5)}`] = path.join(devDir, name);
   }
   return input;
+}
+
+// The shaders' comments out of the project's modules (tools/shader-comments.ts),
+// on the dev server and in the build alike. A plugin of the normal order sees
+// the modules after Vite has compiled their TypeScript.
+function shaderComments(): Plugin {
+  const src = path.join(projectRoot, 'src') + path.sep;
+  return {
+    name: 'xlwv-shader-comments',
+    transform(code, id) {
+      const file = id.split('?')[0];
+      if (!file.startsWith(src) || !/\.tsx?$/.test(file)) return null;
+      const out = stripShaderComments(code, path.relative(projectRoot, file));
+      // Every line keeps its place and its code's columns, so the map before
+      // this step still holds.
+      return out === code ? null : { code: out, map: null };
+    },
+  };
 }
 
 // The project's own licence (GPL-3.0), from the LICENSE at the repo root.
@@ -78,6 +98,7 @@ export default defineConfig(({ command }) => ({
   define: { __XLWV_PREVIEW_SHOW__: JSON.stringify(previewShow) },
   plugins: [
     react(),
+    shaderComments(),
     projectLicense(),
     finishDist(),
     showRoute(process.env.XLWV_SHOW),

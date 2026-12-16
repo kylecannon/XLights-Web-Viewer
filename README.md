@@ -146,9 +146,17 @@ names as ported is wrong or missing; with `XLWV_SHOW` set, also if a name from
 that show folder is in it. It also fails on anything that ships source: an
 archive (`.tgz`, `.tar`, `.gz`, `.zip` and the like, or a file starting with
 an archive's bytes), a source map or a `sourceMappingURL`, a `.ts` or `.tsx`
-file, a link from the page to an archive, or a file naming a path that exists
-under `src/` or `tools/` (a module id, a map's `sources`, or prose). `test/dist.test.ts` runs each check as
-a test and shows that they catch a bad build.
+file, a link from the page to an archive, a file naming a file or folder that
+exists under `src/` or `tools/` (as `src/web/app.tsx`, from Vite's root as
+`/ui/Notices.tsx`, from the importing file as `../core/fseq.ts`, or by name
+alone as `shadow.ts`), a `//` comment of 24 characters or more from the
+TypeScript under `src/` or `tools/` (an inlined file carries them), or a
+comment line in a script. Minifying keeps the shaders' text whole, so their
+`//` comments are taken out as each module is compiled
+(`tools/shader-comments.ts`, on the dev server too), keeping every line in
+its place. A file inlined with no key and no comment of that length is not
+caught. `test/dist.test.ts` runs each check as a test and shows that they
+catch a bad build.
 
 `_headers` sends, for every path: a Content-Security-Policy that allows the
 page's own script and stylesheet, the `data:` favicon and the song as a
@@ -313,12 +321,16 @@ direct-upload project, or the other way round.
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
-pnpm build:prod
 # a Worker: reads wrangler.jsonc
-pnpm dlx wrangler@4.172.1 deploy
+pnpm build:prod && pnpm dlx wrangler@4.172.1 deploy
 # or a Pages project (public, so not before release)
-pnpm dlx wrangler pages deploy dist --project-name <project> --branch main
+pnpm build:prod && pnpm dlx wrangler pages deploy dist --project-name <project> --branch main
 ```
+
+Wrangler uploads whatever `dist/` holds and checks none of it, so the upload
+runs only after `pnpm build:prod` succeeds. When the release guard or a test
+stops it, `dist/` is still the last build (one made at 0e26f39 or earlier
+holds the source archive); when a check stops it, `dist/` is the refused one.
 
 The Worker upload is the deploy command Workers Builds runs, from this Mac.
 `pnpm dlx wrangler@4.172.1 deploy --dry-run` was run in the container (it
@@ -393,15 +405,33 @@ this Mac.
 
 Before a public release:
 
-1. Give the public the source, one of two ways: make the repository public
-   and link it from the notices line (`src/web/ui/Notices.tsx`); or put the
-   source offer back, as 0e26f39 (3f9e108's parent) had it: the build wrote
-   `git archive HEAD` as `xlights-web-viewer-source.tgz` beside the page and
-   the notices linked it (`vite.config.ts`, `tools/check-dist.ts`,
-   `src/web/public/_headers`, `Notices.tsx`), and the archive refusal in
-   `tools/check-dist.ts` comes out. Either way, replace the private-deployment
-   sentence at the top of `licenses/ported-code.md`, which ships in
-   `THIRD-PARTY-LICENSES.txt`, with where the source is.
+1. Give the public the source, one of two ways. `pnpm build:prod` runs the
+   tests before it builds, so each way names the tests that change with it.
+   - Make the repository public and link its root from the notices line
+     (`src/web/ui/Notices.tsx`). In `test/dist.test.ts`, "the build ships no
+     source and the page links none", drop the assertion that the bundle has
+     no "Source code".
+   - Or put back the source offer that 0e26f39 (3f9e108's parent) had: the
+     build wrote `git archive HEAD` as `xlights-web-viewer-source.tgz` beside
+     the page and the notices linked it. From 0e26f39, restore
+     `sourceArchive()` in `vite.config.ts`, the archive's rule in
+     `src/web/public/_headers`, the Source code link in `Notices.tsx`, and in
+     `tools/check-dist.ts` the archive in the expected top-level files, its
+     `_headers` rule and headers checks, the check "the source: the committed
+     tree, whole, beside the page", and its link in the links check, with
+     their tests in `test/dist.test.ts`. Then let that one file through in
+     `tools/check-dist.ts`: the "no source" check (by name and by bytes), the
+     archive-link refusal in the links check, and the private-path and
+     show-name checks, which read every file (0e26f39's skipped the
+     archive). In the tests,
+     change "the build ships no source and the page links none" and "the
+     links check refuses a page that links an archive" in
+     `test/dist.test.ts`, and the rule list `['/*', '/assets/*', '/']` and
+     the archive's missing Content-Type in `test/pages-headers.test.ts`.
+
+   Either way, replace the private-deployment sentence at the top of
+   `licenses/ported-code.md`, which ships in `THIRD-PARTY-LICENSES.txt`, with
+   where the source is.
 2. Set `workers_dev` to `true` in `wrangler.jsonc` and in
    `test/deploy-config.test.ts`.
 

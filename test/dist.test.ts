@@ -166,13 +166,47 @@ test("the source check refuses a file naming a path from this repository's src/ 
     assert.ok(problems.some((p) => p.includes(`${file} names ${named}`) && SHIPS_NONE.test(p)), `${file}: ${problems.join('\n')}`);
   }
   // A path that is not this repository's, or one inside a longer word, is not counted.
-  for (const text of ['"node_modules/react/src/index.js"', 'chrome devtools/check-dist.ts','src/nothing-here.ts', 'script-src/web']) {
+  for (const text of ['"node_modules/react/src/index.js"', 'chrome devtools/check-dist.ts', 'src/nothing-here.ts', 'script-src/web', 'e.ts', 'a.shadow.ts', 'core/nothing.ts', 'renderer.tsx']) {
     assert.deepEqual(
       sourceProblems((dir) => fs.appendFileSync(path.join(dir, '404.html'), text)),
       [],
       text,
     );
   }
+});
+
+test("the source check refuses a TypeScript file of this repository's named from Vite's root, from its importer, or by its name alone", () => {
+  const js = dist.files.find((f) => f.endsWith('.js'))!;
+  const cases: [string, string][] = [
+    ['\nimport("/ui/Notices.tsx");', 'src/web/ui/Notices.tsx'],
+    ['\nimport("../core/fseq.ts");', 'src/core/fseq.ts'],
+    ['\nconst k={"./render/glow.ts":1};', 'src/web/render/glow.ts'],
+    ['\nconst s=`uniform vec4 u_shadow; (shadow.ts)`;', 'src/web/render/shadow.ts'],
+  ];
+  for (const [text, named] of cases) {
+    const problems = sourceProblems((dir) => fs.appendFileSync(path.join(dir, js), text));
+    assert.ok(problems.some((p) => p.includes(`${js} names ${named}`) && SHIPS_NONE.test(p)), `${text}: ${problems.join('\n')}`);
+  }
+});
+
+test("the source check refuses a source file inlined under any key or none, by its comments, and a shader's comment", () => {
+  const js = dist.files.find((f) => f.endsWith('.js'))!;
+  const math = JSON.stringify(fs.readFileSync(path.join(ROOT, 'src/core/math.ts'), 'utf8'));
+  // What import.meta.glob('../core/*.ts', { query: '?raw', eager: true }) emits.
+  const glob = sourceProblems((dir) => fs.appendFileSync(path.join(dir, js), `\nconst __glob={"../core/math.ts":${math}};`));
+  assert.ok(glob.some((p) => p.includes(`${js} names src/core/math.ts`)), glob.join('\n'));
+  assert.ok(glob.some((p) => p.includes(`${js} holds comments from this repository's source`) && p.includes('src/core/math.ts: "')), glob.join('\n'));
+  // A ?raw import with no key at all, quoted with ' as the minifier may write it.
+  const bare = JSON.stringify(fs.readFileSync(path.join(ROOT, 'src/web/ui/Notices.tsx'), 'utf8')).slice(1, -1).replaceAll("'", "\\'");
+  const raw = sourceProblems((dir) => fs.appendFileSync(path.join(dir, js), `\nconst __raw='${bare}';`));
+  assert.ok(raw.some((p) => p.includes('src/web/ui/Notices.tsx: "') && SHIPS_NONE.test(p)), raw.join('\n'));
+  // A shader that kept its comments: the comment line and the comment itself.
+  const shader = sourceProblems((dir) => fs.appendFileSync(path.join(dir, js), '\nconst FS=`#version 300 es\nuniform vec3 u_sunDir;             // toward the sun, world, unit\n`;'));
+  assert.ok(shader.some((p) => p.includes(`${js} has a comment line, "// toward the sun, world, unit"`)), shader.join('\n'));
+  assert.ok(shader.some((p) => p.includes('src/web/render/meshgpu.ts: "toward the sun, world, unit"')), shader.join('\n'));
+  // The build's own scripts hold no comment line: the shaders lost theirs.
+  for (const f of dist.files.filter((x) => x.endsWith('.js'))) assert.doesNotMatch(dist.read(f), /(?:^[ \t]*|[ \t]+)\/\/(?: |$)/m, f);
+  assert.ok(dist.bundle().includes('#version 300 es'), 'the shaders are in the bundle');
 });
 
 test('the links check refuses a page that links an archive', () => {

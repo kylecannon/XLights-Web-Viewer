@@ -81,8 +81,12 @@ function isArchive(file: string): boolean {
 
 // Every file and folder under src/ and tools/, as 'src/web/app.tsx' or
 // 'src/core', for finding them named in the build.
+const pathsByRoot = new Map<string, Set<string>>();
 export function sourcePaths(root: string): Set<string> {
+  const known = pathsByRoot.get(root);
+  if (known) return known;
   const out = new Set<string>();
+  pathsByRoot.set(root, out);
   for (const top of ['src', 'tools']) {
     const files: string[] = [];
     const add = (rel: string) => out.add(`${top}/${rel.split(path.sep).join('/')}`);
@@ -102,6 +106,70 @@ export function sourcePaths(root: string): Set<string> {
 // A src/ or tools/ path as a module id, a source map's `sources` or prose names
 // it: after a slash, a quote or a space, never inside a longer word (devtools/).
 const SOURCE_PATH = /(?<![\w.@-])(?:src|tools)\/[\w.@/-]+/g;
+// A TypeScript file named any other way: from Vite's root, src/web
+// (/ui/Notices.tsx), from the importing file (../core/fseq.ts), or by its
+// name alone (shadow.ts). Counted when it ends a path under src/ or tools/.
+const TS_PATH = /(?<![\w.@-])[\w.@/-]*[\w@-]\.(?:ts|tsx|mts|cts)(?![\w-])/g;
+
+// Every tail of every TypeScript path under src/ and tools/, whole segments
+// only: 'ui/Notices.tsx' and 'Notices.tsx' for src/web/ui/Notices.tsx.
+const tailsByRoot = new Map<string, Map<string, string>>();
+function sourceTails(root: string): Map<string, string> {
+  const known = tailsByRoot.get(root);
+  if (known) return known;
+  const out = new Map<string, string>();
+  for (const p of sourcePaths(root)) {
+    if (!TYPESCRIPT_NAME.test(p)) continue;
+    const parts = p.split('/');
+    for (let i = 0; i < parts.length; i++) out.set(parts.slice(i).join('/'), p);
+  }
+  tailsByRoot.set(root, out);
+  return out;
+}
+
+// The // comments of the TypeScript under src/ and tools/, 24 characters or
+// longer, by their first 24 characters. A source file inlined into the build,
+// under any key or none, carries its comments, and a shader's comments are
+// source comments too; the minified code carries none.
+const COMMENT_KEY = 24;
+const commentsByRoot = new Map<string, Map<string, { text: string; file: string }[]>>();
+function sourceComments(root: string): Map<string, { text: string; file: string }[]> {
+  const known = commentsByRoot.get(root);
+  if (known) return known;
+  const out = new Map<string, { text: string; file: string }[]>();
+  for (const file of sourcePaths(root)) {
+    if (!TYPESCRIPT_NAME.test(file) || !fs.statSync(path.join(root, file)).isFile()) continue;
+    for (const line of fs.readFileSync(path.join(root, file), 'utf8').split('\n')) {
+      const m = /(?:^|\s)\/\/ ?(.*)$/.exec(line);
+      const text = m?.[1].trim() ?? '';
+      // A backslash or ${ is written another way once escaped in a string.
+      if (text.length < COMMENT_KEY || /[\\]|\$\{/.test(text)) continue;
+      const key = text.slice(0, COMMENT_KEY);
+      out.set(key, [...(out.get(key) ?? []), { text, file }]);
+    }
+  }
+  commentsByRoot.set(root, out);
+  return out;
+}
+
+// The source comments in `text`, read with its quotes unescaped, as
+// 'src/web/render/meshgpu.ts: "x 1 with a map; ..."'.
+function commentsIn(text: string, root: string): string[] {
+  const comments = sourceComments(root);
+  const plain = text.replace(/\\(['"`])/g, '$1');
+  const found = new Set<string>();
+  for (let at = plain.indexOf('//'); at >= 0; at = plain.indexOf('//', at + 2)) {
+    const start = plain[at + 2] === ' ' ? at + 3 : at + 2;
+    for (const c of comments.get(plain.slice(start, start + COMMENT_KEY)) ?? []) {
+      if (plain.startsWith(c.text, start)) found.add(`${c.file}: "${c.text.slice(0, 60)}"`);
+    }
+  }
+  return [...found];
+}
+
+// A comment line in a script: minified code has none, so one is in a template
+// string, most likely a shader's (tools/shader-comments.ts takes those out).
+const SCRIPT_COMMENT = /(?:^[ \t]*|[ \t]+)\/\/(?: |$)[^\n]*/m;
 
 // What @cloudflare/vite-plugin writes beside the site. Workers Builds' automatic
 // configuration adds that plugin when Wrangler finds no valid configuration
@@ -135,22 +203,34 @@ export const CHECKS: Check[] = [
   {
     // The site is private until release and ships no source (README "Private
     // until release"). XLWV_SOURCEMAP=1, a local build only, allows maps.
-    name: 'no source: no archive, source map, TypeScript file or path from src/ or tools/',
+    name: 'no source: no archive, source map, TypeScript file, path or comment from src/ or tools/',
     run(d, o) {
       const p: string[] = [];
       const why = 'the deployed site ships no source until release (README "Private until release")';
       const maps = (f: string) => o.sourcemap && f.endsWith('.map');
+      const some = (xs: string[]) => `${xs.slice(0, 3).join(', ')}${xs.length > 3 ? ` and ${xs.length - 3} more` : ''}`;
       for (const f of d.files) {
         if (ARCHIVE_NAME.test(f) || isArchive(path.join(d.dir, f))) p.push(`archive ${f}: ${why}`);
         if (TYPESCRIPT_NAME.test(f)) p.push(`TypeScript file ${f}: ${why}`);
         if (!o.sourcemap && f.endsWith('.map')) p.push(`source map ${f}: ${why}`);
       }
       const paths = sourcePaths(o.root);
+      const tails = sourceTails(o.root);
       for (const f of d.files.filter((x) => !maps(x) && !ARCHIVE_NAME.test(x))) {
         const text = d.read(f);
         if (!o.sourcemap && text.includes('sourceMappingURL')) p.push(`sourceMappingURL in ${f}: ${why}`);
         const named = new Set([...text.matchAll(SOURCE_PATH)].map((m) => m[0].replace(/[./]+$/, '')).filter((m) => paths.has(m)));
-        if (named.size > 0) p.push(`${f} names ${[...named].slice(0, 3).join(', ')}${named.size > 3 ? ` and ${named.size - 3} more` : ''} from this repository's source (a source map, a module id or an inlined file): ${why}`);
+        for (const m of text.matchAll(TS_PATH)) {
+          const full = tails.get(m[0].replace(/^(?:\.{0,2}\/)+/, ''));
+          if (full) named.add(full);
+        }
+        if (named.size > 0) p.push(`${f} names ${some([...named])} from this repository's source (a path, a module id or a map's sources): ${why}`);
+        const comments = commentsIn(text, o.root);
+        if (comments.length > 0) p.push(`${f} holds comments from this repository's source (an inlined file or a shader's comments), ${some(comments)}: ${why}`);
+        if (f.endsWith('.js')) {
+          const line = SCRIPT_COMMENT.exec(text);
+          if (line) p.push(`${f} has a comment line, "${line[0].trim().slice(0, 60)}" (a shader's, or an inlined file's): ${why}`);
+        }
       }
       return p;
     },

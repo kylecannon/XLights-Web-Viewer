@@ -24,7 +24,8 @@ licence of this whole program (LICENSE.txt).
 
 ## OpenGL Mathematics (GLM) 0.9.9.8 (MIT)
 
-The viewer's vector, matrix and quaternion functions are ported from the GLM that xLights bundles (include/glm). GLM's copying.txt:
+The viewer's vector, matrix and quaternion functions are ported from the GLM
+that xLights bundles (include/glm). GLM's copying.txt:
 
 ================================================================================
 OpenGL Mathematics (GLM)
