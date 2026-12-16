@@ -44,54 +44,44 @@ import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import type { Layout } from '../src/core/layout.ts';
 import { parseXml } from '../src/core/xml.ts';
 import { parseTimingTracks, pickBeatTrack, pickSectionsTrack } from '../src/core/timing.ts';
+import {
+  archesShape,
+  canePath,
+  customShape,
+  giftPath,
+  hash32,
+  hueTo,
+  makeRng,
+  matrixShape,
+  modelXml,
+  monoLineShape,
+  nodeGeometry,
+  num,
+  polyLineShape,
+  put,
+  ringPath,
+  singleLineShape,
+  snowflakePath,
+  starPath,
+  treeShape,
+  uuid,
+  windowFrameShape,
+  XLIGHTS_VERSION,
+  xmlEsc,
+  xsqText,
+} from '../src/core/show-writer.ts';
+import type { Shape } from '../src/core/show-writer.ts';
+
+export { makeRng };
 
 export const STEP_MS = 25;
 const SOURCE = 'xlights-web-viewer tools/fake-show.ts';
 // The networks file's root carries this; a folder holding it is one of ours.
 const MARKER = '<Networks computer="fake-show">';
-const XLIGHTS_VERSION = '2026.10';
 const BEAT_MS = 500; // 120 bpm, 20 frames at 25 ms
-
-// ------------------------------------------------------------------ random
-
-// mulberry32: small, fast and the same on every machine.
-export function makeRng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function hash32(x: number): number {
-  let h = x >>> 0;
-  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
-  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
-  return (h ^ (h >>> 16)) >>> 0;
-}
 
 function pick<T>(rng: () => number, items: readonly T[]): T {
   return items[Math.floor(rng() * items.length) % items.length];
-}
-
-function uuid(rng: () => number): string {
-  const hex = (n: number): string => {
-    let s = '';
-    for (let i = 0; i < n; i++) s += Math.floor(rng() * 16).toString(16);
-    return s;
-  };
-  return `${hex(8)}-${hex(4)}-4${hex(3)}-${'89ab'[Math.floor(rng() * 4)]}${hex(3)}-${hex(12)}`;
-}
-
-function num(v: number): string {
-  return Number.isInteger(v) ? String(v) : v.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
-}
-
-function xmlEsc(s: string): string {
-  return s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
 // ------------------------------------------------------------------ props
@@ -111,14 +101,9 @@ export type Role =
   | 'mono'
   | 'filler';
 
-interface Prop {
+interface Prop extends Shape {
   name: string;
   role: Role;
-  displayAs: string;
-  stringType: string;
-  attrs: [string, string][]; // geometry and type attributes
-  nodes: number; // nodes the viewer builds for it
-  channels: number; // channels it occupies
 }
 
 interface Yard {
@@ -185,302 +170,43 @@ class Composer {
   }
 
   // ---------------------------------------------------------------- shapes
+  // (src/core/show-writer.ts), named and counted against the budget
 
   singleLine(name: string, role: Role, nodes: number, from: number[], to: number[], stringType = 'RGB Nodes'): void {
-    const ncc = stringType === 'RGBW Nodes' ? 4 : 3;
-    this.add({
-      name,
-      role,
-      displayAs: 'Single Line',
-      stringType,
-      attrs: [
-        ['NumStrings', '1'],
-        ['NodesPerString', String(nodes)],
-        ['LightsPerNode', '1'],
-        ['WorldPosX', num(from[0])],
-        ['WorldPosY', num(from[1])],
-        ['WorldPosZ', num(from[2])],
-        ['X2', num(to[0] - from[0])],
-        ['Y2', num(to[1] - from[1])],
-        ['Z2', num(to[2] - from[2])],
-      ],
-      nodes,
-      channels: nodes * ncc,
-    });
+    this.add({ name, role, ...singleLineShape(nodes, from, to, stringType) });
   }
 
   // A string of single-colour lights: one node, one channel, many bulbs.
   monoLine(name: string, colour: string, lights: number, from: number[], to: number[]): void {
-    this.add({
-      name,
-      role: 'mono',
-      displayAs: 'Single Line',
-      stringType: `Single Color ${colour}`,
-      attrs: [
-        ['NumStrings', '1'],
-        ['NodesPerString', String(lights)],
-        ['LightsPerNode', '1'],
-        ['WorldPosX', num(from[0])],
-        ['WorldPosY', num(from[1])],
-        ['WorldPosZ', num(from[2])],
-        ['X2', num(to[0] - from[0])],
-        ['Y2', num(to[1] - from[1])],
-        ['Z2', num(to[2] - from[2])],
-      ],
-      nodes: 1,
-      channels: 1,
-    });
+    this.add({ name, role: 'mono', ...monoLineShape(colour, lights, from, to) });
   }
 
   polyLine(name: string, role: Role, nodes: number, points: number[][]): void {
-    const o = points[0];
-    const data = points.map((p) => [p[0] - o[0], p[1] - o[1], p[2] - o[2]].map((v) => v.toFixed(6)).join(',')).join(',');
-    this.add({
-      name,
-      role,
-      displayAs: 'Poly Line',
-      stringType: 'RGB Nodes',
-      attrs: [
-        ['NodesPerString', String(nodes)],
-        ['LightsPerNode', '1'],
-        ['PolyStrings', '1'],
-        ['NumPoints', String(points.length)],
-        ['PointData', data],
-        ['WorldPosX', num(o[0])],
-        ['WorldPosY', num(o[1])],
-        ['WorldPosZ', num(o[2])],
-        ['ScaleX', '1'],
-        ['ScaleY', '1'],
-        ['ScaleZ', '1'],
-        ['DropPattern', '1'],
-      ],
-      nodes,
-      channels: nodes * 3,
-    });
+    this.add({ name, role, ...polyLineShape(nodes, points) });
   }
 
-  boxed(pos: number[], scale: number[]): [string, string][] {
-    return [
-      ['WorldPosX', num(pos[0])],
-      ['WorldPosY', num(pos[1])],
-      ['WorldPosZ', num(pos[2])],
-      ['ScaleX', num(scale[0])],
-      ['ScaleY', num(scale[1])],
-      ['ScaleZ', num(scale[2])],
-      ['RotateX', '0'],
-      ['RotateY', '0'],
-      ['RotateZ', '0'],
-    ];
-  }
-
-  // A matrix of w x h nodes, strands zig-zagging two to a string.
   matrix(name: string, w: number, h: number, vertical: boolean, spacing: number, centre: number[]): void {
-    const strands = vertical ? w : h;
-    const perStrand = vertical ? h : w;
-    this.add({
-      name,
-      role: 'matrix',
-      displayAs: vertical ? 'Vert Matrix' : 'Horiz Matrix',
-      stringType: 'RGB Nodes',
-      attrs: [
-        ['NumStrings', String(strands / 2)],
-        ['NodesPerString', String(perStrand * 2)],
-        ['StrandsPerString', '2'],
-        ['AlternateNodes', 'false'],
-        ['NoZig', 'false'],
-        ['LowDefinition', '100'],
-        ...this.boxed(centre, [spacing, spacing, 1]),
-      ],
-      nodes: w * h,
-      channels: w * h * 3,
-    });
+    this.add({ name, role: 'matrix', ...matrixShape(w, h, vertical, spacing, centre) });
   }
 
   tree(name: string, role: Role, strings: number, perString: number, height: number, base: number[]): void {
-    // TreeModel::SetTreeCoord: the cone is 3 units per node tall, centred.
-    const scale = height / (3 * perString);
-    this.add({
-      name,
-      role,
-      displayAs: 'Tree 360',
-      stringType: 'RGB Nodes',
-      attrs: [
-        ['NumStrings', String(strings)],
-        ['NodesPerString', String(perString)],
-        ['StrandsPerString', '1'],
-        ['StrandDir', 'Vertical'],
-        ['TreeBottomTopRatio', '6'],
-        ['TreeRotation', '3'],
-        ['TreeSpiralRotations', '0'],
-        ['TreePerspective', '0.2'],
-        ...this.boxed([base[0], base[1] + height / 2, base[2]], [scale, scale, scale]),
-      ],
-      nodes: strings * perString,
-      channels: strings * perString * 3,
-    });
+    this.add({ name, role, ...treeShape(strings, perString, height, base) });
   }
 
   arches(name: string, count: number, perArch: number, from: number[], to: number[], height: number): void {
-    this.add({
-      name,
-      role: 'arch',
-      displayAs: 'Arches',
-      stringType: 'RGB Nodes',
-      attrs: [
-        ['NumArches', String(count)],
-        ['NodesPerArch', String(perArch)],
-        ['LightsPerNode', '1'],
-        ['Hollow', '70'],
-        ['Arc', '180'],
-        ['Gap', '0'],
-        ['ZigZag', 'false'],
-        ['WorldPosX', num(from[0])],
-        ['WorldPosY', num(from[1])],
-        ['WorldPosZ', num(from[2])],
-        ['X2', num(to[0] - from[0])],
-        ['Y2', num(to[1] - from[1])],
-        ['Z2', num(to[2] - from[2])],
-        ['Height', num(height)],
-        ['Angle', '0'],
-        ['Shear', '0'],
-      ],
-      nodes: count * perArch,
-      channels: count * perArch * 3,
-    });
+    this.add({ name, role: 'arch', ...archesShape(count, perArch, from, to, height) });
   }
 
   windowFrame(name: string, top: number, side: number, centre: number[], w: number, h: number): void {
-    this.add({
-      name,
-      role: 'window',
-      displayAs: 'Window Frame',
-      stringType: 'RGB Nodes',
-      attrs: [
-        ['TopNodes', String(top)],
-        ['SideNodes', String(side)],
-        ['BottomNodes', String(top)],
-        ['Rotation', 'CW'],
-        ...this.boxed(centre, [w / (top + 1), h / (side + 1), 1]),
-      ],
-      nodes: 2 * top + 2 * side,
-      channels: (2 * top + 2 * side) * 3,
-    });
+    this.add({ name, role: 'window', ...windowFrameShape(top, side, centre, w, h) });
   }
 
-  // A Custom model from a path: the path is sampled into `nodes` grid cells
-  // numbered in order, so a chase runs along the shape.
+  // Returns the nodes the shape took.
   custom(name: string, role: Role, grid: number, path: number[][], nodes: number, centre: number[], size: number): number {
-    const cells = new Map<string, number>();
-    const total = pathLength(path);
-    let n = 0;
-    for (let k = 0; k < nodes * 4 && n < nodes; k++) {
-      const [px, py] = pointAt(path, total, (k + 0.5) / (nodes * 4));
-      const col = Math.min(grid - 1, Math.max(0, Math.round(px * (grid - 1))));
-      const row = Math.min(grid - 1, Math.max(0, Math.round((1 - py) * (grid - 1))));
-      const key = `${row},${col}`;
-      if (cells.has(key)) continue;
-      // keep nodes spread: take a cell only when the walk has moved on far enough
-      if (k < Math.floor((n * nodes * 4) / nodes)) continue;
-      cells.set(key, ++n);
-    }
-    const rows: string[] = [];
-    for (let r = 0; r < grid; r++) {
-      const cols: string[] = [];
-      for (let c = 0; c < grid; c++) {
-        const v = cells.get(`${r},${c}`);
-        cols.push(v === undefined ? '' : String(v));
-      }
-      rows.push(cols.join(','));
-    }
-    const s = size / grid;
-    this.add({
-      name,
-      role,
-      displayAs: 'Custom',
-      stringType: 'RGB Nodes',
-      attrs: [
-        ['CustomWidth', String(grid)],
-        ['CustomHeight', String(grid)],
-        ['Depth', '1'],
-        ['CustomStrings', '1'],
-        ['CustomModel', rows.join(';')],
-        ...this.boxed(centre, [s, s, 1]),
-      ],
-      nodes: n,
-      channels: n * 3,
-    });
-    return n;
+    const shape = customShape(grid, path, nodes, centre, size);
+    this.add({ name, role, ...shape });
+    return shape.nodes;
   }
-}
-
-function pathLength(p: number[][]): number {
-  let t = 0;
-  for (let i = 1; i < p.length; i++) t += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
-  return t;
-}
-
-function pointAt(p: number[][], total: number, f: number): number[] {
-  let want = f * total;
-  for (let i = 1; i < p.length; i++) {
-    const seg = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
-    if (want <= seg || i === p.length - 1) {
-      const k = seg > 0 ? Math.min(1, want / seg) : 0;
-      return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * k, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * k];
-    }
-    want -= seg;
-  }
-  return p[p.length - 1];
-}
-
-// Shapes in a unit square, y up.
-function starPath(points: number): number[][] {
-  const out: number[][] = [];
-  for (let i = 0; i <= points * 2; i++) {
-    const a = Math.PI / 2 + (i * Math.PI) / points;
-    const r = i % 2 === 0 ? 0.5 : 0.2;
-    out.push([0.5 + r * Math.cos(a), 0.5 + r * Math.sin(a)]);
-  }
-  return out;
-}
-
-function snowflakePath(): number[][] {
-  const out: number[][] = [];
-  for (let arm = 0; arm < 6; arm++) {
-    const a = (arm * Math.PI) / 3 + Math.PI / 2;
-    const tip = [0.5 + 0.48 * Math.cos(a), 0.5 + 0.48 * Math.sin(a)];
-    const mid = [0.5 + 0.3 * Math.cos(a), 0.5 + 0.3 * Math.sin(a)];
-    const b1 = [mid[0] + 0.14 * Math.cos(a + 0.8), mid[1] + 0.14 * Math.sin(a + 0.8)];
-    const b2 = [mid[0] + 0.14 * Math.cos(a - 0.8), mid[1] + 0.14 * Math.sin(a - 0.8)];
-    out.push([0.5, 0.5], mid, b1, mid, tip, mid, b2, mid, [0.5, 0.5]);
-  }
-  return out;
-}
-
-function ringPath(): number[][] {
-  const out: number[][] = [];
-  for (let i = 0; i <= 48; i++) {
-    const a = (i / 48) * Math.PI * 2;
-    out.push([0.5 + 0.45 * Math.cos(a), 0.5 + 0.45 * Math.sin(a)]);
-  }
-  return out;
-}
-
-function giftPath(): number[][] {
-  return [
-    [0.15, 0.05], [0.85, 0.05], [0.85, 0.65], [0.15, 0.65], [0.15, 0.05], [0.5, 0.05], [0.5, 0.65],
-    [0.3, 0.9], [0.45, 0.68], [0.5, 0.65], [0.55, 0.68], [0.7, 0.9], [0.5, 0.65],
-  ];
-}
-
-function canePath(): number[][] {
-  // The stick up the right, then the hook over to the left and down a little.
-  const out: number[][] = [[0.62, 0.0], [0.62, 0.72]];
-  for (let i = 1; i <= 12; i++) {
-    const a = (i / 12) * Math.PI;
-    out.push([0.43 + 0.19 * Math.cos(a), 0.72 + 0.22 * Math.sin(a)]);
-  }
-  out.push([0.24, 0.6]);
-  return out;
 }
 
 // ------------------------------------------------------------------ composition
@@ -958,33 +684,22 @@ function rgbeffectsXml(props: Prop[], controllers: Controller[], mono: Controlle
   for (const p of props) {
     const w = wiring.get(p);
     if (!w) throw new Error(`prop ${p.name} is on no controller`);
-    const start = w.prev ? `&gt;${xmlEsc(w.prev.name)}:1` : `!${xmlEsc(w.c.name)}:${w.e.start}`;
-    const attrs: [string, string][] = [
-      ['DisplayAs', p.displayAs],
-      ['StringType', p.stringType],
-      ['StartSide', 'B'],
-      ['Dir', 'L'],
-      ['Antialias', '1'],
-      ['PixelSize', p.role === 'matrix' ? '3' : '2'],
-      ['Transparency', '0'],
-      ['BlackTransparency', '0'],
-      ['LayoutGroup', 'Default'],
-      ['Active', '1'],
-      ['SourceVersion', XLIGHTS_VERSION],
-      ['xlId', uuid(rng)],
-      ['name', p.name],
-      ['StartChannel', ''],
-      ['Controller', w.c.name],
-      ...p.attrs,
-    ];
-    const attrText = attrs
-      .map(([k, v]) => (k === 'StartChannel' ? `StartChannel="${start}"` : `${k}="${xmlEsc(v)}"`))
-      .join(' ');
     const cc =
       p.role === 'mono'
         ? `<ControllerConnection Port="1" Protocol="DMX"/>`
         : `<ControllerConnection Port="${w.e.port}" Protocol="ws2811"${w.e.brightness !== undefined ? ` Brightness="${w.e.brightness}" gamma="${num(w.e.gamma ?? 1)}"` : ''}/>`;
-    out.push(`    <model ${attrText}>`, `      ${cc}`, '    </model>');
+    out.push(
+      ...modelXml({
+        shape: p,
+        name: p.name,
+        xlId: uuid(rng),
+        pixelSize: p.role === 'matrix' ? 3 : 2,
+        startChannel: w.prev ? `>${w.prev.name}:1` : `!${w.c.name}:${w.e.start}`,
+        controller: w.c.name,
+        sourceVersion: XLIGHTS_VERSION,
+        children: [cc],
+      }),
+    );
   }
   out.push('  </models>', '  <view_objects/>', '  <effects version="0007"/>', '  <palettes/>', '  <modelGroups>');
   const byRole = new Map<Role, string[]>();
@@ -1236,78 +951,44 @@ export function planShow(opts: FakeShowOptions): FakeShowPlan {
   const name = opts.name ?? `Fake Show ${label}`;
 
   // Per node: the absolute channel, channels, and the coordinates effects use.
-  const n = show.nodeCount;
-  const chan = new Int32Array(n);
-  const ncc = new Uint8Array(n);
-  const fu = new Float32Array(n); // across the model, 0..1
-  const fv = new Float32Array(n); // up the model, 0..1
-  const ft = new Float32Array(n); // along the string, 0..1
-  const fa = new Float32Array(n); // round a tree (else across), 0..1
-  const gx = new Float32Array(n); // across the whole yard, 0..1
+  // (nodeGeometry: trees are the megatrees and minitrees, the only Tree 360s made.)
+  const { count: n, chan, ncc, fu, fv, ft, fa, gx, models: spans } = nodeGeometry(layout);
   const fh = new Float32Array(n); // a per-node random number, 0..1
   const fp = new Float32Array(n); // a second one, for twinkle periods
+  for (let i = 0; i < n; i++) {
+    fh[i] = hash32(i * 2654435761 + seed) / 4294967296;
+    fp[i] = hash32(i * 40503 + seed * 31 + 7) / 4294967296;
+  }
   const roleOf = new Map(props.map((p) => [p.name, p.role]));
   const runs: ModelRun[] = [];
   const ranks = new Map<Role, number>();
-  let showMinX = Infinity;
-  let showMaxX = -Infinity;
-  for (const m of layout.models) {
-    for (const node of m.built.nodes) for (const c of node.coords) {
-      showMinX = Math.min(showMinX, c[0]);
-      showMaxX = Math.max(showMaxX, c[0]);
-    }
-  }
-  let i = 0;
-  for (const m of layout.models) {
-    if (!m.active) continue;
-    const role = roleOf.get(m.name);
-    if (role === undefined) throw new Error(`model ${m.name} is not one the generator made`);
-    const nodes = m.built.nodes;
-    const first = i;
-    const cx: number[] = [];
-    const cy: number[] = [];
-    const cz: number[] = [];
-    for (const node of nodes) {
-      let x = 0;
-      let y = 0;
-      let z = 0;
-      for (const c of node.coords) {
-        x += c[0];
-        y += c[1];
-        z += c[2];
-      }
-      const k = node.coords.length || 1;
-      cx.push(x / k);
-      cy.push(y / k);
-      cz.push(z / k);
-    }
-    const minX = Math.min(...cx);
-    const maxX = Math.max(...cx);
-    const minY = Math.min(...cy);
-    const maxY = Math.max(...cy);
-    const midX = (minX + maxX) / 2;
-    const midZ = (Math.min(...cz) + Math.max(...cz)) / 2;
-    const round = role === 'megatree' || role === 'minitree';
-    for (let k = 0; k < nodes.length; k++, i++) {
-      chan[i] = m.startChannel + nodes[k].offset;
-      ncc[i] = m.channelsPerNode;
-      fu[i] = maxX > minX ? (cx[k] - minX) / (maxX - minX) : 0.5;
-      fv[i] = maxY > minY ? (cy[k] - minY) / (maxY - minY) : 0.5;
-      ft[i] = nodes.length > 1 ? k / (nodes.length - 1) : 0;
-      fa[i] = round ? Math.atan2(cz[k] - midZ, cx[k] - midX) / (2 * Math.PI) + 0.5 : fu[i];
-      gx[i] = showMaxX > showMinX ? (cx[k] - showMinX) / (showMaxX - showMinX) : 0.5;
-      fh[i] = hash32(i * 2654435761 + seed) / 4294967296;
-      fp[i] = hash32(i * 40503 + seed * 31 + 7) / 4294967296;
-    }
+  for (const span of spans) {
+    const role = roleOf.get(span.name);
+    if (role === undefined) throw new Error(`model ${span.name} is not one the generator made`);
     const rank = ranks.get(role) ?? 0;
     ranks.set(role, rank + 1);
-    runs.push({ name: m.name, role, first, end: i, rank });
+    runs.push({ name: span.name, role, first: span.first, end: span.end, rank });
   }
 
   // The effect each model plays in each section, decided once.
   const specs: Spec[][] = secs.map((s) => runs.map((r) => chooseSpec(s.mood, r.role, r.rank, rng)));
 
-  const xsq = xsqText(name, frameCount, secs, layout.models.map((m) => m.name));
+  const beats = [];
+  for (let t = 0; t + BEAT_MS <= frameCount * STEP_MS; t += BEAT_MS) beats.push({ label: '', start: t, end: t + BEAT_MS });
+  const xsq = xsqText({
+    title: name,
+    author: 'fake-show.ts',
+    comment: 'Generated; no song.',
+    sequenceType: 'Animation',
+    mediaFile: '',
+    stepMs: STEP_MS,
+    frames: frameCount,
+    tracks: [
+      { name: 'Song Sections', active: true, marks: secs.map((s) => ({ label: s.label, start: s.start * STEP_MS, end: s.end * STEP_MS })) },
+      { name: 'Beats', active: false, marks: beats },
+    ],
+    models: layout.models.map((m) => m.name),
+  });
   // The sections track has to be the one the timeline picks.
   const tracks = parseTimingTracks(parseXml(xsq));
   const durationMs = frameCount * STEP_MS;
@@ -1502,84 +1183,6 @@ export function planShow(opts: FakeShowOptions): FakeShowPlan {
     layout,
     render,
   };
-}
-
-// A node's colour into its channels: three for RGB, the white channel for a
-// grey on RGBW, one channel (the brightest) for a single-colour string.
-function put(out: Uint8Array, o: number, n: number, r: number, g: number, b: number): void {
-  if (n === 3) {
-    out[o] = r;
-    out[o + 1] = g;
-    out[o + 2] = b;
-  } else if (n === 4) {
-    if (r === g && g === b) out[o + 3] = r;
-    else {
-      out[o] = r;
-      out[o + 1] = g;
-      out[o + 2] = b;
-    }
-  } else {
-    out[o] = r > g ? (r > b ? r : b) : g > b ? g : b;
-  }
-}
-
-function hueTo(h: number, level: number, out: Uint8Array, o: number, n: number): void {
-  const x = h * 6;
-  const i = Math.floor(x);
-  const f = x - i;
-  let r = 0;
-  let g = 0;
-  let b = 0;
-  switch (i % 6) {
-    case 0: r = 255; g = 255 * f; break;
-    case 1: r = 255 * (1 - f); g = 255; break;
-    case 2: g = 255; b = 255 * f; break;
-    case 3: g = 255 * (1 - f); b = 255; break;
-    case 4: r = 255 * f; b = 255; break;
-    default: r = 255; b = 255 * (1 - f); break;
-  }
-  put(out, o, n, r * level, g * level, b * level);
-}
-
-function xsqText(name: string, frames: number, secs: Section[], models: string[]): string {
-  const durMs = frames * STEP_MS;
-  const lines: string[] = [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<xsequence BaseChannel="0" ChanCtrlBasic="0" ChanCtrlColor="0" FixedPointTiming="1" ModelBlending="true">',
-    '  <head>',
-    `    <version>${XLIGHTS_VERSION}</version>`,
-    '    <author>fake-show.ts</author>',
-    '    <author-email></author-email>',
-    '    <author-website></author-website>',
-    `    <song>${xmlEsc(name)}</song>`,
-    '    <artist></artist>',
-    '    <album></album>',
-    '    <MusicURL></MusicURL>',
-    '    <comment>Generated; no song.</comment>',
-    `    <sequenceTiming>${STEP_MS} ms</sequenceTiming>`,
-    '    <sequenceType>Animation</sequenceType>',
-    '    <mediaFile></mediaFile>',
-    `    <sequenceDuration>${(durMs / 1000).toFixed(3)}</sequenceDuration>`,
-    '    <imageDir></imageDir>',
-    '  </head>',
-    '  <nextid>1</nextid>',
-    '  <Jukebox/>',
-    '  <ColorPalettes/>',
-    '  <EffectDB/>',
-    '  <DataLayers/>',
-    '  <DisplayElements>',
-    '    <Element collapsed="0" type="timing" name="Song Sections" visible="1" active="1"/>',
-    '    <Element collapsed="0" type="timing" name="Beats" visible="1" active="0"/>',
-  ];
-  for (const m of models) lines.push(`    <Element collapsed="0" type="model" name="${xmlEsc(m)}" visible="1"/>`);
-  lines.push('  </DisplayElements>', '  <ElementEffects>', '    <Element type="timing" name="Song Sections">', '      <EffectLayer>');
-  for (const s of secs) lines.push(`        <Effect label="${xmlEsc(s.label)}" startTime="${s.start * STEP_MS}" endTime="${s.end * STEP_MS}"/>`);
-  lines.push('      </EffectLayer>', '    </Element>', '    <Element type="timing" name="Beats">', '      <EffectLayer>');
-  for (let t = 0; t + BEAT_MS <= durMs; t += BEAT_MS) lines.push(`        <Effect label="" startTime="${t}" endTime="${t + BEAT_MS}"/>`);
-  lines.push('      </EffectLayer>', '    </Element>');
-  for (const m of models) lines.push(`    <Element type="model" name="${xmlEsc(m)}">`, '      <EffectLayer/>', '    </Element>');
-  lines.push('  </ElementEffects>', '  <lastView>0</lastView>', '</xsequence>', '');
-  return lines.join('\n');
 }
 
 // ------------------------------------------------------------------ the .fseq

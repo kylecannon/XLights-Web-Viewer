@@ -1,0 +1,651 @@
+// Writing made-up xLights show files: the parts tools/fake-show.ts (a show of
+// any size, for load tests) and src/web/demo (the demo show, made in the
+// browser) share. Browser-safe: no node: imports, no Buffer.
+//
+//   makeRng, hash32, uuid      seeded randomness, the same on every machine
+//   num, xmlEsc                attribute values as xLights writes them
+//   *Shape                     a prop's DisplayAs, attributes, node and channel
+//                              count, from its size and place in the yard
+//   modelXml                   one <model> element of xlights_rgbeffects.xml
+//   xsqText                    an .xsq holding timing tracks only
+//   nodeGeometry               per node: channel, channels, and where it sits in
+//                              its model (0..1 across, up, along, around)
+//   put, hueTo                 a colour into a node's channels
+//   writeFseqV2Uncompressed    a whole uncompressed v2.0 .fseq in memory
+
+import type { Layout } from './layout.ts';
+
+export const XLIGHTS_VERSION = '2026.10';
+
+// ------------------------------------------------------------------ random
+
+// mulberry32: small, fast and the same on every machine.
+export function makeRng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function hash32(x: number): number {
+  let h = x >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+export function uuid(rng: () => number): string {
+  const hex = (n: number): string => {
+    let s = '';
+    for (let i = 0; i < n; i++) s += Math.floor(rng() * 16).toString(16);
+    return s;
+  };
+  return `${hex(8)}-${hex(4)}-4${hex(3)}-${'89ab'[Math.floor(rng() * 4)]}${hex(3)}-${hex(12)}`;
+}
+
+export function num(v: number): string {
+  return Number.isInteger(v) ? String(v) : v.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
+}
+
+export function xmlEsc(s: string): string {
+  return s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+}
+
+// ------------------------------------------------------------------ prop shapes
+
+// What a prop is, less its name and wiring.
+export interface Shape {
+  displayAs: string;
+  stringType: string;
+  attrs: [string, string][]; // geometry and type attributes, in xLights' order
+  nodes: number; // nodes the viewer builds for it
+  channels: number; // channels it occupies
+}
+
+export function singleLineShape(nodes: number, from: number[], to: number[], stringType = 'RGB Nodes'): Shape {
+  const ncc = stringType === 'RGBW Nodes' ? 4 : 3;
+  return {
+    displayAs: 'Single Line',
+    stringType,
+    attrs: [
+      ['NumStrings', '1'],
+      ['NodesPerString', String(nodes)],
+      ['LightsPerNode', '1'],
+      ['WorldPosX', num(from[0])],
+      ['WorldPosY', num(from[1])],
+      ['WorldPosZ', num(from[2])],
+      ['X2', num(to[0] - from[0])],
+      ['Y2', num(to[1] - from[1])],
+      ['Z2', num(to[2] - from[2])],
+    ],
+    nodes,
+    channels: nodes * ncc,
+  };
+}
+
+// A string of single-colour lights: one node, one channel, many bulbs.
+export function monoLineShape(colour: string, lights: number, from: number[], to: number[]): Shape {
+  return {
+    displayAs: 'Single Line',
+    stringType: `Single Color ${colour}`,
+    attrs: [
+      ['NumStrings', '1'],
+      ['NodesPerString', String(lights)],
+      ['LightsPerNode', '1'],
+      ['WorldPosX', num(from[0])],
+      ['WorldPosY', num(from[1])],
+      ['WorldPosZ', num(from[2])],
+      ['X2', num(to[0] - from[0])],
+      ['Y2', num(to[1] - from[1])],
+      ['Z2', num(to[2] - from[2])],
+    ],
+    nodes: 1,
+    channels: 1,
+  };
+}
+
+export function polyLineShape(nodes: number, points: number[][]): Shape {
+  const o = points[0];
+  const data = points.map((p) => [p[0] - o[0], p[1] - o[1], p[2] - o[2]].map((v) => v.toFixed(6)).join(',')).join(',');
+  return {
+    displayAs: 'Poly Line',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NodesPerString', String(nodes)],
+      ['LightsPerNode', '1'],
+      ['PolyStrings', '1'],
+      ['NumPoints', String(points.length)],
+      ['PointData', data],
+      ['WorldPosX', num(o[0])],
+      ['WorldPosY', num(o[1])],
+      ['WorldPosZ', num(o[2])],
+      ['ScaleX', '1'],
+      ['ScaleY', '1'],
+      ['ScaleZ', '1'],
+      ['DropPattern', '1'],
+    ],
+    nodes,
+    channels: nodes * 3,
+  };
+}
+
+export function boxedAttrs(pos: number[], scale: number[]): [string, string][] {
+  return [
+    ['WorldPosX', num(pos[0])],
+    ['WorldPosY', num(pos[1])],
+    ['WorldPosZ', num(pos[2])],
+    ['ScaleX', num(scale[0])],
+    ['ScaleY', num(scale[1])],
+    ['ScaleZ', num(scale[2])],
+    ['RotateX', '0'],
+    ['RotateY', '0'],
+    ['RotateZ', '0'],
+  ];
+}
+
+// A matrix of w x h nodes, strands zig-zagging two to a string.
+export function matrixShape(w: number, h: number, vertical: boolean, spacing: number, centre: number[]): Shape {
+  const strands = vertical ? w : h;
+  const perStrand = vertical ? h : w;
+  return {
+    displayAs: vertical ? 'Vert Matrix' : 'Horiz Matrix',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumStrings', String(strands / 2)],
+      ['NodesPerString', String(perStrand * 2)],
+      ['StrandsPerString', '2'],
+      ['AlternateNodes', 'false'],
+      ['NoZig', 'false'],
+      ['LowDefinition', '100'],
+      ...boxedAttrs(centre, [spacing, spacing, 1]),
+    ],
+    nodes: w * h,
+    channels: w * h * 3,
+  };
+}
+
+// A Tree 360 standing on base, height units tall.
+export function treeShape(strings: number, perString: number, height: number, base: number[]): Shape {
+  // TreeModel::SetTreeCoord: the cone is 3 units per node tall, centred.
+  const scale = height / (3 * perString);
+  return {
+    displayAs: 'Tree 360',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumStrings', String(strings)],
+      ['NodesPerString', String(perString)],
+      ['StrandsPerString', '1'],
+      ['StrandDir', 'Vertical'],
+      ['TreeBottomTopRatio', '6'],
+      ['TreeRotation', '3'],
+      ['TreeSpiralRotations', '0'],
+      ['TreePerspective', '0.2'],
+      ...boxedAttrs([base[0], base[1] + height / 2, base[2]], [scale, scale, scale]),
+    ],
+    nodes: strings * perString,
+    channels: strings * perString * 3,
+  };
+}
+
+// height is a ratio of the span between from and to, not a length.
+export function archesShape(count: number, perArch: number, from: number[], to: number[], height: number): Shape {
+  return {
+    displayAs: 'Arches',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumArches', String(count)],
+      ['NodesPerArch', String(perArch)],
+      ['LightsPerNode', '1'],
+      ['Hollow', '70'],
+      ['Arc', '180'],
+      ['Gap', '0'],
+      ['ZigZag', 'false'],
+      ['WorldPosX', num(from[0])],
+      ['WorldPosY', num(from[1])],
+      ['WorldPosZ', num(from[2])],
+      ['X2', num(to[0] - from[0])],
+      ['Y2', num(to[1] - from[1])],
+      ['Z2', num(to[2] - from[2])],
+      ['Height', num(height)],
+      ['Angle', '0'],
+      ['Shear', '0'],
+    ],
+    nodes: count * perArch,
+    channels: count * perArch * 3,
+  };
+}
+
+export function windowFrameShape(top: number, side: number, centre: number[], w: number, h: number): Shape {
+  return {
+    displayAs: 'Window Frame',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['TopNodes', String(top)],
+      ['SideNodes', String(side)],
+      ['BottomNodes', String(top)],
+      ['Rotation', 'CW'],
+      ...boxedAttrs(centre, [w / (top + 1), h / (side + 1), 1]),
+    ],
+    nodes: 2 * top + 2 * side,
+    channels: (2 * top + 2 * side) * 3,
+  };
+}
+
+// A Custom model from a path in a unit square: the path is sampled into at
+// most `nodes` grid cells numbered in order, so a chase runs along the shape.
+// The shape's nodes is how many cells it took.
+export function customShape(grid: number, path: number[][], nodes: number, centre: number[], size: number): Shape {
+  const cells = new Map<string, number>();
+  const total = pathLength(path);
+  let n = 0;
+  for (let k = 0; k < nodes * 4 && n < nodes; k++) {
+    const [px, py] = pointAt(path, total, (k + 0.5) / (nodes * 4));
+    const col = Math.min(grid - 1, Math.max(0, Math.round(px * (grid - 1))));
+    const row = Math.min(grid - 1, Math.max(0, Math.round((1 - py) * (grid - 1))));
+    const key = `${row},${col}`;
+    if (cells.has(key)) continue;
+    // keep nodes spread: take a cell only when the walk has moved on far enough
+    if (k < Math.floor((n * nodes * 4) / nodes)) continue;
+    cells.set(key, ++n);
+  }
+  const rows: string[] = [];
+  for (let r = 0; r < grid; r++) {
+    const cols: string[] = [];
+    for (let c = 0; c < grid; c++) {
+      const v = cells.get(`${r},${c}`);
+      cols.push(v === undefined ? '' : String(v));
+    }
+    rows.push(cols.join(','));
+  }
+  const s = size / grid;
+  return {
+    displayAs: 'Custom',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['CustomWidth', String(grid)],
+      ['CustomHeight', String(grid)],
+      ['Depth', '1'],
+      ['CustomStrings', '1'],
+      ['CustomModel', rows.join(';')],
+      ...boxedAttrs(centre, [s, s, 1]),
+    ],
+    nodes: n,
+    channels: n * 3,
+  };
+}
+
+export function pathLength(p: number[][]): number {
+  let t = 0;
+  for (let i = 1; i < p.length; i++) t += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+  return t;
+}
+
+export function pointAt(p: number[][], total: number, f: number): number[] {
+  let want = f * total;
+  for (let i = 1; i < p.length; i++) {
+    const seg = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+    if (want <= seg || i === p.length - 1) {
+      const k = seg > 0 ? Math.min(1, want / seg) : 0;
+      return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * k, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * k];
+    }
+    want -= seg;
+  }
+  return p[p.length - 1];
+}
+
+// Shapes in a unit square, y up.
+export function starPath(points: number): number[][] {
+  const out: number[][] = [];
+  for (let i = 0; i <= points * 2; i++) {
+    const a = Math.PI / 2 + (i * Math.PI) / points;
+    const r = i % 2 === 0 ? 0.5 : 0.2;
+    out.push([0.5 + r * Math.cos(a), 0.5 + r * Math.sin(a)]);
+  }
+  return out;
+}
+
+export function snowflakePath(): number[][] {
+  const out: number[][] = [];
+  for (let arm = 0; arm < 6; arm++) {
+    const a = (arm * Math.PI) / 3 + Math.PI / 2;
+    const tip = [0.5 + 0.48 * Math.cos(a), 0.5 + 0.48 * Math.sin(a)];
+    const mid = [0.5 + 0.3 * Math.cos(a), 0.5 + 0.3 * Math.sin(a)];
+    const b1 = [mid[0] + 0.14 * Math.cos(a + 0.8), mid[1] + 0.14 * Math.sin(a + 0.8)];
+    const b2 = [mid[0] + 0.14 * Math.cos(a - 0.8), mid[1] + 0.14 * Math.sin(a - 0.8)];
+    out.push([0.5, 0.5], mid, b1, mid, tip, mid, b2, mid, [0.5, 0.5]);
+  }
+  return out;
+}
+
+export function ringPath(): number[][] {
+  const out: number[][] = [];
+  for (let i = 0; i <= 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    out.push([0.5 + 0.45 * Math.cos(a), 0.5 + 0.45 * Math.sin(a)]);
+  }
+  return out;
+}
+
+export function giftPath(): number[][] {
+  return [
+    [0.15, 0.05], [0.85, 0.05], [0.85, 0.65], [0.15, 0.65], [0.15, 0.05], [0.5, 0.05], [0.5, 0.65],
+    [0.3, 0.9], [0.45, 0.68], [0.5, 0.65], [0.55, 0.68], [0.7, 0.9], [0.5, 0.65],
+  ];
+}
+
+export function canePath(): number[][] {
+  // The stick up the right, then the hook over to the left and down a little.
+  const out: number[][] = [[0.62, 0.0], [0.62, 0.72]];
+  for (let i = 1; i <= 12; i++) {
+    const a = (i / 12) * Math.PI;
+    out.push([0.43 + 0.19 * Math.cos(a), 0.72 + 0.22 * Math.sin(a)]);
+  }
+  out.push([0.24, 0.6]);
+  return out;
+}
+
+// ------------------------------------------------------------------ layout xml
+
+export interface ModelXml {
+  shape: Shape;
+  name: string;
+  xlId: string;
+  pixelSize: number;
+  startChannel: string; // as xLights writes it, unescaped: "1", "!Controller:1", ">Model:1"
+  controller?: string; // the Controller attribute, when wired to one by name
+  sourceVersion?: string; // the SourceVersion attribute
+  children?: string[]; // child elements, one per line, unindented
+}
+
+// One <model>, its lines indented as xLights indents them: the common
+// attributes first, then the shape's.
+export function modelXml(m: ModelXml): string[] {
+  const attrs: [string, string][] = [
+    ['DisplayAs', m.shape.displayAs],
+    ['StringType', m.shape.stringType],
+    ['StartSide', 'B'],
+    ['Dir', 'L'],
+    ['Antialias', '1'],
+    ['PixelSize', String(m.pixelSize)],
+    ['Transparency', '0'],
+    ['BlackTransparency', '0'],
+    ['LayoutGroup', 'Default'],
+    ['Active', '1'],
+    ...(m.sourceVersion !== undefined ? [['SourceVersion', m.sourceVersion] as [string, string]] : []),
+    ['xlId', m.xlId],
+    ['name', m.name],
+    ['StartChannel', m.startChannel],
+    ...(m.controller !== undefined ? [['Controller', m.controller] as [string, string]] : []),
+    ...m.shape.attrs,
+  ];
+  const text = attrs.map(([k, v]) => `${k}="${xmlEsc(v)}"`).join(' ');
+  if (!m.children || m.children.length === 0) return [`    <model ${text}/>`];
+  return [`    <model ${text}>`, ...m.children.map((c) => `      ${c}`), '    </model>'];
+}
+
+// ------------------------------------------------------------------ the .xsq
+
+export interface TimingMark {
+  label: string;
+  start: number; // ms
+  end: number; // ms
+}
+
+export interface TimingTrack {
+  name: string;
+  active: boolean;
+  marks: TimingMark[];
+}
+
+export interface XsqOptions {
+  title: string;
+  author: string;
+  comment: string;
+  sequenceType: 'Animation' | 'Media';
+  mediaFile: string; // '' for none
+  stepMs: number;
+  frames: number;
+  tracks: TimingTrack[];
+  models: string[]; // an empty row each
+}
+
+// An .xsq with timing tracks and an empty row per model: what the viewer
+// reads from one (the song, the tracks), as xLights lays it out.
+export function xsqText(o: XsqOptions): string {
+  const durMs = o.frames * o.stepMs;
+  const lines: string[] = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<xsequence BaseChannel="0" ChanCtrlBasic="0" ChanCtrlColor="0" FixedPointTiming="1" ModelBlending="true">',
+    '  <head>',
+    `    <version>${XLIGHTS_VERSION}</version>`,
+    `    <author>${xmlEsc(o.author)}</author>`,
+    '    <author-email></author-email>',
+    '    <author-website></author-website>',
+    `    <song>${xmlEsc(o.title)}</song>`,
+    '    <artist></artist>',
+    '    <album></album>',
+    '    <MusicURL></MusicURL>',
+    `    <comment>${xmlEsc(o.comment)}</comment>`,
+    `    <sequenceTiming>${o.stepMs} ms</sequenceTiming>`,
+    `    <sequenceType>${o.sequenceType}</sequenceType>`,
+    `    <mediaFile>${xmlEsc(o.mediaFile)}</mediaFile>`,
+    `    <sequenceDuration>${(durMs / 1000).toFixed(3)}</sequenceDuration>`,
+    '    <imageDir></imageDir>',
+    '  </head>',
+    '  <nextid>1</nextid>',
+    '  <Jukebox/>',
+    '  <ColorPalettes/>',
+    '  <EffectDB/>',
+    '  <DataLayers/>',
+    '  <DisplayElements>',
+  ];
+  for (const t of o.tracks) lines.push(`    <Element collapsed="0" type="timing" name="${xmlEsc(t.name)}" visible="1" active="${t.active ? 1 : 0}"/>`);
+  for (const m of o.models) lines.push(`    <Element collapsed="0" type="model" name="${xmlEsc(m)}" visible="1"/>`);
+  lines.push('  </DisplayElements>', '  <ElementEffects>');
+  for (const t of o.tracks) {
+    lines.push(`    <Element type="timing" name="${xmlEsc(t.name)}">`, '      <EffectLayer>');
+    for (const k of t.marks) lines.push(`        <Effect label="${xmlEsc(k.label)}" startTime="${k.start}" endTime="${k.end}"/>`);
+    lines.push('      </EffectLayer>', '    </Element>');
+  }
+  for (const m of o.models) lines.push(`    <Element type="model" name="${xmlEsc(m)}">`, '      <EffectLayer/>', '    </Element>');
+  lines.push('  </ElementEffects>', '  <lastView>0</lastView>', '</xsequence>', '');
+  return lines.join('\n');
+}
+
+// ------------------------------------------------------------------ node geometry
+
+export interface ModelSpan {
+  name: string;
+  displayAs: string;
+  first: number; // index into the node arrays
+  end: number; // exclusive
+}
+
+// Per node of the active models, in layout order.
+export interface NodeGeometry {
+  count: number;
+  chan: Int32Array; // the first absolute channel
+  ncc: Uint8Array; // channels per node
+  fu: Float32Array; // across the model, 0..1
+  fv: Float32Array; // up the model, 0..1
+  ft: Float32Array; // along the string, 0..1
+  fa: Float32Array; // round a tree (else across), 0..1
+  gx: Float32Array; // across the whole yard, 0..1
+  models: ModelSpan[];
+}
+
+// Where each node sits, from the centres of its lights as the viewer builds them.
+export function nodeGeometry(layout: Layout): NodeGeometry {
+  let n = 0;
+  let showMinX = Infinity;
+  let showMaxX = -Infinity;
+  for (const m of layout.models) {
+    if (m.active) n += m.built.nodes.length;
+    for (const node of m.built.nodes) for (const c of node.coords) {
+      showMinX = Math.min(showMinX, c[0]);
+      showMaxX = Math.max(showMaxX, c[0]);
+    }
+  }
+  const g: NodeGeometry = {
+    count: n,
+    chan: new Int32Array(n),
+    ncc: new Uint8Array(n),
+    fu: new Float32Array(n),
+    fv: new Float32Array(n),
+    ft: new Float32Array(n),
+    fa: new Float32Array(n),
+    gx: new Float32Array(n),
+    models: [],
+  };
+  let i = 0;
+  for (const m of layout.models) {
+    if (!m.active) continue;
+    const nodes = m.built.nodes;
+    const first = i;
+    const cx: number[] = [];
+    const cy: number[] = [];
+    const cz: number[] = [];
+    for (const node of nodes) {
+      let x = 0;
+      let y = 0;
+      let z = 0;
+      for (const c of node.coords) {
+        x += c[0];
+        y += c[1];
+        z += c[2];
+      }
+      const k = node.coords.length || 1;
+      cx.push(x / k);
+      cy.push(y / k);
+      cz.push(z / k);
+    }
+    const minX = Math.min(...cx);
+    const maxX = Math.max(...cx);
+    const minY = Math.min(...cy);
+    const maxY = Math.max(...cy);
+    const midX = (minX + maxX) / 2;
+    const midZ = (Math.min(...cz) + Math.max(...cz)) / 2;
+    const round = m.displayAs.startsWith('Tree');
+    for (let k = 0; k < nodes.length; k++, i++) {
+      g.chan[i] = m.startChannel + nodes[k].offset;
+      g.ncc[i] = m.channelsPerNode;
+      g.fu[i] = maxX > minX ? (cx[k] - minX) / (maxX - minX) : 0.5;
+      g.fv[i] = maxY > minY ? (cy[k] - minY) / (maxY - minY) : 0.5;
+      g.ft[i] = nodes.length > 1 ? k / (nodes.length - 1) : 0;
+      g.fa[i] = round ? Math.atan2(cz[k] - midZ, cx[k] - midX) / (2 * Math.PI) + 0.5 : g.fu[i];
+      g.gx[i] = showMaxX > showMinX ? (cx[k] - showMinX) / (showMaxX - showMinX) : 0.5;
+    }
+    g.models.push({ name: m.name, displayAs: m.displayAs, first, end: i });
+  }
+  return g;
+}
+
+// ------------------------------------------------------------------ colour
+
+// A node's colour into its channels: three for RGB, the white channel for a
+// grey on RGBW, one channel (the brightest) for a single-colour string.
+export function put(out: Uint8Array, o: number, n: number, r: number, g: number, b: number): void {
+  if (n === 3) {
+    out[o] = r;
+    out[o + 1] = g;
+    out[o + 2] = b;
+  } else if (n === 4) {
+    if (r === g && g === b) out[o + 3] = r;
+    else {
+      out[o] = r;
+      out[o + 1] = g;
+      out[o + 2] = b;
+    }
+  } else {
+    out[o] = r > g ? (r > b ? r : b) : g > b ? g : b;
+  }
+}
+
+// A fully saturated hue (0..1) at a level (0..1).
+export function hueTo(h: number, level: number, out: Uint8Array, o: number, n: number): void {
+  const x = h * 6;
+  const i = Math.floor(x);
+  const f = x - i;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  switch (i % 6) {
+    case 0: r = 255; g = 255 * f; break;
+    case 1: r = 255 * (1 - f); g = 255; break;
+    case 2: g = 255; b = 255 * f; break;
+    case 3: g = 255 * (1 - f); b = 255; break;
+    case 4: r = 255 * f; b = 255; break;
+    default: r = 255; b = 255 * (1 - f); break;
+  }
+  put(out, o, n, r * level, g * level, b * level);
+}
+
+// ------------------------------------------------------------------ the .fseq
+
+export interface FseqV2Header {
+  channelCount: number;
+  frameCount: number;
+  stepMs: number;
+  uniqueId: bigint;
+  mediaFile?: string; // the 'mf' variable header, when there is a song
+  source: string; // the 'sp' variable header: what wrote the file
+}
+
+function roundTo4(n: number): number {
+  return n % 4 === 0 ? n : n + 4 - (n % 4);
+}
+
+// The header of an uncompressed v2.0 .fseq (FSEQFile.cpp V2FSEQFile::writeHeader
+// with compression none): 32 bytes, no block table, no sparse ranges, then the
+// variable headers, padded to a multiple of 4. Frame data starts at its end.
+export function fseqV2UncompressedHeader(h: FseqV2Header): Uint8Array {
+  const enc = new TextEncoder();
+  const vars: [string, Uint8Array][] = [];
+  if (h.mediaFile !== undefined && h.mediaFile !== '') vars.push(['mf', enc.encode(`${h.mediaFile}\0`)]);
+  vars.push(['sp', enc.encode(`${h.source}\0`)]);
+  const varBytes = vars.reduce((s, [, v]) => s + 4 + v.length, 0);
+  const dataOffset = roundTo4(32 + varBytes);
+  if (dataOffset > 0xffff) throw new Error(`fseq header of ${dataOffset} bytes does not fit`);
+  const out = new Uint8Array(dataOffset);
+  const dv = new DataView(out.buffer);
+  out.set(enc.encode('PSEQ'), 0);
+  dv.setUint16(4, dataOffset, true);
+  out[6] = 0; // minor
+  out[7] = 2; // major
+  dv.setUint16(8, 32, true); // the variable headers follow the fixed 32 bytes
+  dv.setUint32(10, h.channelCount, true);
+  dv.setUint32(14, h.frameCount, true);
+  out[18] = h.stepMs;
+  out[19] = 0; // flags
+  out[20] = 0; // compression none, no blocks
+  out[21] = 0;
+  out[22] = 0; // no sparse ranges
+  out[23] = 0;
+  dv.setBigUint64(24, h.uniqueId, true);
+  let pos = 32;
+  for (const [code, value] of vars) {
+    dv.setUint16(pos, 4 + value.length, true);
+    out[pos + 2] = code.charCodeAt(0);
+    out[pos + 3] = code.charCodeAt(1);
+    out.set(value, pos + 4);
+    pos += 4 + value.length;
+  }
+  return out;
+}
+
+// The whole file: the header, then render(f, out) for each frame, writing
+// channelCount bytes into out (zeroed before each call).
+export function writeFseqV2Uncompressed(h: FseqV2Header, render: (f: number, out: Uint8Array) => void): Uint8Array {
+  const head = fseqV2UncompressedHeader(h);
+  const out = new Uint8Array(head.length + h.channelCount * h.frameCount);
+  out.set(head, 0);
+  for (let f = 0; f < h.frameCount; f++) {
+    const at = head.length + f * h.channelCount;
+    render(f, out.subarray(at, at + h.channelCount));
+  }
+  return out;
+}
