@@ -1,7 +1,8 @@
 // The shortcut sheet: every key, mouse, trackpad and touch control, grouped,
 // from the list the key handler uses (shortcuts.ts). Opened with ? or the
 // keyboard button in the bar; Esc, ?, Close or a click outside closes it. A
-// link under the wheel line opens the Scene drawer at its gesture speeds.
+// link under the wheel line opens the Scene drawer at its gesture speeds. The
+// licence and source line (Notices.tsx) closes it.
 //
 // A modal dialog: focus moves into it when it opens, Tab stays inside it, and
 // focus goes back to where it was when it closes. App.tsx lets no other key
@@ -10,6 +11,7 @@
 import { useEffect, useId, useRef } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { WheelDevice } from '../camera.ts';
+import { Notices } from './Notices.tsx';
 import { formatCombo, formatGesture, SHORTCUT_GROUPS, SHORTCUTS, sheetKey, wheelLine } from './shortcuts.ts';
 import type { Device, Shortcut, ShortcutGroup } from './shortcuts.ts';
 
@@ -127,6 +129,7 @@ export function ShortcutHelp({
             </section>
           ))}
         </div>
+        <Notices className="help-notices" />
       </section>
     </div>
   );

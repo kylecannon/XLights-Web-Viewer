@@ -1,5 +1,7 @@
 // The first screen, when nothing is loaded and no show folder is open.
 
+import { Notices } from './Notices.tsx';
+
 export interface OpenScreenProps {
   dragging: boolean;
   devShowAvailable: boolean;
@@ -53,6 +55,7 @@ export function OpenScreen(p: OpenScreenProps) {
             )}
           </div>
         )}
+        <Notices className="open-notices" />
       </div>
     </main>
   );

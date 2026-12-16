@@ -161,6 +161,36 @@ html.xlwv-idle * {
   max-width: 36rem;
 }
 
+/* The licence and source line (Notices.tsx): small, last, out of the way. */
+.notices {
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.notices a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.notices a:hover {
+  color: var(--text);
+}
+
+.notices a:focus-visible {
+  outline: 2px solid var(--filament);
+  outline-offset: 2px;
+}
+
+.open-notices {
+  margin-top: 28px;
+}
+
+.help-notices {
+  padding: 10px 20px 14px;
+  border-top: 1px solid var(--glass-line);
+}
+
 .open-status {
   margin-top: 20px;
   color: var(--filament);
