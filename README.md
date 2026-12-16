@@ -452,11 +452,24 @@ The drawer lists every controller it would send to, with its IP and channel
 range, before anything is sent, and lists the controllers it will not send
 to and why: only DDP is supported, so E1.31, Art-Net, serial and the rest are
 listed as not sent, as are controllers set inactive in xLights. "Send to
-lights" is off every time the page opens. Before it starts, the server asks
+lights" is off every time the page opens.
+
+Turning it on opens a confirmation every time, and nothing is sent until it
+is confirmed: if FPP, xLights or another tab sends to the same controllers,
+the two fight and the lights flicker. It lists the controllers that will get
+data and what each FPP is doing. Cancel, Esc or a click outside leave the
+switch off. While the tab sends, a red frame runs around the whole view with
+a red "Sending to lights" label and a Stop button at its top centre, through
+auto-hide, on phones too; it goes the moment sending stops for any reason.
+The frame is page markup, so recordings never show it.
+
+To fill in the confirmation, and again before it starts, the server asks
 each FPP in `xlights_networks.xml` (vendor FPP, or a Player Only controller)
-for `/api/fppd/status`, with a 1.5 s limit. If one is playing, the drawer
-says so and waits for Send anyway or Cancel; one that does not answer is
-named, and sending starts.
+for `/api/fppd/status`, with a 1.5 s limit. One playing is named in red in
+the confirmation, and confirming then goes on. One found playing only as
+sending starts (confirmed before its answer came, or started since) holds the
+start: the drawer says so and waits for Send anyway or Cancel. One that does
+not answer is named, and sending starts.
 
 The packets are the ones xLights sends (`src-core/outputs/DDPOutput.cpp`):
 a 10-byte header with flags 0x40, PUSH (0x01) on a frame's last packet,
@@ -515,8 +528,9 @@ Vite plugin: the switch, the FPP check, the watchdog), `tools/live-engine.ts`
 (the worker thread that reads frames and sends packets), `tools/ddp-socket.ts`
 (the sockets both threads send on, and the blackout), `src/core/ddp.ts`
 (packets and the channel plan), `src/core/live-clock.ts` (the clock and the
-send slots), `src/web/live.ts` (the page's side) and `src/web/frame-rate.ts`
-(the chips).
+send slots), `src/web/live.ts` (the page's side), `src/web/ui/LightsGuard.tsx`
+(the confirmation and the red frame; the build leaves it out) and
+`src/web/frame-rate.ts` (the chips).
 
 ### Per-prop settings: `xlights-web-viewer.json`
 

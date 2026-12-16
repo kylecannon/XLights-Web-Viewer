@@ -34,6 +34,10 @@ export type PageMessage =
   // Start sending: the server asks each FPP in the networks file whether it is
   // playing first, unless force (the person said to go on anyway).
   | { kind: 'start'; page: string; force: boolean }
+  // Ask each FPP in the networks file whether it is playing, and start
+  // nothing (the confirmation before sending opens). Answered with a status
+  // whose check is this id.
+  | { kind: 'check'; page: string; id: number }
   | { kind: 'stop'; page: string; reason: 'switch' | 'closed' }
   // The sequence on screen, by its path in the show folder, and a count that
   // goes up every time the page loads it (a reload after the file changed).
@@ -72,8 +76,10 @@ export interface LiveStatus {
   // The page sending to the lights now, if any.
   owner: string | null;
   sending: boolean;
-  // The FPP check of the last start: absent until one ran.
+  // The FPP check of the last start or check: absent until one ran.
   fpp?: FppCheck[];
+  // The id of the page's 'check' this status answers, with its fpp.
+  check?: number;
   // The last start was held because an FPP is playing: start again with force.
   needsConfirm?: boolean;
   // Why sending stopped by itself, once: the page went quiet, the sequence
@@ -95,6 +101,8 @@ export function isPageMessage(v: unknown): v is PageMessage {
       return true;
     case 'start':
       return typeof m.force === 'boolean';
+    case 'check':
+      return typeof m.id === 'number' && Number.isFinite(m.id);
     case 'stop':
       return m.reason === 'switch' || m.reason === 'closed';
     case 'sequence':

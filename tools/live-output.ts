@@ -3,7 +3,7 @@
 // server sends the frames (tools/live-engine.ts, in a worker thread).
 //
 // Over Vite's HMR websocket (src/web/live-protocol.ts): the page sends
-// LIVE_EVENT messages (hello, start, stop, sequence, sample, bye), and the
+// LIVE_EVENT messages (hello, check, start, stop, sequence, sample, bye), and the
 // server answers the page that sent them with a LiveStatus as
 // LIVE_STATUS_EVENT. While a page sends to the lights (its owner; one page at
 // a time) the server sends it a status every PING_MS, with the sending
@@ -28,7 +28,8 @@
 //
 // Before the first send the server asks each FPP in the networks file (Vendor
 // FPP, or Protocol "Player Only") for GET /api/fppd/status; a player that is
-// not idle holds the start until the page says to go on.
+// not idle holds the start until the page says to go on. A 'check' asks the
+// same and starts nothing: the page's confirmation shows the answer.
 //
 // Runs under Node's type stripping, like tools/show-route.ts.
 
@@ -437,6 +438,13 @@ export class LiveOutput {
       case 'start':
         await this.start(m.page, m.force, client);
         return;
+      case 'check': {
+        // The page's confirmation shows what each FPP is doing; nothing starts.
+        const fpp = await checkPlayers(this.plan.players, this.fppUrl, this.override !== undefined);
+        this.fpp = fpp;
+        client.send(LIVE_STATUS_EVENT, { ...this.status(m.page), check: m.id });
+        return;
+      }
       case 'stop':
         this.cancelStart(m.page);
         if (isOwner) this.stop(m.reason);

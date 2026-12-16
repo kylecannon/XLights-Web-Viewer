@@ -439,6 +439,7 @@ export function App(deps: AppDeps) {
   const escFirst = useRef(false);
   escFirst.current = panel !== 'none' || s.aiming !== undefined;
   const escBlocked = useCallback(() => escFirst.current, []);
+  const LightsGuard = deps.lights?.Guard;
 
   return (
     <div
@@ -596,6 +597,8 @@ export function App(deps: AppDeps) {
           onEnd={() => setTour(null)}
         />
       )}
+      {/* Send to lights' confirmation and red frame (dev server only), over the tour too. */}
+      {LightsGuard && deps.lights && <LightsGuard lights={deps.lights} />}
     </div>
   );
 }

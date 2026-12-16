@@ -1,9 +1,10 @@
 // The page's side of Send to lights (src/web/live.ts) against a stand-in
-// transport: the switch, the samples it sends and when, the FPP question, the
-// Lights chip, the goodbye, and the offset kept in the browser.
+// transport: the switch and its confirmation, the red frame while sending, the
+// samples it sends and when, the FPP question, the Lights chip, the goodbye,
+// and the offset kept in the browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LiveLink, OFFSET_STORAGE_KEY } from '../src/web/live.ts';
+import { LiveLink, OFFSET_STORAGE_KEY, showsConfirm, showsSending } from '../src/web/live.ts';
 import type { LiveTransport } from '../src/web/live.ts';
 import type { LiveStatus, PageMessage } from '../src/web/live-protocol.ts';
 
@@ -41,6 +42,14 @@ class Store {
   }
 }
 
+// The switch turned on and its confirmation confirmed, after the server said
+// it can send.
+function switchOn(link: LiveLink, t: Transport): void {
+  t.status({});
+  link.requestOn();
+  link.confirmOn();
+}
+
 function setup(store = new Store()) {
   const t = new Transport();
   let clock = 1000;
@@ -56,7 +65,7 @@ test('hello on start; the switch sends the sequence and a start; the server maki
   assert.equal(link.view.available, true);
   assert.equal(link.view.on, false);
   link.setSequence('Seq/A.fseq');
-  link.switchOn();
+  switchOn(link, t);
   assert.equal(link.view.pending, true);
   assert.deepEqual(t.kinds().slice(-2), ['sequence', 'start']);
   t.status({ owner: 'page1', sending: true });
@@ -71,9 +80,144 @@ test('hello on start; the switch sends the sequence and a start; the server maki
   assert.equal(t.sent.filter((m) => m.kind === 'sample').length, 2);
 });
 
+const TREE = { controller: 'Tree DDP', ip: '192.0.2.10', start1: 1, channels: 30, offset: 0, channelsPerPacket: 1440 };
+const FPP_PLAYING = { controller: 'Show Player', ip: '192.0.2.20', state: 'playing' as const, detail: 'playing A.fseq' };
+const FPP_IDLE = { controller: 'Show Player', ip: '192.0.2.20', state: 'idle' as const, detail: 'idle' };
+
+test('the switch asks first, every time: nothing that starts sending goes out until confirmed', () => {
+  const { t, link } = setup();
+  t.status({ targets: [TREE] });
+  link.setSequence('Seq/A.fseq');
+  const n = t.sent.length;
+  link.requestOn();
+  assert.equal(link.view.confirming, true);
+  assert.equal(link.view.confirmCheck, 'asking');
+  assert.equal(showsConfirm(link.view), true);
+  assert.equal(showsSending(link.view), false);
+  // Only the FPP question goes out: no sequence, no start, no sample.
+  assert.deepEqual(t.sent.slice(n), [{ kind: 'check', page: 'page1', id: 1 }]);
+  t.status({ targets: [TREE], fpp: [FPP_IDLE], check: 1 });
+  assert.equal(link.view.confirmCheck, 'answered');
+  assert.deepEqual(link.view.fpp, [FPP_IDLE]);
+  // Statuses, playback changes and the page going while it waits send nothing.
+  t.status({ targets: [TREE] });
+  link.changed();
+  link.pageHide();
+  assert.equal(link.view.confirming, true);
+  assert.deepEqual(t.kinds().slice(n), ['check']);
+  assert.deepEqual(t.beacons, []);
+  link.cancelOn();
+  assert.equal(link.view.confirming, false);
+  assert.equal(showsConfirm(link.view), false);
+  assert.equal(link.view.on || link.view.pending, false);
+  assert.deepEqual(t.kinds().slice(n), ['check']);
+  // Confirm after a cancel does nothing.
+  link.confirmOn();
+  assert.deepEqual(t.kinds().slice(n), ['check']);
+  // On again: asked again, with a new check; the old one's answer is not it.
+  link.requestOn();
+  assert.deepEqual(t.sent.at(-1), { kind: 'check', page: 'page1', id: 2 });
+  t.status({ targets: [TREE], fpp: [FPP_IDLE], check: 1 });
+  assert.equal(link.view.confirmCheck, 'asking');
+  link.confirmOn();
+  assert.equal(link.view.confirming, false);
+  assert.equal(link.view.pending, true);
+  assert.deepEqual(t.sent.slice(-2), [
+    { kind: 'sequence', page: 'page1', path: 'Seq/A.fseq', load: 1 },
+    { kind: 'start', page: 'page1', force: false },
+  ]);
+  t.status({ targets: [TREE], owner: 'page1', sending: true });
+  assert.equal(link.view.on, true);
+  // Off, then on: the confirmation again.
+  link.switchOff();
+  link.requestOn();
+  assert.equal(showsConfirm(link.view), true);
+  assert.equal(t.sent.at(-1)?.kind, 'check');
+});
+
+test('the confirmation closes and starts nothing when the lights cannot be had', () => {
+  const { t, link } = setup();
+  t.status({ targets: [TREE] });
+  link.requestOn();
+  const n = t.sent.length;
+  // Another tab took the lights while it was open.
+  t.status({ targets: [TREE], owner: 'other', sending: true });
+  assert.equal(link.view.confirming, false);
+  assert.equal(link.view.otherPage, true);
+  link.confirmOn();
+  assert.equal(t.sent.length, n);
+  // The networks file lost its controllers while it was open.
+  t.status({ targets: [TREE] });
+  link.requestOn();
+  t.status({ available: false, reason: 'no controller' });
+  assert.equal(link.view.confirming, false);
+  link.confirmOn();
+  assert.deepEqual(t.kinds().slice(n), ['check']);
+  // Switched off from the drawer: closed too, nothing more.
+  t.status({ targets: [TREE] });
+  link.requestOn();
+  link.switchOff();
+  assert.equal(link.view.confirming, false);
+  link.confirmOn();
+  assert.equal(t.sent.filter((m) => m.kind === 'start').length, 0);
+});
+
+test('an FPP the confirmation showed playing: confirming goes on with force; unanswered, the server asks again', () => {
+  const shown = setup();
+  shown.t.status({ targets: [TREE] });
+  shown.link.requestOn();
+  shown.t.status({ targets: [TREE], fpp: [FPP_PLAYING], check: 1 });
+  shown.link.confirmOn();
+  assert.deepEqual(shown.t.sent.at(-1), { kind: 'start', page: 'page1', force: true });
+
+  const early = setup();
+  early.t.status({ targets: [TREE], fpp: [FPP_PLAYING] }); // an older check's answer
+  early.link.requestOn();
+  early.link.confirmOn();
+  assert.deepEqual(early.t.sent.at(-1), { kind: 'start', page: 'page1', force: false });
+  // The server holds the start: the drawer's Send anyway goes on.
+  early.t.status({ targets: [TREE], needsConfirm: true, fpp: [FPP_PLAYING] });
+  assert.equal(early.link.view.needsConfirm, true);
+  early.link.sendAnyway();
+  assert.deepEqual(early.t.sent.at(-1), { kind: 'start', page: 'page1', force: true });
+});
+
+test('the red frame: only while this page sends, and gone the moment anything ends it', () => {
+  const { t, link } = setup();
+  const on = (): void => {
+    t.status({ targets: [TREE] });
+    link.requestOn();
+    assert.equal(showsSending(link.view), false); // the confirmation is open
+    link.confirmOn();
+    assert.equal(showsSending(link.view), false); // the server has not started it
+    t.status({ targets: [TREE], owner: 'page1', sending: true });
+    assert.equal(showsSending(link.view), true);
+  };
+  on();
+  // Stop on the label (the switch going off): at once, before the server answers.
+  link.switchOff();
+  assert.equal(showsSending(link.view), false);
+  assert.deepEqual(t.sent.at(-1), { kind: 'stop', page: 'page1', reason: 'switch' });
+  // The sender died or hung, or the page went quiet: the server's notice.
+  on();
+  t.status({ targets: [TREE], owner: null, sending: false, stopped: "Sending stopped: the lights' sender failed (boom). The lights were blacked out." });
+  assert.equal(showsSending(link.view), false);
+  assert.match(link.view.notice ?? '', /sender failed/);
+  // Another tab took the lights.
+  on();
+  t.status({ targets: [TREE], owner: 'other', sending: true });
+  assert.equal(showsSending(link.view), false);
+  assert.equal(link.view.otherPage, true);
+  // The networks file changed: stopped, and nothing to send to.
+  t.status({ targets: [TREE] });
+  on();
+  t.status({ available: false, owner: null, stopped: 'The networks file changed.' });
+  assert.equal(showsSending(link.view), false);
+});
+
 test('each change of playback is a new epoch, sent at once', () => {
   const { t, link, playback } = setup();
-  link.switchOn();
+  switchOn(link, t);
   t.status({ owner: 'page1', sending: true });
   const e0 = (t.sent.at(-1) as Extract<PageMessage, { kind: 'sample' }>).epoch;
   playback.time = 40;
@@ -90,7 +234,7 @@ test('each change of playback is a new epoch, sent at once', () => {
 test('a new sequence on screen: no sample until the server is told which sequence, then its new epoch', () => {
   const { t, link, playback } = setup();
   link.setSequence('Seq/A.fseq');
-  link.switchOn();
+  switchOn(link, t);
   t.status({ owner: 'page1', sending: true });
   const e0 = (t.sent.at(-1) as Extract<PageMessage, { kind: 'sample' }>).epoch;
   const n = t.sent.length;
@@ -113,7 +257,7 @@ test('samples carry how the clock moves (held for the output lag after a play)',
   const t = new Transport();
   const link = new LiveLink(t, { playback: () => ({ time: 30, playing: true, speed: 1, motion: { rate: 0, stillMs: 165 } }) }, new Store(), () => 1000, 'page1');
   link.setSequence('Seq/A.fseq');
-  link.switchOn();
+  switchOn(link, t);
   t.status({ owner: 'page1', sending: true });
   const s = t.sent.at(-1) as Extract<PageMessage, { kind: 'sample' }>;
   assert.equal(s.moving, 0);
@@ -124,12 +268,12 @@ test('samples carry how the clock moves (held for the output lag after a play)',
 test('an FPP playing: the switch waits for the person; Send anyway starts with force', () => {
   const { t, link } = setup();
   t.status({});
-  link.switchOn();
+  switchOn(link, t);
   t.status({ needsConfirm: true, fpp: [{ controller: 'Show Player', ip: '192.0.2.20', state: 'playing', detail: 'playing A.fseq' }] });
   assert.equal(link.view.needsConfirm, true);
   assert.equal(link.view.pending, false);
   assert.equal(link.view.on, false);
-  link.switchOn(true);
+  link.sendAnyway();
   const start = t.sent.at(-1);
   assert.deepEqual(start, { kind: 'start', page: 'page1', force: true });
   link.switchOff();
@@ -140,13 +284,15 @@ test('another tab sends: the switch is refused', () => {
   t.status({ owner: 'other', sending: true });
   assert.equal(link.view.otherPage, true);
   const n = t.sent.length;
-  link.switchOn();
+  link.requestOn();
+  assert.equal(link.view.confirming, false);
+  link.confirmOn();
   assert.equal(t.sent.length, n);
 });
 
 test('the Lights chip: shown when the server reports falling behind, cleared after 3 s of good output, never while paused', () => {
   const { t, link, advance } = setup();
-  link.switchOn();
+  switchOn(link, t);
   const window = (achievedFps: number, skipped = 0) => ({ targetFps: 60, achievedFps, sent: 100, late: 0, skipped, jitterP95Ms: 1, windowMs: 2000 });
   const stats = (w: ReturnType<typeof window> | undefined) => ({ window: w, totals: { sent: 0, late: 0, skipped: 0 }, paused: w === undefined, frame: 1 });
   t.status({ owner: 'page1', sending: true, stats: stats(window(60)) });
@@ -170,7 +316,7 @@ test('going away while on: goodbye over the websocket and as a beacon', () => {
   const { t, link } = setup();
   link.pageHide();
   assert.equal(t.beacons.length, 0);
-  link.switchOn();
+  switchOn(link, t);
   t.status({ owner: 'page1', sending: true });
   link.pageHide();
   assert.deepEqual(t.sent.at(-1), { kind: 'bye', page: 'page1' });
@@ -179,7 +325,7 @@ test('going away while on: goodbye over the websocket and as a beacon', () => {
 
 test('a stop by the server shows why, and the switch is off', () => {
   const { t, link } = setup();
-  link.switchOn();
+  switchOn(link, t);
   t.status({ owner: 'page1', sending: true });
   t.status({ owner: null, sending: false, stopped: 'The page stopped answering, so the lights were blacked out.' });
   assert.equal(link.view.on, false);
@@ -195,7 +341,7 @@ test('the lights offset: kept in the browser, held to ±2000 ms, sent with every
   assert.equal(store.getItem(OFFSET_STORAGE_KEY), '120');
   link.setOffset(-9000);
   assert.equal(link.view.offsetMs, -2000);
-  link.switchOn();
+  switchOn(link, t);
   t.status({ owner: 'page1', sending: true });
   const s = t.sent.at(-1) as Extract<PageMessage, { kind: 'sample' }>;
   assert.equal(s.offsetMs, -2000);

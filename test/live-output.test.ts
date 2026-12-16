@@ -233,6 +233,48 @@ test('start: the FPP is asked first; playing holds the start until the page says
   }
 });
 
+test('a check (the confirmation opening): each FPP is asked, the page is told with its id, and nothing starts', async () => {
+  const dir = showFolder();
+  const engine = new FakeEngine();
+  const live = new LiveOutput({ showDir: dir, ddpTarget: '127.0.0.1:14999', fppUrl }, () => engine);
+  const a = new FakeClient();
+  const b = new FakeClient();
+  try {
+    await live.message({ kind: 'hello', page: 'b' }, b, 0);
+    const bHeard = b.statuses.length;
+    await live.message({ kind: 'sequence', page: 'a', path: 'Seq/Test.fseq', load: 1 }, a, 0);
+    fppMode = 'playing';
+    await live.message({ kind: 'check', page: 'a', id: 7 }, a, 0);
+    assert.equal(a.last.check, 7);
+    assert.deepEqual(
+      a.last.fpp?.map((f) => [f.controller, f.state, f.detail]),
+      [['Show Player', 'playing', 'playing Song.fseq']],
+    );
+    assert.equal(a.last.owner, null);
+    assert.equal(a.last.sending, false);
+    assert.equal(a.last.needsConfirm, undefined);
+    assert.equal(engine.got.length, 0, 'no engine message: nothing is sent to the lights');
+    assert.equal(b.statuses.length, bHeard, 'the other page hears nothing');
+    fppMode = 'idle';
+    await live.message({ kind: 'check', page: 'a', id: 8 }, a, 0);
+    assert.equal(a.last.check, 8);
+    assert.equal(a.last.fpp?.[0].state, 'idle');
+    assert.equal(engine.got.length, 0);
+    // Under a test target with no XLWV_FPP_URL, nothing on the network is asked.
+    const guarded = new LiveOutput({ showDir: dir, ddpTarget: '127.0.0.1:14999' }, () => new FakeEngine());
+    try {
+      await guarded.message({ kind: 'check', page: 'a', id: 1 }, a, 0);
+      assert.equal(a.last.fpp?.[0].state, 'not checked');
+    } finally {
+      await guarded.close();
+    }
+  } finally {
+    fppMode = 'idle';
+    await live.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('switched off or gone while the FPP is asked: nothing starts', async () => {
   const dir = showFolder();
   const engine = new FakeEngine();

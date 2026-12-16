@@ -4,6 +4,10 @@
 // sends each frame as it comes due.
 //
 // The switch is off every time the page opens and is never remembered on.
+// Turning it on opens a confirmation (requestOn), every time: another player
+// sending to the same controllers fights this one. Nothing goes to the
+// server but a 'check' (what each FPP is doing, shown in the confirmation)
+// until the person confirms (confirmOn); Cancel (cancelOn) leaves it off.
 // While on, the page sends a sample of its clock:
 //   - at once on every play, pause, seek, step, speed change and load (each
 //     one a new epoch), then every DENSE_MS for DENSE_FOR_MS, so the server
@@ -53,6 +57,10 @@ export interface LiveView {
   reason?: string; // why it cannot
   on: boolean; // this page sends to the lights
   pending: boolean; // switched on, waiting for the server (the FPP check)
+  // The confirmation is open: nothing is sent until it is confirmed.
+  // confirmCheck: its FPP check, asked or answered (fpp is then that answer).
+  confirming: boolean;
+  confirmCheck?: 'asking' | 'answered';
   otherPage: boolean; // another tab sends to the lights
   targets: DdpTarget[];
   notSent: NotSent[];
@@ -66,6 +74,24 @@ export interface LiveView {
   // The amber chip, latched: the last reading that was behind.
   behind?: { achievedFps: number; targetFps: number; late: number; skipped: number; windowMs: number };
   offsetMs: number;
+}
+
+// The red frame and label over the view: only while this page sends to the
+// lights (the server made it the owner), never while the confirmation is open
+// or the start waits on the server, and gone the moment anything ends it.
+export function showsSending(v: LiveView): boolean {
+  return v.on;
+}
+
+// The confirmation: open until confirmed or cancelled, and never once this
+// page sends.
+export function showsConfirm(v: LiveView): boolean {
+  return v.confirming && !v.on;
+}
+
+// An FPP the confirmation saw playing: confirming is going on anyway.
+function confirmedOverFpp(v: LiveView): boolean {
+  return v.confirmCheck === 'answered' && (v.fpp ?? []).some((f) => f.state === 'playing');
 }
 
 export function cleanOffset(v: unknown): number {
@@ -105,6 +131,8 @@ export class LiveLink {
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
   // A new sequence is on screen and the server has not been told yet.
   private newSequenceTimer: ReturnType<typeof setTimeout> | null = null;
+  // The confirmation's FPP check; a status answering an older one is not it.
+  private checkId = 0;
   view: LiveView;
 
   constructor(transport: LiveTransport, player: LivePlayback, store: SettingsStore | undefined, now: () => number = () => performance.now(), page = pageId()) {
@@ -117,6 +145,7 @@ export class LiveLink {
       available: false,
       on: false,
       pending: false,
+      confirming: false,
       otherPage: false,
       targets: [],
       notSent: [],
@@ -175,8 +204,42 @@ export class LiveLink {
     this.newSequenceTimer = null;
   }
 
+  private canStart(): boolean {
+    return this.view.available && !this.view.otherPage && !this.view.on && !this.view.pending;
+  }
+
+  // The switch turned on: the confirmation opens and asks the server what
+  // each FPP is doing. Nothing that starts sending goes out.
+  requestOn(): void {
+    if (!this.canStart() || this.view.confirming) return;
+    this.checkId++;
+    this.set({ confirming: true, confirmCheck: 'asking', notice: undefined, needsConfirm: false });
+    this.transport.send({ kind: 'check', page: this.page, id: this.checkId });
+  }
+
+  // Confirmed: sending starts. An FPP the confirmation showed playing was
+  // seen, so the server does not ask again; one it had not heard about yet
+  // holds the start as before (needsConfirm, then sendAnyway).
+  confirmOn(): void {
+    if (!showsConfirm(this.view)) return;
+    const force = confirmedOverFpp(this.view);
+    this.set({ confirming: false, confirmCheck: undefined });
+    this.start(force);
+  }
+
+  cancelOn(): void {
+    if (!this.view.confirming) return;
+    this.set({ confirming: false, confirmCheck: undefined });
+  }
+
+  // The server held the start because an FPP is playing; the person goes on.
+  sendAnyway(): void {
+    if (!this.view.needsConfirm) return;
+    this.start(true);
+  }
+
   // force: the person said to go on although an FPP is playing.
-  switchOn(force = false): void {
+  private start(force: boolean): void {
     if (!this.view.available || this.view.otherPage || this.view.on) return;
     this.set({ pending: true, notice: undefined, needsConfirm: false });
     this.sendSequence();
@@ -194,7 +257,7 @@ export class LiveLink {
     this.stopDense();
     this.clearPending();
     this.latch.clear();
-    this.set({ pending: false, needsConfirm: false, on: false, behind: undefined, stats: undefined });
+    this.set({ pending: false, needsConfirm: false, confirming: false, confirmCheck: undefined, on: false, behind: undefined, stats: undefined });
     this.transport.send({ kind: 'stop', page: this.page, reason: 'switch' });
   }
 
@@ -301,6 +364,16 @@ export class LiveLink {
         }
       }
       if (wasOn) this.stopDense();
+      if (this.view.confirming) {
+        // Nothing to send to now, or another tab took the lights: the
+        // confirmation closes, and the drawer says why.
+        if (!s.available || s.owner !== null) {
+          changes.confirming = false;
+          changes.confirmCheck = undefined;
+        } else if (s.check === this.checkId) {
+          changes.confirmCheck = 'answered';
+        }
+      }
     }
     if (s.stopped) changes.notice = s.stopped;
     if (changes.pending === false) this.clearPending();

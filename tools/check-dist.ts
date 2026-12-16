@@ -118,8 +118,9 @@ export const CHECKS: Check[] = [
       const p: string[] = [];
       const js = d.bundle();
       // A build for `pnpm preview` with the server's show (XLWV_PREVIEW_SHOW=1)
-      // asks /__show/ and has window.__xlwv; Send to lights stays out of every build.
-      const banned = ['/__live', 'sendBeacon', '/@vite', 'import.meta.hot', ...(o.previewShow ? [] : ['/__show/', '__info.json', '__xlwv'])];
+      // asks /__show/ and has window.__xlwv; Send to lights stays out of every
+      // build, its confirmation and red frame (src/web/ui/LightsGuard.tsx) too.
+      const banned = ['/__live', 'sendBeacon', '/@vite', 'import.meta.hot', 'lights-guard', 'Send this show to the lights', ...(o.previewShow ? [] : ['/__show/', '__info.json', '__xlwv'])];
       for (const s of banned) if (js.includes(s)) p.push(`the bundle has ${s}`);
       const html = d.read('index.html');
       // Only the hashed assets, relative, and no inline script or style.

@@ -54,6 +54,8 @@ import type { PropSettings, SaveState } from './prop-settings.ts';
 import { LiveLink } from './live.ts';
 import { isLiveStatus, LIVE_BYE_PATH, LIVE_EVENT, LIVE_STATUS_EVENT } from './live-protocol.ts';
 import type { LightsControls } from './ui/PlayerChrome.tsx';
+// Used only under import.meta.hot below, so the build drops it and its styles.
+import { LightsGuard } from './ui/LightsGuard.tsx';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement | null;
 const uiRoot = document.getElementById('ui');
@@ -786,7 +788,9 @@ keepStored({
 // ------------------------------------------------------------------ send to lights
 
 // The dev server sends the frames (tools/live-output.ts); the page reports
-// what it plays over the HMR websocket. The switch starts off on every visit.
+// what it plays over the HMR websocket. The switch starts off on every visit,
+// and turning it on asks first (LightsGuard: the confirmation, then the red
+// frame over the view while sending).
 const viteHot = import.meta.hot;
 if (viteHot) {
   const link = new LiveLink(
@@ -810,8 +814,11 @@ if (viteHot) {
   const refresh = (): void => link.refresh();
   const controls = (): LightsControls => ({
     view: link.view,
-    onSwitch: (on) => (on ? link.switchOn() : link.switchOff()),
-    onSendAnyway: () => link.switchOn(true),
+    onSwitch: (on) => (on ? link.requestOn() : link.switchOff()),
+    onConfirm: () => link.confirmOn(),
+    onCancel: () => link.cancelOn(),
+    onSendAnyway: () => link.sendAnyway(),
+    Guard: LightsGuard,
     onOffset: (ms) => link.setOffset(ms),
     onDismissNotice: () => link.dismissNotice(),
     onOpen: refresh,

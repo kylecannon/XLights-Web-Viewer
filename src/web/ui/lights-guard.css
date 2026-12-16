@@ -1,0 +1,174 @@
+/* Send to lights' confirmation and red frame (LightsGuard.tsx), dev server
+   only: imported as a string and rendered with them, so no build holds these
+   rules. The dialog wears the shortcut sheet's veil and card (.help-veil,
+   .help in app.css); the rest is here. */
+
+.lights-guard-dialog {
+  width: min(520px, 100%);
+}
+
+.lights-guard-title {
+  padding: 18px 20px 4px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.lights-guard-body {
+  overflow-y: auto;
+  padding: 6px 20px 4px;
+}
+
+.lights-guard-warning {
+  padding: 10px 12px;
+  border-left: 3px solid var(--record);
+  border-radius: 4px;
+  background: rgba(255, 69, 58, 0.12);
+  font-size: 15px;
+}
+
+.lights-guard-body .status-title {
+  margin-top: 14px;
+}
+
+.lights-guard-fpp {
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.lights-guard-fpp li + li {
+  margin-top: 4px;
+}
+
+.lights-guard-fpp .is-busy {
+  color: var(--alert);
+  font-weight: 600;
+}
+
+.lights-guard-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 20px 18px;
+}
+
+.lights-guard-go {
+  background: #c7261c;
+  border-color: #ff6b61;
+  color: #fff;
+  font-weight: 600;
+}
+
+.lights-guard-go:hover {
+  background: #de3025;
+}
+
+/* While sending: a red frame inset on the window's edge, with a soft glow
+   inward, over the scene and taking no pointer. */
+.lights-guard-edge {
+  position: absolute;
+  inset: 0;
+  border: 4px solid var(--record);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 0 28px rgba(255, 69, 58, 0.5);
+  pointer-events: none;
+}
+
+.lights-guard-label {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 14px;
+  background: #b3221a;
+  border: 1px solid #ff6b61;
+  border-radius: 12px;
+  box-shadow: 0 6px 24px rgba(179, 34, 26, 0.45);
+  color: #fff;
+  pointer-events: auto;
+}
+
+.lights-guard-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 8px #fff;
+}
+
+.lights-guard-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.lights-guard-text strong {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.lights-guard-text span {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.lights-guard-stop {
+  flex: none;
+  background: #fff;
+  border-color: #fff;
+  color: #8a140e;
+  font-weight: 700;
+}
+
+.lights-guard-stop:hover {
+  background: #ffe1de;
+}
+
+.xlwv .lights-guard-stop:focus-visible {
+  outline-color: #fff;
+}
+
+/* Everything along the top moves down below the label (--lights-strip, its
+   measured height); a drawer starts below it too. The title bar grows a
+   transparent top instead, so its shade still starts at the window's edge. */
+.xlwv:has(.lights-guard-sending) .title-bar {
+  border-top: var(--lights-strip, 64px) solid transparent;
+  background-origin: border-box;
+}
+
+.xlwv:has(.lights-guard-sending) :is(.selection-bar, .aiming-bar, .toast:not(.is-notice), .settings-notes, .record-float, .seqs.is-overlay) {
+  translate: 0 var(--lights-strip, 64px);
+}
+
+.xlwv:has(.lights-guard-sending) .drawer {
+  top: calc(var(--lights-strip, 64px) + 8px);
+}
+
+.xlwv:has(.lights-guard-sending) .help-veil {
+  padding-top: calc(var(--lights-strip, 64px) + 8px);
+}
+
+.xlwv:has(.lights-guard-sending) .help {
+  max-height: min(820px, calc(100vh - var(--lights-strip, 64px) - 24px));
+}
+
+/* A phone: the reason on one line. */
+@media (max-width: 420px) {
+  .lights-guard-label {
+    gap: 10px;
+    padding-left: 12px;
+  }
+  .lights-guard-dot {
+    display: none;
+  }
+}

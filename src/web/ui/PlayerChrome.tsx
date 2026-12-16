@@ -3,7 +3,7 @@
 // drawers. The scene drawer also holds the gesture speeds (Controls).
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
+import type { ComponentType, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
 import type { TimingMark } from '../../core/timing.ts';
 import { msOf, sectionIndexAt } from '../../core/timing.ts';
 import type { AimingState, FloodCount, Look, ModelInfo, PlayerState } from '../types.ts';
@@ -1172,11 +1172,17 @@ function StatusList({ title, items, empty, counted = true }: { title: string; it
 // button, and the chips that say the lights or the screen fall behind.
 export interface LightsControls {
   view: LiveView;
-  onSwitch(on: boolean): void;
+  onSwitch(on: boolean): void; // on: opens the confirmation; off: stops at once
+  onConfirm(): void; // the confirmation's Send to lights
+  onCancel(): void; // the confirmation's Cancel, Esc or a click outside it
   onSendAnyway(): void; // an FPP is playing and the person goes on
   onOffset(ms: number): void;
   onDismissNotice(): void;
   onOpen(): void; // the drawer opened: ask the server again
+  // The confirmation and the red frame while sending (LightsGuard.tsx),
+  // rendered by App over everything. The page hands it in on the dev server
+  // only, so no build holds either.
+  Guard?: ComponentType<{ lights: LightsControls }>;
 }
 
 // "Screen 48 of 60 fps", with why in its title.
@@ -1337,7 +1343,7 @@ function LightsDrawer({ lights, onClose }: { lights: LightsControls; onClose(): 
               <span className="status-name">
                 {f.controller} <span className="lights-ip">{f.ip}</span>
               </span>
-              <span className="status-reason">{f.state === 'playing' ? `Was ${f.detail} when sending started.` : f.state === 'unreachable' ? `Could not check whether it is playing: ${f.detail}.` : `Not checked: ${f.detail}.`}</span>
+              <span className="status-reason">{f.state === 'playing' ? `Was ${f.detail} when last asked.` : f.state === 'unreachable' ? `Could not check whether it is playing: ${f.detail}.` : `Not checked: ${f.detail}.`}</span>
             </li>
           ))}
         </ul>
