@@ -221,6 +221,18 @@ test('page: A loading, a newer open loads B: B replaces A, whose load changes no
   page.player.dispose();
 });
 
+test('Opens: a newer open aborts the turn before it at once (the demo show stops its workers on it), and only that one', () => {
+  const opens = new Opens();
+  const a = opens.begin();
+  assert.equal(a.signal.aborted, false);
+  const b = opens.begin();
+  assert.equal(a.signal.aborted, true);
+  assert.equal((a.signal.reason as Error).name, 'AbortError');
+  assert.equal(a.latest, false);
+  assert.equal(b.signal.aborted, false);
+  assert.equal(b.latest, true);
+});
+
 test('page: a newer open still reading when A goes on screen, then loading: the account follows each in turn', async () => {
   const page = new Page();
   const { opening } = await pickWhileLoading(page);

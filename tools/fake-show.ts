@@ -69,11 +69,13 @@ import {
   XLIGHTS_VERSION,
   xmlEsc,
   xsqText,
+  fseqBlockLayout,
   fseqV2Header,
+  FIRST_BLOCK_FRAMES,
   FSEQ_V2_BLOCK_ENTRY,
   FSEQ_V2_FIXED_HEADER,
 } from '../src/core/show-writer.ts';
-import type { Shape } from '../src/core/show-writer.ts';
+import type { FseqLayout, Shape } from '../src/core/show-writer.ts';
 
 export { makeRng };
 
@@ -1190,36 +1192,10 @@ export function planShow(opts: FakeShowOptions): FakeShowPlan {
 
 // ------------------------------------------------------------------ the .fseq
 
-const V2FSEQ_OUT_COMPRESSION_BLOCK_SIZE = 64 * 1024;
-// The first block closes at 10 frames or at framesPerBlock, whichever comes
-// first (xLights' addFrame tests the two with an OR), so with 2-frame blocks
-// the first block is 2 frames too.
-const FIRST_BLOCK_FRAMES = 10;
-
-export interface FseqLayout {
-  maxBlocks: number; // block table entries in the header
-  framesPerBlock: number; // frames per block; the first is min(10, this)
-}
-
-// port of src-core/render/FSEQFile.cpp:1066 V2CompressedHandler::computeMaxBlocks
-// with maxNumBlocks 4095 (the writer enables minor version 3 features, which
-// allow extended blocks).
-export function fseqBlockLayout(channelCount: number, frames: number): FseqLayout {
-  const maxNumBlocks = 4095;
-  let numBlocks = Math.floor((channelCount * frames) / V2FSEQ_OUT_COMPRESSION_BLOCK_SIZE);
-  if (numBlocks > maxNumBlocks) numBlocks = maxNumBlocks;
-  else if (numBlocks < 1) numBlocks = 1;
-  let framesPerBlock = Math.floor(frames / numBlocks);
-  if (framesPerBlock < 2) framesPerBlock = 2;
-  numBlocks = Math.floor(frames / framesPerBlock) + 1;
-  while (numBlocks > maxNumBlocks) {
-    framesPerBlock++;
-    numBlocks = Math.floor(frames / framesPerBlock) + 1;
-  }
-  if (numBlocks < maxNumBlocks - 1) numBlocks += 2;
-  else if (numBlocks < maxNumBlocks) numBlocks++;
-  return { maxBlocks: numBlocks, framesPerBlock };
-}
+// The block layout (fseqBlockLayout) lives in src/core/show-writer.ts, which
+// the demo show's writer shares.
+export { fseqBlockLayout };
+export type { FseqLayout };
 
 export interface FseqWriteResult {
   bytes: number;

@@ -611,24 +611,36 @@ async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPic
 // tourRequest: a new number asks the interface to start the tour (App.tsx).
 let tourRequests = 0;
 
-// Makes the demo show (src/web/demo, loaded only now), opens it like any
-// folder and plays it; with tour, then starts the tour over it. Nothing else
-// ever starts the tour from here. Runs from the click: the AudioContext is
-// resumed inside it, since play() comes after the awaits (Safari plays only
-// what a gesture allowed).
+// Makes the demo show (src/web/demo, loaded only now) in web workers, saying
+// how far it has got, then opens it like any folder and plays it; with tour,
+// then starts the tour over it. Nothing else ever starts the tour from here.
+// Any open begun meanwhile, this one again included, stops the workers at
+// once (Turn.signal). Runs from the click: the AudioContext is resumed inside
+// it, since play() comes after the awaits (Safari plays only what a gesture
+// allowed).
 function openDemo(tour: boolean): void {
   lastOpen.remember(() => openDemo(tour));
   picked = [];
   void sharedAudioContext()
     .resume()
     .catch(() => undefined);
-  ui.update({ sourceBusy: 'Making the demo show…', sourceError: undefined });
+  ui.update({ sourceBusy: 'Building the demo show… 0%', sourceError: undefined });
   const turn = opens.begin();
   void (async () => {
     let folder: ShowFolder;
+    let shown = 0;
     try {
       const { demoFolder } = await import('./demo/index.ts');
-      folder = await demoFolder({ aspect: window.innerWidth / Math.max(1, window.innerHeight) });
+      folder = await demoFolder({
+        aspect: window.innerWidth / Math.max(1, window.innerHeight),
+        signal: turn.signal,
+        onProgress: (fraction) => {
+          const pct = Math.floor(fraction * 100);
+          if (pct === shown || !turn.latest) return;
+          shown = pct;
+          ui.update({ sourceBusy: `Building the demo show… ${pct}%` });
+        },
+      });
     } catch (err) {
       if (turn.latest) ui.update({ sourceBusy: undefined, sourceError: `The demo show could not be made: ${errorText(err)}` });
       return;

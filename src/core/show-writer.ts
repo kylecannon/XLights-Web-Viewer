@@ -11,8 +11,10 @@
 //   nodeGeometry               per node: channel, channels, and where it sits in
 //                              its model (0..1 across, up, along, around)
 //   put, hueTo                 a colour into a node's channels
-//   fseqV2Header               a v2 .fseq header, uncompressed (the demo) or
-//                              with a zstd block table (fake-show)
+//   fseqBlockLayout, fseqBlockPlan
+//                              the compressed blocks xLights' writer makes
+//   fseqV2Header               a v2 .fseq header, uncompressed or with a
+//                              block table: zstd (fake-show) or zlib (the demo)
 
 import type { Layout } from './layout.ts';
 
@@ -253,6 +255,25 @@ export function customShape(grid: number, path: number[][], nodes: number, centr
     if (k < Math.floor((n * nodes * 4) / nodes)) continue;
     cells.set(key, ++n);
   }
+  return customGridShape(grid, cells, centre, size);
+}
+
+// A Custom model from points in a unit square (y up), numbered in the order
+// given: each point takes the grid cell it falls in, and a point whose cell
+// is taken already is dropped. The shape's nodes is how many cells it took.
+export function customPointsShape(grid: number, points: number[][], centre: number[], size: number): Shape {
+  const cells = new Map<string, number>();
+  for (const [px, py] of points) {
+    const col = Math.min(grid - 1, Math.max(0, Math.round(px * (grid - 1))));
+    const row = Math.min(grid - 1, Math.max(0, Math.round((1 - py) * (grid - 1))));
+    const key = `${row},${col}`;
+    if (!cells.has(key)) cells.set(key, cells.size + 1);
+  }
+  return customGridShape(grid, cells, centre, size);
+}
+
+// cells: node number by "row,col", numbered 1..cells.size.
+function customGridShape(grid: number, cells: Map<string, number>, centre: number[], size: number): Shape {
   const rows: string[] = [];
   for (let r = 0; r < grid; r++) {
     const cols: string[] = [];
@@ -274,8 +295,8 @@ export function customShape(grid: number, path: number[][], nodes: number, centr
       ['CustomModel', rows.join(';')],
       ...boxedAttrs(centre, [s, s, 1]),
     ],
-    nodes: n,
-    channels: n * 3,
+    nodes: cells.size,
+    channels: cells.size * 3,
   };
 }
 
@@ -600,22 +621,76 @@ function roundTo4(n: number): number {
   return n % 4 === 0 ? n : n + 4 - (n % 4);
 }
 
-// Frames in zstd blocks (tools/fake-show.ts writeFseq): the minor version
-// written and the block table's size. The table itself is left zero for the
-// writer to fill once the blocks are written.
+// Frames in compressed blocks: the minor version written, the block table's
+// size and the compression, zstd (tools/fake-show.ts writeFseq) unless said
+// (the demo show, src/web/demo, writes zlib). The table itself is left zero
+// for the writer to fill once the blocks are written.
 export interface FseqV2Blocks {
   minor: number;
   maxBlocks: number;
+  compression?: 'zstd' | 'zlib';
 }
 
 export const FSEQ_V2_FIXED_HEADER = 32;
 export const FSEQ_V2_BLOCK_ENTRY = 8;
 
+const V2FSEQ_OUT_COMPRESSION_BLOCK_SIZE = 64 * 1024;
+// The first block closes at 10 frames or at framesPerBlock, whichever comes
+// first (xLights' addFrame tests the two with an OR), so with 2-frame blocks
+// the first block is 2 frames too.
+export const FIRST_BLOCK_FRAMES = 10;
+
+export interface FseqLayout {
+  maxBlocks: number; // block table entries in the header
+  framesPerBlock: number; // frames per block; the first is min(10, this)
+}
+
+// port of src-core/render/FSEQFile.cpp:1066 V2CompressedHandler::computeMaxBlocks
+// with maxNumBlocks 4095 (the writer enables minor version 3 features, which
+// allow extended blocks).
+export function fseqBlockLayout(channelCount: number, frames: number): FseqLayout {
+  const maxNumBlocks = 4095;
+  let numBlocks = Math.floor((channelCount * frames) / V2FSEQ_OUT_COMPRESSION_BLOCK_SIZE);
+  if (numBlocks > maxNumBlocks) numBlocks = maxNumBlocks;
+  else if (numBlocks < 1) numBlocks = 1;
+  let framesPerBlock = Math.floor(frames / numBlocks);
+  if (framesPerBlock < 2) framesPerBlock = 2;
+  numBlocks = Math.floor(frames / framesPerBlock) + 1;
+  while (numBlocks > maxNumBlocks) {
+    framesPerBlock++;
+    numBlocks = Math.floor(frames / framesPerBlock) + 1;
+  }
+  if (numBlocks < maxNumBlocks - 1) numBlocks += 2;
+  else if (numBlocks < maxNumBlocks) numBlocks++;
+  return { maxBlocks: numBlocks, framesPerBlock };
+}
+
+// The blocks a writer closes, in order, as [first frame, frames]: the first
+// at min(FIRST_BLOCK_FRAMES, framesPerBlock), then every framesPerBlock, the
+// last taking what is left once the table has one entry to spare (the loop in
+// tools/fake-show.ts writeFseq).
+export function fseqBlockPlan(channelCount: number, frames: number): { maxBlocks: number; blocks: [number, number][] } {
+  const { maxBlocks, framesPerBlock } = fseqBlockLayout(channelCount, frames);
+  const blocks: [number, number][] = [];
+  let start = 0;
+  let inBlock = 0;
+  for (let f = 0; f < frames; f++) {
+    if (inBlock === 0) start = f;
+    inBlock++;
+    if ((blocks.length === 0 && inBlock === FIRST_BLOCK_FRAMES) || (inBlock >= framesPerBlock && blocks.length + 1 < maxBlocks)) {
+      blocks.push([start, inBlock]);
+      inBlock = 0;
+    }
+  }
+  if (inBlock > 0) blocks.push([start, inBlock]);
+  return { maxBlocks, blocks };
+}
+
 // The header of a v2 .fseq, as FSEQFile.cpp V2FSEQFile::writeHeader writes
 // it: the fixed 32 bytes, the block table (none uncompressed), no sparse
 // ranges, then the variable headers ('mf' when there is a song, 'sp'), padded
 // to a multiple of 4. Frame data starts at its end. Without blocks it is an
-// uncompressed v2.0 file (the demo show, src/web/demo); with them, zstd.
+// uncompressed v2.0 file; with them, zstd or zlib.
 export function fseqV2Header(h: FseqV2Header, blocks?: FseqV2Blocks): Uint8Array {
   const enc = new TextEncoder();
   const vars: [string, Uint8Array][] = [];
@@ -637,7 +712,9 @@ export function fseqV2Header(h: FseqV2Header, blocks?: FseqV2Blocks): Uint8Array
   dv.setUint32(14, h.frameCount, true);
   out[18] = h.stepMs;
   out[19] = 0; // flags
-  out[20] = blocks ? ((maxBlocks >> 4) & 0xf0) | 1 : 0; // zstd, or none
+  // The compression in the low nibble (0 none, 1 zstd, 2 zlib), the block
+  // count's high bits in the high one.
+  out[20] = blocks ? ((maxBlocks >> 4) & 0xf0) | (blocks.compression === 'zlib' ? 2 : 1) : 0;
   out[21] = maxBlocks & 0xff;
   out[22] = 0; // no sparse ranges
   out[23] = 0;

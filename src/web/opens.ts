@@ -13,9 +13,13 @@
 
 export class Turn {
   private readonly newest: () => boolean;
+  // Aborted the moment a newer open begins: for work worth stopping then
+  // rather than at its next look at latest (the demo show's workers).
+  readonly signal: AbortSignal;
 
-  constructor(newest: () => boolean) {
+  constructor(newest: () => boolean, signal: AbortSignal = new AbortController().signal) {
     this.newest = newest;
+    this.signal = signal;
   }
 
   // No newer open has begun.
@@ -35,9 +39,12 @@ export class Turn {
 
 export class Opens {
   private count = 0;
+  private current: AbortController | null = null;
 
   begin(): Turn {
+    this.current?.abort(new DOMException('A newer open began.', 'AbortError'));
     const n = ++this.count;
-    return new Turn(() => n === this.count);
+    this.current = new AbortController();
+    return new Turn(() => n === this.count, this.current.signal);
   }
 }

@@ -120,8 +120,10 @@ export default defineConfig(({ command }) => ({
     minify: true,
     cssMinify: true,
     sourcemap,
-    // One page, one bundle, no dynamic import: the built page has no
-    // <link rel=modulepreload>, so the polyfill for it would do nothing.
+    // One page and its bundle; the demo show (a dynamic import) and its web
+    // worker (src/web/demo/worker.ts, one self-contained script) load only
+    // when asked for. The built page has no <link rel=modulepreload>, so the
+    // polyfill for it would do nothing.
     modulePreload: { polyfill: false },
     // The viewer is one script the page needs whole before it can draw;
     // splitting it would not load anything later. About 200 kB gzipped.
