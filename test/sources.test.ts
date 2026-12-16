@@ -609,7 +609,7 @@ test('a dropped folder is taken synchronously: through getAsFileSystemHandle, el
   assert.equal(await takeDrop({ items: [] }), undefined);
 });
 
-test('memoryFolder: lists and reads its map, folders from the paths; the settings file writes back into it', async () => {
+test('memoryFolder: lists and reads its map, folders from the paths; its settings are kept for the visit only', async () => {
   const files = new Map<string, Blob>([
     ['xlights_rgbeffects.xml', new Blob(['<xrgb/>'])],
     ['Sequences/One.fseq', new Blob([new Uint8Array(8)])],
@@ -637,17 +637,11 @@ test('memoryFolder: lists and reads its map, folders from the paths; the setting
   assert.equal(await folder.file('Sequences/None.fseq'), undefined);
   assert.equal(await folder.file('../xlights_rgbeffects.xml'), undefined);
 
-  // The settings file: none yet, then written through the writable, read back.
+  // No folder on disk: nothing to write through, and saves go nowhere.
+  assert.equal(folder.inMemory, true);
+  assert.equal(folder.writable, undefined);
   assert.equal(await readSettingsText(folder), undefined);
-  const target = settingsTarget(folder);
-  assert.equal(target.kind, 'write');
-  assert.ok(target.kind === 'write' && target.write && target.read);
-  assert.equal(await target.read(), undefined, 'no file yet: the reader says so, not an error');
-  await target.write('{"version":1,"props":{}}\n');
-  assert.equal(await readSettingsText(folder), '{"version":1,"props":{}}\n');
-  assert.equal(await target.read(), '{"version":1,"props":{}}\n');
-  assert.ok(files.has('xlights-web-viewer.json'), 'written into the same map');
-  assert.equal(await sameShowFolder(folder, folder), true);
+  assert.deepEqual(settingsTarget(folder), { kind: 'visit' });
   assert.equal(await sameShowFolder(folder, memoryFolder('Made', new Map())), false);
 });
 

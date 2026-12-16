@@ -316,6 +316,9 @@ export class PropSettingsStore {
 // 'download': the page offers the file and the person puts it in the folder;
 // with read() (a dropped folder, or a picked one that may not be written),
 // the file is read and merged before it is offered.
+// 'visit': a show made in the page (the demo), with no folder to save to.
+// Changes last while it stays open and are never written, offered or asked
+// about: nothing is pending, so closing the page never warns.
 export type SaveTarget =
   | {
       kind: 'write';
@@ -331,7 +334,8 @@ export type SaveTarget =
       patch?: undefined;
       survivesUnload?: undefined;
     }
-  | { kind: 'download'; read?(): Promise<string | undefined> };
+  | { kind: 'download'; read?(): Promise<string | undefined> }
+  | { kind: 'visit' };
 
 // Thrown by a patch the server would not apply: the file there is one this
 // viewer could not read, or of another version. Nothing was written.
@@ -441,6 +445,10 @@ export class SettingsSaver {
   private changed(): void {
     if (this.store.status === 'broken' || this.store.status === 'other-version') {
       this.setState({ state: 'blocked', why: this.store.status });
+      return;
+    }
+    if (this.target.kind === 'visit') {
+      this.saved = this.store.revision; // kept in the store, nowhere else
       return;
     }
     if (this.target.kind === 'download') {

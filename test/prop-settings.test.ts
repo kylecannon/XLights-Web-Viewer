@@ -360,6 +360,30 @@ test('a folder that cannot be written offers the file as a download, once per ba
   assert.ok(notified >= 3);
 });
 
+test('a show made in the page keeps changes in the store only: no save, no offer, no warning, nothing held after', async () => {
+  const s = new PropSettingsStore();
+  const timers = manualTimers();
+  const saver = new SettingsSaver(s, { kind: 'visit' }, { timers });
+  let notified = 0;
+  saver.subscribe(() => notified++);
+  s.set('id-1', FLOOD);
+  assert.deepEqual(s.get('id-1'), FLOOD, 'the change is in use');
+  assert.equal(saver.state.state, 'idle');
+  assert.equal(notified, 0, 'no Saved note, no offer');
+  assert.equal(timers.pending(), 0);
+  assert.equal(saver.unsaved, false);
+  assert.equal(saver.atRisk, false, 'closing the page does not ask');
+  await saver.flush();
+  saver.unload();
+  assert.equal(saver.state.state, 'idle');
+
+  const owner = new SettingsOwner();
+  owner.adopt(saver);
+  owner.adopt(new SettingsSaver(new PropSettingsStore(), { kind: 'visit' }, { timers }));
+  assert.deepEqual(owner.left(), [], 'another show opening lets it go');
+  assert.equal(owner.atRisk, false);
+});
+
 test('a refused folder turns to the download offer; a write that needs a click waits for allow()', async () => {
   const timers = manualTimers();
   const s = new PropSettingsStore();

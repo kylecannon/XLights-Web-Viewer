@@ -5,6 +5,7 @@
 //                      props changed, which the server merges
 //   picked folder      the handle, read again before each write and asked once
 //                      for write access on the first save
+//   made in the page   (the demo show) none: kept while it is open
 //   anything else      (a dropped folder, loose or picked files) a download
 //
 // Imports no DOM-only globals at module level, so Node runs it.
@@ -137,6 +138,7 @@ export function handleWriter(dir: WritableDirectoryLike): (text: string) => Prom
 // Where this folder's saves go. A handle's write takes several steps, none of
 // which finish once the page has gone, so it never survives an unload.
 export function settingsTarget(folder: ShowFolder, fetchFn?: FetchLike): SaveTarget {
+  if (folder.inMemory) return { kind: 'visit' };
   if (folder.kind === 'http' && folder.routeBase !== undefined) {
     return { kind: 'write', patch: routePatcher(folder.routeBase, fetchFn), survivesUnload: keepsAlive };
   }

@@ -1,6 +1,6 @@
 // The demo show's yard: a house (a box with a gable roof, as an .obj) and the
 // props around it, the controller that drives them, the flood lamps' settings
-// and, for a wide window, a saved camera. Every name starts with "Demo".
+// and a saved camera fitted to the window. Every name starts with "Demo".
 //
 // xLights units: x to the right, y up, z towards the street. The house front
 // is at z = 0, its walls 0..260 high and x -380..380, the roof's peak at 420.
@@ -57,11 +57,14 @@ export interface DemoCamera {
 }
 
 // The saved camera for a window of this aspect (width / height), or null for
-// a narrow one: there the player frames "All models", where a saved camera
-// would crop the megatree and the matrix off the sides.
+// none known (the player then frames "All models"). The yard keeps the
+// window's width as the window narrows; on an upright window, whose controls
+// take its lower part, it also rises, toward the middle of the scene above
+// them.
 export function cameraFor(aspect: number): DemoCamera | null {
-  if (!(aspect >= 1.2)) return null;
-  return { angleX: 8, panY: -190, distance: -Math.max(1900, Math.round(2280 / aspect)) };
+  if (!(aspect > 0) || !Number.isFinite(aspect)) return null;
+  const rise = Math.round(1200 * Math.max(0, 1 - aspect));
+  return { angleX: 8, panY: -190 + rise, distance: -Math.max(1900, Math.round(2280 / aspect)) };
 }
 
 // ------------------------------------------------------------------ layout
@@ -170,6 +173,6 @@ function house(): { obj: string; mtl: string } {
   face('door', [-45, 0, zf], [45, 0, zf], [45, 190, zf], [-45, 190, zf]);
   for (const cx of [-210, 210]) face('glass', [cx - 62, 118, zf], [cx + 62, 118, zf], [cx + 62, 202, zf], [cx - 62, 202, zf]);
   const obj = [`mtllib ${HOUSE_MTL}`, ...v, ...vn, ...f, ''].join('\n');
-  const mtl = ['newmtl wall', 'Kd 0.62 0.58 0.52', 'newmtl roof', 'Kd 0.16 0.17 0.2', 'newmtl door', 'Kd 0.32 0.1 0.08', 'newmtl glass', 'Kd 0.07 0.09 0.12', ''].join('\n');
+  const mtl = ['newmtl wall', 'Kd 0.48 0.45 0.4', 'newmtl roof', 'Kd 0.16 0.17 0.2', 'newmtl door', 'Kd 0.32 0.1 0.08', 'newmtl glass', 'Kd 0.07 0.09 0.12', ''].join('\n');
   return { obj, mtl };
 }

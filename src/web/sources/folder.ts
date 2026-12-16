@@ -48,6 +48,9 @@ export interface ShowFolder {
   // which the settings file is written (settings-file.ts). A dropped folder has
   // none; the person is offered the file as a download instead.
   writable?: WritableDirectoryLike;
+  // Made in the page (the demo show, memoryFolder): no folder on disk, so its
+  // settings last while it is open and are never saved (settings-file.ts).
+  inMemory?: true;
   // The dev server's show route ('/__show/'), for the http kind only.
   routeBase?: string;
   // The entries of a folder ('' is the root), or undefined when there is none.
@@ -374,40 +377,13 @@ export function filesFolder(files: ArrayLike<File>): ShowFolder {
 
 // Files made in the page, by '/'-separated path. The 'files' kind, so it opens
 // as picked files do: not watched, not sent to the lights, and Try again
-// repeats the open. Unlike picked files it has a writable that puts what is
-// written back into the same map, so the settings file saves (and reads back)
-// for the rest of the visit.
-export function memoryFolder(name: string, files: Map<string, Blob>): ShowFolder {
-  const notFound = (path: string): Error => Object.assign(new Error(`${path} is not in ${name}`), { name: 'NotFoundError' });
-  const writable: WritableDirectoryLike = {
-    async getFileHandle(fileName, { create }) {
-      if (!files.has(fileName)) {
-        if (!create) throw notFound(fileName);
-        files.set(fileName, new Blob([]));
-      }
-      return {
-        getFile: async () => files.get(fileName) ?? new Blob([]),
-        createWritable: async () => {
-          let parts: string[] = [];
-          return {
-            write: async (data: string) => {
-              parts.push(data);
-            },
-            close: async () => {
-              files.set(fileName, new Blob(parts));
-            },
-            abort: async () => {
-              parts = [];
-            },
-          };
-        },
-      };
-    },
-  };
+// repeats the open. inMemory: there is nowhere to save, so settings changed
+// in it are kept only while it is open, and the page says so.
+export function memoryFolder(name: string, files: ReadonlyMap<string, Blob>): ShowFolder {
   return {
     name,
     kind: 'files',
-    writable,
+    inMemory: true,
     async list(dir) {
       const parts = splitPath(dir);
       if (!parts) return undefined;

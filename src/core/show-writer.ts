@@ -11,7 +11,8 @@
 //   nodeGeometry               per node: channel, channels, and where it sits in
 //                              its model (0..1 across, up, along, around)
 //   put, hueTo                 a colour into a node's channels
-//   writeFseqV2Uncompressed    a whole uncompressed v2.0 .fseq in memory
+//   fseqV2Header               a v2 .fseq header, uncompressed (the demo) or
+//                              with a zstd block table (fake-show)
 
 import type { Layout } from './layout.ts';
 
@@ -599,53 +600,55 @@ function roundTo4(n: number): number {
   return n % 4 === 0 ? n : n + 4 - (n % 4);
 }
 
-// The header of an uncompressed v2.0 .fseq (FSEQFile.cpp V2FSEQFile::writeHeader
-// with compression none): 32 bytes, no block table, no sparse ranges, then the
-// variable headers, padded to a multiple of 4. Frame data starts at its end.
-export function fseqV2UncompressedHeader(h: FseqV2Header): Uint8Array {
+// Frames in zstd blocks (tools/fake-show.ts writeFseq): the minor version
+// written and the block table's size. The table itself is left zero for the
+// writer to fill once the blocks are written.
+export interface FseqV2Blocks {
+  minor: number;
+  maxBlocks: number;
+}
+
+export const FSEQ_V2_FIXED_HEADER = 32;
+export const FSEQ_V2_BLOCK_ENTRY = 8;
+
+// The header of a v2 .fseq, as FSEQFile.cpp V2FSEQFile::writeHeader writes
+// it: the fixed 32 bytes, the block table (none uncompressed), no sparse
+// ranges, then the variable headers ('mf' when there is a song, 'sp'), padded
+// to a multiple of 4. Frame data starts at its end. Without blocks it is an
+// uncompressed v2.0 file (the demo show, src/web/demo); with them, zstd.
+export function fseqV2Header(h: FseqV2Header, blocks?: FseqV2Blocks): Uint8Array {
   const enc = new TextEncoder();
   const vars: [string, Uint8Array][] = [];
   if (h.mediaFile !== undefined && h.mediaFile !== '') vars.push(['mf', enc.encode(`${h.mediaFile}\0`)]);
   vars.push(['sp', enc.encode(`${h.source}\0`)]);
+  const maxBlocks = blocks?.maxBlocks ?? 0;
+  const headerSize = FSEQ_V2_FIXED_HEADER + maxBlocks * FSEQ_V2_BLOCK_ENTRY;
   const varBytes = vars.reduce((s, [, v]) => s + 4 + v.length, 0);
-  const dataOffset = roundTo4(32 + varBytes);
+  const dataOffset = roundTo4(headerSize + varBytes);
   if (dataOffset > 0xffff) throw new Error(`fseq header of ${dataOffset} bytes does not fit`);
   const out = new Uint8Array(dataOffset);
   const dv = new DataView(out.buffer);
   out.set(enc.encode('PSEQ'), 0);
   dv.setUint16(4, dataOffset, true);
-  out[6] = 0; // minor
+  out[6] = blocks?.minor ?? 0;
   out[7] = 2; // major
-  dv.setUint16(8, 32, true); // the variable headers follow the fixed 32 bytes
+  dv.setUint16(8, headerSize, true); // where the variable headers start
   dv.setUint32(10, h.channelCount, true);
   dv.setUint32(14, h.frameCount, true);
   out[18] = h.stepMs;
   out[19] = 0; // flags
-  out[20] = 0; // compression none, no blocks
-  out[21] = 0;
+  out[20] = blocks ? ((maxBlocks >> 4) & 0xf0) | 1 : 0; // zstd, or none
+  out[21] = maxBlocks & 0xff;
   out[22] = 0; // no sparse ranges
   out[23] = 0;
   dv.setBigUint64(24, h.uniqueId, true);
-  let pos = 32;
+  let pos = headerSize;
   for (const [code, value] of vars) {
     dv.setUint16(pos, 4 + value.length, true);
     out[pos + 2] = code.charCodeAt(0);
     out[pos + 3] = code.charCodeAt(1);
     out.set(value, pos + 4);
     pos += 4 + value.length;
-  }
-  return out;
-}
-
-// The whole file: the header, then render(f, out) for each frame, writing
-// channelCount bytes into out (zeroed before each call).
-export function writeFseqV2Uncompressed(h: FseqV2Header, render: (f: number, out: Uint8Array) => void): Uint8Array {
-  const head = fseqV2UncompressedHeader(h);
-  const out = new Uint8Array(head.length + h.channelCount * h.frameCount);
-  out.set(head, 0);
-  for (let f = 0; f < h.frameCount; f++) {
-    const at = head.length + f * h.channelCount;
-    render(f, out.subarray(at, at + h.channelCount));
   }
   return out;
 }

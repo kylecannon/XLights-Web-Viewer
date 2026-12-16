@@ -8,7 +8,7 @@ import type { TimingMark } from '../../core/timing.ts';
 import { msOf, sectionIndexAt } from '../../core/timing.ts';
 import type { AimingState, FloodCount, Look, ModelInfo, PlayerState } from '../types.ts';
 import type { Lamp } from '../prop-settings.ts';
-import { aimingText, LAMP_NOTE, LAMP_OPTIONS, lampOf, lampRow, NO_FLOODS } from './lamps.ts';
+import { aimingText, LAMP_OPTIONS, lampNote, lampOf, lampRow, NO_FLOODS } from './lamps.ts';
 import type { PropSettingsView } from './lamps.ts';
 import { DEFAULT_SCENE, SCENE_CONTROLS, SCENE_SWITCHES, TIME_OF_DAY, sameScene } from '../scene.ts';
 import { browserStore } from '../stored.ts';
@@ -661,7 +661,7 @@ function ModelsDrawer({ models, selected, canReset, filterRef, lamps, onPick, on
         Pick a model, or double-click one in the scene, to select it and fly to it. {keys('filter')} jumps to the filter; ↑, ↓ and {MAC ? 'Return' : 'Enter'} pick from the list.{' '}
         {keys('flyTo')} flies to the selected model again.
       </p>
-      {lamps && <p className="drawer-note lamp-note">{LAMP_NOTE}</p>}
+      {lamps && <p className="drawer-note lamp-note">{lampNote(lamps.props.visitOnly)}</p>}
       <p className="sr-only" aria-live="polite">
         {selected !== undefined ? `${selected} selected` : ''}
       </p>
@@ -765,6 +765,7 @@ function SelectionBar({
     <div
       ref={ref}
       className={hidden ? 'selection-bar is-hidden' : 'selection-bar'}
+      data-tour-avoid=""
       role="group"
       aria-label="Selected model"
       onPointerEnter={() => hover(true)}
@@ -1489,7 +1490,7 @@ function AimingBar({ aiming, onStop, focusAfter }: { aiming: AimingState; onStop
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
   return (
-    <div ref={ref} className={aiming.missed ? 'aiming-bar is-missed' : 'aiming-bar'} role="group" aria-label="Aiming flood lamps">
+    <div ref={ref} className={aiming.missed ? 'aiming-bar is-missed' : 'aiming-bar'} data-tour-avoid="" role="group" aria-label="Aiming flood lamps">
       <p className="aiming-text">{aimingText(aiming)}</p>
       <button type="button" className="btn btn-small" onClick={stop} aria-keyshortcuts="Escape">
         Stop

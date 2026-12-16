@@ -175,15 +175,24 @@ test('demo lights: at every kick of the Drop the floods and the arches are brigh
   }
 });
 
-test('demo camera: every light inside the view at 16:9, 16:10 and wider; none saved for a narrow window', () => {
-  assert.equal(cameraFor(390 / 844), null);
-  assert.equal(cameraFor(1.1), null);
+test('demo camera: every light inside the view from a phone upright to 21:9, above the controls on an upright window', () => {
+  assert.equal(cameraFor(0), null);
+  assert.equal(cameraFor(Number.NaN), null);
   for (const [w, h] of [
     [1280, 720],
     [1440, 900],
     [1920, 1080],
     [2560, 1080],
+    [1100, 1000],
+    [800, 800],
+    [768, 1024],
+    [640, 800],
+    [390, 844],
+    [360, 740],
   ]) {
+    // An upright window's controls take up to its lower half (y -0.1 on a
+    // phone): the lights stay above that.
+    const bottom = w >= h ? -0.55 : -0.05;
     const layout = loadShowLayout(yardFiles(w / h).rgbeffects);
     assert.equal(layout.cameras.length, 1);
     const cam = layout.cameras[0];
@@ -195,12 +204,11 @@ test('demo camera: every light inside the view at 16:9, 16:10 and wider; none sa
           const v = mat4MulVec4(mvp, [c[0], c[1], c[2], 1]);
           const x = v[0] / v[3];
           const y = v[1] / v[3];
-          assert.ok(Math.abs(x) <= 0.92 && y >= -0.55 && y <= 0.9, `${w}x${h}: ${m.name} at ${x.toFixed(2)}, ${y.toFixed(2)}`);
+          assert.ok(Math.abs(x) <= 0.92 && y >= bottom && y <= 0.9, `${w}x${h}: ${m.name} at ${x.toFixed(2)}, ${y.toFixed(2)}`);
         }
       }
     }
   }
-  assert.equal(loadShowLayout(yardFiles(390 / 844).rgbeffects).cameras.length, 0);
 });
 
 test('demo folder: opens through the normal loader with its song, its house and no problems; settings save into it', async () => {
@@ -226,17 +234,17 @@ test('demo folder: opens through the normal loader with its song, its house and 
     Object.values(settings.props).map((p) => p.lamp),
     ['flood'],
   );
-  assert.equal(settingsTarget(folder).kind, 'write');
+  assert.equal(settingsTarget(folder).kind, 'visit');
 });
 
-test('demoFolder: made once a visit, the same folder each time', async () => {
-  const a = demoFolder({ aspect: 16 / 9 });
-  const b = demoFolder({ aspect: 1 });
-  assert.equal(a, b);
-  const folder = await a;
-  assert.equal(folder.kind, 'files');
-  assert.equal(folder.name, DEMO_TITLE);
-  assert.ok(folder.writable);
+test('demoFolder: a new folder each call, kept by nothing here, with nowhere to save', async () => {
+  const a = await demoFolder({ aspect: 16 / 9 });
+  const b = await demoFolder({ aspect: 16 / 9 });
+  assert.notEqual(a, b);
+  assert.equal(a.kind, 'files');
+  assert.equal(a.name, DEMO_TITLE);
+  assert.equal(a.inMemory, true);
+  assert.equal(a.writable, undefined);
 });
 
 test('demo: two runs make the same files', async () => {

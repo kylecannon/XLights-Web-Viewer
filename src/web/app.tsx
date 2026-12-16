@@ -309,6 +309,7 @@ const propsView = (): PropSettingsView | undefined =>
     ? {
         get: (xlId) => settings.get(xlId),
         set: (xlId, value, name) => settingsShown() && settings.set(xlId, value, name),
+        visitOnly: settings.saver?.kind === 'visit',
       }
     : undefined;
 function showProps(): void {

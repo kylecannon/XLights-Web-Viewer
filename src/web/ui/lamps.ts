@@ -16,6 +16,9 @@ export interface PropSettingsView {
   get(xlId: string): PropSettings;
   // False when nothing changed or the prop cannot keep settings.
   set(xlId: string, settings: PropSettings, name: string): boolean;
+  // The show was made in the page (the demo): changes last while it is open
+  // and are saved nowhere.
+  visitOnly?: boolean;
 }
 
 export const LAMP_OPTIONS: readonly { value: Lamp; text: string }[] = [
@@ -23,9 +26,13 @@ export const LAMP_OPTIONS: readonly { value: Lamp; text: string }[] = [
   { value: 'flood', text: 'Flood' },
 ];
 
-// What the drawer says about Lamp, once above the list.
-export const LAMP_NOTE =
-  'Lamp: Bulb draws a prop’s lights as bulbs. Flood turns each of its lights into a flood lamp that washes the house in its colour, in the Cinematic look; Aim then points each one where you click on the house. Changes save to the show folder by themselves.';
+// What the drawer says about Lamp, once above the list; visitOnly: the show
+// has no folder to save to (PropSettingsView.visitOnly).
+export function lampNote(visitOnly = false): string {
+  return `Lamp: Bulb draws a prop’s lights as bulbs. Flood turns each of its lights into a flood lamp that washes the house in its colour, in the Cinematic look; Aim then points each one where you click on the house. ${
+    visitOnly ? 'In the demo show, changes last until another show opens or the page closes.' : 'Changes save to the show folder by themselves.'
+  }`;
+}
 
 export type AimStatus =
   | 'ready' // Aim can start

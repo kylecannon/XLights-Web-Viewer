@@ -5,13 +5,15 @@
 //
 //   demoFiles({ aspect })   the show folder's files, by path
 //   demoFolder({ aspect })  those files as a ShowFolder (sources/folder.ts
-//                           memoryFolder), made once a visit: opening it again
-//                           keeps the settings saved into it
+//                           memoryFolder), made anew at each call. Nothing
+//                           here keeps it: once another show opens, the
+//                           page lets go of it and its ~13.5 MB (the fseq
+//                           and the song) can be freed.
 //
 // Nothing is fetched and nothing comes from anyone's real show.
 
 import { loadShowLayout } from '../../core/show.ts';
-import { fseqV2UncompressedHeader, xsqText } from '../../core/show-writer.ts';
+import { fseqV2Header, xsqText } from '../../core/show-writer.ts';
 import { memoryFolder } from '../sources/folder.ts';
 import type { ShowFolder } from '../sources/folder.ts';
 import { demoEffects } from './effects.ts';
@@ -40,7 +42,7 @@ export async function demoFiles(o: DemoOptions): Promise<Map<string, Blob>> {
   if (layout.skipped.length > 0) throw new Error(`the demo layout skips ${layout.skipped.map((s) => s.name).join(', ')}`);
   const render = demoEffects(layout);
 
-  const head = fseqV2UncompressedHeader({
+  const head = fseqV2Header({
     channelCount: CHANNEL_COUNT,
     frameCount: FRAMES,
     stepMs: STEP_MS,
@@ -85,17 +87,7 @@ export async function demoFiles(o: DemoOptions): Promise<Map<string, Blob>> {
   ]);
 }
 
-let made: Promise<ShowFolder> | undefined;
-
-// The camera is fitted to the aspect of the first call; later calls get the
-// same folder. One that fails is not kept, so the next call tries again.
-export function demoFolder(o: { aspect: number }): Promise<ShowFolder> {
-  if (!made) {
-    const p = demoFiles({ aspect: o.aspect }).then((files) => memoryFolder(DEMO_TITLE, files));
-    made = p;
-    p.catch(() => {
-      if (made === p) made = undefined;
-    });
-  }
-  return made;
+// The camera is fitted to this call's aspect.
+export async function demoFolder(o: { aspect: number }): Promise<ShowFolder> {
+  return memoryFolder(DEMO_TITLE, await demoFiles({ aspect: o.aspect }));
 }

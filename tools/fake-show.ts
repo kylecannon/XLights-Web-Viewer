@@ -69,6 +69,9 @@ import {
   XLIGHTS_VERSION,
   xmlEsc,
   xsqText,
+  fseqV2Header,
+  FSEQ_V2_BLOCK_ENTRY,
+  FSEQ_V2_FIXED_HEADER,
 } from '../src/core/show-writer.ts';
 import type { Shape } from '../src/core/show-writer.ts';
 
@@ -1187,8 +1190,6 @@ export function planShow(opts: FakeShowOptions): FakeShowPlan {
 
 // ------------------------------------------------------------------ the .fseq
 
-const V2FSEQ_HEADER_SIZE = 32;
-const V2FSEQ_COMPRESSION_BLOCK_SIZE = 8;
 const V2FSEQ_OUT_COMPRESSION_BLOCK_SIZE = 64 * 1024;
 // The first block closes at 10 frames or at framesPerBlock, whichever comes
 // first (xLights' addFrame tests the two with an OR), so with 2-frame blocks
@@ -1239,35 +1240,13 @@ export function writeFseq(
   render: (f: number, out: Uint8Array) => void,
 ): FseqWriteResult {
   const { maxBlocks, framesPerBlock } = fseqBlockLayout(h.channelCount, h.frameCount);
-  const sp = Buffer.from(`${h.source}\0`, 'utf8');
-  const headerSize = V2FSEQ_HEADER_SIZE + maxBlocks * V2FSEQ_COMPRESSION_BLOCK_SIZE;
-  const dataOffset = roundTo4(headerSize + 4 + sp.length);
-  if (dataOffset > 0xffff) throw new Error(`fseq header of ${dataOffset} bytes does not fit`);
-  const header = Buffer.alloc(dataOffset);
-  header.write('PSEQ', 0, 'latin1');
-  header.writeUInt16LE(dataOffset, 4);
-  header[6] = 2; // minor: 2.3 features asked for, none needed, so 2.2
-  header[7] = 2;
-  header.writeUInt16LE(headerSize, 8);
-  header.writeUInt32LE(h.channelCount, 10);
-  header.writeUInt32LE(h.frameCount, 14);
-  header[18] = h.stepMs;
-  header[19] = 0;
-  header[20] = ((maxBlocks >> 4) & 0xf0) | 1; // zstd
-  header[21] = maxBlocks & 0xff;
-  header[22] = 0;
-  header[23] = 0;
-  header.writeBigUInt64LE(h.uniqueId, 24);
-  let pos = headerSize;
-  header.writeUInt16LE(4 + sp.length, pos);
-  header.write('sp', pos + 2, 'latin1');
-  sp.copy(header, pos + 4);
-  pos += 4 + sp.length;
+  // minor: 2.3 features asked for, none needed, so 2.2
+  const header = fseqV2Header(h, { minor: 2, maxBlocks });
 
   const fd = fs.openSync(file, 'w');
   try {
     fs.writeSync(fd, header, 0, header.length, 0);
-    let offset = dataOffset;
+    let offset = header.length;
     const cap = Math.max(FIRST_BLOCK_FRAMES, framesPerBlock) * h.channelCount;
     const block = Buffer.alloc(cap);
     const table: [number, number][] = [];
@@ -1291,12 +1270,12 @@ export function writeFseq(
       if ((table.length === 0 && inBlock === FIRST_BLOCK_FRAMES) || (inBlock >= framesPerBlock && table.length + 1 < maxBlocks)) flush();
     }
     if (inBlock > 0) flush();
-    const tableBytes = Buffer.alloc(maxBlocks * V2FSEQ_COMPRESSION_BLOCK_SIZE);
+    const tableBytes = Buffer.alloc(maxBlocks * FSEQ_V2_BLOCK_ENTRY);
     table.forEach(([first, len], k) => {
-      tableBytes.writeUInt32LE(first, k * 8);
-      tableBytes.writeUInt32LE(len, k * 8 + 4);
+      tableBytes.writeUInt32LE(first, k * FSEQ_V2_BLOCK_ENTRY);
+      tableBytes.writeUInt32LE(len, k * FSEQ_V2_BLOCK_ENTRY + 4);
     });
-    fs.writeSync(fd, tableBytes, 0, tableBytes.length, V2FSEQ_HEADER_SIZE);
+    fs.writeSync(fd, tableBytes, 0, tableBytes.length, FSEQ_V2_FIXED_HEADER);
     return { bytes: offset, blocks: table.length, rawBytes };
   } finally {
     fs.closeSync(fd);
