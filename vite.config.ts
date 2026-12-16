@@ -54,7 +54,7 @@ function projectLicense(): Plugin {
 // The complete source of the build (GPL-3.0 section 6(d)), offered beside it
 // and linked from the page: the committed tree, so it needs the git checkout.
 // A build from a tree with uncommitted changes ships HEAD's source with a
-// bundle made from more; `pnpm build:pages` refuses such a tree.
+// bundle made from more; `pnpm build:prod` refuses such a tree.
 function sourceArchive(): Plugin {
   return {
     name: 'xlwv-source-archive',

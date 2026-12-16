@@ -1,4 +1,4 @@
-// First step of `pnpm build:pages`, the build to deploy (README "Deploying to
+// First step of `pnpm build:prod`, the build to deploy (README "Deploying to
 // Cloudflare Pages"). Refuses what would make dist/ differ from the committed
 // source it ships (xlights-web-viewer-source.tgz is `git archive HEAD`):
 // uncommitted or untracked files, and the build switches that are for local
@@ -15,7 +15,7 @@ let dirty: string;
 try {
   dirty = execFileSync('git', ['status', '--porcelain'], { cwd: import.meta.dirname + '/..', encoding: 'utf8' }).trim();
 } catch (err) {
-  console.error(`build:pages needs the git checkout: ${(err as Error).message}`);
+  console.error(`build:prod needs the git checkout: ${(err as Error).message}`);
   process.exit(1);
 }
 if (dirty !== '') {

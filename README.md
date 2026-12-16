@@ -36,7 +36,7 @@ XLWV_SHOW="/path/to/show folder" pnpm dev
 | --- | --- |
 | `pnpm dev` | Vite dev server on http://127.0.0.1:5180/ (`--port <n>` for another) |
 | `pnpm build` | type-check, then the production build into `dist/`, which fails if the build is not fit to deploy (see Deploying to Cloudflare Pages) |
-| `pnpm build:pages` | the build to deploy: refuses uncommitted changes, runs the tests, then `pnpm build`'s steps |
+| `pnpm build:prod` | the build to deploy: refuses uncommitted changes, runs the tests, then `pnpm build`'s steps |
 | `pnpm preview` | serves `dist/` on http://127.0.0.1:5181/ as Pages does: the headers from `dist/_headers`, and `404.html` with status 404 for a path that is not a file |
 | `pnpm typecheck` | `tsc -p .` (TypeScript 7, native) |
 | `pnpm test` | `node --test test/` |
@@ -76,7 +76,7 @@ XLWV_SHOW="/path/to/show folder" pnpm preview
 ```
 
 Preview then adds `connect-src 'self'` to the policy, so the page can read
-`/__show/`. A `dist/` built that way is for preview only: `pnpm build:pages`
+`/__show/`. A `dist/` built that way is for preview only: `pnpm build:prod`
 refuses `XLWV_PREVIEW_SHOW` and rebuilds `dist/` without it.
 
 The route writes one file in the folder and nothing else:
@@ -112,7 +112,7 @@ change, below, is what listens.
 
 ## Deploying to Cloudflare Pages
 
-`pnpm build:pages` makes the site to deploy, in `dist/`, for either way of
+`pnpm build:prod` makes the site to deploy, in `dist/`, for either way of
 deploying. It refuses a working tree that differs from HEAD (uncommitted or
 untracked files) and the local-only switches `XLWV_PREVIEW_SHOW` and
 `XLWV_SOURCEMAP` (`tools/release-guard.ts`), runs every test, then type-checks
@@ -151,7 +151,7 @@ paths, which left a blank page at any path two folders deep.
 
 Checked on 2026-12-16: the branch cloned from a `git bundle` in a
 `linux/amd64` `node:26.15.0-bookworm` container and built with `CI=true pnpm
-install --frozen-lockfile && pnpm build:pages`, starting from pnpm 10.11.1
+install --frozen-lockfile && pnpm build:prod`, starting from pnpm 10.11.1
 (the v3 image's default, which switched itself to 10.30.3 from
 `packageManager`) with `CF_PAGES=1`, and from 10.30.3 without it; the clone
 was clean after the install, so the guard passed both times. Both ran every
@@ -169,7 +169,7 @@ In the Cloudflare dashboard, Workers & Pages, Create, Pages, Connect to Git:
 | setting | value |
 | --- | --- |
 | Framework preset | None |
-| Build command | `pnpm build:pages` |
+| Build command | `pnpm build:prod` |
 | Build output directory | `dist` |
 | Root directory | empty (the repository root) |
 | Environment variables, Production and Preview | `PNPM_VERSION` = `10.30.3` |
@@ -194,11 +194,11 @@ direct-upload project, or the other way round.
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
-pnpm build:pages
+pnpm build:prod
 pnpm dlx wrangler pages deploy dist --project-name <project> --branch main
 ```
 
-With `XLWV_SHOW="/path/to/show folder"` in front of `pnpm build:pages`, the
+With `XLWV_SHOW="/path/to/show folder"` in front of `pnpm build:prod`, the
 tests and the build also look for that show's names in the repository and in
 `dist/`.
 
