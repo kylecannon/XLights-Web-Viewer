@@ -1,9 +1,10 @@
 // The checks a production build must pass before it is deployed. The build
 // runs them on what it wrote and fails on any problem (vite.config.ts
-// distCheck), so both ways of deploying check what they ship;
+// finishDist), so both ways of deploying check what they ship;
 // test/dist.test.ts runs each as a test. Each returns its problems, empty when
-// the build is right.
-import { execFileSync } from 'node:child_process';
+// the build is right. The build ships no source: the site is private until
+// release (README "Private until release"), and one check refuses anything
+// that would carry source.
 import fs from 'node:fs';
 import path from 'node:path';
 import { findLeaks, showTerms, walkFiles } from './show-terms.ts';
@@ -12,11 +13,6 @@ import { headersFor, parseHeaders } from './pages-headers.ts';
 // The files beside index.html that the page links (src/web/ui/Notices.tsx).
 export const LICENSE_FILE = 'LICENSE.txt';
 export const THIRD_PARTY_FILE = 'THIRD-PARTY-LICENSES.txt';
-// .tgz, not .tar.gz: a server may send a *.gz file as Content-Encoding: gzip
-// (Vite's preview does), and the browser then saves the unpacked tar.
-export const SOURCE_FILE = 'xlights-web-viewer-source.tgz';
-// The folder the source archive unpacks into.
-export const SOURCE_PREFIX = 'xlights-web-viewer/';
 // Appended to THIRD_PARTY_FILE: the project's copyright and the code ported
 // by hand from other projects, which build.license cannot see.
 export const PORTED_NOTICES = 'licenses/ported-code.md';
@@ -57,7 +53,55 @@ export interface Check {
   run(d: Dist, o: DistOptions): string[];
 }
 
-const TEXT_FILES = (d: Dist): string[] => d.files.filter((f) => f !== SOURCE_FILE);
+// A file that ships source, by name: an archive, a source map, TypeScript.
+export const ARCHIVE_NAME = /\.(tgz|tar|gz|zip|bz2|xz|7z)$/i;
+export const TYPESCRIPT_NAME = /\.(ts|tsx|mts|cts)$/i;
+// An archive by its first bytes, whatever its name: gzip, zip, bzip2, xz, 7z,
+// and tar's "ustar" at offset 257.
+const ARCHIVE_MAGIC: [number, number[]][] = [
+  [0, [0x1f, 0x8b]],
+  [0, [0x50, 0x4b, 0x03, 0x04]],
+  [0, [0x42, 0x5a, 0x68]],
+  [0, [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]],
+  [0, [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]],
+  [257, [0x75, 0x73, 0x74, 0x61, 0x72]],
+];
+
+function isArchive(file: string): boolean {
+  const head = Buffer.alloc(262);
+  const fd = fs.openSync(file, 'r');
+  let n: number;
+  try {
+    n = fs.readSync(fd, head, 0, head.length, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  return ARCHIVE_MAGIC.some(([at, bytes]) => at + bytes.length <= n && bytes.every((b, i) => head[at + i] === b));
+}
+
+// Every file and folder under src/ and tools/, as 'src/web/app.tsx' or
+// 'src/core', for finding them named in the build.
+export function sourcePaths(root: string): Set<string> {
+  const out = new Set<string>();
+  for (const top of ['src', 'tools']) {
+    const files: string[] = [];
+    const add = (rel: string) => out.add(`${top}/${rel.split(path.sep).join('/')}`);
+    walkFiles(
+      path.join(root, top),
+      (rel, isDir) => {
+        if (isDir) add(rel);
+        return false;
+      },
+      files,
+    );
+    for (const f of files) add(path.relative(path.join(root, top), f));
+  }
+  return out;
+}
+
+// A src/ or tools/ path as a module id, a source map's `sources` or prose names
+// it: after a slash, a quote or a space, never inside a longer word (devtools/).
+const SOURCE_PATH = /(?<![\w.@-])(?:src|tools)\/[\w.@/-]+/g;
 
 // What @cloudflare/vite-plugin writes beside the site. Workers Builds' automatic
 // configuration adds that plugin when Wrangler finds no valid configuration
@@ -72,11 +116,11 @@ export const AUTOCONFIG_HINT =
 
 export const CHECKS: Check[] = [
   {
-    name: 'the build is the viewer page, its assets, the host files, the licences and the source: nothing else',
+    name: 'the build is the viewer page, its assets, the host files and the licences: nothing else',
     run(d, o) {
       const p: string[] = [];
       const top = d.files.filter((f) => !f.startsWith('assets/'));
-      const want = ['404.html', LICENSE_FILE, THIRD_PARTY_FILE, '_headers', 'index.html', SOURCE_FILE].sort();
+      const want = ['404.html', LICENSE_FILE, THIRD_PARTY_FILE, '_headers', 'index.html'].sort();
       if (JSON.stringify(top) !== JSON.stringify(want)) p.push(`top-level files ${top.join(', ')}; want ${want.join(', ')}`);
       const injected = top.filter((f) => CLOUDFLARE_PLUGIN_FILES.includes(f));
       if (injected.length > 0) p.push(`${injected.join(', ')}: ${AUTOCONFIG_HINT}`);
@@ -89,11 +133,25 @@ export const CHECKS: Check[] = [
     },
   },
   {
-    name: 'no source map and no reference to one',
+    // The site is private until release and ships no source (README "Private
+    // until release"). XLWV_SOURCEMAP=1, a local build only, allows maps.
+    name: 'no source: no archive, source map, TypeScript file or path from src/ or tools/',
     run(d, o) {
-      if (o.sourcemap) return [];
-      const p = d.files.filter((f) => f.endsWith('.map')).map((f) => `source map ${f}`);
-      for (const f of TEXT_FILES(d)) if (d.read(f).includes('sourceMappingURL')) p.push(`sourceMappingURL in ${f}`);
+      const p: string[] = [];
+      const why = 'the deployed site ships no source until release (README "Private until release")';
+      const maps = (f: string) => o.sourcemap && f.endsWith('.map');
+      for (const f of d.files) {
+        if (ARCHIVE_NAME.test(f) || isArchive(path.join(d.dir, f))) p.push(`archive ${f}: ${why}`);
+        if (TYPESCRIPT_NAME.test(f)) p.push(`TypeScript file ${f}: ${why}`);
+        if (!o.sourcemap && f.endsWith('.map')) p.push(`source map ${f}: ${why}`);
+      }
+      const paths = sourcePaths(o.root);
+      for (const f of d.files.filter((x) => !maps(x) && !ARCHIVE_NAME.test(x))) {
+        const text = d.read(f);
+        if (!o.sourcemap && text.includes('sourceMappingURL')) p.push(`sourceMappingURL in ${f}: ${why}`);
+        const named = new Set([...text.matchAll(SOURCE_PATH)].map((m) => m[0].replace(/[./]+$/, '')).filter((m) => paths.has(m)));
+        if (named.size > 0) p.push(`${f} names ${[...named].slice(0, 3).join(', ')}${named.size > 3 ? ` and ${named.size - 3} more` : ''} from this repository's source (a source map, a module id or an inlined file): ${why}`);
+      }
       return p;
     },
   },
@@ -135,8 +193,7 @@ export const CHECKS: Check[] = [
     run(d) {
       const p: string[] = [];
       const res = [/\/Users\//, /\/Volumes\//, /\/home\//, /[A-Z]:\\\\Users/, /\b192\.168\.\d/, /\b10\.\d+\.\d+\.\d+\b/, /\b172\.(1[6-9]|2\d|3[01])\.\d+\.\d+\b/];
-      // The source archive is the committed tree; test/privacy.test.ts checks that.
-      for (const f of TEXT_FILES(d)) {
+      for (const f of d.files) {
         const text = d.read(f);
         for (const re of res) if (re.test(text)) p.push(`${f} matches ${re}`);
       }
@@ -149,7 +206,7 @@ export const CHECKS: Check[] = [
       if (!o.show) return [];
       return findLeaks(
         showTerms(o.show),
-        TEXT_FILES(d).map((f) => path.join(d.dir, f)),
+        d.files.map((f) => path.join(d.dir, f)),
         d.dir,
       );
     },
@@ -160,7 +217,7 @@ export const CHECKS: Check[] = [
       const p: string[] = [];
       const rules = parseHeaders(d.read('_headers'));
       const patterns = rules.map((r) => r.pattern);
-      if (JSON.stringify(patterns) !== JSON.stringify(['/*', '/assets/*', '/', `/${SOURCE_FILE}`])) p.push(`rules ${patterns.join(' ')}`);
+      if (JSON.stringify(patterns) !== JSON.stringify(['/*', '/assets/*', '/'])) p.push(`rules ${patterns.join(' ')}`);
       const page = headersFor(rules, '/');
       const csp = page.get('content-security-policy') ?? '';
       const directives = csp.split(';').map((s) => s.trim());
@@ -183,11 +240,6 @@ export const CHECKS: Check[] = [
       if (!/^public, max-age=31536000, immutable$/.test(asset.get('cache-control') ?? '')) p.push(`/assets/* gets cache-control: ${asset.get('cache-control')}`);
       if (asset.get('content-security-policy') !== csp) p.push('/assets/* gets another policy');
       if (headersFor(rules, '/a/b').get('cache-control') !== undefined) p.push('/a/b gets a cache-control');
-      // A Worker sends the archive with no type of its own; never an encoding,
-      // which would have the browser unpack it.
-      const source = headersFor(rules, `/${SOURCE_FILE}`);
-      if (source.get('content-type') !== 'application/gzip' || source.has('content-encoding')) p.push(`/${SOURCE_FILE} gets content-type ${source.get('content-type')}, content-encoding ${source.get('content-encoding')}`);
-      if (source.get('content-security-policy') !== csp) p.push(`/${SOURCE_FILE} gets another policy`);
       return p;
     },
   },
@@ -250,33 +302,12 @@ export const CHECKS: Check[] = [
     },
   },
   {
-    name: 'the source: the committed tree, whole, beside the page',
-    run(d, o) {
-      const p: string[] = [];
-      let listed: string[];
-      try {
-        listed = execFileSync('tar', ['-tzf', path.join(d.dir, SOURCE_FILE)], { encoding: 'utf8', maxBuffer: 64 << 20 }).split('\n').filter(Boolean);
-      } catch (err) {
-        return [`${SOURCE_FILE} is not a .tar.gz: ${(err as Error).message}`];
-      }
-      const files = listed.filter((f) => !f.endsWith('/'));
-      for (const f of files) if (!f.startsWith(SOURCE_PREFIX)) p.push(`${f} is outside ${SOURCE_PREFIX}`);
-      const rel = new Set(files.map((f) => f.slice(SOURCE_PREFIX.length)));
-      for (const want of ['LICENSE', 'README.md', 'package.json', 'pnpm-lock.yaml', '.node-version', 'tsconfig.json', 'vite.config.ts', 'src/web/index.html', 'src/web/app.tsx', 'src/web/public/_headers']) {
-        if (!rel.has(want)) p.push(`the source lacks ${want}`);
-      }
-      for (const f of rel) if (/^(local|dist|node_modules)\//.test(f) || f.endsWith('.DS_Store')) p.push(`the source has ${f}`);
-      // Exactly HEAD's files (the archive is `git archive HEAD`).
-      const head = execFileSync('git', ['ls-tree', '-r', '--name-only', '-z', 'HEAD'], { cwd: o.root, encoding: 'utf8', maxBuffer: 64 << 20 }).split('\0').filter(Boolean);
-      if (head.length !== rel.size || head.some((f) => !rel.has(f))) p.push(`the source has ${rel.size} files, HEAD ${head.length}`);
-      return p;
-    },
-  },
-  {
-    name: 'the page links the licences and the source, relative to itself',
+    name: 'the page links the licences, relative to itself, and no archive',
     run(d) {
       const js = d.bundle();
-      return [LICENSE_FILE, THIRD_PARTY_FILE, SOURCE_FILE].filter((f) => !js.includes(`./${f}`)).map((f) => `the page does not link ./${f}`);
+      const p = [LICENSE_FILE, THIRD_PARTY_FILE].filter((f) => !js.includes(`./${f}`)).map((f) => `the page does not link ./${f}`);
+      for (const m of js.matchAll(/["'`](\.?\/[\w./-]+\.(?:tgz|tar|gz|zip|bz2|xz|7z))["'`]/gi)) p.push(`the page links ${m[1]}, an archive: the deployed site ships no source until release`);
+      return p;
     },
   },
 ];

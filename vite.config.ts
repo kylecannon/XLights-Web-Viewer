@@ -6,10 +6,10 @@
 // The build is the viewer page only, for hosting (README "Deploying to
 // Cloudflare"): minified for build.target, no source maps unless
 // XLWV_SOURCEMAP=1, src/web/public copied as is (_headers, 404.html), the
-// licence files written from LICENSE, node_modules and licenses/, and the
-// source as `git archive HEAD`. It then checks what it wrote
-// (tools/check-dist.ts) and fails on any problem.
-import { execFileSync } from 'node:child_process';
+// licence files written from LICENSE, node_modules and licenses/. It ships no
+// source (README "Private until release"). It then checks what it wrote
+// (tools/check-dist.ts) and fails on any problem, a file that ships source
+// included.
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig } from 'vite';
@@ -18,7 +18,7 @@ import react from '@vitejs/plugin-react';
 import { showRoute } from './tools/show-route.ts';
 import { liveOutput } from './tools/live-output.ts';
 import { isolationHeaders, pagesPreview } from './tools/pages-headers.ts';
-import { checkDist, LICENSE_FILE, PORTED_NOTICES, SOURCE_FILE, SOURCE_PREFIX, THIRD_PARTY_FILE } from './tools/check-dist.ts';
+import { checkDist, LICENSE_FILE, PORTED_NOTICES, THIRD_PARTY_FILE } from './tools/check-dist.ts';
 
 const projectRoot = import.meta.dirname;
 const webRoot = path.join(projectRoot, 'src/web');
@@ -51,28 +51,6 @@ function projectLicense(): Plugin {
   };
 }
 
-// The complete source of the build (GPL-3.0 section 6(d)), offered beside it
-// and linked from the page: the committed tree, so it needs the git checkout.
-// A build from a tree with uncommitted changes ships HEAD's source with a
-// bundle made from more; `pnpm build:prod` refuses such a tree.
-function sourceArchive(): Plugin {
-  return {
-    name: 'xlwv-source-archive',
-    apply: 'build',
-    generateBundle() {
-      let source: Buffer;
-      try {
-        source = execFileSync('git', ['archive', '--format=tar.gz', `--prefix=${SOURCE_PREFIX}`, 'HEAD'], { cwd: projectRoot, maxBuffer: 256 << 20 });
-      } catch (err) {
-        this.error(`The build ships its source as \`git archive HEAD\` (${SOURCE_FILE}) and needs a git checkout with a commit: ${(err as Error).message}`);
-      }
-      const dirty = execFileSync('git', ['status', '--porcelain'], { cwd: projectRoot, encoding: 'utf8' }).trim();
-      if (dirty !== '') this.warn(`${SOURCE_FILE} is HEAD, but the working tree has changes the bundle may hold; commit them before deploying.`);
-      this.emitFile({ type: 'asset', fileName: SOURCE_FILE, source });
-    },
-  };
-}
-
 // After the files are written: the project's copyright and the notices of the
 // code ported by hand (licenses/ported-code.md) go at the end of the
 // third-party licences, which build.license writes from node_modules only;
@@ -101,7 +79,6 @@ export default defineConfig(({ command }) => ({
   plugins: [
     react(),
     projectLicense(),
-    sourceArchive(),
     finishDist(),
     showRoute(process.env.XLWV_SHOW),
     pagesPreview(process.env.XLWV_SHOW),

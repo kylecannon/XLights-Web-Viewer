@@ -3,7 +3,7 @@
 // keyboard button in the bar; Esc, ?, Close or a click outside closes it. A
 // link under the wheel line opens the Scene drawer at its gesture speeds, and
 // one beside it closes the sheet and starts the tour (tour.ts). The licence
-// and source line (Notices.tsx) closes it.
+// line (Notices.tsx) closes it.
 //
 // A modal dialog: focus moves into it when it opens, Tab stays inside it, and
 // focus goes back to where it was when it closes. App.tsx lets no other key

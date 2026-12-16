@@ -8,8 +8,9 @@ import { before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { build } from 'vite';
-import { AUTOCONFIG_HINT, CHECKS, checkDist, openDist } from '../tools/check-dist.ts';
+import { ARCHIVE_NAME, AUTOCONFIG_HINT, CHECKS, checkDist, openDist, TYPESCRIPT_NAME } from '../tools/check-dist.ts';
 import type { Dist, DistOptions } from '../tools/check-dist.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -93,16 +94,94 @@ test("the checks catch Cloudflare's automatic configuration and name both fixes:
   assert.ok(checkDist(bad, opts).some((p) => p.includes(`wrangler.json: ${AUTOCONFIG_HINT}`)));
 });
 
-test('the _headers check catches a source archive sent without its type or with an encoding', () => {
-  const bad = fs.mkdtempSync(path.join(TMP, 'xlwv-headers-'));
+// A copy of the good build with one change, and the source check's problems
+// for it.
+function sourceProblems(change: (dir: string) => void, o: DistOptions = opts): string[] {
+  const bad = fs.mkdtempSync(path.join(TMP, 'xlwv-source-'));
   temps.push(bad);
   fs.cpSync(dist.dir, bad, { recursive: true });
-  const file = path.join(bad, '_headers');
-  const good = fs.readFileSync(file, 'utf8');
-  fs.writeFileSync(file, good.replace('Content-Type: application/gzip', 'Content-Type: application/octet-stream'));
-  assert.match(checkDist(bad, opts).join('\n'), /source\.tgz gets content-type application\/octet-stream/);
-  fs.writeFileSync(file, `${good}  Content-Encoding: gzip\n`);
-  assert.match(checkDist(bad, opts).join('\n'), /content-encoding gzip/);
+  change(bad);
+  return checkDist(bad, o).filter((p) => p.startsWith('no source:'));
+}
+
+const SHIPS_NONE = /the deployed site ships no source until release/;
+
+test('the build ships no source and the page links none: no archive, no source path, no "Source code"', () => {
+  assert.ok(!dist.files.some((f) => ARCHIVE_NAME.test(f) || TYPESCRIPT_NAME.test(f) || f.endsWith('.map')), dist.files.join(', '));
+  const js = dist.bundle();
+  assert.ok(!js.includes('xlights-web-viewer-source'), 'the page names the former archive');
+  assert.ok(!js.includes('Source code'), 'the page has a Source code link');
+  for (const f of ['LICENSE.txt', 'THIRD-PARTY-LICENSES.txt']) assert.ok(js.includes(`./${f}`), f);
+});
+
+test('the source check refuses an archive by its name, whatever it holds', () => {
+  for (const name of ['xlights-web-viewer-source.tgz', 'src.tar', 'a.gz', 'assets/b.zip']) {
+    const problems = sourceProblems((dir) => fs.writeFileSync(path.join(dir, name), 'not really'));
+    assert.ok(problems.some((p) => p.includes(`archive ${name}`) && SHIPS_NONE.test(p)), `${name}: ${problems.join('\n')}`);
+  }
+});
+
+test('the source check refuses an archive by its bytes, whatever its name', () => {
+  const gz = gzipSync('export const a = 1;\n');
+  const problems = sourceProblems((dir) => fs.writeFileSync(path.join(dir, 'notes.txt'), gz));
+  assert.ok(problems.some((p) => p.includes('archive notes.txt')), problems.join('\n'));
+  const zip = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]);
+  assert.ok(sourceProblems((dir) => fs.writeFileSync(path.join(dir, 'x.bin'), zip)).some((p) => p.includes('archive x.bin')));
+  const tar = Buffer.alloc(512);
+  tar.write('ustar', 257, 'latin1');
+  assert.ok(sourceProblems((dir) => fs.writeFileSync(path.join(dir, 'y'), tar)).some((p) => p.includes('archive y')));
+});
+
+test('the source check refuses a source map, even one no file points at, and allows it only with XLWV_SOURCEMAP=1', () => {
+  const js = dist.files.find((f) => f.endsWith('.js'))!;
+  const map = JSON.stringify({ version: 3, sources: ['../../src/web/app.tsx'], sourcesContent: ['x'], mappings: '' });
+  const add = (dir: string) => fs.writeFileSync(path.join(dir, `${js}.map`), map);
+  const problems = sourceProblems(add);
+  assert.ok(problems.some((p) => p.includes(`source map ${js}.map`) && SHIPS_NONE.test(p)), problems.join('\n'));
+  // The map names src/web/app.tsx too; with maps allowed that is not counted.
+  assert.deepEqual(sourceProblems(add, { ...opts, sourcemap: true }), []);
+  // An inline map is a sourceMappingURL in the script.
+  const inline = sourceProblems((dir) => fs.appendFileSync(path.join(dir, js), '\n//# sourceMappingURL=data:application/json;base64,e30='));
+  assert.ok(inline.some((p) => p.includes(`sourceMappingURL in ${js}`)), inline.join('\n'));
+});
+
+test('the source check refuses a TypeScript file anywhere in the build', () => {
+  for (const name of ['app.tsx', 'assets/core.ts', 'types.d.ts', 'x.mts']) {
+    const problems = sourceProblems((dir) => fs.writeFileSync(path.join(dir, name), 'export {};\n'));
+    assert.ok(problems.some((p) => p.includes(`TypeScript file ${name}`)), `${name}: ${problems.join('\n')}`);
+  }
+});
+
+test("the source check refuses a file naming a path from this repository's src/ or tools/, as a module id, a map's sources or prose", () => {
+  const js = dist.files.find((f) => f.endsWith('.js'))!;
+  const cases: [string, string, string][] = [
+    [js, '\nimport("/src/web/app.tsx");', 'src/web/app.tsx'],
+    ['index.html', '<!-- ../../src/core/fseq.ts -->', 'src/core/fseq.ts'],
+    ['404.html', '<!-- see tools/check-dist.ts. -->', 'tools/check-dist.ts'],
+    ['THIRD-PARTY-LICENSES.txt', '\nThe math is in src/core/math.ts.\n', 'src/core/math.ts'],
+    ['_headers', '\n# src/web/public\n', 'src/web/public'],
+  ];
+  for (const [file, text, named] of cases) {
+    const problems = sourceProblems((dir) => fs.appendFileSync(path.join(dir, file), text));
+    assert.ok(problems.some((p) => p.includes(`${file} names ${named}`) && SHIPS_NONE.test(p)), `${file}: ${problems.join('\n')}`);
+  }
+  // A path that is not this repository's, or one inside a longer word, is not counted.
+  for (const text of ['"node_modules/react/src/index.js"', 'chrome devtools/check-dist.ts','src/nothing-here.ts', 'script-src/web']) {
+    assert.deepEqual(
+      sourceProblems((dir) => fs.appendFileSync(path.join(dir, '404.html'), text)),
+      [],
+      text,
+    );
+  }
+});
+
+test('the links check refuses a page that links an archive', () => {
+  const bad = fs.mkdtempSync(path.join(TMP, 'xlwv-link-'));
+  temps.push(bad);
+  fs.cpSync(dist.dir, bad, { recursive: true });
+  const js = dist.files.find((f) => f.endsWith('.js'))!;
+  fs.appendFileSync(path.join(bad, js), '\nconst SOURCE_HREF="./xlights-web-viewer-source.tgz";');
+  assert.match(checkDist(bad, opts).join('\n'), /the page links \.\/xlights-web-viewer-source\.tgz, an archive/);
 });
 
 test('XLWV_PREVIEW_SHOW=1: the page asks the server for its show and has window.__xlwv, and passes every other check', async () => {

@@ -117,12 +117,16 @@ change, below, is what listens.
 
 ## Deploying to Cloudflare
 
+The site is deployed privately until it is released: a Worker with no public
+address, and no source in the build (Private until release, below).
+
 `pnpm build:prod` makes the site to deploy, in `dist/`, for a Cloudflare
 Worker (static assets, no Worker script) or a Pages project, built by
-Cloudflare on each push or uploaded from here. It refuses a working tree that differs from HEAD (uncommitted or
-untracked files) and the local-only switches `XLWV_PREVIEW_SHOW` and
-`XLWV_SOURCEMAP` (`tools/release-guard.ts`), runs every test, then type-checks
-and builds:
+Cloudflare on each push or uploaded from here. It refuses a working tree that
+differs from HEAD (uncommitted or untracked files), so a deployed build can be
+made again from its commit, and the local-only switches `XLWV_PREVIEW_SHOW`
+and `XLWV_SOURCEMAP` (`tools/release-guard.ts`); then it runs every test,
+type-checks and builds these 8 files:
 
 | file | what it is |
 | --- | --- |
@@ -131,16 +135,19 @@ and builds:
 | `404.html` | the answer, with status 404, for any path that is not a file (from `src/web/public/`) |
 | `LICENSE.txt` | this project's GPL-3.0, copied from `LICENSE` by the build |
 | `THIRD-PARTY-LICENSES.txt` | each bundled package's licence, written by the build from `node_modules` (`build.license`), then the project's copyright and the notices of the code ported from xLights, GLM, pugixml and tinyobjloader (`licenses/ported-code.md`) |
-| `xlights-web-viewer-source.tgz` | the complete source: `git archive HEAD` as a gzipped tar, about 0.7 MB (`.tgz`, because a server may send a `*.gz` file as `Content-Encoding: gzip` and the browser then saves the unpacked tar) |
 
 The build targets Chrome and Edge 111, Firefox 114, Safari and iOS 16.4
 (Vite's `baseline-widely-available`, stated in `vite.config.ts`). It writes no
 source maps; `XLWV_SOURCEMAP=1 pnpm build` adds `assets/*.js.map` for
 debugging a build locally. Every build, `pnpm build` too, then checks what it
-wrote (`tools/check-dist.ts`) and fails if a test page, a source map, a
-dev-server request, a private path, one of the files above, or a notice for
-code `src/` names as ported is wrong or missing; with `XLWV_SHOW` set, also if
-a name from that show folder is in it. `test/dist.test.ts` runs each check as
+wrote (`tools/check-dist.ts`) and fails if a test page, a dev-server
+request, a private path, one of the files above, or a notice for code `src/`
+names as ported is wrong or missing; with `XLWV_SHOW` set, also if a name from
+that show folder is in it. It also fails on anything that ships source: an
+archive (`.tgz`, `.tar`, `.gz`, `.zip` and the like, or a file starting with
+an archive's bytes), a source map or a `sourceMappingURL`, a `.ts` or `.tsx`
+file, a link from the page to an archive, or a file naming a path that exists
+under `src/` or `tools/` (a module id, a map's `sources`, or prose). `test/dist.test.ts` runs each check as
 a test and shows that they catch a bad build.
 
 `_headers` sends, for every path: a Content-Security-Policy that allows the
@@ -151,9 +158,6 @@ COOP `same-origin` and COEP `require-corp`, as the dev server does;
 `X-Frame-Options: DENY` and a Permissions-Policy that turns off camera,
 microphone, location, motion sensors, payment and USB. `/assets/*` is cached
 for a year as immutable; `/` revalidates on every visit (ETag, 304). The
-source archive goes out as `application/gzip` with no `Content-Encoding`, so
-the browser saves it as it is: Wrangler knows no type for `.tgz` and a Worker
-would send none, and Pages would send `application/octet-stream`. The
 top-level `404.html` also turns off the fallback of serving `index.html` for
 unknown paths, which left a blank page at any path two folders deep.
 
@@ -165,6 +169,10 @@ case needs a browser that has the new page to ask a location still on the old
 version for a new asset, in the few seconds a deploy takes to spread; that
 browser then keeps the 404 for that file until it evicts it. Only a Worker
 script could set headers by status, so the site accepts this.
+
+The two container checks below ran while the build still shipped the source
+archive (the tree of 0e26f39), so their file counts and the archive they name
+describe that build. They have not been run again since.
 
 Checked on 2026-12-16, the Worker path: the branch cloned from a `git bundle`
 in a `linux/amd64` `node:26.15.0-bookworm` container, `CI=true pnpm install
@@ -201,9 +209,9 @@ same headers.
 This is the Worker that Workers & Pages, Create, Import a repository makes.
 `wrangler.jsonc` at the repository root configures it: `dist/` as static
 assets with no Worker script, `404.html` with status 404 for unknown paths
-(no single-page fallback), production at
-`<worker>.<account-subdomain>.workers.dev`, and no public preview URL for
-each uploaded version. Cloudflare's automatic configuration runs only where
+(no single-page fallback), no `workers.dev` address (`workers_dev: false`)
+and no public preview URL for each uploaded version (`preview_urls: false`),
+so the deployed Worker has no public address. Cloudflare's automatic configuration runs only where
 Wrangler finds no configuration file, so the committed file keeps it from
 running. Without the file, Workers Builds adds `@cloudflare/vite-plugin` to
 the build, the plugin writes `wrangler.json` and `.assetsignore` into
@@ -224,8 +232,9 @@ In the Worker's Settings, Build:
 | Branch control, Builds for non-production branches (newer dashboards: Enable Preview Builds) | off |
 | Build watch paths | the default (every file) |
 
-In Settings, Domains & Routes, workers.dev is on and Preview URLs are off;
-each deploy sets both from `wrangler.jsonc` (`workers_dev`, `preview_urls`).
+In Settings, Domains & Routes, workers.dev and Preview URLs are off; each
+deploy sets both from `wrangler.jsonc` (`workers_dev`, `preview_urls`), so
+turning workers.dev on in the dashboard lasts only until the next deploy.
 
 - The deploy command names a Wrangler version because Wrangler is not a
   dependency of this project: the default `npx wrangler deploy` works too, but
@@ -260,12 +269,17 @@ each deploy sets both from `wrangler.jsonc` (`workers_dev`, `preview_urls`).
   `wrangler.jsonc`. Previews are public. Not tried here.
 
 After the first build on `main`, the build log should show Node 26.15.0,
-`pnpm v10.30.3`, no `@cloudflare/vite-plugin`, and the deploy step reading 10
-files from `dist`. Then `curl -sI` on `/` (the policy, COOP and COEP,
-`max-age=0, must-revalidate`), an `/assets/` file (`immutable`), `/nope`
-(404) and `/xlights-web-viewer-source.tgz` (200, `application/gzip`).
+`pnpm v10.30.3`, no `@cloudflare/vite-plugin`, and the deploy step reading
+the files of `dist` (10 while the archive shipped; one fewer since, not yet
+seen on Cloudflare). Then, at the Worker's private address (Private until
+release, below) and signed in, the browser's network panel should show on `/`
+the policy, COOP and COEP and `max-age=0, must-revalidate`; on an `/assets/`
+file `immutable`; 404 for `/nope` and for `/xlights-web-viewer-source.tgz`.
 
 ### Cloudflare Pages, Git integration (Cloudflare builds on each push)
+
+Not before release: a Pages project is always public at
+`<project>.pages.dev`, and `workers_dev: false` does not apply to it.
 
 Pages ignores `wrangler.jsonc`: without `pages_build_output_dir` it is not a
 Pages configuration. In the Cloudflare dashboard, Workers & Pages, Create,
@@ -303,13 +317,14 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm build:prod
 # a Worker: reads wrangler.jsonc
 pnpm dlx wrangler@4.172.1 deploy
-# or a Pages project
+# or a Pages project (public, so not before release)
 pnpm dlx wrangler pages deploy dist --project-name <project> --branch main
 ```
 
 The Worker upload is the deploy command Workers Builds runs, from this Mac.
 `pnpm dlx wrangler@4.172.1 deploy --dry-run` was run in the container (it
-read the 10 files and left the tree clean; pnpm skips the build scripts of
+read the 10 files of the build that still shipped the archive and left the
+tree clean; pnpm skips the build scripts of
 Wrangler's esbuild and workerd, and the dry run did not need them); an upload to
 Cloudflare was not.
 
@@ -346,25 +361,48 @@ one command, and the first run asks to log in to Cloudflare.
   `window.__xlwv` and the test pages under `/dev/`. `?debug=input` (the
   wheel and gesture readout) still works; it shows only on that page and
   sends nothing.
-- Production at `<worker>.<account-subdomain>.workers.dev` or
+- After release, production at `<worker>.<account-subdomain>.workers.dev` or
   `<project>.pages.dev` is indexed by search engines. With a custom domain,
   add a rule to `src/web/public/_headers` so that copy is not: for example
   `https://<project>.pages.dev/*` with `X-Robots-Tag: noindex`.
 
-### The source offer
+### Private until release
 
-GPL-3.0 section 6 asks that everyone who gets the page can get its complete
-source. The site offers it itself, from the same place (section 6(d)): the
-build writes `git archive HEAD` as `xlights-web-viewer-source.tgz` beside
-the page, and the page's "Source code" link downloads it. So every deployment,
-previews included, carries the source of the commit it was built from,
-whether or not the repository is public, and deploying publishes that
-source. The archive holds every committed file; `test/privacy.test.ts`
-(with `XLWV_SHOW`) is what keeps show data out of them.
+The site stays private until its owner releases it. The Worker has no public
+address (`workers_dev` and `preview_urls` false in `wrangler.jsonc`) and the
+build ships no source (`tools/check-dist.ts` refuses anything that would), so
+the GPL-3.0 code ported from xLights is not given to the public without its
+source. The open screen and the keys sheet (?) show the copyright, the
+GPL-3.0, that there is no warranty, and the copyrights and third-party
+licences.
 
-The open screen and the keys sheet (?) show the notices section 5(d) asks
-for: the copyright, that there is no warranty, the GPL-3.0, the source, and a
-link to the copyrights and third-party licences.
+To see the deployed site, put Cloudflare Access in front of the Worker, then
+give it an address. Neither has been done or tried from here; the labels are
+Cloudflare's documentation's:
+
+1. Zero Trust, Access controls, Applications, Add an application,
+   Self-hosted: select the Worker `xlights-web-viewer` as the destination,
+   which covers every address it gets, with a policy that allows only your
+   email address.
+2. Workers & Pages, the Worker, Settings, Domains & Routes (newer dashboards:
+   the Domains tab), Add, Custom Domain: a hostname on a zone in the same
+   account, such as `viewer.example.com`. Add it after step 1, so it never
+   answers without sign-in.
+
+Without either, `pnpm build:prod && pnpm preview` shows the same build on
+this Mac.
+
+Before a public release:
+
+1. Give the public the source, one of two ways: make the repository public
+   and link it from the notices line (`src/web/ui/Notices.tsx`); or put the
+   source offer back, as 0e26f39 (3f9e108's parent) had it: the build wrote
+   `git archive HEAD` as `xlights-web-viewer-source.tgz` beside the page and
+   the notices linked it (`vite.config.ts`, `tools/check-dist.ts`,
+   `src/web/public/_headers`, `Notices.tsx`), and the archive refusal in
+   `tools/check-dist.ts` comes out.
+2. Set `workers_dev` to `true` in `wrangler.jsonc` and in
+   `test/deploy-config.test.ts`.
 
 ## Using the page
 
@@ -1307,5 +1345,7 @@ Kyle Cannon; the ported parts keep their authors' copyright,
 and `licenses/ported-code.md` gives their notices (xLights, GLM, pugixml,
 tinyobjloader). The build ships `LICENSE` as `LICENSE.txt` beside
 `THIRD-PARTY-LICENSES.txt` (fzstd, react, react-dom and scheduler, all MIT,
-then `licenses/ported-code.md`) and the source archive, and the page links
-all three.
+then `licenses/ported-code.md`), and the page links both. It ships no
+source: the site is deployed privately, with no public address, until it is
+released (Private until release, under Deploying to Cloudflare, which lists
+what a public release needs first).

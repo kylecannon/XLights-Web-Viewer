@@ -702,7 +702,7 @@ export function browserFileAccess(file: Blob): RandomAccess {
 // stops at rawSize, as xLights' inflate into a rawSize buffer does.
 export const browserDecoder: BlockDecoder = async (compressed, rawSize, kind) => {
   if (kind === 'zstd') {
-    throw new Error('this sequence is zstd-compressed and this decoder reads only zlib; pass a zstd decoder (src/web/zstd.ts zstdBlockDecoder)');
+    throw new Error('this sequence is zstd-compressed and this decoder reads only zlib; pass a zstd decoder (zstdBlockDecoder)');
   }
   const out = new Uint8Array(rawSize);
   if (rawSize === 0) {

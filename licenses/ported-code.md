@@ -7,8 +7,9 @@ This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software
 Foundation, version 3 (LICENSE.txt). It is distributed WITHOUT ANY WARRANTY;
 without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
-PARTICULAR PURPOSE. See the GNU General Public License for more details. Its
-complete source is xlights-web-viewer-source.tgz, beside this file.
+PARTICULAR PURPOSE. See the GNU General Public License for more details. This
+site is a private deployment with no public address: it is not yet released
+and is not offered to the public.
 
 Parts of it are translated by hand from the projects below. Each part keeps
 its authors' copyright and licence, given here in full.
@@ -23,8 +24,7 @@ licence of this whole program (LICENSE.txt).
 
 ## OpenGL Mathematics (GLM) 0.9.9.8 (MIT)
 
-The vector, matrix and quaternion functions in src/core/math.ts are ported
-from the GLM that xLights bundles (include/glm). GLM's copying.txt:
+The viewer's vector, matrix and quaternion functions are ported from the GLM that xLights bundles (include/glm). GLM's copying.txt:
 
 ================================================================================
 OpenGL Mathematics (GLM)
@@ -83,8 +83,8 @@ THE SOFTWARE.
 
 ## pugixml (MIT)
 
-The XML attribute rules in src/core/xml.ts, src/core/timing.ts and
-src/core/geometry follow pugixml, which xLights reads its files with.
+The rules for reading XML attributes in the layout, timing and model geometry
+readers follow pugixml, which xLights reads its files with.
 
 MIT License
 
@@ -113,7 +113,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 ## tinyobjloader (MIT)
 
-The OBJ reading rules in src/web/mesh.ts follow tinyobjloader
+The OBJ reading rules of the house mesh loader follow tinyobjloader
 (tiny_obj_loader.h), which xLights loads meshes with.
 
 The MIT License (MIT)

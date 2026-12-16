@@ -9,8 +9,8 @@
 # The policy allows what the page uses, measured in Chromium: its own script
 # and stylesheet, the data: favicon, and the song as a blob: URL (<audio>, for
 # speeds other than 1x). Opened files are read in the page and never fetched.
-# `pnpm preview` sends every header here and the dev server the isolation pair
-# (tools/pages-headers.ts), so this file is their one home.
+# `pnpm preview` sends every header here and the dev server the isolation
+# pair, so this file is their one home.
 /*
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Cross-Origin-Opener-Policy: same-origin
@@ -27,9 +27,3 @@
 # The page itself: asked again on every visit, answered 304 when unchanged.
 /
   Cache-Control: public, max-age=0, must-revalidate
-
-# The source archive: a Worker would send it with no Content-Type (Wrangler
-# knows no type for .tgz) and Pages as application/octet-stream. No
-# Content-Encoding, so the browser saves the archive as it is.
-/xlights-web-viewer-source.tgz
-  Content-Type: application/gzip
