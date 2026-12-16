@@ -10,7 +10,8 @@
 //   Verse    red, green and white: chases from the ends of the rooflines, a
 //            two-colour spiral on the megatree, an equaliser on the big
 //            matrix, the arches hopping, a pulse down the path's arches
-//   Build    everything whitens with the roll; the big matrix counts 4 3 2 1
+//   Build    everything whitens with the roll; the big matrix counts in with
+//            four blocks, one going out a beat
 //   Drop     a white hit, then a rainbow pumping on the kick: ripples on the
 //            big matrix, a turning wheel on the garage door
 //   Break    ice and blue: snow on the matrices and the megatree, sparkles on
@@ -22,8 +23,8 @@
 //            turning wedges on the big matrix, a fast spiral on the megatree
 //   Outro    snow and a turning star outline, then down to black
 //
-// Levels are fractions of full (255). The matrices show shapes, sweeps and the
-// countdown's digits: no names and no text.
+// Levels are fractions of full (255). The matrices show shapes and sweeps
+// only: no names, no text, no digits.
 
 import type { Layout } from '../../core/layout.ts';
 import { makeRng, nodeGeometry } from '../../core/show-writer.ts';
@@ -103,13 +104,24 @@ export function kindOf(name: string): Kind {
   return Kind.Other;
 }
 
-// 5 x 7 digits for the Build's countdown.
-const DIGITS: Record<number, string[]> = {
-  4: ['00010', '00110', '01010', '10010', '11111', '00010', '00010'],
-  3: ['11110', '00001', '00001', '01110', '00001', '00001', '11110'],
-  2: ['01110', '10001', '00001', '00010', '00100', '01000', '11111'],
-  1: ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
-};
+// How far a point (a turn fraction round the middle, and a radius) is from
+// the outline of a five-point star with its points at radius 0.9 and the
+// notches between them at 0.38: fold the point into the half-sector from a
+// point to the next notch, then measure to that straight edge.
+const STAR_TIP = 0.9;
+const STAR_NOTCH = 0.38;
+const NOTCH_X = STAR_NOTCH * Math.cos(Math.PI / 5);
+const NOTCH_Y = STAR_NOTCH * Math.sin(Math.PI / 5);
+function starDistance(turn: number, r: number): number {
+  const s = frac(turn * 5);
+  const phi = Math.min(s, 1 - s) * ((2 * Math.PI) / 5);
+  const qx = r * Math.cos(phi) - STAR_TIP;
+  const qy = r * Math.sin(phi);
+  const ex = NOTCH_X - STAR_TIP;
+  const ey = NOTCH_Y;
+  const k = clamp01((qx * ex + qy * ey) / (ex * ex + ey * ey));
+  return Math.hypot(qx - k * ex, qy - k * ey);
+}
 
 const decay = (dt: number, k: number): number => (dt < 0 ? 0 : Math.exp(-dt * k));
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -397,8 +409,9 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
 
       case 'Build': {
         const firstBar = p < 0.5;
-        // The second bar counts down 4 3 2 1, a number a beat.
-        const glyph = DIGITS[4 - Math.max(0, Math.min(3, Math.floor((t - sec.start - 2) / BEAT_S + 1e-9)))];
+        // The second bar counts in with four blocks across the big matrix,
+        // one going out a beat.
+        const left = 4 - Math.max(0, Math.min(3, Math.floor((t - sec.start - 2) / BEAT_S + 1e-9)));
         // Nothing drops below this: the yard dims for the build, not out.
         const floor = 0.15;
         for (const pr of props) {
@@ -423,13 +436,12 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
                 if (firstBar) {
                   set(i, WHITE, fv[i] < p * 2 ? 0.25 + 0.6 * roll : 0.12);
                 } else {
-                  const s = Math.floor(pr.rows / 9);
-                  const x = Math.round(fu[i] * (pr.cols - 1)) - Math.floor((pr.cols - 5 * s) / 2);
-                  const y = Math.round((1 - fv[i]) * (pr.rows - 1)) - Math.floor((pr.rows - 7 * s) / 2);
-                  const gx5 = Math.floor(x / s);
-                  const gy7 = Math.floor(y / s);
-                  const on = x >= 0 && y >= 0 && gx5 < 5 && gy7 < 7 && glyph[gy7][gx5] === '1';
-                  set(i, WHITE, on ? 0.85 + 0.15 * roll : 0.02);
+                  // Four square blocks in the middle band, a gap between
+                  // each; they go out from the right.
+                  const slot = fu[i] * 4;
+                  const k = Math.floor(slot);
+                  const inBlock = Math.abs(frac(slot) - 0.5) < 0.36 && Math.abs(fv[i] - 0.5) < 0.3;
+                  set(i, WHITE, inBlock && k < left ? 0.85 + 0.15 * roll : 0.02);
                 }
                 break;
               }
@@ -719,12 +731,8 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
                 set(i, rnd[i] < 0.3 ? WHITE : ICE, fade * (0.12 + 0.88 * fall(i)));
                 break;
               case Kind.MegaMatrix: {
-                // A five-point star's outline, turning: its radius runs
-                // straight from a point (0.9) in to the notch between two
-                // (0.38) and out again.
-                const tip = 1 - 2 * Math.abs(frac(ang[i] * 5 + t * 0.15) - 0.5);
-                const edge = 0.38 + 0.52 * tip;
-                set(i, ICE, fade * (Math.abs(rad[i] - edge) < 0.06 ? 1 : 0.03));
+                // A five-point star's outline, turning slowly.
+                set(i, ICE, fade * (starDistance(ang[i] + t * 0.03, rad[i]) < 0.045 ? 1 : 0.03));
                 break;
               }
               case Kind.GarageMatrix: {
