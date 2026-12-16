@@ -1,6 +1,7 @@
-// Hooks that read the player.
+// Hooks that read the player, and a modal dialog's focus.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react';
 import type { TimingMark } from '../../core/timing.ts';
 import { pickBeatTrack, pickSectionsTrack } from '../../core/timing.ts';
 import type { ModelInfo, PlayerState } from '../types.ts';
@@ -79,4 +80,36 @@ export function useIdle(ms: number): boolean {
     };
   }, [ms]);
   return idle;
+}
+
+// A modal dialog (the shortcut sheet, Send to lights' confirmation): focus
+// moves to `first` when it opens and back to where it was when it closes, and
+// Tab stays inside it (wrapTab, from its keydown). A disabled control is not
+// a stop.
+const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+export function useModalFocus(first: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const before = document.activeElement;
+    first.current?.focus({ preventScroll: true });
+    return () => {
+      if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
+    };
+  }, [first]);
+}
+
+export function wrapTab(e: ReactKeyboardEvent, dialog: HTMLElement | null): void {
+  if (e.key !== 'Tab' || !dialog) return;
+  const items = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
+  if (items.length === 0) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  const at = document.activeElement;
+  if (e.shiftKey && (at === first || at === dialog)) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (at === last || at === dialog)) {
+    e.preventDefault();
+    first.focus();
+  }
 }

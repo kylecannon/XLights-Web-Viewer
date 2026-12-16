@@ -123,11 +123,20 @@
 }
 
 .lights-guard-stop {
+  position: relative;
   flex: none;
   background: #fff;
   border-color: #fff;
   color: #8a140e;
   font-weight: 700;
+}
+
+/* Stop is the control to hit fast: it takes presses out to the label's
+   edges, 45px tall, without making the label taller. */
+.lights-guard-stop::after {
+  content: '';
+  position: absolute;
+  inset: -7px -7px -7px -8px;
 }
 
 .lights-guard-stop:hover {
@@ -140,18 +149,46 @@
 
 /* Everything along the top moves down below the label (--lights-strip, its
    measured height); a drawer starts below it too. The title bar grows a
-   transparent top instead, so its shade still starts at the window's edge. */
+   transparent top instead, so its shade still starts at the window's edge.
+   This is the list of what app.css anchors to the top of the view: a new
+   top-anchored element there joins it, or sits under the label. */
 .xlwv:has(.lights-guard-sending) .title-bar {
   border-top: var(--lights-strip, 64px) solid transparent;
   background-origin: border-box;
 }
 
-.xlwv:has(.lights-guard-sending) :is(.selection-bar, .aiming-bar, .toast:not(.is-notice), .settings-notes, .record-float, .seqs.is-overlay) {
+.xlwv:has(.lights-guard-sending) :is(.selection-bar, .aiming-bar, .toast:not(.is-notice), .settings-notes, .record-float) {
   translate: 0 var(--lights-strip, 64px);
+}
+
+/* The sequence list starts below the label and still ends where it did,
+   clear of the bar's chips. */
+.xlwv:has(.lights-guard-sending) .seqs.is-overlay {
+  top: calc(6vh + var(--lights-strip, 64px));
+  max-height: calc(76vh - var(--lights-strip, 64px));
 }
 
 .xlwv:has(.lights-guard-sending) .drawer {
   top: calc(var(--lights-strip, 64px) + 8px);
+}
+
+/* A short window (a phone held sideways) with a drawer open: the drawer
+   keeps its full height, and the label sits over the scene beside it
+   (.drawer: right 16px, width min(380px, 100% - 32px)), as the aiming bar
+   does. */
+@media (max-height: 520px) and (min-width: 600px) {
+  .xlwv[data-drawer]:has(.lights-guard-sending) .drawer {
+    top: 16px;
+  }
+  .xlwv[data-drawer] .lights-guard-label {
+    left: calc((100% - min(380px, 100% - 32px) - 16px) / 2);
+    max-width: calc(100% - min(380px, 100% - 32px) - 40px);
+    gap: 10px;
+    padding-left: 12px;
+  }
+  .xlwv[data-drawer] .lights-guard-dot {
+    display: none;
+  }
 }
 
 .xlwv:has(.lights-guard-sending) .help-veil {

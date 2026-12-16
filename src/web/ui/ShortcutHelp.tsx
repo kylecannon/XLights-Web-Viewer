@@ -9,9 +9,10 @@
 // focus goes back to where it was when it closes. App.tsx lets no other key
 // act while it is open.
 
-import { useEffect, useId, useRef } from 'react';
+import { useId, useRef } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { WheelDevice } from '../camera.ts';
+import { useModalFocus, wrapTab } from './hooks.ts';
 import { Notices } from './Notices.tsx';
 import { formatCombo, formatGesture, SHORTCUT_GROUPS, SHORTCUTS, sheetKey, wheelLine } from './shortcuts.ts';
 import type { Device, Shortcut, ShortcutGroup } from './shortcuts.ts';
@@ -24,8 +25,6 @@ function rowsOf(group: ShortcutGroup): Shortcut[] {
   const rank = (s: Shortcut): number => (s.kind === 'key' ? 0 : 1 + DEVICE_ORDER.indexOf(s.device));
   return rows.map((s, i) => ({ s, i })).sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i).map((x) => x.s);
 }
-
-const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 export function ShortcutHelp({
   mac,
@@ -47,13 +46,7 @@ export function ShortcutHelp({
 
   // Focus in, and back to where it was (the keyboard button, or the page)
   // when the sheet goes.
-  useEffect(() => {
-    const before = document.activeElement;
-    ref.current?.focus({ preventScroll: true });
-    return () => {
-      if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
-    };
-  }, []);
+  useModalFocus(ref);
 
   const onKeyDown = (e: ReactKeyboardEvent): void => {
     const act = sheetKey(e);
@@ -63,21 +56,7 @@ export function ShortcutHelp({
       if (act === 'close') onClose();
       return;
     }
-    if (e.key !== 'Tab') return;
-    const el = ref.current;
-    if (!el) return;
-    const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE));
-    if (items.length === 0) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    const at = document.activeElement;
-    if (e.shiftKey && (at === first || at === el)) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && (at === last || at === el)) {
-      e.preventDefault();
-      first.focus();
-    }
+    wrapTab(e, ref.current);
   };
 
   return (

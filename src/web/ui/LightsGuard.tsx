@@ -13,15 +13,14 @@
 //   A DOM layer over the canvas, so recordings and the faithful look never
 //   hold it. Everything else along the top moves down below the label.
 
-import { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { showsConfirm, showsSending } from '../live.ts';
 import type { LiveView } from '../live.ts';
 import type { FppCheck } from '../live-protocol.ts';
+import { useModalFocus, wrapTab } from './hooks.ts';
 import type { LightsControls } from './PlayerChrome.tsx';
 import css from './lights-guard.css?inline';
-
-const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 export function LightsGuard({ lights }: { lights: LightsControls }) {
   const v = lights.view;
@@ -58,13 +57,7 @@ function ConfirmDialog({ view, onConfirm, onCancel }: { view: LiveView; onConfir
   const bodyId = useId();
 
   // Focus on Cancel, and back to where it was (the switch) when the dialog goes.
-  useEffect(() => {
-    const before = document.activeElement;
-    cancelRef.current?.focus({ preventScroll: true });
-    return () => {
-      if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
-    };
-  }, []);
+  useModalFocus(cancelRef);
 
   const onKeyDown = (e: ReactKeyboardEvent): void => {
     // Nothing behind the dialog hears a key: not the player's shortcuts, not
@@ -75,21 +68,7 @@ function ConfirmDialog({ view, onConfirm, onCancel }: { view: LiveView; onConfir
       if (!e.repeat) onCancel();
       return;
     }
-    if (e.key !== 'Tab') return;
-    const el = ref.current;
-    if (!el) return;
-    const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE));
-    if (items.length === 0) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    const at = document.activeElement;
-    if (e.shiftKey && (at === first || at === el)) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && (at === last || at === el)) {
-      e.preventDefault();
-      first.focus();
-    }
+    wrapTab(e, ref.current);
   };
 
   const fpp = view.confirmCheck === 'answered' ? (view.fpp ?? []) : [];
