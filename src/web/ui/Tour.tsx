@@ -151,9 +151,12 @@ export function Tour({ step, sections, hidden, covered, escBlocked, onStep, onEn
   // can be measured.
   const away = hidden || place.away === true || (place.docked && covered);
 
-  // Focus on the card at the start, at each step, and when it comes back.
+  // Focus on the card at the start, at each step, and when it comes back,
+  // unless a panel is open: a card that comes back beside one (the list
+  // shrank as the person typed in its search) leaves focus where it is.
+  // covered is read, not followed: a panel closing gives focus back itself.
   useEffect(() => {
-    if (!away) cardRef.current?.focus({ preventScroll: true });
+    if (!away && !covered) cardRef.current?.focus({ preventScroll: true });
   }, [step, away]);
 
   // Follow the anchor, the card's size, the bars and the window.
