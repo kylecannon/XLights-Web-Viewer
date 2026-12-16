@@ -63,10 +63,12 @@ const TEXT_FILES = (d: Dist): string[] => d.files.filter((f) => f !== SOURCE_FIL
 // configuration adds that plugin when Wrangler finds no valid configuration
 // file where the build runs; the committed wrangler.jsonc at the repository
 // root is the only way to stop it, so the setting to change is where the build
-// runs, or the branch it builds.
+// runs, or the branch it builds. The plugin also gets in when a commit takes
+// automatic configuration's edits (a configuration pull request from
+// Cloudflare, or `wrangler setup` run locally), and then the fix is in the code.
 export const CLOUDFLARE_PLUGIN_FILES = ['wrangler.json', '.assetsignore'];
 export const AUTOCONFIG_HINT =
-  "Cloudflare's automatic configuration added @cloudflare/vite-plugin to this build. It runs when Wrangler finds no valid wrangler.jsonc where the build runs: in the Worker's Settings > Build, set Root directory to empty (the repository root, which holds wrangler.jsonc), and build only branches that have wrangler.jsonc (README \"Deploying to Cloudflare\")";
+  "Cloudflare's automatic configuration added @cloudflare/vite-plugin to this build. It runs when Wrangler finds no valid wrangler.jsonc where the build runs: in the Worker's Settings > Build, set Root directory to empty (the repository root, which holds wrangler.jsonc), and build only branches that have wrangler.jsonc. If the commit itself has the plugin (merged from Cloudflare's configuration pull request or from `wrangler setup`), take @cloudflare/vite-plugin and wrangler out of package.json and pnpm-lock.yaml and cloudflare() out of vite.config.ts (README \"Deploying to Cloudflare\")";
 
 export const CHECKS: Check[] = [
   {

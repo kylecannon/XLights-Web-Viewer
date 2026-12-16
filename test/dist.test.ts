@@ -75,7 +75,7 @@ test('the checks catch a bad build: a source map, a dev-server request, inline s
   assert.doesNotMatch(problems, /automatic configuration/);
 });
 
-test("the checks catch Cloudflare's automatic configuration and name the dashboard setting to change", () => {
+test("the checks catch Cloudflare's automatic configuration and name both fixes: the dashboard setting, or the plugin committed to the code", () => {
   const bad = fs.mkdtempSync(path.join(TMP, 'xlwv-autoconfig-'));
   temps.push(bad);
   fs.cpSync(dist.dir, bad, { recursive: true });
@@ -87,6 +87,7 @@ test("the checks catch Cloudflare's automatic configuration and name the dashboa
   assert.equal(hint.length, 1, problems.join('\n'));
   assert.match(hint[0], /: \.assetsignore, wrangler\.json: Cloudflare's automatic configuration added @cloudflare\/vite-plugin/);
   assert.match(hint[0], /Settings > Build, set Root directory to empty/);
+  assert.match(hint[0], /take @cloudflare\/vite-plugin and wrangler out of package\.json and pnpm-lock\.yaml and cloudflare\(\) out of vite\.config\.ts/);
   // One of the two files is enough.
   fs.rmSync(path.join(bad, '.assetsignore'));
   assert.ok(checkDist(bad, opts).some((p) => p.includes(`wrangler.json: ${AUTOCONFIG_HINT}`)));
