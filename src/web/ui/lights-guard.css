@@ -190,11 +190,14 @@
   .xlwv[data-drawer] .lights-guard-dot {
     display: none;
   }
+}
 
-  /* The tour's card docked across the top fills the room above the
-     controls, so the label cannot sit above it. The label takes the card's
-     top right corner, where the card has nothing, and the card's buttons
-     sit at its foot, clear of the label. */
+/* A short window with the tour's card docked across the top: the card fills
+   the room above the controls, so the label cannot sit above it. The label
+   takes the card's top right corner, where the card has nothing, and the
+   card's buttons sit at its foot, clear of the label. (With a drawer open
+   the card is away, and the rule above places the label.) */
+@media (max-height: 520px) {
   .xlwv:has(.tour-card.is-docked) .lights-guard-label {
     top: 6px;
     left: auto;
