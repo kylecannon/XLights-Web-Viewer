@@ -12,7 +12,8 @@ types are listed in the Status drawer as skipped, with the reason.
 
 ## Running it
 
-Node 26 and pnpm. Install from the lockfile, without install scripts:
+Node 26 (`.node-version` pins 26.15.0) and pnpm 10.30.3 (`packageManager`).
+Install from the lockfile, without install scripts:
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
@@ -24,8 +25,8 @@ Then start the dev server and open http://127.0.0.1:5180/:
 pnpm dev
 ```
 
-To have the page offer your own show folder (a button on the open screen),
-start it with `XLWV_SHOW` naming the folder:
+To have the page offer your own show folder (a button on the open screen,
+on the dev server only), start it with `XLWV_SHOW` naming the folder:
 
 ```sh
 XLWV_SHOW="/path/to/show folder" pnpm dev
@@ -34,8 +35,8 @@ XLWV_SHOW="/path/to/show folder" pnpm dev
 | command | what it does |
 | --- | --- |
 | `pnpm dev` | Vite dev server on http://127.0.0.1:5180/ (`--port <n>` for another) |
-| `pnpm build` | type-check, then the production build into `dist/` |
-| `pnpm preview` | serves `dist/` on http://127.0.0.1:5181/ |
+| `pnpm build` | type-check, then the production build into `dist/` (see Deploying to Cloudflare Pages) |
+| `pnpm preview` | serves `dist/` on http://127.0.0.1:5181/ (Vite's server: no `_headers`, no 404 page) |
 | `pnpm typecheck` | `tsc -p .` (TypeScript 7, native) |
 | `pnpm test` | `node --test test/` |
 
@@ -44,10 +45,10 @@ and decodes zstd with `fzstd`, so the old type-strip-only path
 (`scripts/build.ts`, `scripts/serve.ts`) no longer makes a working viewer;
 those scripts remain only for their own tests.
 
-Vite's root is `src/web`. Every page is an entry: `index.html` (the viewer)
-and each `src/web/dev/*.html` (test pages, at `/dev/<name>.html`). The build's
-asset URLs are relative (`base: './'`), so `dist/` works at a site's root or in
-a folder under it. Both servers
+Vite's root is `src/web`. The dev server serves `index.html` (the viewer)
+and each `src/web/dev/*.html` (test pages, at `/dev/<name>.html`); the build
+holds the viewer only. The build's asset URLs are relative (`base: './'`), so
+`dist/` works at a site's root or in a folder under it. Both servers
 bind to 127.0.0.1 only, fail rather than move to another port when theirs is
 taken, and send COOP `same-origin` and COEP `require-corp`.
 
@@ -59,7 +60,8 @@ types when it runs them.
 ### The show folder on the dev server
 
 With `XLWV_SHOW` set, either server serves that folder under `/__show/`
-(`tools/show-route.ts`). It writes one file there and nothing else:
+(`tools/show-route.ts`), but only the page the dev server serves asks for
+it: the build leaves the request out. It writes one file there and nothing else:
 
 | path | answer |
 | --- | --- |
@@ -89,6 +91,118 @@ start) and sends the page the custom HMR event `xlwv:show-files`:
 being written, and `{"kind":"settled","paths":[…]}` once its size and date
 have held for 600 ms. It never reloads the page itself. Reloading when files
 change, below, is what listens.
+
+## Deploying to Cloudflare Pages
+
+`pnpm build` writes the whole site to `dist/`, ready for either way of
+deploying:
+
+| file | what it is |
+| --- | --- |
+| `index.html`, `assets/*.js`, `assets/*.css` | the viewer, minified, with content-hashed names |
+| `_headers` | the response headers Pages applies (from `src/web/public/_headers`) |
+| `404.html` | Pages' answer, with status 404, for any path that is not a file (from `src/web/public/`) |
+| `LICENSE.txt` | this project's GPL-3.0, copied from `LICENSE` by the build |
+| `THIRD-PARTY-LICENSES.txt` | each bundled package's licence, written by the build from `node_modules` (`build.license`) |
+
+The build targets Chrome and Edge 111, Firefox 114, Safari and iOS 16.4
+(Vite's `baseline-widely-available`, stated in `vite.config.ts`). It writes no
+source maps; `XLWV_SOURCEMAP=1 pnpm build` adds `assets/*.js.map` for
+debugging a build locally. `test/dist.test.ts` builds into a temporary folder
+and fails if a test page, a source map, a dev-server request, a private path
+or show name, or one of the files above is wrong or missing.
+
+`_headers` sends, for every path: a Content-Security-Policy that allows the
+page's own script and stylesheet, the `data:` favicon and the song as a
+`blob:` URL and nothing else (no other origin, no inline code, no framing);
+COOP `same-origin` and COEP `require-corp`, as the dev server does;
+`X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
+`X-Frame-Options: DENY` and a Permissions-Policy that turns off camera,
+microphone, location, motion sensors, payment and USB. `/assets/*` is cached
+for a year as immutable; `/` revalidates on every visit (ETag, 304). A 404 is
+never cached: Pages sends `Cache-Control: no-store` for it. The top-level
+`404.html` also turns off Pages' fallback of serving `index.html` for unknown
+paths, which left a blank page at any path two folders deep.
+
+Checked on 2026-12-16: the branch built from a `git archive` in a
+`linux/amd64` `node:26.15.0-bookworm` container with `CI=true pnpm install
+--frozen-lockfile && pnpm build`, starting from pnpm 10.11.1 (the v3 image's
+default, which switched itself to 10.30.3 from `packageManager`) and from
+10.30.3; both gave the same 7 files, byte for byte, as this Mac. `wrangler
+pages dev dist` (Cloudflare's own asset server, run in a container) sent the
+headers above on `/`, an asset and a 404, and Chromium played a show copy
+from it with no policy violation or page error.
+
+### Git integration (Cloudflare builds on each push)
+
+In the Cloudflare dashboard, Workers & Pages, Create, Pages, Connect to Git:
+
+| setting | value |
+| --- | --- |
+| Framework preset | None |
+| Build command | `pnpm build` |
+| Build output directory | `dist` |
+| Root directory | empty (the repository root) |
+| Environment variables, Production and Preview | `PNPM_VERSION` = `10.30.3` |
+| Production branch | `main` |
+| Preview branches | None, or Custom with the branches to preview |
+
+Node comes from `.node-version` (26.15.0), so `NODE_VERSION` is not needed.
+Cloudflare installs from `pnpm-lock.yaml` before the build command; with its
+`CI=true` the install is frozen. `PNPM_VERSION` is the only pnpm pin the Pages
+documentation names; without it pnpm 10.11.1 starts and switches itself to
+`packageManager`'s 10.30.3, as the container check showed.
+
+Preview deployments are public at `<hash>.<project>.pages.dev` and
+`<branch>.<project>.pages.dev` unless the preview access policy is turned on,
+even while the repository is private. When installing the Cloudflare GitHub
+app, give it Only select repositories. A Git project cannot later become a
+direct-upload project, or the other way round.
+
+### Direct upload (build here, upload `dist/`)
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm build
+pnpm dlx wrangler pages deploy dist --project-name <project> --branch main
+```
+
+Wrangler is not a dependency of this project; `pnpm dlx` fetches it for the
+one command, and the first run asks to log in to Cloudflare. Without
+`--branch main` Wrangler takes the branch from git, so a run from any other
+branch makes a preview, not production. Run it from the repository root,
+which has no `functions/` folder (Wrangler uploads one if it finds it).
+Dragging the `dist/` folder onto the dashboard's upload page deploys the
+same files.
+
+### What the hosted site does
+
+- It plays a show folder from the visitor's own computer. The files are read
+  in the browser; nothing is uploaded, and the page asks for nothing but its
+  own files (no analytics, fonts or other sites). Leave Cloudflare Web
+  Analytics' automatic setup off: the policy would block its script.
+- Chrome and Edge open a folder with Choose show folder or by dropping it, so
+  Reload when files change works and per-prop settings save into the folder
+  (after the browser asks).
+- Firefox and Safari get copies of the files (folder input, or a drop without
+  a folder handle): the show plays, nothing reloads, and changed settings are
+  offered as a download of `xlights-web-viewer.json`.
+- Not on the hosted site: the dev server's show button, Send to lights,
+  `window.__xlwv` and the test pages under `/dev/`. `?debug=input` (the
+  wheel and gesture readout) still works; it shows only on that page and
+  sends nothing.
+- Production at `<project>.pages.dev` is indexed by search engines. With a
+  custom domain, add a rule to `src/web/public/_headers` so the pages.dev
+  copy is not: `https://<project>.pages.dev/*` with `X-Robots-Tag: noindex`.
+
+### The source offer
+
+The page links "Source code" to `SOURCE_CODE_URL` in
+`src/web/source-code.ts`, today `https://github.com/kylecannon/XLights-Web-Viewer`.
+That is a placeholder: the repository is private, and GPL-3.0 section 6 asks
+that everyone who gets the page from the site can get its source. Before the
+site is public, either make that repository public, or set the constant to
+wherever the source for the deployed commit is offered.
 
 ## Using the page
 
@@ -641,9 +755,10 @@ focus moves in and back, Tab stays inside, and only Esc and ? act while it is
 open (both close it, as does a click outside).
 
 The frame shown is `floor(time * 1000 / stepMs)`, clamped to the sequence.
-`window.__xlwv` exposes the player, its state, the clock time and frame on
-screen (`live()`), how the last sequence was opened (`opened()`) and the
-catalogue counts, for browser checks.
+On the dev server, `window.__xlwv` exposes the player, its state, the clock
+time and frame on screen (`live()`), how the last sequence was opened
+(`opened()`) and the catalogue counts, for browser checks. The build has no
+`window.__xlwv`.
 
 ## What works, what does not
 
@@ -1011,4 +1126,6 @@ temporary folders, never to `XLWV_SHOW`.
 ## Licence
 
 GPL-3.0-only, because the model geometry, colour handling and timing rules are
-ported from xLights, which is GPL-3.0. See `LICENSE`.
+ported from xLights, which is GPL-3.0. See `LICENSE`. The build ships it as
+`LICENSE.txt` beside `THIRD-PARTY-LICENSES.txt` (fzstd, react, react-dom and
+scheduler, all MIT), and the page links both and the source.
