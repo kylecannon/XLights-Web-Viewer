@@ -34,7 +34,8 @@ test('wrangler.jsonc: dist/ as static assets, no Worker script, 404.html for unk
   // A Worker script would answer before the assets and their _headers.
   for (const k of ['main', 'pages_build_output_dir', 'build', 'site']) assert.equal(c[k], undefined, k);
   assert.deepEqual(c.assets, { directory: './dist', not_found_handling: '404-page', html_handling: 'auto-trailing-slash' });
-  assert.equal(c.workers_dev, true);
+  // No public address until the person decides to release (2026-12-16).
+  assert.equal(c.workers_dev, false);
   assert.equal(c.preview_urls, false);
   // One configuration file, so there is no doubt which one Wrangler reads.
   for (const other of ['wrangler.json', 'wrangler.toml']) assert.ok(!fs.existsSync(path.join(ROOT, other)), other);
