@@ -1,7 +1,7 @@
 
 # Copyright and code ported from other projects
 
-xLights Web Viewer: Copyright (C) 2026 the xLights Web Viewer authors.
+xLights Web Viewer: Copyright (C) 2026 Kyle Cannon.
 
 This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software

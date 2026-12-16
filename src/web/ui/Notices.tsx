@@ -6,7 +6,7 @@
 // (tools/check-dist.ts names them and checks both ends), so the relative links
 // work wherever dist/ is hosted.
 
-export const COPYRIGHT = '© 2026 the xLights Web Viewer authors';
+export const COPYRIGHT = '© 2026 Kyle Cannon';
 export const LICENSE_HREF = './LICENSE.txt';
 export const THIRD_PARTY_HREF = './THIRD-PARTY-LICENSES.txt';
 export const SOURCE_HREF = './xlights-web-viewer-source.tgz';

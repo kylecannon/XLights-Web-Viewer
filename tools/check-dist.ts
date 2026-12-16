@@ -215,7 +215,7 @@ export const CHECKS: Check[] = [
       // code src/ names as ported: "port of include/<lib>/" (the libraries
       // xLights bundles), pugixml and tinyobj.
       if (!third.endsWith(fs.readFileSync(path.join(o.root, PORTED_NOTICES), 'utf8'))) p.push(`${THIRD_PARTY_FILE} does not end with ${PORTED_NOTICES}`);
-      if (!/Copyright \(C\) \d{4} the xLights Web Viewer authors/.test(third) || !/WITHOUT ANY WARRANTY/.test(third)) p.push('no copyright or warranty notice');
+      if (!/^xLights Web Viewer: Copyright \(C\) \d{4} \S[^\n]*\.$/m.test(third) || !/WITHOUT ANY WARRANTY/.test(third)) p.push('no copyright or warranty notice');
       const sections = [...third.matchAll(/^## (.+)$/gm)].map((m) => m[1].toLowerCase());
       const src: string[] = [];
       walkFiles(path.join(o.root, 'src'), () => false, src);

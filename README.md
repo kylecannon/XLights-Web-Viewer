@@ -1173,8 +1173,8 @@ temporary folders, never to `XLWV_SHOW`.
 ## Licence
 
 GPL-3.0-only, because the model geometry, colour handling and timing rules are
-ported from xLights, which is GPL-3.0. See `LICENSE`. Copyright (C) 2026 the
-xLights Web Viewer authors; the ported parts keep their authors' copyright,
+ported from xLights, which is GPL-3.0. See `LICENSE`. Copyright (C) 2026
+Kyle Cannon; the ported parts keep their authors' copyright,
 and `licenses/ported-code.md` gives their notices (xLights, GLM, pugixml,
 tinyobjloader). The build ships `LICENSE` as `LICENSE.txt` beside
 `THIRD-PARTY-LICENSES.txt` (fzstd, react, react-dom and scheduler, all MIT,
