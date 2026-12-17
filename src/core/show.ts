@@ -23,6 +23,9 @@ import type { Layout, LayoutModel } from './layout.ts';
 import { loadLayout } from './layout.ts';
 import { BUILDERS } from './geometry/index.ts';
 import { nodeChannel } from './geometry/types.ts';
+import type { ModelSurface } from './geometry/types.ts';
+import type { Vec3 } from './math.ts';
+import { transformPoint } from './math.ts';
 import type { NodeColourPipeline } from './color.ts';
 import { buildReverseCurve, makeNodeColourPipeline, makeNodeDecoder, strobeLitStandIn } from './color.ts';
 import type { FseqFile } from './fseq.ts';
@@ -65,12 +68,46 @@ export interface ShowModel {
   output: ControllerOutput; // the brightness and gamma its controller applies
 }
 
+// A drawn model xLights draws as a picture or as text (Image, Label): it has
+// its node but no light. Its node's colour in fillColours is the colour the
+// node decodes to, with no dimming curve, strobe or transparency, which is
+// what ImageModel reads (Nodes[0]->GetColor, ImageModel.cpp:444).
+export interface ShowSurface {
+  model: number; // index into Show.models
+  node: number; // its node, in the node colour buffer
+  // surface.matrix is flattened to z = 0 in a 2D layout, as the lights are
+  // (ImageModel.cpp:347 and LabelModel.cpp:166 ScaleViewMatrix(1, 1, 0)).
+  surface: ModelSurface;
+  stringType: string;
+  transparency: number;
+  // The world box of the model's square (-0.5..0.5 in x and y at z = 0),
+  // for framing and picking it.
+  boxMin: Vec3;
+  boxMax: Vec3;
+}
+
+// The square's corners through the matrix, as a box.
+function surfaceBox(matrix: ModelSurface['matrix']): { boxMin: Vec3; boxMax: Vec3 } {
+  const boxMin: Vec3 = [Infinity, Infinity, Infinity];
+  const boxMax: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
+    const p = transformPoint(matrix, [x, y, 0]);
+    for (let k = 0; k < 3; k++) {
+      boxMin[k] = Math.min(boxMin[k], p[k]);
+      boxMax[k] = Math.max(boxMax[k], p[k]);
+    }
+  }
+  return { boxMin, boxMax };
+}
+
 export interface Show {
   layout: Layout;
   pixels: ShowPixels;
   nodeCount: number;
   // Drawn models, in draw order (the house preview's model order).
   models: ShowModel[];
+  // The drawn models that are a picture or text, in draw order.
+  surfaces: ShowSurface[];
   // Models with Active="0": xLights keeps them in the preview list but does not draw them.
   inactive: string[];
   // Drawn models none of whose channels are stored in this sequence (drawn black).
@@ -110,6 +147,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   let lightCount = 0;
   for (const m of drawn) {
     nodeCount += m.built.nodes.length;
+    if (m.built.surface !== undefined) continue; // a picture or text: no lights
     for (const n of m.built.nodes) lightCount += n.coords.length;
   }
 
@@ -137,6 +175,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const spans: number[] = [];
   const runNodeStart: number[] = [];
   const models: ShowModel[] = [];
+  const surfaces: ShowSurface[] = [];
   const warnings: string[] = [];
 
   // A 2D layout's lights all go on z = 0. xLights draws it through an
@@ -154,9 +193,11 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   let light = 0;
   for (let mi = 0; mi < drawn.length; mi++) {
     const m = drawn[mi];
+    const surface = m.built.surface;
     for (const w of m.built.warnings) warnings.push(`${m.name}: ${w}`);
     const curveWarnings: string[] = [];
-    const curve = buildReverseCurve(m.dimmingCurve, m.modelBrightness, undefined, curveWarnings);
+    // A picture reads its node's colour as decoded: no curve (ImageModel.cpp:444).
+    const curve = surface !== undefined ? null : buildReverseCurve(m.dimmingCurve, m.modelBrightness, undefined, curveWarnings);
     for (const w of curveWarnings) warnings.push(`${m.name}: ${w}`);
     modelStart[mi] = light;
     const o = m.output;
@@ -191,7 +232,13 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
         const r = row;
         rowFill.push((out) => outputTableRow(out, r, o, curve, bulb));
       }
-      const kind = { pipeline: makeNodeColourPipeline(spec, curve, m.transparency, m.blackTransparency), span, row };
+      // A picture's node: no strobe and no transparency either; the model's
+      // transparency becomes the picture's alpha instead (ShowSurface).
+      const pipeline =
+        surface !== undefined
+          ? { ...makeNodeColourPipeline(spec, null, 0, 0), strobe: false }
+          : makeNodeColourPipeline(spec, curve, m.transparency, m.blackTransparency);
+      const kind = { pipeline, span, row };
       kinds.set(customColor, kind);
       return kind;
     };
@@ -229,7 +276,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
         for (let k = 0; k < span; k++) slowChannels.push(stored.storedOffset(abs + k));
       }
 
-      for (const c of n.coords) {
+      for (const c of surface === undefined ? n.coords : []) {
         positions[light * 3] = c[0];
         positions[light * 3 + 1] = c[1];
         positions[light * 3 + 2] = flat ? 0 : c[2];
@@ -256,6 +303,18 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
       lightCount: light - firstLight,
       output: o,
     });
+    if (surface !== undefined) {
+      const matrix = Float64Array.from(surface.matrix);
+      if (flat) for (const k of [2, 6, 10, 14]) matrix[k] = 0; // zero the z row: ScaleViewMatrix(1, 1, 0)
+      surfaces.push({
+        model: models.length - 1,
+        node: firstNode,
+        surface: { ...surface, matrix },
+        stringType: m.stringType,
+        transparency: m.transparency,
+        ...surfaceBox(matrix),
+      });
+    }
   }
   runNodeStart.push(node);
   const runStart = Uint32Array.from(runNodeStart);
@@ -293,6 +352,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart, outputRow, outputTable },
     nodeCount,
     models,
+    surfaces,
     inactive,
     notStored: models.filter((s) => s.channels > 0 && s.unstoredChannels === s.channels),
     partlyStored: models.filter((s) => s.unstoredChannels > 0 && s.unstoredChannels < s.channels),

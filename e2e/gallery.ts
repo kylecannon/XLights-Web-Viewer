@@ -21,6 +21,8 @@ import {
   cubeShape,
   customShape,
   iciclesShape,
+  imageShape,
+  labelShape,
   matrixShape,
   multiPointShape,
   polyLineShape,
@@ -38,7 +40,52 @@ import type { Shape } from '../src/core/show-writer.ts';
 export interface GalleryEntry {
   type: string; // the test's name and the baseline's file name
   shape: () => Shape;
+  // A picture the show folder holds beside the layout (an Image model's),
+  // written as a PNG by e2e/shows.ts.
+  picture?: GalleryPicture;
+  // More models after the first, in layout order, each wired after the one
+  // before: for a type whose draw goes in among other models' lights.
+  more?: () => Shape[];
 }
+
+export interface GalleryPicture {
+  file: string;
+  width: number;
+  height: number;
+  rgba: () => Uint8Array;
+}
+
+// A made-up picture: a sky from deep blue to orange behind a pale disc, inside
+// a rounded frame whose corners are clear and whose rim is half see-through,
+// so the gallery shows the picture's colours and its alpha both.
+export const GALLERY_PICTURE: GalleryPicture = {
+  file: 'e2e-picture.png',
+  width: 96,
+  height: 64,
+  rgba: () => {
+    const w = 96;
+    const h = 64;
+    const out = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const t = y / (h - 1);
+        let r = Math.round(20 + 225 * t);
+        let g = Math.round(40 + 110 * t);
+        let b = Math.round(160 - 120 * t);
+        const dx = x - 62;
+        const dy = y - 24;
+        if (dx * dx + dy * dy <= 13 * 13) [r, g, b] = [250, 240, 200];
+        // Rounded corners of radius 12: clear outside, half alpha on the rim.
+        const cx = Math.max(12 - x, 0, x - (w - 13));
+        const cy = Math.max(12 - y, 0, y - (h - 13));
+        const d = Math.sqrt(cx * cx + cy * cy);
+        const a = d > 12 ? 0 : d > 9 || x < 3 || y < 3 || x > w - 4 || y > h - 4 ? 128 : 255;
+        out.set([r, g, b, a], (y * w + x) * 4);
+      }
+    }
+    return out;
+  },
+};
 
 export const GALLERY: readonly GalleryEntry[] = [
   { type: 'Arches', shape: () => archesShape(3, 25, [-300, 0, 0], [300, 0, 0], 2) },
@@ -52,6 +99,26 @@ export const GALLERY: readonly GalleryEntry[] = [
   { type: 'Cube', shape: () => cubeShape(10, 8, 6, [25, 200, 25], 50) },
   { type: 'Custom', shape: () => customShape(24, starPath(5), 60, [0, 200, 0], 420) },
   { type: 'Icicles', shape: () => iciclesShape(64, '3,4,5,4', [-300, 380, 0], [300, 380, 0], -2) },
+  { type: 'Image', shape: () => imageShape(GALLERY_PICTURE.file, [0, 200, 0], 540, 360), picture: GALLERY_PICTURE },
+  {
+    type: 'Image RGB',
+    shape: () => imageShape(GALLERY_PICTURE.file, [0, 200, 0], 540, 360, 'RGB Nodes'),
+    picture: GALLERY_PICTURE,
+  },
+  // A line of lights in front of the picture, the text over it, and a line
+  // behind it: xLights draws the picture in its solid program and the text in
+  // its transparent one, each after the lights of the models before it.
+  {
+    type: 'Image Label Lights',
+    shape: () => singleLineShape(30, [-300, 60, 60], [300, 340, 60]),
+    picture: GALLERY_PICTURE,
+    more: () => [
+      imageShape(GALLERY_PICTURE.file, [0, 200, 0], 540, 360),
+      labelShape('Happy Holidays!', 40, '#FFFFFF', [0, 120, 20], 60, 60),
+      singleLineShape(30, [-300, 340, -60], [300, 60, -60]),
+    ],
+  },
+  { type: 'Label', shape: () => labelShape('Happy Holidays!', 40, '#FFD040', [0, 200, 0], 76, 76) },
   { type: 'Matrix', shape: () => matrixShape(24, 16, true, 24, [0, 200, 0]) },
   { type: 'MultiPoint', shape: () => multiPointShape(Array.from({ length: 25 }, (_, i) => [-300 + 25 * i, 200 + 150 * Math.sin(i / 2), 0])) },
   { type: 'Poly Line', shape: () => polyLineShape(50, [[-300, 0, 0], [-150, 400, 0], [0, 100, 0], [150, 400, 0], [300, 0, 0]]) },

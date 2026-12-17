@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Label: one node whose two coords are the corners of the model's unit
+     square (LabelModel::InitModel), on a Boxed location, in a 2D layout
+     (LayoutMode3D 0), which flattens them to z = 0. "Label After" chains on
+     "Label RGB" (three channels). The text, its size and colour move no
+     corner. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="0"/>
+  </settings>
+  <models>
+    <model name="Label Base" DisplayAs="Label" LayoutGroup="Default" StringType="Single Color White" StartChannel="1" LabelText="Peppermint Lane" LabelFontSize="14" LabelTextColor="#FFFFFF" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="20" ScaleY="20" ScaleZ="1"/>
+    <model name="Label RGB" DisplayAs="Label" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="11" LabelText="Roof Line" LabelFontSize="13" LabelTextColor="#80FF0000" WorldPosX="100" WorldPosY="60" WorldPosZ="40" ScaleX="15" ScaleY="12" ScaleZ="1"/>
+    <model name="Label After" DisplayAs="Label" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Label RGB:1" LabelText="Caf&#233; ~ 2026" LabelFontSize="40" WorldPosX="-80" WorldPosY="30" WorldPosZ="-20" ScaleX="30" ScaleY="30" ScaleZ="1"/>
+    <model name="Label Turned" DisplayAs="Label" LayoutGroup="Default" StringType="Single Color White" StartChannel="31" LabelText="Tilted" LabelFontSize="6" LabelTextColor="rgba(0, 128, 255, 0.5)" WorldPosX="40" WorldPosY="-50" WorldPosZ="10" ScaleX="25" ScaleY="18" ScaleZ="2" RotateX="25" RotateY="-30" RotateZ="45"/>
+    <model name="Label Default" DisplayAs="Label" LayoutGroup="Default" StringType="Single Color White" StartChannel="41" WorldPosX="-30" WorldPosY="-100" WorldPosZ="0" ScaleX="10" ScaleY="10" ScaleZ="1"/>
+  </models>
+</xrgb>

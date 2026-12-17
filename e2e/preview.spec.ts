@@ -85,3 +85,40 @@ test('a show opens from Choose files under the production policy', async ({ page
   await page.getByRole('button', { name: /^Status/ }).click();
   await expect(page.getByRole('complementary', { name: 'Status' })).toContainText('None: every model is drawn.');
 });
+
+// The Label fonts are assets of their own (src/web/label-fonts.ts): the open
+// screen and the demo show never ask for them, and a show with a Label asks
+// for its one size and the metrics, under the production policy.
+const LABEL_FONT = /\/assets\/label-font-(\d+|metrics)-[A-Za-z0-9_-]{8}\.(png|json)$/;
+
+function fontRequests(page: Page): string[] {
+  const seen: string[] = [];
+  page.on('request', (r) => {
+    const m = LABEL_FONT.exec(new URL(r.url()).pathname);
+    if (m) seen.push(m[1]);
+  });
+  return seen;
+}
+
+test('the open screen and the demo show fetch no Label font', async ({ page }) => {
+  const seen = fontRequests(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
+  await page.getByRole('button', { name: /^Status/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Status' })).toBeVisible();
+  expect(seen).toEqual([]);
+});
+
+test('a show with a Label fetches its font under the production policy', async ({ page }) => {
+  const seen = fontRequests(page);
+  await page.goto('/');
+  const dir = path.join(GALLERY_DIR, gallerySlug('Label'));
+  await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
+  await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 1', { timeout: 30_000 });
+  await page.getByRole('button', { name: /^Status/ }).click();
+  const status = page.getByRole('complementary', { name: 'Status' });
+  await expect(status).toContainText('None: every model is drawn.');
+  await expect(status).not.toContainText('Label fonts could not be loaded');
+  expect(seen.sort()).toEqual(['40', 'metrics']);
+});

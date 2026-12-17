@@ -375,6 +375,40 @@ export function channelBlockShape(colours: string[], from: number[], to: number[
   };
 }
 
+// An Image model: the picture file (as the layout names it) on a w x h
+// square centred at centre. One node; the StringType decides whether the
+// picture is drawn as it is, dimmed by the node ("Single Color White",
+// xLights' default for a new Image), or tinted with the node's colour.
+export function imageShape(file: string, centre: number[], w: number, h: number, stringType = 'Single Color White', opts: { whiteAsAlpha?: boolean; offBrightness?: number } = {}): Shape {
+  const single = stringType.startsWith('Single Color') || stringType === 'Node Single Color';
+  return {
+    displayAs: 'Image',
+    stringType,
+    attrs: [
+      ...boxedAttrs(centre, [w, h, 1]),
+      ['Image', file],
+      ['WhiteAsAlpha', opts.whiteAsAlpha ? 'True' : 'False'],
+      ['OffBrightness', String(opts.offBrightness ?? 80)],
+    ],
+    nodes: 1,
+    channels: single ? 1 : 3,
+  };
+}
+
+// A Label model: the text one model unit tall and about 0.5 a character
+// wide (h and w units in the layout: keep them equal for the font's own
+// shape), centred on the w x h square centred at centre and running past
+// its sides.
+export function labelShape(text: string, fontSize: number, colour: string, centre: number[], w: number, h: number): Shape {
+  return {
+    displayAs: 'Label',
+    stringType: 'Single Color White',
+    attrs: [...boxedAttrs(centre, [w, h, 1]), ['LabelText', text], ['LabelFontSize', String(fontSize)], ['LabelTextColor', colour]],
+    nodes: 1,
+    channels: 1,
+  };
+}
+
 // A Sphere of strings pole-to-pole strands, diameter units across.
 export function sphereShape(strings: number, perString: number, centre: number[], diameter: number): Shape {
   // SphereModel::SetSphereCoord: the sphere is max(strands, nodes per strand) / 1.8 units across.

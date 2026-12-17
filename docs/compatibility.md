@@ -25,16 +25,36 @@ plays.
 ## Model types
 
 Drawn: Arches, Candy Canes, Channel Block, Circle, Cube (also the cylinder
-shape), Custom, Icicles, Matrix (also Horiz Matrix and Vert Matrix),
-MultiPoint, Poly Line, Single Line, Sphere, Spinner, Star, Tree (Tree, 360,
-270, 180, 90, Flat, Ribbon), Window Frame and Wreath. A Sphere with
-LowDefinition below 100 is drawn at full definition. xLights draws it with
-fewer meridians and rings when its Low Definition Render preference is on, a
-preference the viewer cannot read; the Status drawer flags each such Sphere.
+shape), Custom, Icicles, Image, Label, Matrix (also Horiz Matrix and Vert
+Matrix), MultiPoint, Poly Line, Single Line, Sphere, Spinner, Star, Tree
+(Tree, 360, 270, 180, 90, Flat, Ribbon), Window Frame and Wreath. A Sphere
+with LowDefinition below 100 is drawn at full definition. xLights draws it
+with fewer meridians and rings when its Low Definition Render preference is
+on, a preference the viewer cannot read; the Status drawer flags each such
+Sphere.
 
-Not supported yet: the DMX models, Image, Label, and the Gridlines view
-object. They are skipped, and the Status drawer lists each one with the
-reason. In 2D layouts xLights' background image is not drawn.
+Image and Label are drawn as xLights' house preview draws them, with no
+lights:
+
+- An Image shows its picture, read from the show folder, on the model's
+  square. Its node's channel sets the brightness, from OffBrightness at 0 to
+  full at 255. A string type other than Single Color or Node Single Color
+  draws the picture in grey, tinted with the node's colour. White As Alpha
+  and Transparency apply. A picture that is not in the show, or does not
+  decode, is drawn as xLights draws it, a red box with a cross, and the
+  Status drawer names the file.
+- A Label shows its text in its text colour, in xLights' own bitmap fonts:
+  the size is clamped to 8 to 40 and drawn with the nearest font at or below
+  it (13 draws as 12). A character outside plain ASCII is a question mark
+  per UTF-8 byte, as in xLights. The fonts are files of their own that the
+  page fetches only for a show with a Label.
+- In the Cinematic look both are drawn unlit: daylight and flood lamps do not
+  change them.
+
+Not supported yet: the DMX models, which are skipped, with each one and the
+reason listed in the Status drawer; the Gridlines and Image view objects (an
+Image view object is a picture placed as a view object, not an Image model),
+which are not drawn. In 2D layouts xLights' background image is not drawn.
 
 Individual start channels (`Advanced="1"`) are drawn only for a model with one
 string whose `String1` is written the same as its `StartChannel`. Icicles,
@@ -71,6 +91,11 @@ interface on a stand-in player, and with test doubles.
   show's first channel and then reports the whole model as starting at
   channel 0. The viewer leaves them out instead, keeps the model on its own
   start channel, and the Status drawer names the strings it dropped.
+- xLights draws models back to front from the camera, sorted again every
+  frame; the viewer keeps the layout's model order. Depth testing hides what
+  is behind either way, so the difference shows only where a see-through
+  part of an Image's picture, or a Label's text, overlaps another model: the
+  model behind it can be hidden where xLights would show it through.
 - Picking a light ignores the house mesh, so a light behind a wall can be
   picked through it.
 - A fly-to frames the model in the whole window, so the bottom of a low prop

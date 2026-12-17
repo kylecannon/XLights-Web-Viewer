@@ -22,14 +22,15 @@ import { GALLERY_DIR } from './paths.ts';
 const MAX_DIFF_PIXELS = 10;
 const HIDE_UI = path.join(import.meta.dirname, 'screenshot.css');
 
-for (const { type } of GALLERY) {
+for (const { type, more } of GALLERY) {
+  const models = 1 + (more?.().length ?? 0);
   test(`gallery ${type}`, async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'the baselines are drawn in Chromium');
     const dir = path.join(GALLERY_DIR, gallerySlug(type));
     await page.goto('/');
     await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
     await waitReady(page);
-    await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 1');
+    await expect(page.getByRole('button', { name: /^Models/ })).toHaveText(`Models ${models}`);
     expect((await playerState(page)).skipped).toEqual([]);
     await expect(page.getByRole('button', { name: `Camera: ${GALLERY_CAMERA}` })).toBeVisible();
 

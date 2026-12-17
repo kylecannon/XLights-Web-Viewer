@@ -8,9 +8,10 @@
 #
 # The policy allows what the page uses, measured in Chromium: its own script
 # and stylesheet, the data: favicon, the song as a blob: URL (<audio>, for
-# speeds other than 1x), and fetching from its own origin, which only the demo
-# show does, for its song (an asset beside the scripts; the server's show
-# folder, in `pnpm preview`, is read the same way). The demo show's web
+# speeds other than 1x), and fetching from its own origin, which the demo
+# show does for its song and a show with a Label model for its fonts (assets
+# beside the scripts; the server's show folder, in `pnpm preview`, is read
+# the same way). The demo show's web
 # workers are its own scripts too: with no worker-src the policy falls back
 # to script-src, and they get this rule's Cross-Origin-Embedder-Policy, as a
 # worker under require-corp must. Opened files are read in the page and never

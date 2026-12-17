@@ -1,7 +1,7 @@
 // Shared contract between the model builders and everything that consumes them.
 
 import type { XmlElement } from '../xml.ts';
-import type { Vec3 } from '../math.ts';
+import type { Mat4, Vec3 } from '../math.ts';
 
 // offset: channel offset of the node's first channel from the model's first
 // channel, 0-based (xLights ActChan minus the model start). It can be
@@ -36,6 +36,31 @@ export interface BuiltModel {
   // (Channel Block): the string type its nodes have, and the custom colour
   // of each node in node order, in a form src/core/color.ts parseXlColor reads.
   forcedString?: { stringType: string; nodeColours: string[] };
+  // Set by a model xLights draws as a picture rather than as lights (Image,
+  // Label). Its node keeps its channels, colour slot and the two corner
+  // coords xLights gives it, but src/core/show.ts places no light for it.
+  surface?: ModelSurface;
+}
+
+// What an Image or Label model draws, in model-local units: the square
+// -0.5..0.5 in x and y at z = 0, through matrix (model-local to world, the
+// matrix BoxedScreenLocation::ApplyModelViewMatrices applies).
+export type ModelSurface = ImageSurface | LabelSurface;
+
+export interface ImageSurface {
+  kind: 'image';
+  matrix: Mat4;
+  file: string; // the Image attribute as written
+  whiteAsAlpha: boolean;
+  offBrightness: number;
+}
+
+export interface LabelSurface {
+  kind: 'label';
+  matrix: Mat4;
+  text: string;
+  fontSize: number; // as set (LabelModel::SetLabelFontSize), before the 8..40 clamp
+  colour: [number, number, number, number]; // r, g, b, a bytes
 }
 
 export interface BuildContext {

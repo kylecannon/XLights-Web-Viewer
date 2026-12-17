@@ -126,7 +126,9 @@ there is one, is that layout's `xlights_networks.xml`, for start channels
 written against controllers. `test/fixtures/xlights-oracle/<name>.json` is
 what xLights draws for the layout: per model, whether it is active, and per
 node the node's start channel and each light's world position as
-`[x, y, z, bufX, bufY]`. It also records the xLights commit and the sha256 of
+`[x, y, z, bufX, bufY]`. An Image or Label model has no lights: its one
+node's two coords are the corners of its square, which the test compares
+with the matrix the viewer draws the picture or text with. It also records the xLights commit and the sha256 of
 the layout and networks files it was made from. The test loads the same files
 with `loadShowLayout`, builds the light batch with `buildShow`, and compares
 every node's channel and every drawn light's position within 1e-4 of the
@@ -215,7 +217,8 @@ baselines.
 `e2e/gallery.ts` lists one entry per model type the viewer draws, and
 `test/e2e-gallery.test.ts` fails while a builder in
 `src/core/geometry/index.ts` has none. Each entry becomes a show holding that
-one model, with each node in its own colour in every frame (golden-ratio hue
+one model (an entry may add more, and a picture file for an Image), with each
+node in its own colour in every frame (golden-ratio hue
 steps, so neighbours along a string differ strongly) and a saved camera. The
 test opens it through Choose files and switches to the xLights look with the
 interface hidden. It then compares the view with
@@ -239,3 +242,12 @@ renderer the gallery fails until that one's baselines are written with
 demo show's song. Real show data never enters git. The song's MP3 was
 re-encoded from the 320 kbps original to 160 kbps with LAME 4.0
 (`lame -b 160 --cbr -q 2`), which keeps all 102 s, and is 2,041,469 bytes.
+
+### The Label fonts
+
+`src/web/label-fonts/` holds xLights' bitmap fonts for the Label model, one
+grey PNG per size a Label can use and `label-font-metrics.json`, converted by
+`node tools/label-fonts.ts /path/to/xLights` from `include/fonts/` at the
+commit `tools/xlights-oracle/XLIGHTS_COMMIT` pins. Run it again after moving
+the pin. `test/image-label.test.ts` checks the files against the metrics and
+the pin.

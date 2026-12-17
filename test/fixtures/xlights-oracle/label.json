@@ -1,0 +1,24 @@
+{
+  "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "efc2182fabdcb5f1697e13c52aa6a508e03ef17f52bb6ba4f1d362784cba0890",
+  "networksSha256": "",
+  "is3d": false,
+  "models": [
+    {"name": "Label After", "displayAs": "Label", "type": "Label", "active": true, "startChannel": 13, "nodes": [
+      {"ch": 13, "coords": [[-95, 15, 0, 0, 0], [-65, 45, 0, 0, 0]]}
+    ]},
+    {"name": "Label Base", "displayAs": "Label", "type": "Label", "active": true, "startChannel": 0, "nodes": [
+      {"ch": 0, "coords": [[-10, -10, 0, 0, 0], [10, 10, 0, 0, 0]]}
+    ]},
+    {"name": "Label Default", "displayAs": "Label", "type": "Label", "active": true, "startChannel": 40, "nodes": [
+      {"ch": 40, "coords": [[-35, -105, 0, 0, 0], [-25, -95, 0, 0, 0]]}
+    ]},
+    {"name": "Label RGB", "displayAs": "Label", "type": "Label", "active": true, "startChannel": 10, "nodes": [
+      {"ch": 10, "coords": [[92.5, 54, 0, 0, 0], [107.5, 66, 0, 0, 0]]}
+    ]},
+    {"name": "Label Turned", "displayAs": "Label", "type": "Label", "active": true, "startChannel": 30, "nodes": [
+      {"ch": 30, "coords": [[39.4794083, -61.4583359, 0, 0, 0], [40.5205917, -38.5416641, 0, 0, 0]]}
+    ]}
+  ],
+  "notLoaded": []
+}

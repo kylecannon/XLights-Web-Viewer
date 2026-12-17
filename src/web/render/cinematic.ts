@@ -8,7 +8,8 @@
 // flood lamp's when it or the meshes moved (shadow.ts) -> sky -> ground and
 // house (ambient, the sun by day in and out of the house's shadows, the
 // show's own light, and the flood lamps' washes in and out of theirs) ->
-// translucent house materials -> lamp heads -> haze -> bulbs -> glow halos ->
+// translucent house materials -> lamp heads -> haze -> Image and Label
+// models (their xLights colours as linear light) -> bulbs -> glow halos ->
 // MSAA resolve -> bloom -> ACES tonemap, vignette, sRGB.
 
 import type { Vec3 } from '../../core/math.ts';
@@ -94,6 +95,9 @@ export interface CinematicScene {
   // map is drawn again only when version changes.
   sunShadow: { version: number; frame: ShadowFrame } | null;
   floods: CinematicFloods;
+  // Draws the Image and Label models into the HDR target, in linear light,
+  // after the house and before the bulbs (render/surfaces.ts).
+  surfaces?: (gl: WebGL2RenderingContext) => void;
 }
 
 // The flood lamps (floods.ts). shading.floods holds the uniforms of the ones
@@ -409,6 +413,17 @@ export class Cinematic {
     if (s.meshes.some((m) => m.hasTransparent)) this.mesh.draw(gl, s.meshes, view, proj, 'transparent', this.sampler, s.shading, sun, this.floodBinding);
     // Their beams in the haze
     if (eye) this.haze.draw(gl, fl.lamps, s.shading.floods, mulInto(this.viewProj, proj, view), eye, o.haze);
+
+    // Pictures and text
+    if (s.surfaces) {
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+      gl.disable(gl.CULL_FACE);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      s.surfaces(gl);
+    }
 
     // Lights
     if (s.colourTex && s.ranges.length) this.glow.draw(gl, s.ranges, s.colourTex, s.texWidth, s.outputTex, view, proj, w, h, o);

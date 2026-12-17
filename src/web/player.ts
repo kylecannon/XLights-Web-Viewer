@@ -40,6 +40,9 @@ import { GROUND_FOG_END, Renderer } from './renderer.ts';
 import { cameraChoices, OrbitController, projectionMatrix, viewMatrix } from './camera.ts';
 import type { WheelDevice } from './camera.ts';
 import { loadObjMaterials, meshBatch, parseObj } from './mesh.ts';
+import { surfaceItems } from './image-label.ts';
+import { loadLabelFonts } from './label-fonts.ts';
+import type { SurfaceItem } from './render/surfaces.ts';
 import type { ObjMaterials } from './mesh.ts';
 import { Picker } from './pick.ts';
 import type { PickViewport } from './pick.ts';
@@ -511,6 +514,18 @@ export class Player {
       const s = buildShow(layout, f);
       const meshes = await this.meshBatches(s, inputs.resolve, notes, sourced);
       if (stale()) return false;
+      // Image pictures and Label fonts, before the show starts drawing.
+      const pictures = await surfaceItems(
+        s,
+        {
+          resolve: (p) => resolveFirst(inputs.resolve, p),
+          pixels: (b) => this.imagePixels(b),
+          fonts: (sizes) => loadLabelFonts(sizes),
+        },
+        notes,
+        stale,
+      );
+      if (stale()) return false;
       const tracks = await this.timingTracks(f, inputs.xsq, notes);
       if (stale()) return false;
 
@@ -538,7 +553,7 @@ export class Player {
         if (song) song.dispose();
         return false;
       }
-      this.start(inputs.label, f, s, meshes, tracks, clock, song, notes, point, keep);
+      this.start(inputs.label, f, s, meshes, pictures, tracks, clock, song, notes, point, keep);
       return true;
     } catch (err) {
       if (song) song.dispose();
@@ -585,6 +600,16 @@ export class Player {
     }
   }
 
+  // An Image model's picture as xlImage loads it (src/web/render/surfaces.ts readImagePixels).
+  private async imagePixels(file: Blob): Promise<{ width: number; height: number; rgba: Uint8Array } | null> {
+    const bmp = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    try {
+      return this.rendererImpl.readImagePixels(bmp);
+    } finally {
+      bmp.close();
+    }
+  }
+
   // The Mesh view objects of the layout, with their .obj files and the
   // materials and textures those name.
   // port of src-core/XmlSerializer/XmlDeserializingObjectFactory.cpp:58 DeserializeBaseObjectAttributes (Active)
@@ -625,6 +650,7 @@ export class Player {
     f: FseqFile,
     s: Show,
     meshes: MeshBatch[],
+    pictures: SurfaceItem[],
     tracks: TimingTrack[],
     clock: Clock,
     song: AudioClock | null,
@@ -694,6 +720,7 @@ export class Player {
     };
     this.colours = new Uint8Array(Math.max(1, s.nodeCount) * 4);
     this.rendererImpl.setPixels(s.pixels);
+    this.rendererImpl.setSurfaces(pictures);
     this.rendererImpl.setMeshes(meshes);
     for (const w of this.rendererImpl.meshWarnings) notes.push(`Mesh: ${w}`);
     this.rendererImpl.setColours(this.colours);
@@ -707,7 +734,7 @@ export class Player {
     this.rendererImpl.setFlat(!s.layout.is3d);
     const ground = this.rendererImpl.groundPlane();
     const surfaces = new SurfaceHits(meshes, ground ? { y: ground.y, cx: ground.cx, cz: ground.cz, reach: ground.radius * GROUND_FOG_END } : null);
-    this.picker = new Picker(s.pixels, surfaces);
+    this.picker = new Picker(s.pixels, surfaces, surfaceBoxes(s));
     this.autoAims = new Map();
     this.endAim();
     this.applyPropSettings();
@@ -1494,10 +1521,22 @@ function idleRecording(unavailable: string | undefined): RecordingState {
   return { unavailable, active: false, paused: false, elapsed: 0, mimeType: '' };
 }
 
-// Per drawn model: name, type, node count and the world bounding box of its lights.
+// Per drawn model, the world box of an Image's or Label's square; undefined
+// for a model of lights.
+function surfaceBoxes(s: Show): ({ min: Vec3; max: Vec3 } | undefined)[] {
+  const out: ({ min: Vec3; max: Vec3 } | undefined)[] = s.models.map(() => undefined);
+  for (const x of s.surfaces) out[x.model] = { min: x.boxMin, max: x.boxMax };
+  return out;
+}
+
+// Per drawn model: name, type, node count and the world bounding box of its
+// lights, or of its square for an Image or Label.
 function modelInfo(s: Show): ModelInfo[] {
   const p = s.pixels.positions;
-  return s.models.map((m) => {
+  const squares = surfaceBoxes(s);
+  return s.models.map((m, mi) => {
+    const sq = squares[mi];
+    if (sq) return { name: m.name, xlId: m.xlId, displayAs: m.displayAs, nodeCount: m.nodeCount, bboxMin: [...sq.min], bboxMax: [...sq.max] };
     const min: [number, number, number] = [0, 0, 0];
     const max: [number, number, number] = [0, 0, 0];
     for (let i = 0; i < m.lightCount; i++) {

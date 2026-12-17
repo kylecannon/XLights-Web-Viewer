@@ -181,14 +181,22 @@ function asciiCaseEqual(a: string, b: string): boolean {
 // is looked up exactly in NAME_MAP, then ignoring case in namedColours
 // (FindColourByName, Color.cpp:490), and anything else is black.
 export function parseXlColor(str: string): Rgb {
-  if (str.length === 0) return { r: 0, g: 0, b: 0 };
+  const { r, g, b } = parseXlColorRgba(str);
+  return { r, g, b };
+}
+
+// parseXlColor with the alpha SetFromString sets: the top byte of "#aarrggbb"
+// and "0xaarrggbb", the fourth value of "rgba(...)" times 255, else 255 (every
+// named colour is opaque).
+export function parseXlColorRgba(str: string): Rgb & { a: number } {
+  if (str.length === 0) return { r: 0, g: 0, b: 0, a: 255 };
   if (str[0] === '#' && (str.length === 7 || str.length === 9)) {
     const tmp = strtoulHex(str.slice(1));
-    return { r: (tmp >>> 16) & 0xff, g: (tmp >>> 8) & 0xff, b: tmp & 0xff };
+    return { r: (tmp >>> 16) & 0xff, g: (tmp >>> 8) & 0xff, b: tmp & 0xff, a: str.length === 9 ? (tmp >>> 24) & 0xff : 255 };
   }
   if (str[0] === '0' && str[1] === 'x' && (str.length === 8 || str.length === 10)) {
     const tmp = strtoulHex(str.slice(2));
-    return { r: (tmp >>> 16) & 0xff, g: (tmp >>> 8) & 0xff, b: tmp & 0xff };
+    return { r: (tmp >>> 16) & 0xff, g: (tmp >>> 8) & 0xff, b: tmp & 0xff, a: str.length === 10 ? (tmp >>> 24) & 0xff : 255 };
   }
   if (str.length > 5 && str[0] === 'r' && str[1] === 'g' && str[2] === 'b' && (str[3] === '(' || str[4] === '(')) {
     let val = str.slice(str[3] === 'a' ? 5 : 4);
@@ -205,14 +213,20 @@ export function parseXlColor(str: string): Rgb {
     const r = next();
     const g = next();
     const b = next();
-    return { r, g, b };
+    // alpha = std::strtof(val) * 255.0, stored in a uint8_t
+    let a = 255;
+    if (str[3] === 'a') {
+      const f = Math.fround(strtod(val)) * 255.0;
+      a = Number.isFinite(f) ? Math.min(255, Math.max(0, Math.trunc(f))) : 0;
+    }
+    return { r, g, b, a };
   }
   const exact = NAME_MAP.get(str);
-  if (exact !== undefined) return rgbOf(exact);
+  if (exact !== undefined) return { ...rgbOf(exact), a: 255 };
   for (const [name, v] of NAMED_COLOURS) {
-    if (asciiCaseEqual(str, name)) return rgbOf(v);
+    if (asciiCaseEqual(str, name)) return { ...rgbOf(v), a: 255 };
   }
-  return { r: 0, g: 0, b: 0 };
+  return { r: 0, g: 0, b: 0, a: 255 };
 }
 
 interface Hsv {

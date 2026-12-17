@@ -1,12 +1,14 @@
 // The viewer on the dev server (playwright.config.ts, project chromium; the
 // tests tagged @smoke also run in Firefox and WebKit when installed): the
-// render gate, the demo show, opening a show both ways, and the keys.
+// render gate, the demo show, opening a show both ways, an Image whose
+// picture is missing, and the keys.
 // Every test also fails on a console error or exception (helpers.ts).
 
 import path from 'node:path';
 import fs from 'node:fs';
 import { chooseFiles, expect, liveTime, playerState, test, waitReady } from './helpers.ts';
-import { SERVER_SHOW } from './paths.ts';
+import { GALLERY_DIR, SERVER_SHOW } from './paths.ts';
+import { GALLERY_PICTURE, gallerySlug } from './gallery.ts';
 
 const SHOW_NAME = 'E2E Fake Show';
 const SHOW_MODELS = 24; // tools/fake-show.ts at 2,000 nodes, seed 7 (e2e/shows.ts)
@@ -77,6 +79,24 @@ test('a show opens from Choose files @smoke', async ({ page }) => {
     ...fs.readdirSync(seq).map((f) => path.join(seq, f)),
   ]);
   await expectShowLoaded(page);
+});
+
+// xLights draws a red box with a cross for an Image whose picture is not
+// there; the viewer does too, and names the file in Status.
+test('an Image whose picture is missing is named in Status', async ({ page }) => {
+  await page.goto('/');
+  const dir = path.join(GALLERY_DIR, gallerySlug('Image'));
+  await chooseFiles(
+    page,
+    fs
+      .readdirSync(dir)
+      .filter((f) => f !== GALLERY_PICTURE.file)
+      .map((f) => path.join(dir, f)),
+  );
+  await waitReady(page);
+  await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 1');
+  await page.getByRole('button', { name: /^Status/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Status' })).toContainText(`Image "E2E Image" needs ${GALLERY_PICTURE.file}, which is not in the show`);
 });
 
 test('the server show opens @smoke', async ({ page }) => {

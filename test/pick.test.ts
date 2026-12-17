@@ -86,6 +86,17 @@ test('each light maps to its model; empty models are skipped', () => {
   assert.ok(!(p.boxMin[3] <= p.boxMax[3]), 'the empty model has no box');
 });
 
+test('a model with no lights is picked by the box given for it (an Image or Label square)', () => {
+  const b = batch([[[-200, 0, 0]], [], [[200, 0, 0]]]);
+  const p = new Picker(b, null, [undefined, { min: [-50, -40, 0], max: [50, 40, 0] }]);
+  assert.ok(p.boxMin[3] <= p.boxMax[3], 'the square has a box');
+  const [x, y] = toScreen(FRONT, [10, 10, 0]);
+  assert.equal(pickAt(p, FRONT, x, y), 1);
+  assert.equal(p.lastVia, 'box');
+  const [x0, y0] = toScreen(FRONT, [-200, 0, 0]);
+  assert.equal(pickAt(p, FRONT, x0, y0), 0, 'a light still wins at its own spot');
+});
+
 test('a click on a light picks its model', () => {
   const b = batch([[[-200, 0, 0]], [[200, 50, 0]]]);
   const p = new Picker(b);

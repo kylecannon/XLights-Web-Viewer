@@ -23,6 +23,8 @@ import type { LayoutModel } from '../src/core/layout.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import type { Show, ShowModel } from '../src/core/show.ts';
 import { nodeChannel } from '../src/core/geometry/types.ts';
+import { transformPoint } from '../src/core/math.ts';
+import type { Vec3 } from '../src/core/math.ts';
 
 const DIR = join(import.meta.dirname, 'fixtures', 'xlights-oracle');
 const PIN_FILE = join(import.meta.dirname, '..', 'tools', 'xlights-oracle', 'XLIGHTS_COMMIT');
@@ -104,12 +106,54 @@ function signature(om: OracleModel): string {
   return JSON.stringify(om.nodes.map((n) => [n.ch - om.startChannel, n.coords.map((c) => c.slice(0, 3).map((v) => v.toFixed(3)))]));
 }
 
+// An Image or Label (src/core/show.ts ShowSurface): no light, and its node's
+// two coords, the corners of its square, where the matrix the renderer draws
+// the picture or text with puts them (ImageModel::InitModel,
+// LabelModel::InitModel: -0.5 and +0.5 on each axis).
+function compareSurface(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Show, tol: number): void {
+  const where = `${om.name} (${om.displayAs})`;
+  assert.equal(sm.lightCount, 0, `${where}: ${sm.lightCount} lights drawn; xLights draws a picture or text`);
+  assert.equal(om.nodes.length, 1, `${where}: xLights has ${om.nodes.length} nodes`);
+  const s = show.surfaces.find((x) => show.models[x.model] === sm);
+  assert.ok(s !== undefined, `${where}: no picture or text drawn`);
+  assert.equal(s.node, sm.firstNode, `${where}: drawn with node ${s.node}`);
+  const want = om.nodes[0];
+  assert.equal(want.coords.length, 2, `${where}: xLights has ${want.coords.length} coords`);
+  const corners: Vec3[] = [
+    [-0.5, -0.5, -0.5],
+    [0.5, 0.5, 0.5],
+  ];
+  // The matrix is the draw's, flattened in 2D (z = 0 there, as in the dump);
+  // the built node's coords are the layout's, which the oracle flattens too.
+  for (let c = 0; c < 2; c++) {
+    const w = want.coords[c];
+    const drawn = transformPoint(s.surface.matrix, corners[c]);
+    const built = vm.built.nodes[0].coords[c];
+    for (const [label, g] of [
+      ['drawn', drawn],
+      ['built', [built[0], built[1], show.layout.is3d ? built[2] : 0]],
+    ] as const) {
+      const off = Math.max(Math.abs(g[0] - w[0]), Math.abs(g[1] - w[1]), Math.abs(g[2] - w[2]));
+      assert.ok(
+        off <= tol,
+        `${where} corner ${c} (${label}): [${g[0].toFixed(5)}, ${g[1].toFixed(5)}, ${g[2].toFixed(5)}], ` +
+          `xLights [${w[0]}, ${w[1]}, ${w[2]}] (off by ${off.toExponential(2)}, allowed ${tol.toExponential(2)})`,
+      );
+    }
+  }
+}
+
 // Channels come from the layout's nodes, which is where buildShow reads them;
 // positions come from the light batch the renderer draws.
 function compareModel(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Show): void {
   const where = `${om.name} (${om.displayAs})`;
   const nodes = vm.built.nodes;
   assert.equal(sm.nodeCount, om.nodes.length, `${where}: ${sm.nodeCount} nodes drawn, xLights has ${om.nodes.length}`);
+  if (vm.built.surface !== undefined) {
+    assert.equal(nodeChannel(vm.startChannel, nodes[0]), om.nodes[0]?.ch, `${where}: starts at the wrong channel`);
+    compareSurface(om, vm, sm, show, REL_TOLERANCE * modelSize(om));
+    return;
+  }
   const { positions, nodeIndex } = show.pixels;
   const tol = REL_TOLERANCE * modelSize(om);
   let light = sm.firstLight;

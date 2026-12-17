@@ -120,6 +120,26 @@ test("the checks pin the demo's song: one MP3, the source file byte for byte, cr
   assert.ok(!dist.bundle().includes('LAME'), 'the bundle holds the MP3');
 });
 
+test('the checks pin the Label fonts: each file of src/web/label-fonts once, byte for byte, none inlined in a script', () => {
+  const src = path.join(ROOT, 'src', 'web', 'label-fonts');
+  const want = fs.readdirSync(src).sort();
+  const fonts = dist.files.filter((f) => /^assets\/label-font-/.test(f));
+  assert.deepEqual(fonts.map((f) => f.replace(/^assets\/(label-font-(?:\d+|metrics))-[A-Za-z0-9_-]{8}(\.png|\.json)$/, '$1$2')).sort(), want);
+  // The atlases are fetched, never inlined: no PNG of theirs as a data: URL.
+  assert.ok(!dist.bundle().includes('data:image/png'), 'a PNG is inlined in the bundle');
+  const copy = (change: (dir: string) => void): string => {
+    const bad = fs.mkdtempSync(path.join(TMP, 'xlwv-fonts-'));
+    temps.push(bad);
+    fs.cpSync(dist.dir, bad, { recursive: true });
+    change(bad);
+    return checkDist(bad, opts).join('\n');
+  };
+  const atlas = fonts.find((f) => f.endsWith('.png')) as string;
+  assert.match(copy((dir) => fs.appendFileSync(path.join(dir, atlas), 'x')), /is not src\/web\/label-fonts\/label-font-\d+\.png/);
+  assert.match(copy((dir) => fs.rmSync(path.join(dir, atlas))), /the Label fonts: shipped/);
+  assert.match(copy((dir) => fs.copyFileSync(path.join(dir, atlas), path.join(dir, 'assets/label-font-99-abcdefgh.png'))), /the Label fonts: shipped/);
+});
+
 // A copy of the good build with one change, and the source check's problems
 // for it.
 function sourceProblems(change: (dir: string) => void, o: DistOptions = opts): string[] {

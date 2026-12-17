@@ -18,6 +18,7 @@ import { buildCircle } from './circle.ts';
 import { buildCube } from './cube.ts';
 import { buildCustom } from './custom.ts';
 import { buildIcicles } from './icicles.ts';
+import { buildImage, buildLabel } from './image.ts';
 import { buildMatrix } from './matrix.ts';
 import { buildMultiPoint } from './multipoint.ts';
 import { buildPolyLine } from './polyline.ts';
@@ -37,6 +38,8 @@ export const BUILDERS: Record<string, ModelBuilder> = Object.freeze({
   Cube: buildCube,
   Custom: buildCustom,
   Icicles: buildIcicles,
+  Image: buildImage,
+  Label: buildLabel,
   Matrix: buildMatrix,
   'Horiz Matrix': buildMatrix,
   'Vert Matrix': buildMatrix,

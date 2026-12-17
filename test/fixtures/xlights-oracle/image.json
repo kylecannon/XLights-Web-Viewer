@@ -1,0 +1,24 @@
+{
+  "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "d9ae8dbb55dd30c82f1b5cf10e5400a54aeaf381c96227c6c7381fc3ff5226d6",
+  "networksSha256": "",
+  "is3d": true,
+  "models": [
+    {"name": "Image After", "displayAs": "Image", "type": "Image", "active": true, "startChannel": 13, "nodes": [
+      {"ch": 13, "coords": [[-145, 25, 24.5, 0, 0], [-95, 55, 25.5, 0, 0]]}
+    ]},
+    {"name": "Image Base", "displayAs": "Image", "type": "Image", "active": true, "startChannel": 0, "nodes": [
+      {"ch": 0, "coords": [[-50, -30, -0.5, 0, 0], [50, 30, 0.5, 0, 0]]}
+    ]},
+    {"name": "Image Deep", "displayAs": "Image", "type": "Image", "active": true, "startChannel": 40, "nodes": [
+      {"ch": 40, "coords": [[-80, -92.5, -77.5, 0, 0], [-40, -67.5, -102.5, 0, 0]]}
+    ]},
+    {"name": "Image RGB", "displayAs": "Image", "type": "Image", "active": true, "startChannel": 10, "nodes": [
+      {"ch": 10, "coords": [[110, -20, -30.5, 0, 0], [190, 60, -29.5, 0, 0]]}
+    ]},
+    {"name": "Image Turned", "displayAs": "Image", "type": "Image", "active": true, "startChannel": 30, "nodes": [
+      {"ch": 30, "coords": [[-26.9955597, 110.987228, 28.3172188, 0, 0], [46.9955597, 129.012772, 1.68278027, 0, 0]]}
+    ]}
+  ],
+  "notLoaded": []
+}

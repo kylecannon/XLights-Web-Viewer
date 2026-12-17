@@ -39,6 +39,10 @@ import type { CinematicFloods } from './render/cinematic.ts';
 import { DEFAULT_OUTPUT_BRIGHTNESS, DEFAULT_OUTPUT_GAMMA, outputTableRow } from '../core/controller-output.ts';
 import { MAX_SHADING_LIGHTS } from './render/meshgpu.ts';
 import type { CinematicShading } from './render/meshgpu.ts';
+import { readImagePixels, SurfacePass } from './render/surfaces.ts';
+import type { SurfaceItem } from './render/surfaces.ts';
+
+export type { SurfaceItem } from './render/surfaces.ts';
 
 export type { MeshBatch, MeshGroup, MeshMaterial, MeshTexture } from './render/meshgpu.ts';
 export type { CinematicOptions } from './render/cinematic.ts';
@@ -271,6 +275,13 @@ export class Renderer implements LookRenderer {
   private floodSceneFor = { version: -1, meshes: -1 };
   private floodSceneVersion = 0;
   readonly meshWarnings: string[] = [];
+  // Image and Label models (render/surfaces.ts), and where each is drawn
+  // among the light instances: after instance surfaceAt[i] - 1 of its pass.
+  private surfaceItems: SurfaceItem[] = [];
+  private surfaceAt: number[] = [];
+  // The items of the solid program, then of the transparent one, in draw order.
+  private surfaceOrder: [number[], number[]] = [[], []];
+  private surfacePass: SurfacePass | null = null;
   // Scratch matrices, so render() allocates nothing.
   private readonly scratchF1 = new Float32Array(16);
   private readonly scratchF2 = new Float32Array(16);
@@ -355,6 +366,8 @@ export class Renderer implements LookRenderer {
     this.meshGpu = [];
     if (this.pixels) this.uploadPixels();
     this.uploadMeshes();
+    this.surfacePass = new SurfacePass(gl);
+    this.surfacePass.set(gl, this.surfaceItems);
   }
 
   // ---------------------------------------------------------------- looks
@@ -482,6 +495,11 @@ export class Renderer implements LookRenderer {
     this.floodMask = null;
     this.floodVersion++;
     this.rebuildClusters();
+    // Nor Image or Label models until setSurfaces.
+    this.surfaceItems = [];
+    this.surfaceAt = [];
+    this.surfaceOrder = [[], []];
+    if (this.surfacePass && !this.lost && !this.gl.isContextLost()) this.surfacePass.set(this.gl, []);
     this.output = outputLookupFor(b);
     let box: { min: [number, number, number]; max: [number, number, number] } | null = null;
     for (let i = 0; i < n; i++) {
@@ -604,8 +622,19 @@ export class Renderer implements LookRenderer {
       gl.bindVertexArray(null);
       return { vao, first, count };
     };
-    if (this.opaqueCount > 0) this.ranges.push(makeRange(0, this.opaqueCount));
-    if (n - this.opaqueCount > 0) this.ranges.push(makeRange(this.opaqueCount, n - this.opaqueCount));
+    // One range per program, split where an Image or Label model is drawn
+    // between its lights (setSurfaces).
+    for (const [from, to] of [
+      [0, this.opaqueCount],
+      [this.opaqueCount, n],
+    ]) {
+      const cuts = [...new Set(this.surfaceAt.filter((at) => at > from && at < to))].sort((x, y) => x - y);
+      let start = from;
+      for (const end of [...cuts, to]) {
+        if (end > start) this.ranges.push(makeRange(start, end - start));
+        start = end;
+      }
+    }
 
     // Colour texture: one texel per node, rows of up to texWidth.
     const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
@@ -741,6 +770,50 @@ export class Renderer implements LookRenderer {
     return true;
   }
 
+  // The Image and Label models of the batch set last, in its model order;
+  // [] for none. Each is drawn in its xLights program (an Image's picture in
+  // the solid one with the square, smooth and solid-circle lights, a Label's
+  // text in the transparent one with the blended circles) after the lights of
+  // the models before it, as each model adds its draws to the program in turn
+  // (ModelPreview::Render, Model::DisplayModelOnWindow). The renderer keeps
+  // the items to rebuild after a context loss.
+  setSurfaces(items: readonly SurfaceItem[]): void {
+    this.surfaceItems = items.slice();
+    const b = this.pixels;
+    const n = b ? b.nodeIndex.length : 0;
+    // Per item, the solid (or transparent) light instances drawn before it:
+    // those of lights before the model's first light, counted in one sweep.
+    const byLight = this.surfaceItems.map((it, i) => ({ i, at: Math.min(n, Math.max(0, it.firstLight)) })).sort((x, y) => x.at - y.at);
+    this.surfaceAt = new Array<number>(this.surfaceItems.length).fill(0);
+    let solid = 0;
+    let blended = 0;
+    let light = 0;
+    for (const { i, at } of byLight) {
+      for (; light < at && b; light++) {
+        if (b.style[light] === 3) blended++;
+        else solid++;
+      }
+      this.surfaceAt[i] = this.surfaceItems[i].transparent ? this.opaqueCount + blended : solid;
+    }
+    this.surfaceOrder = [false, true].map((t) =>
+      this.surfaceItems
+        .map((_, i) => i)
+        .filter((i) => this.surfaceItems[i].transparent === t)
+        .sort((a, b) => this.surfaceAt[a] - this.surfaceAt[b] || a - b),
+    ) as [number[], number[]];
+    if (this.lost || this.gl.isContextLost()) return;
+    this.surfacePass?.set(this.gl, this.surfaceItems);
+    if (this.pixels && this.pixelProg) this.uploadPixels();
+  }
+
+  // A decoded picture's bytes, read through this GL context
+  // (render/surfaces.ts readImagePixels); null while the context is lost or
+  // when the picture is larger than a texture.
+  readImagePixels(image: ImageBitmap): { width: number; height: number; rgba: Uint8Array } | null {
+    if (this.lost || this.gl.isContextLost()) return null;
+    return readImagePixels(this.gl, image);
+  }
+
   // The meshes, with their materials and decoded textures. The renderer keeps
   // the batches (and so the textures' images) to rebuild after a context loss.
   setMeshes(m: MeshBatch[]): void {
@@ -836,23 +909,56 @@ export class Renderer implements LookRenderer {
 
     // 2. Lights of the solid program, 4. those of the transparent program
     //    (blended circles); depth LESS_EQUAL with writes (the frame's default state).
-    const lights = this.pixelProg && this.colourTex && this.ranges.length;
-    if (lights) {
-      if (this.depthSort(view)) this.writeInstances();
-      this.drawFaithfulLights(view, proj, w, h, false);
-    }
+    //    Image and Label models go in among them (drawFaithfulProgram).
+    const lights = this.pixelProg !== null && this.colourTex !== null && this.ranges.length > 0;
+    if (lights && this.depthSort(view)) this.writeInstances();
+    this.drawFaithfulProgram(view, proj, w, h, false, lights);
     // 3. The mesh's translucent submeshes (drawMeshTransparents).
     if (this.faithfulMesh && this.meshHasTransparent) {
       this.faithfulMesh.draw(gl, this.meshGpu, view, proj, 'transparent', this.faithfulSampler);
     }
-    if (lights) this.drawFaithfulLights(view, proj, w, h, true);
+    this.drawFaithfulProgram(view, proj, w, h, true, lights);
   }
 
-  private drawFaithfulLights(view: Float64Array, proj: Float64Array, w: number, h: number, transparent: boolean): void {
+  // One xLights program's draws: its lights, with the Image and Label models
+  // that go in it each drawn after the lights of the models before it.
+  private drawFaithfulProgram(view: Float64Array, proj: Float64Array, w: number, h: number, transparent: boolean, lights: boolean): void {
+    const items = this.surfaceOrder[transparent ? 1 : 0];
+    if (items.length === 0 || !this.surfacePass) {
+      if (lights) this.drawFaithfulLights(view, proj, w, h, transparent);
+      return;
+    }
+    let k = 0;
+    if (lights) {
+      for (const r of this.ranges) {
+        if (r.first >= this.opaqueCount !== transparent) continue;
+        while (k < items.length && this.surfaceAt[items[k]] <= r.first) this.drawFaithfulSurface(items[k++], view, proj);
+        this.drawFaithfulLights(view, proj, w, h, transparent, r);
+      }
+    }
+    while (k < items.length) this.drawFaithfulSurface(items[k++], view, proj);
+  }
+
+  // One Image or Label model, in the frame's state (ModelPreview::StartDrawing
+  // enables blending for every draw; depth LESS_EQUAL with writes).
+  private drawFaithfulSurface(i: number, view: Float64Array, proj: Float64Array): void {
+    const gl = this.gl;
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.surfacePass?.draw(gl, i, view, proj, this.colourBytes, false);
+  }
+
+  // The lights of one program, or only the range given.
+  private drawFaithfulLights(view: Float64Array, proj: Float64Array, w: number, h: number, transparent: boolean, only?: PixelRange): void {
     const gl = this.gl;
     if (!this.pixelProg || !this.colourTex) return;
     let any = false;
-    for (const r of this.ranges) if (r.first >= this.opaqueCount === transparent) any = true;
+    for (const r of this.ranges) if (r.first >= this.opaqueCount === transparent && (only === undefined || r === only)) any = true;
     if (!any) return;
     gl.depthFunc(gl.LEQUAL);
     gl.useProgram(this.pixelProg);
@@ -864,7 +970,7 @@ export class Renderer implements LookRenderer {
     gl.bindTexture(gl.TEXTURE_2D, this.colourTex);
     gl.uniform1i(this.uPix.u_colors, 0);
     for (const r of this.ranges) {
-      if (r.first >= this.opaqueCount !== transparent) continue;
+      if (r.first >= this.opaqueCount !== transparent || (only !== undefined && r !== only)) continue;
       gl.bindVertexArray(r.vao);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, r.count);
     }
@@ -878,15 +984,16 @@ export class Renderer implements LookRenderer {
     let box: { min: [number, number, number]; max: [number, number, number] } | null = this.lightBox
       ? { min: [...this.lightBox.min], max: [...this.lightBox.max] }
       : null;
-    for (const mb of this.meshBoxes) {
-      if (!mb) continue;
-      if (!box) box = { min: [...mb.min], max: [...mb.max] };
+    const add = (min: readonly number[], max: readonly number[]): void => {
+      if (!box) box = { min: [min[0], min[1], min[2]], max: [max[0], max[1], max[2]] };
       else
         for (let k = 0; k < 3; k++) {
-          box.min[k] = Math.min(box.min[k], mb.min[k]);
-          box.max[k] = Math.max(box.max[k], mb.max[k]);
+          box.min[k] = Math.min(box.min[k], min[k]);
+          box.max[k] = Math.max(box.max[k], max[k]);
         }
-    }
+    };
+    for (const mb of this.meshBoxes) if (mb) add(mb.min, mb.max);
+    for (const s of this.surfaceItems) add(s.boxMin, s.boxMax);
     return box;
   }
 
@@ -963,8 +1070,18 @@ export class Renderer implements LookRenderer {
     return { y: box.min[1] - Math.max(0.5, radius * 0.002), cx, cz, radius };
   }
 
+  // The Image and Label models in the cinematic look, in model order, with
+  // the view and projection of the frame being drawn.
+  private readonly cinematicFrame = { view: new Float64Array(16), proj: new Float64Array(16) };
+  private readonly cinematicSurfaces = (gl: WebGL2RenderingContext): void => {
+    const f = this.cinematicFrame;
+    for (let i = 0; i < this.surfaceItems.length; i++) this.surfacePass?.draw(gl, i, f.view, f.proj, this.colourBytes, true);
+  };
+
   private renderCinematic(view: Float64Array, proj: Float64Array): void {
     const gl = this.gl;
+    this.cinematicFrame.view.set(view);
+    this.cinematicFrame.proj.set(proj);
     if (!this.cinematic) this.cinematic = new Cinematic(gl);
     const w = gl.drawingBufferWidth;
     const h = gl.drawingBufferHeight;
@@ -991,6 +1108,7 @@ export class Renderer implements LookRenderer {
         ground,
         sunShadow: this.sunShadowFor(ground),
         floods: this.floodsForScene(),
+        surfaces: this.surfaceItems.length > 0 ? this.cinematicSurfaces : undefined,
       },
       this.drawnOptions,
     );
@@ -1033,8 +1151,12 @@ export class Renderer implements LookRenderer {
       if (this.faithfulMesh) this.faithfulMesh.dispose(gl);
       if (this.faithfulSampler) gl.deleteSampler(this.faithfulSampler);
       if (this.cinematic) this.cinematic.dispose(gl);
+      if (this.surfacePass) this.surfacePass.dispose(gl);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
+    this.surfacePass = null;
+    this.surfaceItems = [];
+    this.surfaceOrder = [[], []];
     this.cornerBuf = null;
     this.pixelProg = null;
     this.faithfulMesh = null;
