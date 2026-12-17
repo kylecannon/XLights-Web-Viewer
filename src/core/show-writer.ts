@@ -492,6 +492,39 @@ export function dmxServoShape(base: string, arm: string, range: number, centre: 
   };
 }
 
+// A DMX Moving Head of 10 channels in DmxStyle style ('Moving Head Top',
+// 'Moving Head Side', 'Moving Head Bars', 'Moving Head TopBars',
+// 'Moving Head SideBars' or 'Moving Head 3D'): pan on 1 and 2 (540 degrees),
+// tilt on 3 and 4 (180 degrees), a dimmer on 5, a shutter on 6 open at 128 and
+// up, red, green and blue on 7, 8 and 9, white on 10. No slew limit, so a
+// frame after the first shows where its channels point. The beam is
+// beamLength model widths long (xLights' default 4).
+export function dmxMovingHeadShape(style: string, centre: number[], size: number[], beamLength = 4): Shape {
+  return {
+    displayAs: 'DmxMovingHead',
+    stringType: 'Single Color White',
+    attrs: [
+      ['DmxStyle', style],
+      ['DmxBeamLength', num(beamLength)],
+      ['DmxChannelCount', '10'],
+      ['MhDimmerChannel', '5'],
+      ['DmxShutterChannel', '6'],
+      ['DmxShutterOpen', '128'],
+      ['DmxRedChannel', '7'],
+      ['DmxGreenChannel', '8'],
+      ['DmxBlueChannel', '9'],
+      ['DmxWhiteChannel', '10'],
+      ...dmxBox(centre, size),
+    ],
+    nodes: 10,
+    channels: 10,
+    children: [
+      '<PanMotor ChannelCoarse="1" ChannelFine="2" RangeOfMotion="540"/>',
+      '<TiltMotor ChannelCoarse="3" ChannelFine="4" RangeOfMotion="180"/>',
+    ],
+  };
+}
+
 // A Sphere of strings pole-to-pole strands, diameter units across.
 export function sphereShape(strings: number, perString: number, centre: number[], diameter: number): Shape {
   // SphereModel::SetSphereCoord: the sphere is max(strands, nodes per strand) / 1.8 units across.

@@ -640,6 +640,20 @@ function builderFor(builders: Record<string, ModelBuilder>, displayAs: string, k
   return undefined;
 }
 
+// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:177 MigrateLegacyDmx,
+// which XmlDeserializingModelFactory::Deserialize runs before anything reads
+// the type: before the 2020 DMX split every DMX fixture was DisplayAs "DMX"
+// with the real type in DmxStyle. The model is that type from then on. Its
+// flat motor attributes, migrated by MigrateFlatDmxMotors there, are read by
+// buildDmxMovingHead (src/core/dmx/movinghead.ts readMotors).
+function migrateLegacyDisplayAs(el: XmlElement, displayAs: string): string {
+  if (displayAs !== 'DMX') return displayAs;
+  const style = pugiStr(el, 'DmxStyle', '');
+  if (style === 'Flood Light') return 'DmxFloodlight';
+  if (style === 'Skulltronix Skull') return 'DmxSkull';
+  return 'DmxMovingHead';
+}
+
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:601
 // XmlDeserializingModelFactory::DeserializeSuperStrings
 function readSuperStrings(el: XmlElement): string[] {
@@ -1282,7 +1296,7 @@ export function loadLayout(
   for (const el of modelEls) {
     const name = xlTrim(pugiStr(el, 'name', ''));
     if (name === '') continue;
-    const displayAs = pugiStr(el, 'DisplayAs', 'DisplayAs Missing');
+    const displayAs = migrateLegacyDisplayAs(el, pugiStr(el, 'DisplayAs', 'DisplayAs Missing'));
     if (displayAs === 'ModelGroup') {
       addGroup(el);
       continue;
@@ -1349,8 +1363,8 @@ export function loadLayout(
       m.failure = 'Model has an empty DisplayAs attribute';
       continue;
     }
-    if (m.displayAs === 'DMX' || m.displayAs === 'DmxMovingHead3D') {
-      m.failure = `legacy DisplayAs "${m.displayAs}" needs XmlDeserializingModelFactory::MigrateLegacyModelNode, which is not ported`;
+    if (m.displayAs === 'DmxMovingHead3D') {
+      m.failure = `legacy DisplayAs "${m.displayAs}" needs XmlDeserializingModelFactory::MigrateDmxMovingHead3D to a Moving Head Adv, which is not drawn yet`;
       continue;
     }
     // Model chains (>, @, <) need no controller; every other form with a colon

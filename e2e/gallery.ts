@@ -28,6 +28,7 @@ import {
   customShape,
   dmxFloodShape,
   dmxGeneralShape,
+  dmxMovingHeadShape,
   dmxServoShape,
   iciclesShape,
   imageShape,
@@ -47,6 +48,9 @@ import {
 import type { Shape } from '../src/core/show-writer.ts';
 import { framedBox } from '../tools/png.ts';
 
+// The gallery sequences' frame step (e2e/shows.ts writes them).
+export const GALLERY_STEP_MS = 25;
+
 export interface GalleryEntry {
   type: string; // the test's name and the baseline's file name
   shape: () => Shape;
@@ -61,6 +65,10 @@ export interface GalleryEntry {
   // Also drawn in the Cinematic look, against gallery-cinematic-<type>.png:
   // one state of each DMX type, whose shapes that look draws by its own path.
   cinematic?: true;
+  // Drawn at this time in the sequence rather than its first frame: a moving
+  // head holds where it started on the first draw and turns to its channels
+  // on the next, as in xLights.
+  seconds?: number;
 }
 
 export interface GalleryPicture {
@@ -111,6 +119,32 @@ const SERVO_FILES = (): Record<string, Uint8Array> => ({
 });
 const servo = (): Shape => dmxServoShape('servo-base.png', 'servo-arm.png', 180, [0, 200, 0], [380, 380, 380]);
 
+// Each DmxStyle of the moving head (show-writer dmxMovingHeadShape) in two
+// states, half a second in: aimed up and to the right in amber at full, and
+// turned the other way, tilted further, in blue at two thirds. The bars
+// styles are drawn twice the size, as xLights halves them to fit the bars.
+const MOVING_HEAD_STATES: [string, number[]][] = [
+  ['amber', [40, 0, 70, 0, 255, 255, 255, 140, 0, 0]],
+  ['blue', [200, 128, 20, 0, 170, 255, 30, 90, 255, 0]],
+];
+const MOVING_HEAD_STYLES: [string, string, number, number][] = [
+  ['Top', 'Moving Head Top', 180, 2],
+  ['Side', 'Moving Head Side', 180, 2],
+  ['Bars', 'Moving Head Bars', 400, 4],
+  ['Top Bars', 'Moving Head TopBars', 360, 2],
+  ['Side Bars', 'Moving Head SideBars', 360, 2],
+  ['3D', 'Moving Head 3D', 400, 1.5],
+];
+const MOVING_HEADS: GalleryEntry[] = MOVING_HEAD_STYLES.flatMap(([name, style, size, beam]) =>
+  MOVING_HEAD_STATES.map(([state, frame], i) => ({
+    type: `DMX Moving Head ${name} ${state}`,
+    shape: () => dmxMovingHeadShape(style, [0, 200, 0], [size, size, size], beam),
+    frame,
+    seconds: 0.5,
+    ...(i === 0 && (name === 'Top' || name === '3D') ? { cinematic: true as const } : {}),
+  })),
+);
+
 export const GALLERY: readonly GalleryEntry[] = [
   { type: 'Arches', shape: () => archesShape(3, 25, [-300, 0, 0], [300, 0, 0], 2) },
   { type: 'Candy Canes', shape: () => candyCanesShape(3, 18, [-280, 0, 0], [280, 0, 0], 1) },
@@ -128,6 +162,7 @@ export const GALLERY: readonly GalleryEntry[] = [
   { type: 'DMX Flood Area white', shape: () => dmxFloodShape('DmxFloodArea', 3, [0, 60, 0], [400, 300, 1], 1, -70), frame: [255, 255, 255] },
   { type: 'DMX General bars', shape: () => dmxGeneralShape(6, [0, 200, 0], [360, 360, 50]), frame: [255, 128, 40, 0, 200, 60], cinematic: true },
   { type: 'DMX General full', shape: () => dmxGeneralShape(6, [0, 200, 0], [360, 360, 50]), frame: [0, 255, 255, 255, 10, 255] },
+  ...MOVING_HEADS,
   { type: 'DMX Servo rest', shape: servo, frame: [0, 1], files: SERVO_FILES },
   { type: 'DMX Servo turned', shape: servo, frame: [192, 0], files: SERVO_FILES, cinematic: true },
   { type: 'Icicles', shape: () => iciclesShape(64, '3,4,5,4', [-300, 380, 0], [300, 380, 0], -2) },

@@ -1548,7 +1548,8 @@ export class Player {
         show.fillColours(data, shown, this.colours);
         this.rendererImpl.setColours(this.colours);
         if (show.dmxModels.length > 0) {
-          show.fillDmx(data, this.dmxGeometry, this.dmxReady);
+          // the frame's time, as xLights' house preview draws it (ModelPreview::Render)
+          show.fillDmx(data, this.dmxGeometry, this.dmxReady, shown * fseq.info.stepMs);
           this.rendererImpl.setDmx(this.dmxGeometry);
         }
         this.liveFrame = shown;

@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The DMX Moving Head (DisplayAs DmxMovingHead) in 3D, every DmxStyle:
+     Top (the default), Side, Bars, TopBars, SideBars and 3D, with HideBody.
+     Every head starts at channel 1 and reads the same frame bytes through its
+     own channel settings: 1 pan, 2 pan fine, 3 tilt, 4 tilt fine, 5 dimmer
+     (MhDimmerChannel), 6 shutter, 7-9 red, green, blue (or cyan, magenta,
+     yellow), 10 white, 11 colour wheel, 12 the wheel's dimmer, 13 and 14 pan
+     and tilt speed. Covered: 8 and 16 bit motors, range of motion, orient
+     zero, reverse, the flat pre-2024 motor attributes (no motor children:
+     XmlDeserializingModelFactory MigrateFlatDmxMotors), one motor child only
+     (the other keeps the constructor's), empty motor children, slew limits
+     with and without a speed channel, the beam flipped when the tilt passes
+     90, beam length and width, the shutter threshold, the dimmer, the RGBW,
+     CMYW and colour wheel abilities (a wheel with a colour at 0, one at 255,
+     neither, one with alpha, and none), no colour ability (DmxColorType 3),
+     transparency and black transparency, a ScaleZ below 1, every setting
+     that draws the red cross instead, an inactive head, a head whose
+     StringType makes its nodes RGBW, 3D heads whose pan puts the beam's
+     facing boundary at exactly 90 and 270, and the legacy DisplayAs "DMX"
+     with a moving-head DmxStyle and with none (XmlDeserializingModelFactory
+     MigrateLegacyDmx makes each a DmxMovingHead with its flat motors
+     migrated). The legacy DmxMovingHead3D is not here: xLights converts it
+     to a Moving Head Adv, which crashes the dump (a segmentation fault), and
+     the viewer skips it (test/dmx.test.ts). Each <frame ms> is the frame
+     time it is drawn at: frames over 500 ms apart jump, closer ones slew
+     (the last frame is exactly 500 ms after the one before, which still
+     slews), and one at the same time holds. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Head Top" DisplayAs="DmxMovingHead" LayoutGroup="Default" StartChannel="1" DmxChannelCount="14" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxWhiteChannel="10" MhDimmerChannel="5" DmxShutterChannel="6" DmxShutterOpen="128" WorldPosX="-400" WorldPosY="200" WorldPosZ="0" ScaleX="60" ScaleY="60" ScaleZ="60" RotateX="20">
+      <PanMotor ChannelCoarse="1" ChannelFine="2" RangeOfMotion="540" OrientZero="10" MinLimit="-90" MaxLimit="90" OrientHome="45" UpsideDown="1"/>
+      <TiltMotor ChannelCoarse="3" ChannelFine="4" RangeOfMotion="270" OrientZero="-20"/>
+    </model>
+    <model name="Head Side" DisplayAs="DmxMovingHead" DmxStyle="Moving Head Side" LayoutGroup="Default" StartChannel="1" DmxChannelCount="14" DmxRedChannel="0" DmxGreenChannel="0" DmxBlueChannel="0" DmxWhiteChannel="10" DmxShutterChannel="6" DmxShutterOpen="200" DmxBeamLength="3" DmxBeamWidth="45" Transparency="30" BlackTransparency="60" WorldPosX="-280" WorldPosY="200" WorldPosZ="20" ScaleX="50" ScaleY="70" ScaleZ="40" RotateY="30">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="360" SlewLimit="90"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180" Reverse="1" SlewLimit="90"/>
+    </model>
+    <model name="Head Bars" DisplayAs="DmxMovingHead" DmxStyle="Moving Head Bars" LayoutGroup="Default" StartChannel="1" DmxChannelCount="12" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxWhiteChannel="10" MhDimmerChannel="5" WorldPosX="-160" WorldPosY="200" WorldPosZ="0" ScaleX="80" ScaleY="60" ScaleZ="10" RotateZ="10">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="540"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180"/>
+    </model>
+    <model name="Head Top Bars" DisplayAs="DmxMovingHead" DmxStyle="Moving Head TopBars" DmxColorType="2" LayoutGroup="Default" StartChannel="1" DmxChannelCount="12" DmxCyanChannel="7" DmxMagentaChannel="8" DmxYellowChannel="9" DmxWhiteChannel="10" DmxShutterChannel="6" Transparency="20" WorldPosX="-40" WorldPosY="200" WorldPosZ="-10" ScaleX="70" ScaleY="50" ScaleZ="30" RotateX="-15" RotateY="10">
+      <PanMotor ChannelCoarse="1" ChannelFine="2" RangeOfMotion="540" OrientZero="45"/>
+      <TiltMotor ChannelCoarse="3" ChannelFine="4" RangeOfMotion="240"/>
+    </model>
+    <model name="Head Side Bars" DisplayAs="DmxMovingHead" DmxStyle="Moving Head SideBars" DmxColorType="1" LayoutGroup="Default" StartChannel="1" DmxChannelCount="12" DmxColorWheelChannel="11" DmxDimmerChannel="12" DmxColorWheelColor0="#FFFFFF" DmxColorWheelDMX0="0" DmxColorWheelColor1="#FF0000" DmxColorWheelDMX1="40" DmxColorWheelColor2="#00FF00" DmxColorWheelDMX2="90" DmxColorWheelColor3="#0000FF" DmxColorWheelDMX3="150" DmxColorWheelColor4="#80FF8000" DmxColorWheelDMX4="200" BlackTransparency="40" WorldPosX="80" WorldPosY="200" WorldPosZ="10" ScaleX="70" ScaleY="60" ScaleZ="20" RotateZ="-20">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="400" OrientZero="30" Reverse="1"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="200" OrientZero="15"/>
+    </model>
+    <model name="Head 3D" DisplayAs="DmxMovingHead" DmxStyle="Moving Head 3D" LayoutGroup="Default" StartChannel="1" DmxChannelCount="14" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" MhDimmerChannel="5" DmxShutterChannel="6" DmxBeamLength="6" DmxBeamWidth="20" WorldPosX="200" WorldPosY="200" WorldPosZ="0" ScaleX="60" ScaleY="60" ScaleZ="60" RotateY="-25">
+      <PanMotor ChannelCoarse="1" ChannelFine="2" RangeOfMotion="540"/>
+      <TiltMotor ChannelCoarse="3" ChannelFine="4" RangeOfMotion="270" SlewLimit="120" SpeedChannel="14"/>
+    </model>
+    <model name="Head 3D Hidden" DisplayAs="DmxMovingHead" DmxStyle="Moving Head 3D" HideBody="True" LayoutGroup="Default" StartChannel="1" DmxChannelCount="12" DmxRedChannel="9" DmxGreenChannel="8" DmxBlueChannel="7" Transparency="10" WorldPosX="320" WorldPosY="200" WorldPosZ="-30" ScaleX="40" ScaleY="40" ScaleZ="80" RotateX="35">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="540" OrientZero="200"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180" OrientZero="-60"/>
+    </model>
+    <model name="Head Hidden Top" DisplayAs="DmxMovingHead" HideBody="True" DmxColorType="1" LayoutGroup="Default" StartChannel="1" DmxChannelCount="12" DmxColorWheelChannel="11" DmxColorWheelColor0="#FFFF00" DmxColorWheelDMX0="255" DmxColorWheelColor1="#FF00FF" DmxColorWheelDMX1="100" DmxColorWheelColor2="Cyan" DmxColorWheelDMX2="30" MhDimmerChannel="5" DmxBeamLength="2" DmxBeamWidth="60" WorldPosX="-400" WorldPosY="60" WorldPosZ="0" ScaleX="50" ScaleY="50" ScaleZ="50">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="360"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180"/>
+    </model>
+    <model name="Head Flat Attrs" DisplayAs="DmxMovingHead" DmxStyle="Moving Head Side" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxPanChannel="1" DmxTiltChannel="3" DmxPanDegOfRot="-540" DmxPanOrient="90" DmxTiltDegOfRot="180" DmxTiltSlewLimit="360" WorldPosX="-280" WorldPosY="60" WorldPosZ="15" ScaleX="55" ScaleY="55" ScaleZ="55" RotateY="-40"/>
+    <model name="Head Defaults" DisplayAs="DmxMovingHead" LayoutGroup="Default" StartChannel="1" DmxChannelCount="8" WorldPosX="-160" WorldPosY="60" WorldPosZ="0" ScaleX="45" ScaleY="45" ScaleZ="45" RotateZ="25"/>
+    <model name="Head Pan Only" DisplayAs="DmxMovingHead" DmxStyle="Moving Head TopBars" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" WorldPosX="-40" WorldPosY="60" WorldPosZ="-20" ScaleX="70" ScaleY="55" ScaleZ="25">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="540" SlewLimit="0"/>
+    </model>
+    <model name="Head Empty Motors" DisplayAs="DmxMovingHead" DmxColorType="1" LayoutGroup="Default" StartChannel="1" DmxChannelCount="12" DmxColorWheelChannel="11" DmxColorWheelColor0="#FFFFFF" DmxColorWheelDMX0="10" DmxColorWheelColor1="#FF0000" DmxColorWheelDMX1="60" DmxColorWheelColor2="#0000FF" DmxColorWheelDMX2="120" DmxColorWheelColor3="Orange" DmxColorWheelDMX3="180" WorldPosX="80" WorldPosY="60" WorldPosZ="0" ScaleX="50" ScaleY="50" ScaleZ="50" RotateX="-30">
+      <PanMotor/>
+      <TiltMotor/>
+    </model>
+    <model name="Head Unused Colour" DisplayAs="DmxMovingHead" DmxStyle="Moving Head Side" DmxColorType="3" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" MhDimmerChannel="5" WorldPosX="200" WorldPosY="60" WorldPosZ="0" ScaleX="50" ScaleY="60" ScaleZ="50">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="540"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180"/>
+    </model>
+    <model name="Head Wheel Empty" DisplayAs="DmxMovingHead" DmxColorType="1" LayoutGroup="Default" StartChannel="1" DmxChannelCount="12" DmxColorWheelChannel="11" MhDimmerChannel="5" WorldPosX="320" WorldPosY="60" WorldPosZ="10" ScaleX="45" ScaleY="45" ScaleZ="45" RotateY="60">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="540"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180"/>
+    </model>
+    <model name="Head Thin" DisplayAs="DmxMovingHead" DmxStyle="Moving Head 3D" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" WorldPosX="-400" WorldPosY="-80" WorldPosZ="0" ScaleX="50" ScaleY="50" ScaleZ="0.25" RotateZ="15">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="540"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180"/>
+    </model>
+    <model name="Head RGB Nodes" DisplayAs="DmxMovingHead" StringType="RGB Nodes" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxWhiteChannel="10" MhDimmerChannel="5" WorldPosX="-280" WorldPosY="-80" WorldPosZ="0" ScaleX="50" ScaleY="50" ScaleZ="50" RotateX="10">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="540"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180"/>
+    </model>
+    <model name="Head Bad Pan" DisplayAs="DmxMovingHead" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" WorldPosX="-160" WorldPosY="-80" WorldPosZ="0" ScaleX="40" ScaleY="40" ScaleZ="40">
+      <PanMotor ChannelCoarse="20"/>
+      <TiltMotor ChannelCoarse="3"/>
+    </model>
+    <model name="Head Bad Fine" DisplayAs="DmxMovingHead" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" WorldPosX="-40" WorldPosY="-80" WorldPosZ="0" ScaleX="40" ScaleY="40" ScaleZ="40" RotateY="20">
+      <PanMotor ChannelCoarse="1"/>
+      <TiltMotor ChannelCoarse="3" ChannelFine="11"/>
+    </model>
+    <model name="Head Bad Colour" DisplayAs="DmxMovingHead" DmxStyle="Moving Head Bars" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="20" WorldPosX="80" WorldPosY="-80" WorldPosZ="0" ScaleX="40" ScaleY="40" ScaleZ="40">
+      <PanMotor ChannelCoarse="1"/>
+      <TiltMotor ChannelCoarse="3"/>
+    </model>
+    <model name="Head Bad Dimmer" DisplayAs="DmxMovingHead" DmxStyle="Moving Head 3D" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" MhDimmerChannel="11" WorldPosX="200" WorldPosY="-80" WorldPosZ="0" ScaleX="40" ScaleY="40" ScaleZ="40" RotateX="45">
+      <PanMotor ChannelCoarse="1"/>
+      <TiltMotor ChannelCoarse="3"/>
+    </model>
+    <model name="Head Bad Shutter" DisplayAs="DmxMovingHead" DmxStyle="Moving Head Side" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxShutterChannel="12" WorldPosX="320" WorldPosY="-80" WorldPosZ="0" ScaleX="40" ScaleY="40" ScaleZ="40">
+      <PanMotor ChannelCoarse="1"/>
+      <TiltMotor ChannelCoarse="3"/>
+    </model>
+    <model name="Head Bad Preset" DisplayAs="DmxMovingHead" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxPresetChannel0="5" DmxPresetValue0="255" DmxPresetChannel1="15" DmxPresetValue1="10" WorldPosX="-400" WorldPosY="-200" WorldPosZ="0" ScaleX="40" ScaleY="40" ScaleZ="40">
+      <PanMotor ChannelCoarse="1"/>
+      <TiltMotor ChannelCoarse="3"/>
+    </model>
+    <model name="Head Presets" DisplayAs="DmxMovingHead" DmxStyle="Moving Head SideBars" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxPresetChannel0="5" DmxPresetValue0="255" WorldPosX="-280" WorldPosY="-200" WorldPosZ="0" ScaleX="70" ScaleY="50" ScaleZ="30" RotateY="-15">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="540" SlewLimit="200" SpeedChannel="13"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180" SlewLimit="0" SpeedChannel="14"/>
+    </model>
+    <model name="Head Off" DisplayAs="DmxMovingHead" Active="0" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" WorldPosX="-160" WorldPosY="-200" WorldPosZ="0" ScaleX="40" ScaleY="40" ScaleZ="40">
+      <PanMotor ChannelCoarse="1"/>
+      <TiltMotor ChannelCoarse="3"/>
+    </model>
+    <model name="Head 3D Pan 90" DisplayAs="DmxMovingHead" DmxStyle="Moving Head 3D" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxShutterChannel="6" WorldPosX="-40" WorldPosY="-200" WorldPosZ="0" ScaleX="45" ScaleY="45" ScaleZ="45" RotateY="15">
+      <PanMotor ChannelCoarse="1" OrientZero="-270"/>
+      <TiltMotor ChannelCoarse="3"/>
+    </model>
+    <model name="Head 3D Pan 270" DisplayAs="DmxMovingHead" DmxStyle="Moving Head 3D" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxShutterChannel="6" WorldPosX="80" WorldPosY="-200" WorldPosZ="0" ScaleX="45" ScaleY="45" ScaleZ="45" RotateY="-15">
+      <PanMotor ChannelCoarse="1" OrientZero="-90"/>
+      <TiltMotor ChannelCoarse="3"/>
+    </model>
+    <model name="Legacy Head Side" DisplayAs="DMX" DmxStyle="Moving Head Side" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" MhDimmerChannel="5" DmxPanChannel="1" DmxTiltChannel="3" DmxPanSlewLimit="90" DmxTiltDegOfRot="-270" WorldPosX="200" WorldPosY="-200" WorldPosZ="0" ScaleX="50" ScaleY="50" ScaleZ="50" RotateY="10"/>
+    <model name="Legacy Head" DisplayAs="DMX" LayoutGroup="Default" StartChannel="1" DmxChannelCount="8" WorldPosX="320" WorldPosY="-200" WorldPosZ="0" ScaleX="45" ScaleY="45" ScaleZ="45"/>
+  </models>
+  <oracleFrames>
+    <frame ms="0"/>
+    <frame ms="1000">
+      <set ch="1" values="0,0,0,0,255,255,255,0,0,0,0,255,255,255"/>
+    </frame>
+    <frame ms="2000">
+      <set ch="1" values="255,255,255,255,128,127,0,255,0,0,45,128,128,64"/>
+    </frame>
+    <frame ms="2025">
+      <set ch="1" values="128,0,128,0,200,128,10,20,30,0,95,200,255,128"/>
+    </frame>
+    <frame ms="2025">
+      <set ch="1" values="10,0,250,0,255,200,0,0,0,90,160,255,255,255"/>
+    </frame>
+    <frame ms="2400">
+      <set ch="1" values="64,128,192,64,0,255,255,255,255,0,210,255,0,0"/>
+    </frame>
+    <frame ms="1500">
+      <set ch="1" values="200,0,40,0,255,255,120,0,200,0,255,60,255,255"/>
+    </frame>
+    <frame ms="1550">
+      <set ch="1" values="30,0,230,0,90,255,60,200,90,0,20,90,40,200"/>
+    </frame>
+    <frame ms="1600">
+      <set ch="1" values="100,50,170,20,255,255,200,150,0,0,130,255,255,255"/>
+    </frame>
+    <frame ms="2100">
+      <set ch="1" values="250,0,10,0,255,255,0,100,255,0,60,255,200,180"/>
+    </frame>
+  </oracleFrames>
+</xrgb>

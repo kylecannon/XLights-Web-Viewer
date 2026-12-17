@@ -35,13 +35,13 @@ import { encodePng } from '../tools/png.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import { ddpNetworksXml, hueTo, modelXml, nodeGeometry, rgbeffectsXml, singleLineShape } from '../src/core/show-writer.ts';
 import { sceneImagePaths, sceneObjects } from '../src/core/view-objects.ts';
-import { GALLERY, GALLERY_CAMERA_XML, galleryCameraXml, gallerySlug } from './gallery.ts';
+import { GALLERY, GALLERY_CAMERA_XML, GALLERY_STEP_MS, galleryCameraXml, gallerySlug } from './gallery.ts';
 import { SCENE_CAMERA_XML, SCENE_MESH, SCENE_MESH_MTL, SCENE_PICTURE, SCENE_PICTURE_SIZE, SCENE_SLUG, SCENE_VIEW_OBJECTS } from './gallery.ts';
 import { SCENES, sceneSlug } from './drawing.ts';
 import type { SceneModel } from './drawing.ts';
 import { DRAWING_DIR, E2E_DIR, GALLERY_DIR, SERVER_SHOW } from './paths.ts';
 
-const STEP_MS = 25;
+const STEP_MS = GALLERY_STEP_MS;
 const GALLERY_FRAMES = 40; // 1 s, every frame the same
 const CONTROLLER_IP = '192.0.2.10'; // TEST-NET-1: nothing answers there
 const GOLDEN = (Math.sqrt(5) - 1) / 2; // 0.618..., the hue step between nodes

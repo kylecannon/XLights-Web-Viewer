@@ -25,7 +25,7 @@ plays.
 ## Model types
 
 Drawn: Arches, Candy Canes, Channel Block, Circle, Cube (also the cylinder
-shape), Custom, DMX Floodlight, DMX Flood Area, DMX General, DMX Servo,
+shape), Custom, DMX Floodlight, DMX Flood Area, DMX General, DMX Moving Head, DMX Servo,
 Icicles, Image, Label, Matrix (also Horiz Matrix and Vert Matrix),
 MultiPoint, Poly Line, Single Line, Sphere, Spinner, Star, Tree (Tree, 360,
 270, 180, 90, Flat, Ribbon), Window Frame and Wreath. A Sphere with
@@ -61,20 +61,26 @@ lights:
 - In the Cinematic look both are drawn unlit: the sun and flood lamps do not
   shade them, and their bright parts bloom as the lights do.
 
-Not supported yet: the DMX Moving Head, Moving Head Adv, Servo 3D and Skull,
-and the legacy `DMX` and `DmxMovingHead3D` types that xLights converts as it
-loads them. They are skipped, and the Status drawer lists each one with the
+Not supported yet: the DMX Moving Head Adv, Servo 3D and Skull,
+and the legacy `DmxMovingHead3D` type, which xLights converts to a Moving
+Head Adv as it loads it. They are skipped, and the Status drawer lists each one with the
 reason. In 2D layouts the layout's own background image, which xLights' 2D
 preview draws behind everything, is not drawn.
 
 ### DMX models
 
-The four DMX models draw what xLights' house preview draws from their
+The five DMX models draw what xLights' house preview draws from their
 channels, in place of lights: a Floodlight a disc (a cone in a 3D layout), a
 Flood Area a rectangle (a pyramid in 3D), a General a white frame with a bar
-per channel, and a Servo its pictures, moved by each servo's channel. A
+per channel, a Servo its pictures, moved by each servo's channel, and a
+Moving Head its `DmxStyle`: a head seen from above (Top) or the side (Side)
+with a flat beam, a frame of channel bars (Bars), a head beside its bars
+(TopBars, SideBars), or a small head on a yoke with a four-sided beam (3D). A
 channel setting that names a channel the model does not have draws xLights'
-red cross. Each type is checked against xLights' own drawing code, vertex by
+red cross. A pre-2020 model saved as `DisplayAs="DMX"` is drawn as the type
+its `DmxStyle` names, as xLights converts it: `Flood Light` a Floodlight,
+any moving-head style (or none) a Moving Head, and `Skulltronix Skull` a
+Skull, which is skipped. Each type is checked against xLights' own drawing code, vertex by
 vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
 
 - In 3D a Floodlight's or Flood Area's beam is `DmxBeamLength` times the
@@ -88,6 +94,22 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
 - A Servo channel at 0 holds the position of the frame drawn before, as
   xLights' preview does. After a seek, that is the frame on screen before the
   seek.
+- A Moving Head turns from where the frame drawn before left it, by at most
+  each motor's `SlewLimit` degrees a second (scaled by its speed channel,
+  when it has one), as xLights' preview does while a sequence plays. A frame
+  more than half a second from the one before, or before it, jumps straight
+  to its channels' angles. So the first frame drawn after a show opens shows
+  the head at rest, and the next one turns it; with no slew limit a head
+  points where its channels say from the second frame on.
+- A Moving Head's beam colour comes from its RGB, CMY or colour wheel
+  channels (white with none), scaled by `MhDimmerChannel`, and the beam is
+  drawn only while the shutter channel is open. Pan and tilt read their coarse
+  and fine channels over their range of motion, turned by their zero
+  orientation and reversed when set. The motors' limits, home orientation and
+  upside-down settings, and the beam's orientation and Y offset, are read but
+  move nothing: the plain Moving Head's preview does not use them.
+- A Moving Head with `DmxColorType` 3 (no colour) in a bars style crashes
+  xLights; the viewer draws its bars in the pan, tilt and white colours.
 - A DMX model whose `StringType` is a multi-channel type such as `RGB Nodes`
   (current xLights saves `Single Color White`) ends 3 channels past its
   `DmxChannelCount`, as in xLights, because each of its channels is read as a

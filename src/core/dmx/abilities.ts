@@ -1,6 +1,6 @@
-// The DMX abilities the Floodlight, Flood Area and General models draw with:
-// channel reading, the RGB(W) colour ability, the shutter, the beam length and
-// the fixed-channel presets, read from the <model> element and evaluated
+// The DMX abilities the Floodlight, Flood Area, General and Moving Head models
+// draw with: channel reading, the RGB(W), CMY and colour wheel abilities, the
+// shutter, the beam length and the fixed-channel presets, read from the <model> element and evaluated
 // against one frame's channel values.
 //
 // xLights keeps a DMX model's channel values in its nodes, one node per
@@ -22,7 +22,7 @@
 
 import type { XmlElement } from '../xml.ts';
 import { pugiFloat, pugiInt, readAttrWithParmFallback } from '../geometry/boxed.ts';
-import { applyTransparency } from '../color.ts';
+import { applyTransparency, parseXlColorRgba } from '../color.ts';
 
 // r, g, b, a bytes.
 export type Rgba = [number, number, number, number];
@@ -69,6 +69,38 @@ export interface DmxColorAbility {
   // GetColor with no override colour and allowSelected false (the house
   // preview's call): the beam colour with the model's transparency applied.
   getColor(nodes: Uint8Array, rgb: Uint8Array, transparency: number, blackTransparency: number): Rgba;
+  // GetBeamColor: the beam colour the moving heads draw, before transparency.
+  getBeamColor(nodes: Uint8Array, rgb: Uint8Array): Rgba;
+  // ApplyChannelTransparency: the colour a moving head's bar for channel
+  // (1-based) takes when the channel is one of this ability's, with
+  // transparency applied, or null when it is not.
+  channelBarColor(channel: number, transparency: number): Rgba | null;
+}
+
+const C_WHITE: [number, number, number] = [255, 255, 255];
+
+// A node's colour as Node::GetColor gives it: r, g, b from rgb, alpha 255.
+function nodeColor(rgb: Uint8Array, node: number): Rgba {
+  return [rgb[node * 3], rgb[node * 3 + 1], rgb[node * 3 + 2], 255];
+}
+
+// port of src-core/utils/Color.cpp:252 toHSV, the value only: max(r, g, b) / 255 in float.
+function hsvValue(c: Rgba): number {
+  return Math.fround(Math.max(c[0], c[1], c[2]) / 255);
+}
+
+// beam.red = (beam.red * hsv.value), for each of r, g, b: uint8 times float,
+// truncated back into the uint8. Alpha is kept.
+export function dimByNode(c: Rgba, dimmer: Rgba): Rgba {
+  const v = hsvValue(dimmer);
+  const f = (x: number): number => Math.trunc(Math.fround(x * v));
+  return [f(c[0]), f(c[1]), f(c[2]), c[3]];
+}
+
+// port of src-core/models/DMX/DmxColorAbilityRGB.cpp:205 ApplyChannelTransparency and its
+// CMY (DmxColorAbilityCMY.cpp:193) and wheel (DmxColorAbilityWheel.cpp:160) twins.
+function barColor(rgb: [number, number, number], transparency: number): Rgba {
+  return withTransparency(rgb, transparency, transparency);
 }
 
 // port of src-core/models/DMX/DmxColorAbilityRGB.cpp (read by
@@ -132,6 +164,255 @@ export class DmxColorAbilityRGB implements DmxColorAbility {
     const trans = black ? blackTransparency : transparency;
     return withTransparency([r, g, b], trans, trans);
   }
+
+  // port of src-core/models/DMX/DmxColorAbilityRGB.cpp:104 DmxColorAbilityRGB::GetBeamColor
+  // Unlike GetColor it asks only that red, green and blue are set, and reads
+  // each of them only when it is on the model.
+  getBeamColor(nodes: Uint8Array, rgb: Uint8Array): Rgba {
+    const n = nodes.length;
+    let beam: Rgba = [255, 255, 255, 255];
+    if (this.red > 0 && this.green > 0 && this.blue > 0) {
+      let proxy: Rgba = [0, 0, 0, 255];
+      if (checkChannel(this.white, n)) {
+        proxy = nodeColor(rgb, this.white - 1);
+        beam = proxy;
+      }
+      if (proxy[0] === 0 && proxy[1] === 0 && proxy[2] === 0 && proxy[3] === 255) {
+        beam = [...beam];
+        if (checkChannel(this.red, n)) beam[0] = nodes[this.red - 1];
+        if (checkChannel(this.green, n)) beam[1] = nodes[this.green - 1];
+        if (checkChannel(this.blue, n)) beam[2] = nodes[this.blue - 1];
+      }
+    } else if (checkChannel(this.white, n)) {
+      const v = nodes[this.white - 1];
+      beam = [v, v, v, 255];
+    }
+    return beam;
+  }
+
+  channelBarColor(channel: number, transparency: number): Rgba | null {
+    if (channel === this.red) return barColor([255, 0, 0], transparency);
+    if (channel === this.green) return barColor([0, 255, 0], transparency);
+    if (channel === this.blue) return barColor([0, 0, 255], transparency);
+    if (channel === this.white) return barColor(C_WHITE, transparency);
+    return null;
+  }
+}
+
+// port of src-core/models/DMX/DmxColorAbilityCMY.cpp (read by
+// src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:1256 DeserializeColorAbilityCMYAttributes)
+export class DmxColorAbilityCMY implements DmxColorAbility {
+  readonly typeName = 'CMYW';
+  readonly cyan: number;
+  readonly magenta: number;
+  readonly yellow: number;
+  readonly white: number;
+
+  constructor(cyan: number, magenta: number, yellow: number, white: number) {
+    this.cyan = cyan;
+    this.magenta = magenta;
+    this.yellow = yellow;
+    this.white = white;
+  }
+
+  static read(el: XmlElement): DmxColorAbilityCMY {
+    return new DmxColorAbilityCMY(
+      readChannelAttr(el, 'DmxCyanChannel', 1),
+      readChannelAttr(el, 'DmxMagentaChannel', 2),
+      readChannelAttr(el, 'DmxYellowChannel', 3),
+      readChannelAttr(el, 'DmxWhiteChannel', 0),
+    );
+  }
+
+  // port of src-core/models/DMX/DmxColorAbilityCMY.cpp:131 IsValidModelSettings
+  isValid(nodeCount: number): boolean {
+    return this.cyan < nodeCount + 1 && this.magenta < nodeCount + 1 && this.yellow < nodeCount + 1 && this.white < nodeCount + 1;
+  }
+
+  // port of src-core/models/DMX/DmxColorAbilityCMY.cpp:141 GetRGB
+  // 255.0 * (1.0 - (float)c / 255.0) in double, stored in a uint8.
+  static rgbOf(c: number, m: number, y: number): [number, number, number] {
+    if (c === m && c === y) return [c, c, c];
+    const one = (v: number): number => Math.trunc(255.0 * (1.0 - v / 255.0));
+    return [one(c), one(m), one(y)];
+  }
+
+  // port of src-core/models/DMX/DmxColorAbilityCMY.cpp:157 GetBeamColor
+  getBeamColor(nodes: Uint8Array, rgb: Uint8Array): Rgba {
+    const n = nodes.length;
+    let beam: Rgba = [255, 255, 255, 255];
+    if (this.cyan > 0 && this.magenta > 0 && this.yellow > 0) {
+      let proxy: Rgba = [0, 0, 0, 255];
+      if (checkChannel(this.white, n)) {
+        proxy = nodeColor(rgb, this.white - 1);
+        beam = proxy;
+      }
+      if (proxy[0] === 0 && proxy[1] === 0 && proxy[2] === 0 && proxy[3] === 255) {
+        const c = checkChannel(this.cyan, n) ? nodes[this.cyan - 1] : 0;
+        const m = checkChannel(this.magenta, n) ? nodes[this.magenta - 1] : 0;
+        const y = checkChannel(this.yellow, n) ? nodes[this.yellow - 1] : 0;
+        // xlColor c = xlBLACK; GetRGB keeps its alpha, 255
+        beam = [...DmxColorAbilityCMY.rgbOf(c, m, y), 255];
+      }
+    } else if (checkChannel(this.white, n)) {
+      const v = nodes[this.white - 1];
+      beam = [v, v, v, 255];
+    }
+    return beam;
+  }
+
+  // port of src-core/models/DMX/DmxColorAbilityCMY.cpp:213 GetColor
+  getColor(nodes: Uint8Array, rgb: Uint8Array, transparency: number, blackTransparency: number): Rgba {
+    const n = nodes.length;
+    let beam: [number, number, number] = [255, 255, 255];
+    if (checkChannel(this.cyan, n) && checkChannel(this.magenta, n) && checkChannel(this.yellow, n)) {
+      let black = true;
+      if (checkChannel(this.white, n)) {
+        const w = nodeColor(rgb, this.white - 1);
+        beam = [w[0], w[1], w[2]];
+        black = w[0] === 0 && w[1] === 0 && w[2] === 0;
+      }
+      if (black) beam = DmxColorAbilityCMY.rgbOf(nodes[this.cyan - 1], nodes[this.magenta - 1], nodes[this.yellow - 1]);
+    } else if (checkChannel(this.white, n)) {
+      const v = nodes[this.white - 1];
+      beam = [v, v, v];
+    }
+    const trans = beam[0] === 0 && beam[1] === 0 && beam[2] === 0 ? blackTransparency : transparency;
+    return withTransparency(beam, trans, trans);
+  }
+
+  channelBarColor(channel: number, transparency: number): Rgba | null {
+    if (channel === this.cyan) return barColor([0, 255, 255], transparency);
+    if (channel === this.magenta) return barColor([255, 0, 255], transparency);
+    if (channel === this.yellow) return barColor([255, 255, 0], transparency);
+    if (channel === this.white) return barColor(C_WHITE, transparency);
+    return null;
+  }
+}
+
+// One colour on a colour wheel: its colour (alpha included, xlColor(string))
+// and the channel value that selects it.
+export interface WheelColor {
+  color: Rgba;
+  dmx: number;
+}
+
+// port of src-core/models/DMX/DmxColorAbilityWheel.cpp (read by
+// src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:1239 DeserializeColorWheelAttributes)
+export class DmxColorAbilityWheel implements DmxColorAbility {
+  readonly typeName = 'ColorWheel';
+  readonly wheel: number;
+  readonly dimmer: number;
+  readonly colors: readonly WheelColor[];
+
+  constructor(wheel: number, dimmer: number, colors: WheelColor[]) {
+    this.wheel = wheel;
+    this.dimmer = dimmer;
+    this.colors = colors;
+  }
+
+  // DmxColorAbilityWheel.h:36 MAX_COLORS: colours are read until the first
+  // index with no DmxColorWheelDMX<i> or DmxColorWheelColor<i>. The value is
+  // stored as uint8_t, so it wraps. The constructor's four defaults are
+  // cleared first, so a wheel with none has no colours.
+  static read(el: XmlElement): DmxColorAbilityWheel {
+    const colors: WheelColor[] = [];
+    for (let i = 0; i < 25; i++) {
+      const dmx = el.attrs[`DmxColorWheelDMX${i}`];
+      const color = el.attrs[`DmxColorWheelColor${i}`];
+      if (dmx === undefined || color === undefined) break;
+      const c = parseXlColorRgba(color);
+      colors.push({ color: [c.r, c.g, c.b, c.a], dmx: pugiInt(el, `DmxColorWheelDMX${i}`, 1) & 0xff });
+    }
+    return new DmxColorAbilityWheel(readChannelAttr(el, 'DmxColorWheelChannel', 0), readChannelAttr(el, 'DmxDimmerChannel', 0), colors);
+  }
+
+  // port of src-core/models/DMX/DmxColorAbilityWheel.cpp:113 IsValidModelSettings
+  isValid(nodeCount: number): boolean {
+    return this.wheel < nodeCount + 1 && this.dimmer < nodeCount + 1;
+  }
+
+  // port of src-core/models/DMX/DmxColorAbilityWheel.cpp:233 GetWheelColorFromDMXValue
+  // With a colour at 0, the highest colour at or below the value; else with
+  // one at 255, the lowest at or above it; else the nearest, ties to the lower.
+  colorFor(value: number): Rgba | null {
+    const colors = this.colors;
+    if (colors.some((c) => c.dmx === 0)) {
+      let out: Rgba | null = null;
+      let best = -1;
+      for (const c of colors) {
+        if (c.dmx <= value && c.dmx > best) {
+          out = c.color;
+          best = c.dmx;
+        }
+      }
+      return out;
+    }
+    if (colors.some((c) => c.dmx === 255)) {
+      let out: Rgba | null = null;
+      let best = 256;
+      for (const c of colors) {
+        if (c.dmx >= value && c.dmx < best) {
+          out = c.color;
+          best = c.dmx;
+        }
+      }
+      return out;
+    }
+    // std::sort is not stable: of two colours at one value, which comes first is unspecified there
+    const t = [...colors].sort((a, b) => a.dmx - b.dmx);
+    for (let i = 0; i < t.length; i++) {
+      if (i === 0 && value <= t[i].dmx) return t[i].color;
+      if (i === t.length - 1) return t[i].color;
+      if (value >= t[i].dmx && value <= t[i + 1].dmx) {
+        return value <= t[i].dmx + Math.trunc((t[i + 1].dmx - t[i].dmx) / 2) ? t[i].color : t[i + 1].color;
+      }
+    }
+    return null;
+  }
+
+  // port of src-core/models/DMX/DmxColorAbilityWheel.cpp:122 GetBeamColor
+  getBeamColor(nodes: Uint8Array, rgb: Uint8Array): Rgba {
+    const n = nodes.length;
+    let beam: Rgba = [255, 255, 255, 255];
+    if (checkChannel(this.wheel, n) && this.colors.length > 0) {
+      beam = this.colorFor(nodes[this.wheel - 1]) ?? [0, 0, 0, 255];
+      if (checkChannel(this.dimmer, n)) beam = dimByNode(beam, nodeColor(rgb, this.dimmer - 1));
+    }
+    return beam;
+  }
+
+  // port of src-core/models/DMX/DmxColorAbilityWheel.cpp:173 GetColor
+  getColor(nodes: Uint8Array, rgb: Uint8Array, transparency: number, blackTransparency: number): Rgba {
+    const n = nodes.length;
+    let beam: Rgba = [0, 0, 0, 255];
+    if (checkChannel(this.wheel, n)) {
+      const c = this.colorFor(nodes[this.wheel - 1]);
+      if (c !== null) {
+        beam = c;
+        if (checkChannel(this.dimmer, n)) beam = dimByNode(beam, nodeColor(rgb, this.dimmer - 1));
+      }
+    }
+    const trans = beam[0] === 0 && beam[1] === 0 && beam[2] === 0 ? blackTransparency : transparency;
+    return withTransparency([beam[0], beam[1], beam[2]], trans, trans);
+  }
+
+  channelBarColor(channel: number, transparency: number): Rgba | null {
+    if (channel === this.wheel || channel === this.dimmer) return barColor(C_WHITE, transparency);
+    return null;
+  }
+}
+
+// port of src-core/models/DMX/DmxModel.cpp:300 DmxModel::InitColorAbility, as
+// src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:1205 DeserializeDynamicColorAbility
+// calls it for the moving heads: DmxColorType 0 RGBW, 1 colour wheel, 2 CMYW,
+// anything else none.
+export function readDynamicColorAbility(el: XmlElement): DmxColorAbility | null {
+  const type = pugiInt(el, 'DmxColorType', 0);
+  if (type === 0) return DmxColorAbilityRGB.read(el);
+  if (type === 1) return DmxColorAbilityWheel.read(el);
+  if (type === 2) return DmxColorAbilityCMY.read(el);
+  return null;
 }
 
 // Model::ApplyTransparency on an r, g, b, through the viewer's port of it.

@@ -36,6 +36,7 @@ import type { ControllerOutput } from './controller-output.ts';
 import type { DmxDrawModel, DmxGeometry } from './dmx/draw.ts';
 import { drawDmxModel } from './dmx/draw.ts';
 import { dmxImageFiles } from './dmx/model.ts';
+import { PanTiltState } from './dmx/movinghead.ts';
 
 // A model's box as its lights are placed: z 0 in a 2D layout.
 function flatBox(b: { min: Vec3; max: Vec3 }, flat: boolean): { min: Vec3; max: Vec3 } {
@@ -177,9 +178,11 @@ export interface Show {
   // The image files the DMX models draw, as the layout writes them.
   dmxImages: string[];
   // Draws every DMX model for one stored frame into g (emptied first).
-  // imageReady says whether an image file was found and decoded. A servo's
-  // channel at 0 holds the position of the frame drawn before, as in xLights.
-  fillDmx(frame: Uint8Array, g: DmxGeometry, imageReady: (file: string) => boolean): void;
+  // imageReady says whether an image file was found and decoded; ms is the
+  // frame's time, as the house preview is given it. A servo's channel at 0
+  // holds the position of the frame drawn before, and a moving head turns
+  // from where the draw before left it, as in xLights.
+  fillDmx(frame: Uint8Array, g: DmxGeometry, imageReady: (file: string) => boolean, ms: number): void;
 }
 
 // Parses the two layout files and loads them through the registered builders.
@@ -412,6 +415,8 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
           blackTransparency: m.blackTransparency,
           pixelStyle: m.pixelStyle,
           servos: spec.kind === 'servo' ? spec.servos.map((sv) => sv.fresh()) : [],
+          // a Moving Head Adv's spec kind (XLR-73) needs its state here too
+          panTilt: spec.kind === 'movingHead' ? new PanTiltState() : null,
         },
         decoder,
         at,
@@ -484,7 +489,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   // DisplayModelOnWindow with no override colour.
   const dmxBytes = new Uint8Array(Math.max(1, ...dmx.map((d) => d.decoder.readSpan)));
   const dmxColour = new Uint8Array(3);
-  function fillDmx(frame: Uint8Array, g: DmxGeometry, imageReady: (file: string) => boolean): void {
+  function fillDmx(frame: Uint8Array, g: DmxGeometry, imageReady: (file: string) => boolean, ms: number): void {
     g.reset();
     for (const d of dmx) {
       const span = d.decoder.readSpan;
@@ -499,7 +504,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
         d.rgb[k * 3 + 2] = dmxColour[2];
         d.red[k] = dmxColour[0];
       }
-      drawDmxModel(g, d.model, d.red, d.rgb, layout.is3d, imageReady);
+      drawDmxModel(g, d.model, d.red, d.rgb, layout.is3d, imageReady, ms);
     }
   }
   const dmxImages = [...new Set(dmx.flatMap((d) => dmxImageFiles(d.model.spec)))];
