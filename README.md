@@ -19,7 +19,11 @@ drawer names each model it skipped, and
 
 ## Try it
 
-Run it on your own machine. The repo pins Node 26.15.0 in
+Open **https://xlights-viewer.kcannon.io/** and click **Try the demo show**,
+or open your own show folder there. Send to lights is the one part that
+needs a local copy.
+
+To run it on your own machine: the repo pins Node 26.15.0 in
 `.node-version`, which is what the tests run on, and pnpm 10.30.3.
 
 ```sh

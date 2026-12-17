@@ -192,7 +192,11 @@ the build also look for that show's names in the repository and in `dist/`.
 - It plays a show folder from the visitor's own computer. Nothing is
   uploaded, and the page requests nothing but its own files: no analytics,
   fonts or other sites. Leave Cloudflare Web Analytics' automatic setup off;
-  the policy would block its script.
+  the policy would block its script. On a custom domain, the zone's
+  JavaScript Detections (always on while Bot Fight Mode is on) injects an
+  inline script (`window.__CF$cv$params`) that the policy also blocks: the
+  page works, but the console shows a Content Security Policy error until
+  both are off.
 - Browser differences are in [compatibility.md](compatibility.md#browsers).
 - Not on the hosted site: the server's show button, Send to lights,
   `window.__xlwv` and the `/dev/` test pages. `?debug=input` still works.
@@ -207,8 +211,9 @@ the build also look for that show's names in the repository and in `dist/`.
 
 The Worker answers at `xlights-web-viewer.<account subdomain>.workers.dev`
 (`workers_dev: true` in `wrangler.jsonc`). To serve it on your own hostname
-as well (not tried yet): Workers & Pages, the Worker, Settings, Domains &
-Routes, Add, Custom Domain, with a hostname on a zone you have on Cloudflare.
+as well: Workers & Pages, the Worker, Settings, Domains & Routes, Add,
+Custom Domain, with a hostname on a zone you have on Cloudflare. This
+project's copy is served that way at https://xlights-viewer.kcannon.io/.
 Then keep the `workers.dev` copy out of search engines as
 [What the hosted site does](#what-the-hosted-site-does) describes.
 
