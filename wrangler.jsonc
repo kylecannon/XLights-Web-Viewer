@@ -1,8 +1,12 @@
 // Cloudflare Workers: dist/ (pnpm build:prod) as static assets, no Worker
 // script. Committed so Workers Builds' automatic configuration never runs
 // (it would add @cloudflare/vite-plugin). Cloudflare Pages ignores this file
-// (no pages_build_output_dir). Production is public at workers.dev; preview
-// URLs stay off. docs/deploying.md "Cloudflare Workers, Git integration".
+// (no pages_build_output_dir). Production is public at workers.dev, and each
+// branch's Preview (`wrangler preview`, run by Workers Builds on a pull
+// request) is public at its own workers.dev address. The empty previews block
+// is all `wrangler preview` needs: Previews take assets and the compatibility
+// date from the top level, and there are no bindings or vars.
+// docs/deploying.md "Cloudflare Workers, Git integration".
 {
   "name": "xlights-web-viewer",
   "compatibility_date": "2026-12-01",
@@ -12,5 +16,6 @@
     "html_handling": "auto-trailing-slash"
   },
   "workers_dev": true,
-  "preview_urls": false
+  "preview_urls": true,
+  "previews": {}
 }
