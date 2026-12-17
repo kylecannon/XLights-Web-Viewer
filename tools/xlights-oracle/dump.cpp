@@ -96,6 +96,14 @@
 // list of frames, each {"solid": [...], "transparent": [...]}; an Image's or
 // Label's are a list of calls.
 //
+// Only the house preview's models are listed, drawn and given frames: those
+// whose LayoutGroup is "Default" or "All Previews" (a group's members are
+// not added here, as TabSequence.cpp:1888 adds them). Any other model is
+// loaded but never drawn and never has a channel set, as the house preview
+// leaves it; its name goes in "outsidePreview", a key written only when
+// there is one. A model of the preview can still follow it (MotionParent),
+// as xLights finds every model through ModelManager::GetModel.
+//
 // The frames are drawn as the house preview draws one (ModelPreview::Render):
 // every model's nodes are set from the frame, then each model draws, in
 // name order. A model with a MotionParent then also gets, per frame:
@@ -743,9 +751,14 @@ int main(int argc, char** argv) {
     std::vector<Model*> listed;
     std::vector<size_t> tails;
     std::map<Model*, std::vector<float>> bkgQuads; // a Custom model's background quad, model-local
+    std::vector<std::string> outsidePreview;
     for (const auto& [name, m] : mm) {
         if (m == nullptr || m->GetDisplayAs() == DisplayAsType::ModelGroup) continue;
         loaded.insert(name);
+        if (m->GetLayoutGroup() != "Default" && m->GetLayoutGroup() != "All Previews") {
+            outsidePreview.push_back(name);
+            continue;
+        }
         ModelScreenLocation& loc = m->GetModelScreenLocation();
         loc.PrepareToDraw(is3d, false);
         const auto* boxed = dynamic_cast<const BoxedScreenLocation*>(&loc);
@@ -990,7 +1003,13 @@ int main(int argc, char** argv) {
         out += (firstMissing ? "" : ", ") + Json(name);
         firstMissing = false;
     }
-    out += "]\n}\n";
+    out += "]";
+    if (!outsidePreview.empty()) {
+        out += ",\n  \"outsidePreview\": [";
+        for (size_t k = 0; k < outsidePreview.size(); ++k) out += (k == 0 ? "" : ", ") + Json(outsidePreview[k]);
+        out += "]";
+    }
+    out += "\n}\n";
     fputs(out.c_str(), stdout);
     return 0;
 }

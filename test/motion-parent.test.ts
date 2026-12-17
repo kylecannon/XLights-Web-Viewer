@@ -13,6 +13,7 @@ import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import { DmxGeometry } from '../src/core/dmx/draw.ts';
 import { dmxServos } from '../src/core/dmx/model.ts';
 import { dmxMotionParts, dmxPartMotion } from '../src/core/dmx/motion-parts.ts';
+import { followerRest, modelInfo, movedBox } from '../src/web/player.ts';
 
 const model = (name: string, motionParent = '', motionParentPart = ''): MotionModel => ({ name, motionParent, motionParentPart, written: motionParent });
 const parts = (): readonly string[] => ['Servo 1'];
@@ -48,8 +49,39 @@ test('a model that names itself, a parent not in the preview, a part the parent 
   assert.deepEqual(chains[3], [{ parent: 0, part: 'Servo 9' }]);
   assert.equal(warnings.length, 3);
   assert.match(warnings[0], /^Self: MotionParent names the model itself/);
-  assert.match(warnings[1], /^Lost: MotionParent "Nobody" is not a model of the house preview/);
+  assert.match(warnings[1], /^Lost: MotionParent "Nobody" is not a model of the layout/);
   assert.match(warnings[2], /^Odd: MotionParentPart "Servo 9" is not a moving part \(Arm's parts are Servo 1\)/);
+});
+
+test('a parent is found by its exact name, then trimmed of spaces and tabs, as ModelManager::GetModel finds it', () => {
+  const { chains, warnings } = resolveMotionChains(
+    [model('Arm'), model('Spaced', 'Arm ', 'Servo 1'), model('Tabbed', '\t Arm\t', 'Servo 1'), model('Me', ' Me', 'Servo 1'), model('OnMe', 'Me', 'Servo 1'), model('Inner', ' Arm', 'Servo 1')],
+    parts,
+  );
+  assert.deepEqual(chains[1], [{ parent: 0, part: 'Servo 1' }]);
+  assert.deepEqual(chains[2], [{ parent: 0, part: 'Servo 1' }]);
+  // Found only by trimming, the model itself: it moves nothing (parent ==
+  // this), and is no loop, so a model following it still follows its part.
+  assert.equal(chains[3], null);
+  assert.deepEqual(chains[4], [{ parent: 3, part: 'Servo 1' }]);
+  assert.deepEqual(chains[5], [{ parent: 0, part: 'Servo 1' }]);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /^Me: MotionParent " Me" names the model itself/);
+});
+
+test('models past the followers are links only: no chain, no warning of their own', () => {
+  const { chains, warnings } = resolveMotionChains([model('Lamp', 'Bracket', ''), model('Arm'), model('Bracket', 'Arm', 'Servo 1'), model('Odd', 'Nobody', 'x')], parts, 2);
+  assert.deepEqual(chains, [
+    [
+      { parent: 2, part: '' },
+      { parent: 1, part: 'Servo 1' },
+    ],
+    null,
+    null,
+    null,
+  ]);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /^Lamp: MotionParentPart "" is not a moving part \(Bracket's parts are Servo 1\)/);
 });
 
 test('a cycle is refused: two models, a long loop and a tail into a loop all stay put, each named in Status', () => {
@@ -237,4 +269,157 @@ test('a DMX Servo part: the servo turns the motion image about its pivot, in wor
   // DmxModel::GetPartMotion: a world matrix that squashes flat moves nothing
   const flat = spec(servoArm.replace('ScaleX="50"', 'ScaleX="0"'));
   assert.equal(dmxPartMotion({ spec: flat, servos: dmxServos(flat), nodes: Uint8Array.of(128, 0), drawn: true, meshes: null }, 'Servo 1', true), null);
+});
+
+// Where a follower's lights are after one frame: [x, y, z] per light.
+function movedLights(xml: string, values: Record<number, number>, follower = 'Lamp'): { lights: number[][]; warnings: string[]; moves: boolean } {
+  const show = buildShow(loadShowLayout(layoutXml(true, xml)), { storedOffset: (c) => c });
+  const m = show.models.find((x) => x.name === follower);
+  assert.ok(m !== undefined);
+  let xyz: Float32Array = show.pixels.positions.subarray(m.firstLight * 3, (m.firstLight + m.lightCount) * 3);
+  if (show.motion !== null) {
+    show.fillDmx(frame(values), new DmxGeometry(), () => false, 0);
+    let at = 0;
+    for (let r = 0; r + 1 < show.motion.lightRanges.length; r += 2) {
+      if (show.motion.lightRanges[r] === m.firstLight) xyz = show.motion.lights.subarray(at, at + m.lightCount * 3);
+      at += show.motion.lightRanges[r + 1] * 3;
+    }
+  }
+  const lights = Array.from({ length: m.lightCount }, (_, i) => [...xyz.subarray(i * 3, i * 3 + 3)]);
+  return { lights, warnings: show.warnings.filter((w) => w.includes('Motion')), moves: show.motion !== null };
+}
+
+const near = (a: number[][], b: number[][]): boolean => a.length === b.length && a.every((p, i) => p.every((v, k) => Math.abs(v - b[i][k]) < 1e-3));
+
+const lampLine = (parent: string, part: string): string =>
+  `<model name="Lamp" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" MotionParent="${parent}" MotionParentPart="${part}" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="0" WorldPosZ="10" X2="20" Y2="0" Z2="10"/>`;
+
+test('a chain through a model of another layout group: xLights finds it (GetModelManager().GetModel), and so does the viewer', () => {
+  const bracket = (group: string): string =>
+    `<model name="Bracket" DisplayAs="Single Line" LayoutGroup="${group}" StringType="RGB Nodes" StartChannel="201" MotionParent="Arm" MotionParentPart="Servo 1" NumStrings="1" NodesPerString="2" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="5" Y2="0" Z2="0"/>`;
+  const inPreview = movedLights(servoArm + bracket('Default') + lampLine('Bracket', ''), { 1: 128 });
+  const yard = movedLights(servoArm + bracket('Yard') + lampLine('Bracket', ''), { 1: 128 });
+  assert.ok(yard.moves, 'the follower of a Yard model does not move');
+  assert.ok(near(yard.lights, inPreview.lights), `Yard ${JSON.stringify(yard.lights)}, Default ${JSON.stringify(inPreview.lights)}`);
+  // and it does move: the arm's servo turned it
+  const still = movedLights(servoArm + bracket('Yard') + lampLine('Bracket', ''), { 1: 0, 2: 1 });
+  assert.ok(!near(yard.lights, still.lights));
+  assert.ok(!yard.warnings.some((w) => w.includes('not a model')), yard.warnings.join('\n'));
+  const layout = loadShowLayout(layoutXml(true, servoArm + bracket('Yard') + lampLine('Bracket', '')));
+  assert.deepEqual(
+    layout.motionParents.map((m) => m.name),
+    ['Bracket'],
+  );
+  assert.ok(!layout.models.some((m) => m.name === 'Bracket'), 'Bracket is drawn in the house preview');
+});
+
+test("a parent outside the preview never has its channels set: its part moves as every channel at 0 moves it", () => {
+  const armIn = (group: string): string => servoArm.replace('LayoutGroup="Default"', `LayoutGroup="${group}"`);
+  // In the preview the frame turns the arm; outside it, the same frame does not.
+  const turned = movedLights(armIn('Default') + lampLine('Arm', 'Servo 1'), { 1: 128 });
+  const yard = movedLights(armIn('Yard') + lampLine('Arm', 'Servo 1'), { 1: 128 });
+  const zero = movedLights(armIn('Default') + lampLine('Arm', 'Servo 1'), {});
+  assert.ok(!near(turned.lights, zero.lights));
+  assert.ok(near(yard.lights, zero.lights), `Yard ${JSON.stringify(yard.lights)}, channels at 0 ${JSON.stringify(zero.lights)}`);
+  // A Skull's head turns by its orient angles with every channel at 0, so
+  // a follower of a Skull in another layout group still moves.
+  const skull = (group: string): string =>
+    `<model name="Head" DisplayAs="DmxSkull" LayoutGroup="${group}" StartChannel="21" DmxChannelCount="26" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="100" ScaleY="100" ScaleZ="100"/>`;
+  const skullIn = movedLights(skull('Default') + lampLine('Head', 'Head'), {});
+  const skullOut = movedLights(skull('Yard') + lampLine('Head', 'Head'), { 21: 200, 22: 200, 23: 200 });
+  const rest = movedLights(lampLine('', ''), {});
+  assert.ok(skullOut.moves);
+  assert.ok(near(skullOut.lights, skullIn.lights), `Yard ${JSON.stringify(skullOut.lights)}, Default ${JSON.stringify(skullIn.lights)}`);
+  assert.ok(!near(skullOut.lights, rest.lights), 'the Skull in Yard moves nothing');
+});
+
+test('a parent named with a trailing space is found trimmed, and the follower moves', () => {
+  const exact = movedLights(servoArm + lampLine('Arm', 'Servo 1'), { 1: 128 });
+  const spaced = movedLights(servoArm + lampLine('Arm ', 'Servo 1'), { 1: 128 });
+  assert.ok(spaced.moves);
+  assert.ok(near(spaced.lights, exact.lights));
+  assert.deepEqual(spaced.warnings, []);
+});
+
+test('absurd input: a 20,000-model chain and loop outside the preview are walked once each', () => {
+  const n = 20_000;
+  const chain: string[] = [servoArm.replace('LayoutGroup="Default"', 'LayoutGroup="Yard"')];
+  for (let i = 0; i < n; i++) {
+    const parent = i === 0 ? 'Arm' : `C${i - 1}`;
+    chain.push(`<model name="C${i}" DisplayAs="Single Line" LayoutGroup="Yard" StartChannel="1" MotionParent="${parent}" MotionParentPart="Servo 1" NumStrings="1" NodesPerString="1" X2="1"/>`);
+  }
+  const loop: string[] = [];
+  for (let i = 0; i < n; i++) {
+    loop.push(`<model name="L${i}" DisplayAs="Single Line" LayoutGroup="Yard" StartChannel="1" MotionParent="L${(i + 1) % n}" MotionParentPart="Servo 1" NumStrings="1" NodesPerString="1" X2="1"/>`);
+  }
+  const start = performance.now();
+  const a = loadShowLayout(layoutXml(true, chain.join('') + lampLine(`C${n - 1}`, 'Servo 1')));
+  const b = loadShowLayout(layoutXml(true, loop.join('') + lampLine('L0', 'Servo 1')));
+  const sa = buildShow(a, { storedOffset: (c) => c });
+  const sb = buildShow(b, { storedOffset: (c) => c });
+  assert.ok(performance.now() - start < 20000, 'quadratic');
+  assert.equal(a.motionParents.length, n + 1);
+  assert.equal(b.motionParents.length, n);
+  // The chain is cut at xLights' depth; the loop is refused, named in Status.
+  assert.ok(sa.warnings.some((w) => w.startsWith(`Lamp: its MotionParent chain is ${n + 1} models long`)));
+  assert.equal(sb.motion, null);
+  assert.ok(sb.warnings.some((w) => w.startsWith('Lamp: its MotionParent chain comes back round (Lamp → L0 → L1')));
+});
+
+test("movedBox: a box's corners through the motion, z dropped in 2D", () => {
+  const box = { min: [0, 0, 0], max: [10, 20, 30] };
+  assert.deepEqual(movedBox(box, translate(5, -5, 1), false), { min: [5, -5, 1], max: [15, 15, 31] });
+  // a quarter turn about z: x from -20 to 0, y from 0 to 10
+  const turn = Float64Array.of(0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+  const t = movedBox(box, turn, true);
+  assert.deepEqual(t.min.map((v) => v + 0), [-20, 0, 0]);
+  assert.deepEqual(t.max.map((v) => v + 0), [0, 10, 0]);
+});
+
+test("followerRest: each follower's saved boxes and its lights in ShowMotion, for picking and the outline", () => {
+  const lamp = `<model name="Head Lamp" DisplayAs="DmxGeneral" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="261" MotionParent="Arm" MotionParentPart="Servo 1" DmxChannelCount="3" WorldPosX="-60" WorldPosY="40" WorldPosZ="0" ScaleX="20" ScaleY="20" ScaleZ="20"/>`;
+  const show = buildShow(loadShowLayout(layoutXml(true, servoArm + lampLine('Arm', 'Servo 1') + lamp)), { storedOffset: (c) => c });
+  const motion = show.motion;
+  assert.ok(motion !== null);
+  const infos = modelInfo(show);
+  const rest = followerRest(show, infos, (mi) => show.models[mi].box);
+  assert.equal(rest.length, motion.models.length);
+  const li = [...motion.models].indexOf(show.models.findIndex((m) => m.name === 'Lamp'));
+  const di = [...motion.models].indexOf(show.models.findIndex((m) => m.name === 'Head Lamp'));
+  assert.ok(li >= 0 && di >= 0);
+  assert.equal(rest[li].lights, 0);
+  assert.equal(rest[li].lightCount, 3);
+  assert.equal(rest[li].fixed, undefined);
+  assert.equal(rest[di].lights, -1);
+  assert.ok(rest[di].fixed !== undefined, 'the DMX General is clicked by its fixed box');
+  // the turned frame's matrix takes the saved box to one round the moved shape
+  show.fillDmx(frame({ 1: 128 }), new DmxGeometry(), () => false, 0);
+  const moved = movedBox(rest[di].info, motion.matrices.subarray(di * 16, di * 16 + 16), false);
+  assert.notDeepEqual(moved, rest[di].info);
+});
+
+test('a frame that moves nothing writes nothing: the version and every range keep their numbers', () => {
+  const show = buildShow(loadShowLayout(layoutXml(true, servoArm + lampLine('Arm', 'Servo 1'))), { storedOffset: (c) => c });
+  const motion = show.motion;
+  assert.ok(motion !== null);
+  const g = new DmxGeometry();
+  const v0 = motion.version;
+  show.fillDmx(frame({ 1: 128 }), g, () => false, 0);
+  const v1 = motion.version;
+  assert.ok(v1 > v0);
+  assert.equal(motion.lightVersion[0], v1);
+  assert.equal(motion.modelVersion[0], v1);
+  const lamp = show.models.findIndex((m) => m.name === 'Lamp');
+  assert.deepEqual([...motion.models], [lamp]);
+  // the matrix moves the saved lights to where they are drawn
+  const rest = show.pixels.positions;
+  const m = motion.matrices.subarray(0, 16);
+  const first = show.models[lamp].firstLight;
+  const p = transformPoint(Float64Array.from(m), [rest[first * 3], rest[first * 3 + 1], rest[first * 3 + 2]]);
+  p.forEach((v, k) => assert.ok(Math.abs(v - motion.lights[k]) < 1e-3));
+  show.fillDmx(frame({ 1: 128 }), g, () => false, 0);
+  assert.equal(motion.version, v1, 'the same frame again moved something');
+  // back to rest: the identity, a new version
+  show.fillDmx(frame({ 1: 0, 2: 1 }), g, () => false, 0);
+  assert.ok(motion.version > v1);
 });

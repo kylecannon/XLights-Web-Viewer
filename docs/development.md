@@ -146,7 +146,9 @@ pictures, a controller label's vertices, texture coordinates and colour, and
 a controller enclosure's mesh file, matrix, vertex count and bounds, per
 program (solid, then transparent). A controller object is drawn as the house
 preview draws it: Visibility Always, and its controller in the layout's
-networks file. A layout with an `<oracleFrames>` element is then drawn frame
+networks file. Only the house preview's models (LayoutGroup `Default` or
+`All Previews`) are listed, drawn and given channels; any other is named in
+`outsidePreview`, where a preview model can still follow it. A layout with an `<oracleFrames>` element is then drawn frame
 by frame as the house preview draws one, every model's channels set before
 any model draws: per frame, a DMX model's draw calls, and for a model with a
 `MotionParent` its preview motion and where its lights, Custom background

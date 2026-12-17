@@ -438,6 +438,7 @@ export class Renderer implements LookRenderer {
   // draws no bulb and is in no cluster. The scene's floods are rebuilt under
   // a new version when the lamps or the meshes change.
   private floodLamps: FloodLamp[] = [];
+  private floodGiven: FloodLamp[] = []; // as setFloods was given them, before followFloods
   private floodsLeftOver = 0;
   private floodMask: Uint8Array | null = null;
   private floodVersion = 0;
@@ -460,6 +461,13 @@ export class Renderer implements LookRenderer {
   private liveDisc: Float32Array | null = null;
   private readonly surfaceMotion = new Map<number, Float64Array>();
   private instanceOf: Uint32Array = new Uint32Array(0);
+  // The ShowMotion version written last (-1: none since the batch or the
+  // backgrounds were set), and per light, 1 for a follower's.
+  private motionSeen = -1;
+  private followerMask: Uint8Array | null = null;
+  // Per flood lamp, the point setFloods aimed it at: a lamp of a follower
+  // moves with its lights and keeps aiming there (followFloods).
+  private floodTargets: Vec3[] = [];
   // Scratch matrices, so render() allocates nothing.
   private readonly scratchF1 = new Float32Array(16);
   private readonly scratchF2 = new Float32Array(16);
@@ -672,6 +680,8 @@ export class Renderer implements LookRenderer {
     this.livePositions = null;
     this.liveDisc = null;
     this.surfaceMotion.clear();
+    this.motionSeen = -1;
+    this.followerMask = null;
     // The instances: the solid program's lights (models in batch order), then
     // the transparent program's; drawing goes model by model in the order of
     // their centres (render). Each model's points and circles are separate
@@ -730,6 +740,8 @@ export class Renderer implements LookRenderer {
     this.radii = bulbs.radii;
     this.spacing = bulbs.spacing;
     this.floodLamps = [];
+    this.floodTargets = [];
+    this.floodGiven = [];
     this.floodsLeftOver = 0;
     this.floodMask = null;
     this.floodVersion++;
@@ -777,8 +789,12 @@ export class Renderer implements LookRenderer {
     const valid = lamps.filter((f) => f.lights.length > 0 && f.lights.every((i) => Number.isInteger(i) && i >= 0 && i < n));
     const drawn = valid.slice(0, MAX_FLOODS);
     this.floodsLeftOver = valid.length - drawn.length + Math.max(0, leftOver);
-    if (sameLamps(drawn, this.floodLamps)) return;
+    if (sameLamps(drawn, this.floodGiven)) return;
+    this.floodGiven = drawn.map((f) => ({ ...f, lights: f.lights.slice() }));
     this.floodLamps = drawn.map((f) => ({ ...f, lights: f.lights.slice() }));
+    this.floodTargets = drawn.map((f) => [f.position[0] + f.direction[0] * f.throw, f.position[1] + f.direction[1] * f.throw, f.position[2] + f.direction[2] * f.throw]);
+    // A follower's lamp stands where its lights are now.
+    this.followFloods();
     let mask: Uint8Array | null = null;
     if (drawn.length) {
       mask = new Uint8Array(n);
@@ -788,6 +804,35 @@ export class Renderer implements LookRenderer {
     this.floodVersion++;
     this.rebuildClusters();
     if (!this.lost && !this.gl.isContextLost()) this.writeInstances();
+  }
+
+  // Puts each flood lamp of a follower (followerMask) at the mean of its
+  // lights where they are now (livePositions), aimed at the point setFloods
+  // aimed it at; the shadow frames are drawn again when one moved. A lamp
+  // standing on its aim point keeps its direction.
+  private followFloods(): void {
+    const at = this.livePositions;
+    const mask = this.followerMask;
+    if (!at || !mask) return;
+    let moved = false;
+    this.floodLamps.forEach((f, i) => {
+      if (f.lights.length === 0 || !mask[f.lights[0]]) return;
+      const p: Vec3 = [0, 0, 0];
+      for (const l of f.lights) for (let k = 0; k < 3; k++) p[k] += at[l * 3 + k] / f.lights.length;
+      if (!p.every(Number.isFinite) || (p[0] === f.position[0] && p[1] === f.position[1] && p[2] === f.position[2])) return;
+      const t = this.floodTargets[i];
+      const d: Vec3 = [t[0] - p[0], t[1] - p[1], t[2] - p[2]];
+      const reach = Math.hypot(d[0], d[1], d[2]);
+      const aimed = reach > 1e-9 && Number.isFinite(reach);
+      this.floodLamps[i] = {
+        ...f,
+        position: p,
+        direction: aimed ? [d[0] / reach, d[1] / reach, d[2] / reach] : f.direction,
+        throw: aimed ? reach : f.throw,
+      };
+      moved = true;
+    });
+    if (moved) this.floodVersion++;
   }
 
   // The light clusters of the batch, leaving out the flood lamps' lights
@@ -1080,26 +1125,47 @@ export class Renderer implements LookRenderer {
   // Where the models that follow a moving part of another are drawn on the
   // frame now shown (show.fillDmx, src/core/show.ts ShowMotion): their
   // lights, their circle lights' discs, an Image's or Label's matrix and a
-  // Custom model's background. The rest of the batch is untouched, and the
-  // depth sort, picking and the model order keep the saved places, as
-  // xLights sorts by them. An entry that does not fit the batch is skipped.
+  // Custom model's background, and the flood lamps of moved lights (each
+  // keeps aiming at the point it was aimed at). The rest of the batch is
+  // untouched, and the depth sort and the model order keep the saved
+  // places, as xLights sorts by them. Only what moved since the last call
+  // (ShowMotion's versions) is written and uploaded: a frame that moves
+  // nothing costs nothing. An entry that does not fit the batch is skipped.
   setMotion(m: ShowMotion): void {
     const b = this.pixels;
     if (!b) return;
+    if (m.version === this.motionSeen) return;
+    const since = this.motionSeen;
+    this.motionSeen = m.version;
     const n = b.nodeIndex.length;
     const gl = this.gl;
     const live = !this.lost && !gl.isContextLost();
     if (m.lightRanges.length > 0) {
       this.livePositions ??= b.positions.slice();
       const at = this.livePositions;
+      if (this.followerMask === null) {
+        this.followerMask = new Uint8Array(n);
+        for (let r = 0; r + 1 < m.lightRanges.length; r += 2) {
+          const first = m.lightRanges[r];
+          const count = m.lightRanges[r + 1];
+          if (first + count <= n) this.followerMask.fill(1, first, first + count);
+        }
+      }
       const inst = this.instData.n === this.order.length && this.instanceOf.length === n ? (this.instData.data[0] as Float32Array) : null;
+      // The instances written, to upload only their span.
+      let lo = Infinity;
+      let hi = -1;
+      const moved: number[] = [];
       let from = 0;
       for (let r = 0; r + 1 < m.lightRanges.length; r += 2) {
         const first = m.lightRanges[r];
         const count = m.lightRanges[r + 1];
         if (first + count > n || from + count * 3 > m.lights.length) break;
-        at.set(m.lights.subarray(from, from + count * 3), first * 3);
+        const range = from;
         from += count * 3;
+        if (m.lightVersion[r / 2] <= since) continue;
+        moved.push(first, count);
+        at.set(m.lights.subarray(range, range + count * 3), first * 3);
         if (!inst) continue;
         for (let i = first; i < first + count; i++) {
           const k = this.instanceOf[i];
@@ -1107,16 +1173,21 @@ export class Renderer implements LookRenderer {
           inst[k * 3] = at[i * 3];
           inst[k * 3 + 1] = at[i * 3 + 1];
           inst[k * 3 + 2] = at[i * 3 + 2];
+          if (k < lo) lo = k;
+          if (k > hi) hi = k;
         }
       }
-      if (inst && live && this.instBufs.length === 6) {
+      if (inst && live && this.instBufs.length === 6 && hi >= lo) {
         gl.bindBuffer(gl.ARRAY_BUFFER, this.instBufs[0]);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst);
+        gl.bufferSubData(gl.ARRAY_BUFFER, lo * 12, inst, lo * 3, (hi - lo + 1) * 3);
         gl.bindBuffer(gl.ARRAY_BUFFER, null);
       }
-      if (this.clusters) {
-        moveClusters(this.clusters, at, this.spacing, m.lightRanges);
-        this.clustersDirty = true;
+      if (moved.length > 0) {
+        if (this.clusters) {
+          moveClusters(this.clusters, at, this.spacing, Uint32Array.from(moved));
+          this.clustersDirty = true;
+        }
+        this.followFloods();
       }
     }
     if (m.discModels.length > 0 && b.modelDisc && b.modelDisc.length >= this.batchModels * 6) {
@@ -1200,6 +1271,8 @@ export class Renderer implements LookRenderer {
       return { kind: 'texture', positions, uvs, brightness: b.brightness, alpha: b.alpha, image: b.image };
     });
     this.backgroundOfRank = new Map(this.backgrounds.map((b, i) => [b.rank, i]));
+    // at their saved places: the next setMotion writes every follower again
+    this.motionSeen = -1;
     this.rebuildSlots();
     if (!this.lost && !this.gl.isContextLost()) this.uploadBackgrounds();
   }

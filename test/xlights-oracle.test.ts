@@ -159,6 +159,9 @@ interface Oracle {
   models: OracleModel[];
   viewObjects: OracleViewObject[];
   notLoaded: string[];
+  // Models loaded but outside the house preview (another LayoutGroup): not
+  // in models, never drawn or given a channel; absent when there are none.
+  outsidePreview?: string[];
 }
 
 // Pairs of models that xLights draws the same on purpose: the same grid or
@@ -755,6 +758,13 @@ for (const file of layouts) {
         .filter((n) => !notBuilt.includes(n))
         .sort(),
     );
+    // A model outside the preview is not drawn; the viewer keeps the ones
+    // a model of the preview follows, as links of its chain.
+    for (const n of oracle.outsidePreview ?? []) {
+      assert.ok(!layout.models.some((m) => m.name === n), `${n} is outside xLights' house preview, but the viewer draws it`);
+      const followed = layout.models.some((m) => m.motionParent.trim() === n) || layout.motionParents.some((m) => m.motionParent.trim() === n);
+      assert.equal(layout.motionParents.some((m) => m.name === n), followed, `${n}: followed ${followed}, in motionParents ${!followed}`);
+    }
   });
 
   test(`${name}: no two models came out the same by accident`, () => {

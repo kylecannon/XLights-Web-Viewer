@@ -173,10 +173,16 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
   Image's picture, a Label's text, a Custom model's background (an inactive
   model's too) and a DMX model's shapes all move, and a DMX model that
   follows can be followed in turn, up to eight models up, as in xLights. The
-  parent moves its followers whether or not it is active. A part the parent
-  does not have moves nothing, a parent that is not in the house preview
-  leaves the model where it is, and a model that names itself is ignored, as
-  in xLights; the Status drawer names each, and a chain cut at eight.
+  parent moves its followers whether or not it is active. The parent is
+  found by its name as written, then trimmed of spaces and tabs, among every
+  model of the layout, as xLights finds it: one in another layout group
+  moves its followers too. The house preview never sets that model's
+  channels, so its parts move as every channel at 0 moves them (a Skull's
+  head still turns by its orient angles), and the frame's values on its
+  channels do nothing. A part the parent does not have moves nothing, a
+  parent the layout does not have leaves the model where it is, and a model
+  that names itself, as written or once trimmed, is ignored, as in xLights;
+  the Status drawer names each, and a chain cut at eight.
 - A Skull servo the file does not have, on an 8-bit Skull, has both its
   limits held to 255, so xLights divides by zero and draws nothing of what
   that servo moves: the whole skull for the pan, tilt or nod servo, the jaw
@@ -362,10 +368,13 @@ interface on a stand-in player, and with test doubles.
   in it or leading into it stays at its saved position, and the Status
   drawer names the loop. xLights follows the loop round eight times and
   draws the result.
-- A model that follows a moving part is picked, outlined and flown to at
-  its saved position, and the preview sorts it by that position, as xLights
-  sorts it. Its lights, picture, text, background or DMX shapes are drawn
-  where the part moves them.
+- A model that follows a moving part is drawn, picked, outlined and flown
+  to where the part has moved it on the frame shown, and a flood lamp made
+  of its lights moves with them, still aimed at the point it was aimed at.
+  The preview sorts it by its saved position, as xLights sorts it
+  (`ModelPreview::Render`). A moved DMX shape, picture or text is picked
+  and outlined by its saved box moved by the part, so the box can be looser
+  than the shape; a circle light's click reach keeps its saved size.
 - Picking a light ignores the house mesh, so a light behind a wall can be
   picked through it.
 - A fly-to frames the model in the whole window, so the bottom of a low prop

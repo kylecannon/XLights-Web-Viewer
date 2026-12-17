@@ -25,7 +25,7 @@ import { BUILDERS } from './geometry/index.ts';
 import { nodeChannel } from './geometry/types.ts';
 import type { ModelSurface } from './geometry/types.ts';
 import type { Mat4, Vec3 } from './math.ts';
-import { mat4Multiply, transformPoint } from './math.ts';
+import { mat4Identity, mat4Multiply, transformPoint } from './math.ts';
 import type { MotionLink } from './motion.ts';
 import { composeMotion, resolveMotionChains } from './motion.ts';
 import { dmxMotionParts, dmxPartMotion } from './dmx/motion-parts.ts';
@@ -156,12 +156,19 @@ function surfaceBox(matrix: ModelSurface['matrix']): { boxMin: Vec3; boxMax: Vec
 // src/core/motion.ts) are drawn on the frame Show.fillDmx drew last: each
 // array as the renderer's own for the same thing, for the followers only.
 // A follower whose part is still gets its saved place. The layout of the
-// arrays is fixed for the show; fillDmx writes their values.
+// arrays is fixed for the show; fillDmx writes their values, and only for a
+// follower whose motion changed.
 export interface ShowMotion {
+  // Goes up whenever fillDmx moves a follower from where the last fill left
+  // it; lightVersion and modelVersion say which, so a frame that moves
+  // nothing costs the renderer nothing.
+  version: number;
   // Light ranges of ShowPixels (first light, light count, in pairs) and
-  // their positions, xyz each in range order, z 0 in a 2D layout.
+  // their positions, xyz each in range order, z 0 in a 2D layout; per
+  // range, the version it last moved at.
   lightRanges: Uint32Array;
   lights: Float32Array;
+  lightVersion: Uint32Array;
   // Drawn models (Show.models index) and their circle lights' disc axes,
   // six each, as ShowPixels.modelDisc holds them.
   discModels: Uint32Array;
@@ -174,6 +181,14 @@ export interface ShowMotion {
   // 18 each, as ShowBackground.vertices places them.
   backgroundRanks: Uint32Array;
   backgroundPositions: Float32Array;
+  // Drawn followers (Show.models index) that are lights, a picture, text or
+  // a DMX shape, with the motion each is drawn through, 16 each column by
+  // column (the identity where its part is still; world space, z not
+  // dropped), and the version each last moved at: what picking, the
+  // outline and fly-to move a saved box by (src/web/player.ts).
+  models: Uint32Array;
+  matrices: Float64Array;
+  modelVersion: Uint32Array;
 }
 
 export interface Show {
@@ -549,24 +564,34 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   // The models that follow a moving part of another (src/core/motion.ts),
   // over the whole preview list: an inactive model can be followed, and an
   // inactive Custom model's background follows too
-  // (CustomModel::DisplayModelOnWindow moves it before it returns).
+  // (CustomModel::DisplayModelOnWindow moves it before it returns). A chain
+  // can pass through models outside the preview (layout.motionParents),
+  // which are numbered after the preview's.
+  const linked = [...layout.models, ...layout.motionParents];
   const resolved = resolveMotionChains(
-    layout.models.map((m) => ({ name: m.name, motionParent: m.motionParent, motionParentPart: m.motionParentPart, written: m.element.attrs.MotionParent ?? '' })),
+    linked.map((m) => ({ name: m.name, motionParent: m.motionParent, motionParentPart: m.motionParentPart, written: m.element.attrs.MotionParent ?? '' })),
     (r) => {
-      const spec = layout.models[r].built.dmx;
+      const spec = linked[r].built.dmx;
       return spec === undefined ? [] : dmxMotionParts(spec);
     },
+    layout.models.length,
   );
   for (const w of resolved.warnings) warnings.push(w);
-  // A parent no one draws still has its channels set on every frame.
+  // A parent of the preview no one draws still has its channels set on every
+  // frame. One outside the preview never has: ModelPreview::Render sets the
+  // channels of its own models only, so its nodes keep the 0 they were
+  // built with, and its part moves as every channel at 0 moves it.
+  const sources = [...dmxOfRank.values()];
   for (const links of resolved.chains) {
     for (const { parent } of links ?? []) {
-      const pm = layout.models[parent];
+      const pm = linked[parent];
       const spec = pm.built.dmx;
-      if (spec !== undefined && !dmxOfRank.has(parent) && dmxMotionParts(spec).length > 0) dmxOfRank.set(parent, dmxEntry(pm, -1, spec, false));
+      if (spec === undefined || dmxOfRank.has(parent) || dmxMotionParts(spec).length === 0) continue;
+      const entry = dmxEntry(pm, -1, spec, false);
+      dmxOfRank.set(parent, entry);
+      if (parent < layout.models.length) sources.push(entry);
     }
   }
-  const sources = [...dmxOfRank.values()];
   const motion = buildFollowers(layout, resolved.chains, drawnRank, models, surfaceOf, backgrounds, dmxOfRank);
 
   // port of src-ui-wx/layout/ModelPreview.cpp:1302 ModelPreview::Render (frame
@@ -668,13 +693,26 @@ interface FollowedDmx {
 // What one follower moves, each with its place in ShowMotion's arrays (as
 // a count of entries) and where it rests before the motion: world space,
 // z kept in a 2D layout, as xLights moves it before the 2D view drops z.
+// slots are its links' places in the frame's part motions, and last the
+// motion it was last written with.
 interface Follower {
   links: MotionLink[];
-  lights?: { at: number; rest: Float64Array };
+  slots: Int32Array;
+  last: Mat4 | null;
+  model?: number; // its place in ShowMotion.models
+  lights?: { at: number; range: number; rest: Float64Array };
   disc?: { at: number; matrix: Mat4; span: number };
   surface?: { at: number; rest: Mat4 };
   background?: { at: number; rest: Float64Array };
   dmx?: FollowedDmx;
+}
+
+const IDENTITY = mat4Identity();
+
+function sameMotion(a: Mat4 | null, b: Mat4 | null): boolean {
+  if (a === null || b === null) return a === b;
+  for (let k = 0; k < 16; k++) if (a[k] !== b[k]) return false;
+  return true;
 }
 
 // The followers among the preview's models (chains, by place in
@@ -699,12 +737,26 @@ function buildFollowers(
   const discModels: number[] = [];
   const surfaceModels: number[] = [];
   const backgroundRanks: number[] = [];
+  const followerModels: number[] = [];
+  // Each (parent, part) followed, once: its motion is worked out once a frame.
+  const slotOf = new Map<string, number>();
+  const slotLinks: MotionLink[] = [];
   let lightFloats = 0;
   chains.forEach((links, r) => {
     if (links === null || links.length === 0) return;
     const m = layout.models[r];
     const mi = drawnOf.get(r) ?? -1;
-    const f: Follower = { links };
+    const slots = Int32Array.from(links, (link) => {
+      const key = `${link.parent}|${link.part}`;
+      let s = slotOf.get(key);
+      if (s === undefined) {
+        s = slotLinks.length;
+        slotOf.set(key, s);
+        slotLinks.push(link);
+      }
+      return s;
+    });
+    const f: Follower = { links, slots, last: null };
     if (mi >= 0) {
       const sm = models[mi];
       if (m.built.dmx === undefined && m.built.surface === undefined && sm.lightCount > 0) {
@@ -717,7 +769,7 @@ function buildFollowers(
             k += 3;
           }
         }
-        f.lights = { at: lightFloats, rest };
+        f.lights = { at: lightFloats, range: lightRanges.length / 2, rest };
         lightFloats += rest.length;
         lightRanges.push(sm.firstLight, sm.lightCount);
         f.disc = { at: discModels.length, matrix: m.built.placement.matrix, span: m.built.placement.span };
@@ -729,6 +781,10 @@ function buildFollowers(
       }
       const d = dmxOfRank.get(r);
       if (d !== undefined && d.drawn) f.dmx = d;
+      if (f.lights || f.surface || f.dmx) {
+        f.model = followerModels.length;
+        followerModels.push(mi);
+      }
     }
     if (backgroundOf.has(r) && m.built.background !== undefined) {
       f.background = { at: backgroundRanks.length, rest: Float64Array.from(m.built.background.vertices) };
@@ -738,14 +794,19 @@ function buildFollowers(
   });
   if (followers.length === 0) return null;
   const out: ShowMotion = {
+    version: 0,
     lightRanges: Uint32Array.from(lightRanges),
     lights: new Float32Array(lightFloats),
+    lightVersion: new Uint32Array(lightRanges.length / 2),
     discModels: Uint32Array.from(discModels),
     disc: new Float32Array(discModels.length * 6),
     surfaceModels: Uint32Array.from(surfaceModels),
     surfaceMatrices: new Float64Array(surfaceModels.length * 16),
     backgroundRanks: Uint32Array.from(backgroundRanks),
     backgroundPositions: new Float32Array(backgroundRanks.length * 18),
+    models: Uint32Array.from(followerModels),
+    matrices: new Float64Array(followerModels.length * 16),
+    modelVersion: new Uint32Array(followerModels.length),
   };
   // p moved by motion (none: where it rests) into out at at, z 0 in 2D.
   const place = (motion: Mat4 | null, x: number, y: number, z: number, into: Float32Array, at: number): void => {
@@ -762,24 +823,46 @@ function buildFollowers(
     into[at + 1] = y;
     into[at + 2] = flat ? 0 : z;
   };
-  const fill = (is3d: boolean, meshes: DmxMeshLookup | null): void => {
-    // Each part's motion once a frame, however many follow it.
-    const parts = new Map<string, Mat4 | null>();
-    const partMotion = (link: MotionLink): Mat4 | null => {
-      const key = `${link.parent}|${link.part}`;
-      const known = parts.get(key);
-      if (known !== undefined) return known;
+  // Each part's motion on the frame being filled (by slot), undefined until
+  // asked for: once a frame, however many follow it.
+  const parts: (Mat4 | null | undefined)[] = slotLinks.map(() => undefined);
+  let slots: Int32Array = new Int32Array(0);
+  let frame3d = true;
+  let frameMeshes: DmxMeshLookup | null = null;
+  const partMotion = (_: MotionLink, k: number): Mat4 | null => {
+    const slot = slots[k];
+    let m = parts[slot];
+    if (m === undefined) {
+      const link = slotLinks[slot];
       const d = dmxOfRank.get(link.parent);
-      const motion = d === undefined ? null : dmxPartMotion({ spec: d.model.spec, servos: d.model.servos, nodes: d.red, drawn: d.drawn, meshes }, link.part, is3d);
-      parts.set(key, motion);
-      return motion;
-    };
-    for (const f of followers) write(f, composeMotion(f.links, partMotion));
+      m = d === undefined ? null : dmxPartMotion({ spec: d.model.spec, servos: d.model.servos, nodes: d.red, drawn: d.drawn, meshes: frameMeshes }, link.part, frame3d);
+      parts[slot] = m;
+    }
+    return m;
   };
-  // Writes where follower f is drawn moved by motion, or where it rests.
+  const fill = (is3d: boolean, meshes: DmxMeshLookup | null): void => {
+    parts.fill(undefined);
+    frame3d = is3d;
+    frameMeshes = meshes;
+    for (const f of followers) {
+      slots = f.slots;
+      const motion = composeMotion(f.links, partMotion);
+      // Where it already is: nothing to write, nothing for the renderer.
+      if (!sameMotion(motion, f.last)) write(f, motion);
+    }
+  };
+  // Writes where follower f is drawn moved by motion, or where it rests,
+  // and marks what moved with a new version.
   const write = (f: Follower, motion: Mat4 | null): void => {
+    f.last = motion;
+    out.version++;
     if (f.dmx) f.dmx.motion = motion;
+    if (f.model !== undefined) {
+      out.matrices.set(motion ?? IDENTITY, f.model * 16);
+      out.modelVersion[f.model] = out.version;
+    }
     if (f.lights) {
+      out.lightVersion[f.lights.range] = out.version;
       const { at, rest } = f.lights;
       for (let k = 0; k < rest.length; k += 3) place(motion, rest[k], rest[k + 1], rest[k + 2], out.lights, at + k);
     }

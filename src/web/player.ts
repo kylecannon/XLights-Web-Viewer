@@ -368,6 +368,10 @@ export class Player {
   private modelInfos: ModelInfo[] = [];
   private tracks: TimingTrack[] = [];
   private picker: Picker | null = null;
+  // The followers of a moving part (Show.motion) as loaded, and the motion
+  // version the Picker and modelInfos were last moved to (followMotion).
+  private motionRest: FollowerRest[] = [];
+  private motionPicked = -1;
   // Each prop's settings by xlId (setPropSettings), and the show's auto-aims
   // by lamp position, kept until another show loads.
   private propSettings: (xlId: string) => PropSettings = () => ({});
@@ -986,7 +990,10 @@ export class Player {
     // A Moving Head Adv or Servo 3D is clicked by its size mesh's box once
     // that has loaded, as xLights selects it; every other DMX model by its fixed box.
     const hitBoxes = s.dmxHitBoxes(this.dmxMeshLookup);
-    this.picker = new Picker({ ...s.pixels, modelBox: s.models.map((m, mi) => hitBoxes[mi] ?? m.box) }, surfaces, surfaceBoxes(s));
+    const squares = surfaceBoxes(s);
+    this.picker = new Picker({ ...s.pixels, modelBox: s.models.map((m, mi) => hitBoxes[mi] ?? m.box) }, surfaces, squares);
+    this.motionRest = followerRest(s, this.modelInfos, (mi) => hitBoxes[mi] ?? s.models[mi].box ?? (s.models[mi].lightCount === 0 ? squares[mi] : undefined));
+    this.motionPicked = -1;
     this.autoAims = new Map();
     this.endAim();
     this.applyPropSettings();
@@ -1441,6 +1448,33 @@ export class Player {
     return true;
   }
 
+  // Puts the models that follow a moving part where the frame just shown
+  // draws them, for everything that finds a model by where it is: the
+  // Picker (hover, click, a drag's grab point) and modelInfos (the
+  // selection outline, fly-to). Only the followers that moved since the last
+  // call; xLights' depth sort and model order keep the saved places.
+  private followMotion(s: Show): void {
+    const mo = s.motion;
+    if (!mo || mo.version === this.motionPicked) return;
+    const since = this.motionPicked;
+    this.motionPicked = mo.version;
+    const flat = !s.layout.is3d;
+    for (let k = 0; k < mo.models.length && k < this.motionRest.length; k++) {
+      if (mo.modelVersion[k] <= since) continue;
+      const rest = this.motionRest[k];
+      const mi = mo.models[k];
+      const info = this.modelInfos[mi];
+      const matrix = mo.matrices.subarray(k * 16, k * 16 + 16);
+      const xyz = rest.lights >= 0 ? mo.lights.subarray(rest.lights, rest.lights + rest.lightCount * 3) : null;
+      this.picker?.moveModel(mi, xyz, rest.fixed === undefined ? undefined : movedBox(rest.fixed, matrix, flat));
+      if (info === undefined) continue;
+      const box = xyz !== null && !info.fixedBox ? lightsBox(xyz) : movedBox(rest.info, matrix, flat);
+      info.bboxMin = box.min;
+      info.bboxMax = box.max;
+      if (info === this.selectedInfo) this.outlineDirty = true;
+    }
+  }
+
   // Selects a model by name, or clears the selection (undefined, or a name no
   // model has). The selected model is outlined on the overlay, if there is one.
   select(name?: string): void {
@@ -1671,7 +1705,10 @@ export class Player {
           show.fillDmx(data, this.dmxGeometry, this.dmxReady, shown * fseq.info.stepMs, this.dmxMeshLookup);
           this.rendererImpl.setDmx(this.dmxGeometry);
           // the models that follow a moving part, where this frame moves them
-          if (show.motion !== null) this.rendererImpl.setMotion(show.motion);
+          if (show.motion !== null) {
+            this.rendererImpl.setMotion(show.motion);
+            this.followMotion(show);
+          }
         }
         this.liveFrame = shown;
         this.dirty = true;
@@ -1781,6 +1818,80 @@ function sameAiming(a: AimingState | undefined, b: AimingState | undefined): boo
 
 function idleRecording(unavailable: string | undefined): RecordingState {
   return { unavailable, active: false, paused: false, elapsed: 0, mimeType: '' };
+}
+
+// A follower of a moving part (Show.motion, one per ShowMotion.models entry)
+// as loaded: the fixed box the Picker was given for it, its info box, and
+// where its lights are in ShowMotion.lights (-1 for none) and how many.
+export interface FollowerRest {
+  fixed?: { min: Vec3; max: Vec3 };
+  info: { min: Vec3; max: Vec3 };
+  lights: number;
+  lightCount: number;
+}
+
+// The followers of s.motion as loaded (infos: modelInfo(s)); fixedOf gives a
+// model's fixed box as the Picker has it. Exported for test/player.test.ts.
+export function followerRest(
+  s: Pick<Show, 'models' | 'motion'>,
+  infos: readonly ModelInfo[],
+  fixedOf: (mi: number) => { min: Vec3; max: Vec3 } | undefined,
+): FollowerRest[] {
+  const mo = s.motion;
+  if (!mo) return [];
+  const lightsAt = new Map<number, number>();
+  for (let r = 0, at = 0; r + 1 < mo.lightRanges.length; r += 2) {
+    lightsAt.set(mo.lightRanges[r], at);
+    at += mo.lightRanges[r + 1] * 3;
+  }
+  return [...mo.models].map((mi) => {
+    const m = s.models[mi];
+    const info = infos[mi];
+    const lights = m !== undefined && m.lightCount > 0 ? (lightsAt.get(m.firstLight) ?? -1) : -1;
+    const fixed = fixedOf(mi);
+    return {
+      ...(fixed === undefined ? {} : { fixed: { min: [...fixed.min] as Vec3, max: [...fixed.max] as Vec3 } }),
+      info: info === undefined ? { min: [0, 0, 0], max: [0, 0, 0] } : { min: [...info.bboxMin], max: [...info.bboxMax] },
+      lights,
+      lightCount: lights >= 0 ? m.lightCount : 0,
+    };
+  });
+}
+
+// The world box round box moved by matrix (column-major 4x4): the bounds of
+// its eight corners moved, z 0 in a 2D layout. Exported for test/player.test.ts.
+export function movedBox(box: { min: ArrayLike<number>; max: ArrayLike<number> }, matrix: ArrayLike<number>, flat: boolean): { min: Vec3; max: Vec3 } {
+  const min: Vec3 = [Infinity, Infinity, Infinity];
+  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (let c = 0; c < 8; c++) {
+    const x = c & 1 ? box.max[0] : box.min[0];
+    const y = c & 2 ? box.max[1] : box.min[1];
+    const z = c & 4 ? box.max[2] : box.min[2];
+    for (let k = 0; k < 3; k++) {
+      const v = matrix[k] * x + matrix[4 + k] * y + matrix[8 + k] * z + matrix[12 + k];
+      if (v < min[k]) min[k] = v;
+      if (v > max[k]) max[k] = v;
+    }
+  }
+  if (flat) {
+    min[2] = 0;
+    max[2] = 0;
+  }
+  return { min, max };
+}
+
+// The bounds of lights (x, y, z each).
+function lightsBox(xyz: Float32Array): { min: Vec3; max: Vec3 } {
+  const min: Vec3 = [Infinity, Infinity, Infinity];
+  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i + 2 < xyz.length; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      const v = xyz[i + k];
+      if (v < min[k]) min[k] = v;
+      if (v > max[k]) max[k] = v;
+    }
+  }
+  return { min, max };
 }
 
 // Per drawn model, the world box of an Image's or Label's square; undefined

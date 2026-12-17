@@ -97,6 +97,30 @@ test('a model with no lights is picked by the box given for it (an Image or Labe
   assert.equal(pickAt(p, FRONT, x0, y0), 0, 'a light still wins at its own spot');
 });
 
+test('moveModel: a follower of a moving part is picked where it is drawn now, not where it was saved', () => {
+  const b = batch([[[-200, 0, 0]], [[100, 0, 0], [120, 0, 0]], []]);
+  const before = b.positions.slice();
+  const p = new Picker(b, null, [undefined, undefined, { min: [-20, 150, 0], max: [20, 190, 0] }]);
+  const [ox, oy] = toScreen(FRONT, [110, 0, 0]);
+  assert.equal(pickAt(p, FRONT, ox, oy), 1);
+  // Projected for this camera already: moving must project the model again.
+  p.moveModel(1, Float32Array.of(100, -150, 0, 120, -150, 0), undefined);
+  p.moveModel(2, null, { min: [180, 150, 0], max: [220, 190, 0] });
+  assert.deepEqual(b.positions, before, "the show's own positions are not touched");
+  const [nx, ny] = toScreen(FRONT, [120, -150, 0]);
+  assert.equal(pickAt(p, FRONT, nx, ny), 1);
+  assert.equal(p.lastVia, 'cover');
+  assert.equal(pickAt(p, FRONT, ox, oy), -1, 'the empty spot it rested at still picks it');
+  const [sx, sy] = toScreen(FRONT, [200, 170, 0]);
+  assert.equal(pickAt(p, FRONT, sx, sy), 2);
+  const [qx, qy] = toScreen(FRONT, [0, 170, 0]);
+  assert.equal(pickAt(p, FRONT, qx, qy), -1, 'the square still picks where it was');
+  // out of range and short input change nothing
+  p.moveModel(7, Float32Array.of(0, 0, 0), undefined);
+  p.moveModel(1, Float32Array.of(0, 0, 0), undefined);
+  assert.equal(pickAt(p, FRONT, nx, ny), 1);
+});
+
 test('a click on a light picks its model', () => {
   const b = batch([[[-200, 0, 0]], [[200, 50, 0]]]);
   const p = new Picker(b);

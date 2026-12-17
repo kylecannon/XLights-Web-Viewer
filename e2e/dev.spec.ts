@@ -181,6 +181,61 @@ for (const [type, x, y] of [
   });
 }
 
+// The gallery's MotionParent shows (e2e/gallery.ts): the line of lights that
+// follows the servo is picked and boxed where it is drawn, at rest and with
+// the servo turned, never at the place it rests when it has moved. Every
+// sixth pixel of the 1280 x 720 page is tried.
+test('a follower of a moving part is picked and boxed where the part has moved it', async ({ page }) => {
+  const seen: Record<string, { box: number[][]; hits: string[]; lamps: { at: number[]; aim: number[] }[] }> = {};
+  for (const state of ['rest', 'turned']) {
+    await page.goto('/');
+    const dir = path.join(GALLERY_DIR, gallerySlug(`Motion Parent ${state}`));
+    await chooseFiles(
+      page,
+      fs.readdirSync(dir).map((f) => path.join(dir, f)),
+    );
+    await waitReady(page);
+    seen[state] = await page.evaluate(() => {
+      type Info = { name: string; xlId: string; displayAs: string; bboxMin: number[]; bboxMax: number[] };
+      type Lamp = { position: number[]; direction: number[]; throw: number };
+      const p = (
+        window as unknown as {
+          __xlwv: {
+            player: {
+              models(): Info[];
+              pick(x: number, y: number): string | undefined;
+              setPropSettings(s: (xlId: string) => { lamp?: string }): void;
+              rendererImpl: { floods(): Lamp[] };
+            };
+          };
+        }
+      ).__xlwv.player;
+      const line = p.models().find((m) => m.displayAs === 'Single Line');
+      if (line === undefined) return { box: [], hits: [], lamps: [] };
+      const hits: string[] = [];
+      for (let y = 0; y < 720; y += 6) for (let x = 0; x < 1280; x += 6) if (p.pick(x, y) === line.name) hits.push(`${x},${y}`);
+      // The line's lights as flood lamps: where each stands, and the point it aims at.
+      p.setPropSettings((id) => (id === line.xlId ? { lamp: 'flood' } : {}));
+      const lamps = p.rendererImpl.floods().map((f) => ({ at: f.position, aim: f.position.map((v, k) => v + f.direction[k] * f.throw) }));
+      return { box: [line.bboxMin, line.bboxMax], hits, lamps };
+    });
+  }
+  const { rest, turned } = seen;
+  // The lamps stand where the moved lights are, still aimed at the same points.
+  expect(rest.lamps.length).toBeGreaterThan(0);
+  expect(turned.lamps.length).toBe(rest.lamps.length);
+  expect(turned.lamps.map((l) => l.at)).not.toEqual(rest.lamps.map((l) => l.at));
+  turned.lamps.forEach((l, i) => l.aim.forEach((v, k) => expect(Math.abs(v - rest.lamps[i].aim[k])).toBeLessThan(1e-3)));
+  expect(rest.hits.length).toBeGreaterThan(0);
+  expect(turned.hits.length).toBeGreaterThan(0);
+  expect(turned.box).not.toEqual(rest.box);
+  const restSet = new Set(rest.hits);
+  const turnedSet = new Set(turned.hits);
+  // The spot the line rests at no longer picks it, and where it is drawn now does.
+  expect(rest.hits.filter((h) => !turnedSet.has(h)).length).toBeGreaterThan(0);
+  expect(turned.hits.filter((h) => !restSet.has(h)).length).toBeGreaterThan(0);
+});
+
 test('the server show opens @smoke', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Open the show this server was started with' }).click();

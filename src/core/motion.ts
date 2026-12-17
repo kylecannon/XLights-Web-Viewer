@@ -16,6 +16,7 @@
 //
 // Browser-safe: no node: imports.
 
+import { xlTrim } from './layout.ts';
 import type { Mat4 } from './math.ts';
 import { mat4Multiply } from './math.ts';
 
@@ -41,22 +42,36 @@ export interface MotionModel {
 }
 
 // Per model, its chain, the model it follows first: null for a model that
-// follows nothing, or whose chain loops. partsOf gives a model's moving
-// parts ([] for a model with none). warnings name the followers the viewer
-// leaves where they are, and the links that move nothing.
+// follows nothing, or whose chain loops. models are the house preview's
+// first (followers of them), then the models outside it that those follow
+// (Layout.motionParents), which are links of a chain only: their chains are
+// null and they get no warnings. partsOf gives a model's moving parts ([]
+// for a model with none). warnings name the followers the viewer leaves
+// where they are, and the links that move nothing.
 export function resolveMotionChains(
   models: readonly MotionModel[],
   partsOf: (index: number) => readonly string[],
+  followers = models.length,
 ): { chains: (MotionLink[] | null)[]; warnings: string[] } {
   const byName = new Map<string, number>();
   models.forEach((m, i) => {
     if (!byName.has(m.name)) byName.set(m.name, i);
   });
-  // Each model's parent, -1 for none or one not in the house preview.
-  const parentOf = Int32Array.from(models, (m) => (m.motionParent === '' ? -1 : (byName.get(m.motionParent) ?? -1)));
+  // port of src-core/models/ModelManager.cpp:257 ModelManager::GetModel:
+  // the exact name, then the name trimmed of spaces and tabs.
+  const find = (name: string): number => byName.get(name) ?? byName.get(xlTrim(name)) ?? -1;
+  // Each model's parent, -1 for none or none found. One found only by
+  // trimming can be the model itself, which moves nothing and ends the
+  // chain there (port of Model.cpp:4728, parent == this).
+  const parentOf = Int32Array.from(models, (m, i) => {
+    if (m.motionParent === '') return -1;
+    const p = find(m.motionParent);
+    return p === i ? -1 : p;
+  });
   const length = chainLengths(parentOf);
   const warnings: string[] = [];
   const chains = models.map((m, i): MotionLink[] | null => {
+    if (i >= followers) return null;
     if (m.motionParent === '') {
       if (m.written !== '' && m.written === m.name) {
         warnings.push(`${m.name}: MotionParent names the model itself, which xLights ignores: it stays at its saved position`);
@@ -65,9 +80,11 @@ export function resolveMotionChains(
     }
     const first = parentOf[i];
     if (first < 0) {
-      // xLights finds a model of another layout group too, but the house
-      // preview never gives its channels a frame.
-      warnings.push(`${m.name}: MotionParent "${m.motionParent}" is not a model of the house preview: it stays at its saved position`);
+      warnings.push(
+        find(m.motionParent) === i
+          ? `${m.name}: MotionParent "${m.motionParent}" names the model itself, which xLights ignores: it stays at its saved position`
+          : `${m.name}: MotionParent "${m.motionParent}" is not a model of the layout: it stays at its saved position`,
+      );
       return null;
     }
     if (length[i] === LOOPS) {
@@ -143,13 +160,14 @@ function chainLengths(parentOf: Int32Array): Int32Array {
 // A follower's preview motion on one frame: each link's part motion, the
 // last link's outermost (a part moves in its model's rest frame, then
 // whatever that model follows carries it). partMotion gives a link's part
-// motion, null when the part does not move. Null when no link moves, which
-// leaves the follower where it is saved (ClearPreviewMotion).
+// motion (the link and its place in links), null when the part does not
+// move. Null when no link moves, which leaves the follower where it is saved
+// (ClearPreviewMotion).
 // port of src-core/models/Model.cpp:4720 Model::GetMotionTransform
-export function composeMotion(links: readonly MotionLink[], partMotion: (link: MotionLink) => Mat4 | null): Mat4 | null {
+export function composeMotion(links: readonly MotionLink[], partMotion: (link: MotionLink, index: number) => Mat4 | null): Mat4 | null {
   let motion: Mat4 | null = null;
   for (let k = Math.min(links.length, MAX_MOTION_DEPTH) - 1; k >= 0; k--) {
-    const part = partMotion(links[k]);
+    const part = partMotion(links[k], k);
     if (part === null) continue;
     motion = motion === null ? part : mat4Multiply(motion, part);
   }

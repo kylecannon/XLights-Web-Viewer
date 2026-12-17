@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- MotionParent in 2D: the followers of motion-parent.xml's DMX Servo,
      Servo 3D and Skull parts, where the 2D preview moves them (the motion
-     ahead of the placement, z dropped after it). -->
+     ahead of the placement, z dropped after it). Also a follower of a
+     line in another layout group ("Yard") that follows Arm, and one of a
+     Skull in Yard, whose channels the house preview never sets. -->
 <xrgb>
   <settings>
     <LayoutMode3D value="0"/>
@@ -46,6 +48,14 @@
     <model name="Head Image" DisplayAs="Image" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="241" MotionParent="Head" MotionParentPart="Jaw" Image="/layouts/oracle-picture.png" WorldPosX="-200" WorldPosY="-40" WorldPosZ="40" ScaleX="30" ScaleY="20" ScaleZ="1"/>
     <model name="Head Label" DisplayAs="Label" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="251" MotionParent="Head" MotionParentPart="Head" LabelText="Boo" LabelFontSize="30" WorldPosX="-200" WorldPosY="70" WorldPosZ="0" ScaleX="20" ScaleY="20" ScaleZ="1"/>
     <model name="Head Lamp" DisplayAs="DmxGeneral" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="261" MotionParent="Head" MotionParentPart="Head" DmxChannelCount="3" WorldPosX="-160" WorldPosY="40" WorldPosZ="0" ScaleX="20" ScaleY="20" ScaleZ="20"/>
+    <model name="Yard Bracket" DisplayAs="Single Line" LayoutGroup="Yard" StringType="RGB Nodes" StartChannel="501" MotionParent="Arm" MotionParentPart="Servo 1" NumStrings="1" NodesPerString="2" WorldPosX="0" WorldPosY="250" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+    <model name="Bracket Lamp" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="511" MotionParent="Yard Bracket" MotionParentPart="" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="0" WorldPosZ="10" X2="20" Y2="0" Z2="10"/>
+    <model name="Yard Head" DisplayAs="DmxSkull" LayoutGroup="Yard" StartChannel="621" DmxChannelCount="26" HasColor="0" Bits16="1" DmxPanOrient="90" DmxTiltOrient="-20" DmxNodOrient="29" WorldPosX="-200" WorldPosY="-300" WorldPosZ="0" ScaleX="80" ScaleY="80" ScaleZ="80">
+      <JawServo Channel="1" MinLimit="500" MaxLimit="750" RangeOfMotion="-20" ServoStyle="Rotate X"/>
+      <PanServo Channel="3" MinLimit="400" MaxLimit="1100" RangeOfMotion="180" ServoStyle="Rotate Y"/>
+      <TiltServo Channel="5" MinLimit="442" MaxLimit="836" RangeOfMotion="-40" ServoStyle="Rotate Z"/>
+    </model>
+    <model name="Yard Head Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="551" MotionParent="Yard Head" MotionParentPart="Head" NumStrings="1" NodesPerString="3" WorldPosX="-200" WorldPosY="-270" WorldPosZ="10" X2="40" Y2="0" Z2="10"/>
   </models>
   <oracleFrames>
     <frame ms="1000">
@@ -55,6 +65,7 @@
       <set ch="51" values="200,0"/>
       <set ch="101" values="255,0,0,0,255,0,0,0,255,255,255,0,0,255,255"/>
       <set ch="261" values="255,128,0"/>
+      <set ch="621" values="2,128,3,0,2,100"/>
     </frame>
     <frame ms="1025">
       <set ch="1" values="20,0,250,0"/>
