@@ -10,7 +10,9 @@
 // local/e2e/gallery/<t>/  one show per entry of e2e/gallery.ts: the layout
 //                         with that one model and the saved camera, a
 //                         networks file, and a .fseq whose every frame
-//                         lights each node in its own fixed colour
+//                         lights each node in its own fixed colour (a DMX
+//                         entry: its own bytes), and the entry's other
+//                         files (a DMX servo's pictures)
 //
 // Nothing comes from a real show. Each gallery layout goes through the
 // viewer's own loader first, and the run fails if its model is skipped,
@@ -53,20 +55,26 @@ export function writeGalleryShow(type: string, dir: string): { nodes: number } {
   // degrees and a light out of place, or a strand drawn in reverse, shows as
   // a colour well past Playwright's per-pixel threshold. Hues in plain string
   // order (i / count) put neighbours a few degrees apart, under it.
-  const { count, chan, ncc } = nodeGeometry(layout);
+  // A DMX model's entry gives its bytes instead.
   const frame = new Uint8Array(channelCount);
-  for (let i = 0; i < count; i++) hueTo((i * GOLDEN) % 1, 1, frame, chan[i], ncc[i]);
+  if (entry.frame) {
+    frame.set(entry.frame);
+  } else {
+    const { count, chan, ncc } = nodeGeometry(layout);
+    for (let i = 0; i < count; i++) hueTo((i * GOLDEN) % 1, 1, frame, chan[i], ncc[i]);
+  }
 
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'xlights_rgbeffects.xml'), rgbeffects);
   fs.writeFileSync(path.join(dir, 'xlights_networks.xml'), networks);
+  for (const [file, bytes] of Object.entries(entry.files?.() ?? {})) fs.writeFileSync(path.join(dir, file), bytes);
   writeFseq(
     path.join(dir, `${name}.fseq`),
     { channelCount, frameCount: GALLERY_FRAMES, stepMs: STEP_MS, uniqueId: 1765000000000000n, source: 'xlights-web-viewer e2e/shows.ts' },
     (_f, out) => out.set(frame),
   );
-  return { nodes: count };
+  return { nodes: show.nodeCount };
 }
 
 if (import.meta.main) {

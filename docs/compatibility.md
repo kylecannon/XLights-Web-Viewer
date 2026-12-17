@@ -25,16 +25,47 @@ plays.
 ## Model types
 
 Drawn: Arches, Candy Canes, Channel Block, Circle, Cube (also the cylinder
-shape), Custom, Icicles, Matrix (also Horiz Matrix and Vert Matrix),
-MultiPoint, Poly Line, Single Line, Sphere, Spinner, Star, Tree (Tree, 360,
-270, 180, 90, Flat, Ribbon), Window Frame and Wreath. A Sphere with
+shape), Custom, DMX Floodlight, DMX Flood Area, DMX General, DMX Servo,
+Icicles, Matrix (also Horiz Matrix and Vert Matrix), MultiPoint, Poly Line,
+Single Line, Sphere, Spinner, Star, Tree (Tree, 360, 270, 180, 90, Flat,
+Ribbon), Window Frame and Wreath. A Sphere with
 LowDefinition below 100 is drawn at full definition. xLights draws it with
 fewer meridians and rings when its Low Definition Render preference is on, a
 preference the viewer cannot read; the Status drawer flags each such Sphere.
 
-Not supported yet: the DMX models, Image, Label, and the Gridlines view
-object. They are skipped, and the Status drawer lists each one with the
-reason. In 2D layouts xLights' background image is not drawn.
+Not supported yet: the DMX Moving Head, Moving Head Adv, Servo 3D and Skull,
+the legacy `DMX` and `DmxMovingHead3D` types that xLights converts as it
+loads them, Image, Label, and the Gridlines view object. They are skipped,
+and the Status drawer lists each one with the reason. In 2D layouts xLights' background image is not drawn.
+
+### DMX models
+
+The four DMX models draw what xLights' house preview draws from their
+channels, in place of lights: a Floodlight a disc (a cone in a 3D layout), a
+Flood Area a rectangle (a pyramid in 3D), a General a white frame with a bar
+per channel, and a Servo its pictures, moved by each servo's channel. A
+channel setting that names a channel the model does not have draws xLights'
+red cross. Each type is checked against xLights' own drawing code, vertex by
+vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
+
+- In 3D a Floodlight's or Flood Area's beam is `DmxBeamLength` times the
+  smaller of the box's width and height, and the box's depth scale stretches
+  it again, as in xLights.
+- A Servo's pictures come from the show folder. A picture the viewer cannot
+  find or read is left out as xLights leaves out a missing one: a servo with
+  neither of its two pictures draws a red cross. The Status drawer names
+  each picture not found.
+- A Servo channel at 0 holds the position of the frame drawn before, as
+  xLights' preview does. After a seek, that is the frame on screen before the
+  seek.
+- The DMX shapes draw after the lights of the other models, in each of
+  xLights' two passes (solid, then transparent). xLights draws every model in
+  one order, farthest first, so where a DMX shape and another model's lights
+  overlap the blending can differ. Among themselves the DMX models keep
+  xLights' order.
+- In the Cinematic look the shapes are drawn at their own brightness, the
+  bloom spreading the bright ones, and they do not light the house. A DMX
+  model cannot be made a flood lamp.
 
 Individual start channels (`Advanced="1"`) are drawn only for a model with one
 string whose `String1` is written the same as its `StartChannel`. Icicles,

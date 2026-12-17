@@ -23,12 +23,15 @@ import type { Layout, LayoutModel } from './layout.ts';
 import { loadLayout } from './layout.ts';
 import { BUILDERS } from './geometry/index.ts';
 import { nodeChannel } from './geometry/types.ts';
-import type { NodeColourPipeline } from './color.ts';
+import type { NodeColourPipeline, NodeDecoder } from './color.ts';
 import { buildReverseCurve, makeNodeColourPipeline, makeNodeDecoder, strobeLitStandIn } from './color.ts';
 import type { FseqFile } from './fseq.ts';
 import { msOf } from './timing.ts';
 import { outputTableRow } from './controller-output.ts';
 import type { ControllerOutput } from './controller-output.ts';
+import type { DmxDrawModel, DmxGeometry } from './dmx/draw.ts';
+import { drawDmxModel } from './dmx/draw.ts';
+import { dmxImageFiles } from './dmx/model.ts';
 
 // The renderer's light batch (src/web/renderer.ts PixelBatch). Repeated here so
 // that src/core does not import from src/web; the shapes are identical.
@@ -36,7 +39,7 @@ export interface ShowPixels {
   positions: Float32Array; // xyz per light, world space
   nodeIndex: Uint32Array; // per light, index into the node colour buffer
   sizePx: Float32Array; // per light, the model's PixelSize
-  style: Uint8Array; // per light, the model's pixel style (Antialias)
+  style: Uint8Array; // per light, the model's pixel style (Antialias), or LIGHT_SHAPE
   nodeCount: number;
   modelStart: Uint32Array; // index of the first light of each drawn model
   // Cinematic look: per light, its row in outputTable (src/core/controller-output.ts
@@ -45,6 +48,11 @@ export interface ShowPixels {
   outputRow: Uint32Array;
   outputTable: Float32Array; // 256 * 4 floats per row
 }
+
+// The style of a light that is not drawn as a light: a DMX model's node,
+// which its model's shape stands in for (Show.fillDmx). It still places the
+// model for picking, framing and its outline.
+export const LIGHT_SHAPE = 4;
 
 // The part of an FseqFile a show needs to map channels to stored bytes.
 export interface StoredChannels {
@@ -82,6 +90,14 @@ export interface Show {
   // Fills out[node * 4 .. +3] with r, g, b, alpha for every node from one stored
   // frame. frameIndex drives the strobe stand-in. Synchronous and allocation-free.
   fillColours(frame: Uint8Array, frameIndex: number, out: Uint8Array): void;
+  // The drawn DMX models, in draw order: what they draw comes from fillDmx.
+  dmxModels: string[];
+  // The image files the DMX models draw, as the layout writes them.
+  dmxImages: string[];
+  // Draws every DMX model for one stored frame into g (emptied first).
+  // imageReady says whether an image file was found and decoded. A servo's
+  // channel at 0 holds the position of the frame drawn before, as in xLights.
+  fillDmx(frame: Uint8Array, g: DmxGeometry, imageReady: (file: string) => boolean): void;
 }
 
 // Parses the two layout files and loads them through the registered builders.
@@ -138,6 +154,17 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const runNodeStart: number[] = [];
   const models: ShowModel[] = [];
   const warnings: string[] = [];
+  // The DMX models: what each draws with, how a node reads its bytes, and per
+  // node where each of those bytes is in a stored frame (-1: not stored, read
+  // as 0).
+  interface DmxEntry {
+    model: DmxDrawModel;
+    decoder: NodeDecoder;
+    at: Int32Array; // node k's byte j at at[k * decoder.readSpan + j]
+    red: Uint8Array;
+    rgb: Uint8Array;
+  }
+  const dmx: DmxEntry[] = [];
 
   // A 2D layout's lights all go on z = 0. xLights draws it through an
   // orthographic projection, which drops z, and only boxed and poly-point
@@ -200,7 +227,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     const firstNode = node;
     const firstLight = light;
     const ps = m.pixelSize;
-    const st = clampStyle(m.pixelStyle);
+    const st = m.built.dmx !== undefined ? LIGHT_SHAPE : clampStyle(m.pixelStyle);
     let runKind: NodeKind | undefined;
     for (let ni = 0; ni < m.built.nodes.length; ni++) {
       const n = m.built.nodes[ni];
@@ -240,6 +267,34 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
         light++;
       }
       node++;
+    }
+    const spec = m.built.dmx;
+    if (spec !== undefined) {
+      const decoder = makeNodeDecoder(
+        { stringType: spec.stringType, rgbwHandling: m.rgbwHandling, customColor: m.customColor, superStringColours: [] },
+        true,
+      );
+      const count = m.built.nodes.length;
+      const span = decoder.readSpan;
+      const at = new Int32Array(count * span);
+      for (let ni = 0; ni < count; ni++) {
+        const abs = nodeChannel(m.startChannel, m.built.nodes[ni]);
+        for (let j = 0; j < span; j++) at[ni * span + j] = stored.storedOffset(abs + j);
+      }
+      dmx.push({
+        model: {
+          name: m.name,
+          spec,
+          transparency: m.transparency,
+          blackTransparency: m.blackTransparency,
+          pixelStyle: m.pixelStyle,
+          servos: spec.kind === 'servo' ? spec.servos.map((sv) => sv.fresh()) : [],
+        },
+        decoder,
+        at,
+        red: new Uint8Array(count),
+        rgb: new Uint8Array(count * 3),
+      });
     }
     let unstored = 0;
     for (const c of covered) if (stored.storedOffset(c) < 0) unstored++;
@@ -288,6 +343,31 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     }
   }
 
+  // port of src-ui-wx/layout/ModelPreview.cpp:1302 ModelPreview::Render (frame
+  // data): each node set from the frame (SetNodeChannelValues), then
+  // DisplayModelOnWindow with no override colour.
+  const dmxBytes = new Uint8Array(Math.max(1, ...dmx.map((d) => d.decoder.readSpan)));
+  const dmxColour = new Uint8Array(3);
+  function fillDmx(frame: Uint8Array, g: DmxGeometry, imageReady: (file: string) => boolean): void {
+    g.reset();
+    for (const d of dmx) {
+      const span = d.decoder.readSpan;
+      for (let k = 0; k < d.red.length; k++) {
+        for (let j = 0; j < span; j++) {
+          const o = d.at[k * span + j];
+          dmxBytes[j] = o >= 0 && o < frame.length ? frame[o] : 0;
+        }
+        d.decoder.decode(dmxBytes, 0, dmxColour);
+        d.rgb[k * 3] = dmxColour[0];
+        d.rgb[k * 3 + 1] = dmxColour[1];
+        d.rgb[k * 3 + 2] = dmxColour[2];
+        d.red[k] = dmxColour[0];
+      }
+      drawDmxModel(g, d.model, d.red, d.rgb, layout.is3d, imageReady);
+    }
+  }
+  const dmxImages = [...new Set(dmx.flatMap((d) => dmxImageFiles(d.model.spec)))];
+
   return {
     layout,
     pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart, outputRow, outputTable },
@@ -298,6 +378,9 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     partlyStored: models.filter((s) => s.unstoredChannels > 0 && s.unstoredChannels < s.channels),
     warnings,
     fillColours,
+    dmxModels: dmx.map((d) => d.model.name),
+    dmxImages,
+    fillDmx,
   };
 }
 

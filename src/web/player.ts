@@ -35,11 +35,13 @@ import { boxedWorldMatrix, pugiFloat, pugiInt, pugiStr } from '../core/geometry/
 import { parseTimingTracks } from '../core/timing.ts';
 import type { TimingTrack } from '../core/timing.ts';
 import { parseXml } from '../core/xml.ts';
-import type { MeshBatch } from './renderer.ts';
+import type { MeshBatch, MeshTexture } from './renderer.ts';
 import { GROUND_FOG_END, Renderer } from './renderer.ts';
 import { cameraChoices, OrbitController, projectionMatrix, viewMatrix } from './camera.ts';
 import type { WheelDevice } from './camera.ts';
-import { loadObjMaterials, meshBatch, parseObj } from './mesh.ts';
+import { decodeImageBlob, loadObjMaterials, meshBatch, parseObj } from './mesh.ts';
+import { DmxGeometry } from '../core/dmx/draw.ts';
+import { dmxImageFiles } from '../core/dmx/model.ts';
 import type { ObjMaterials } from './mesh.ts';
 import { Picker } from './pick.ts';
 import type { PickViewport } from './pick.ts';
@@ -297,6 +299,9 @@ export class Player {
   // Live values, read every animation frame; the snapshot copies them.
   private liveTime = 0;
   private liveFrame = -1;
+  // The DMX models' shapes for the frame shown, and the pictures that loaded.
+  private readonly dmxGeometry = new DmxGeometry();
+  private dmxReady: ReadonlySet<string> = new Set();
   private liveWant = 0;
   private seekedAt = -Infinity; // performance.now() of the last seek
   private renders = 0;
@@ -511,6 +516,8 @@ export class Player {
       const s = buildShow(layout, f);
       const meshes = await this.meshBatches(s, inputs.resolve, notes, sourced);
       if (stale()) return false;
+      const dmxImages = await this.dmxImages(s, inputs.resolve, notes);
+      if (stale()) return false;
       const tracks = await this.timingTracks(f, inputs.xsq, notes);
       if (stale()) return false;
 
@@ -538,7 +545,7 @@ export class Player {
         if (song) song.dispose();
         return false;
       }
-      this.start(inputs.label, f, s, meshes, tracks, clock, song, notes, point, keep);
+      this.start(inputs.label, f, s, meshes, dmxImages, tracks, clock, song, notes, point, keep);
       return true;
     } catch (err) {
       if (song) song.dispose();
@@ -620,11 +627,40 @@ export class Player {
     return out;
   }
 
+  // The DMX servos' pictures, by file as the layout names it, looked up like
+  // a mesh's .obj. One not found or not readable is left out as xLights
+  // leaves out a missing picture (DmxImage::Draw): with the other picture of
+  // its servo there, nothing is drawn for it; with neither, a red cross.
+  private async dmxImages(s: Show, resolve: FileResolver | undefined, notes: string[]): Promise<Map<string, MeshTexture>> {
+    const out = new Map<string, MeshTexture>();
+    if (s.dmxImages.length === 0) return out;
+    const users = new Map<string, string[]>();
+    for (const m of s.layout.models) {
+      if (m.built.dmx === undefined) continue;
+      for (const file of dmxImageFiles(m.built.dmx)) users.set(file, [...(users.get(file) ?? []), m.name]);
+    }
+    for (const file of s.dmxImages) {
+      const who = (users.get(file) ?? []).map((n) => `"${n}"`).join(', ');
+      const blob = await resolveFirst(resolve, file);
+      if (!blob) {
+        notes.push(`DMX servo ${who} needs ${baseName(file) || 'its picture'}; it is not drawn (a red cross where a servo has neither picture).`);
+        continue;
+      }
+      try {
+        out.set(file, await decodeImageBlob(blob));
+      } catch (err) {
+        notes.push(`DMX servo ${who}: ${baseName(file)} could not be read (${errorText(err)}); it is not drawn (a red cross where a servo has neither picture).`);
+      }
+    }
+    return out;
+  }
+
   private start(
     label: string,
     f: FseqFile,
     s: Show,
     meshes: MeshBatch[],
+    dmxImages: Map<string, MeshTexture>,
     tracks: TimingTrack[],
     clock: Clock,
     song: AudioClock | null,
@@ -697,6 +733,10 @@ export class Player {
     this.rendererImpl.setMeshes(meshes);
     for (const w of this.rendererImpl.meshWarnings) notes.push(`Mesh: ${w}`);
     this.rendererImpl.setColours(this.colours);
+    this.dmxReady = new Set(dmxImages.keys());
+    this.rendererImpl.setDmxImages(dmxImages);
+    this.dmxGeometry.reset();
+    this.rendererImpl.setDmx(this.dmxGeometry);
     this.lookNotesRead = false;
 
     this.modelInfos = modelInfo(s);
@@ -1059,7 +1099,10 @@ export class Player {
   private applyPropSettings(): void {
     const s = this.loadedShow;
     if (!s) return;
-    const { lamps, leftOver } = floodLamps(s.models, s.pixels, this.propSettings, this.picker?.surfaces ?? null, this.autoAims);
+    // A DMX model draws its own shape, never bulbs or lamps.
+    const dmx = new Set(s.dmxModels);
+    const models = dmx.size === 0 ? s.models : s.models.filter((m) => !dmx.has(m.name));
+    const { lamps, leftOver } = floodLamps(models, s.pixels, this.propSettings, this.picker?.surfaces ?? null, this.autoAims);
     this.floodsPastMax = leftOver;
     const was = this.rendererImpl.floodNote();
     this.rendererImpl.setFloods(lamps, leftOver);
@@ -1384,6 +1427,10 @@ export class Player {
       if (data && shown !== this.liveFrame) {
         show.fillColours(data, shown, this.colours);
         this.rendererImpl.setColours(this.colours);
+        if (show.dmxModels.length > 0) {
+          show.fillDmx(data, this.dmxGeometry, (file) => this.dmxReady.has(file));
+          this.rendererImpl.setDmx(this.dmxGeometry);
+        }
         this.liveFrame = shown;
         this.dirty = true;
         shownNew = true;

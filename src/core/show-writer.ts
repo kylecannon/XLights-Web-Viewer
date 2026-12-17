@@ -71,6 +71,7 @@ export interface Shape {
   attrs: [string, string][]; // geometry and type attributes, in xLights' order
   nodes: number; // nodes the viewer builds for it
   channels: number; // channels it occupies
+  children?: string[]; // child elements (a DMX servo's parts), one per line, unindented
 }
 
 export function singleLineShape(nodes: number, from: number[], to: number[], stringType = 'RGB Nodes'): Shape {
@@ -375,6 +376,87 @@ export function channelBlockShape(colours: string[], from: number[], to: number[
   };
 }
 
+// A DMX model's box: centred at centre, size units across, up and deep,
+// turned by rotateX degrees about x. Its nodes are one channel each.
+function dmxBox(centre: number[], size: number[], rotateX = 0): [string, string][] {
+  return [
+    ['WorldPosX', num(centre[0])],
+    ['WorldPosY', num(centre[1])],
+    ['WorldPosZ', num(centre[2])],
+    ['ScaleX', num(size[0])],
+    ['ScaleY', num(size[1])],
+    ['ScaleZ', num(size[2])],
+    ...(rotateX !== 0 ? [['RotateX', num(rotateX)] as [string, string]] : []),
+  ];
+}
+
+// A DMX Floodlight or Flood Area of channels channels: red 1, green 2, blue 3
+// and white 4 when there are four or more (DmxColorAbilityRGB's defaults
+// but white). A Floodlight is a disc size[0] by size[1], a Flood Area a
+// rectangle; in 3D its beam, beamLength times the smaller of the two long,
+// leaves along the box's z, which rotateX turns (-90: straight up).
+export function dmxFloodShape(
+  kind: 'DmxFloodlight' | 'DmxFloodArea',
+  channels: number,
+  centre: number[],
+  size: number[],
+  beamLength = 1,
+  rotateX = 0,
+): Shape {
+  return {
+    displayAs: kind,
+    stringType: 'Single Color White',
+    attrs: [
+      ['DmxChannelCount', String(channels)],
+      ['DmxRedChannel', '1'],
+      ['DmxGreenChannel', '2'],
+      ['DmxBlueChannel', '3'],
+      ['DmxWhiteChannel', channels >= 4 ? '4' : '0'],
+      ['DmxBeamLength', num(beamLength)],
+      ...dmxBox(centre, size, rotateX),
+    ],
+    nodes: channels,
+    channels,
+  };
+}
+
+// A DMX General of channels channels, red, green, blue and white on the first
+// four: a bar per channel, as long as its value.
+export function dmxGeneralShape(channels: number, centre: number[], size: number[]): Shape {
+  return {
+    displayAs: 'DmxGeneral',
+    stringType: 'Single Color White',
+    attrs: [
+      ['DmxChannelCount', String(channels)],
+      ['DmxRedChannel', '1'],
+      ['DmxGreenChannel', '2'],
+      ['DmxBlueChannel', '3'],
+      ['DmxWhiteChannel', channels >= 4 ? '4' : '0'],
+      ...dmxBox(centre, size),
+    ],
+    nodes: channels,
+    channels,
+  };
+}
+
+// A DMX Servo of one 16-bit servo on channels 1 and 2: the static picture
+// base and the picture arm, which the servo turns about the box's centre by
+// up to range degrees. Pictures are named as the layout names them.
+export function dmxServoShape(base: string, arm: string, range: number, centre: number[], size: number[]): Shape {
+  return {
+    displayAs: 'DmxServo',
+    stringType: 'Single Color White',
+    attrs: [['DmxChannelCount', '2'], ['NumServos', '1'], ['Bits16', '1'], ['Brightness', '100'], ...dmxBox(centre, size)],
+    nodes: 2,
+    channels: 2,
+    children: [
+      `<Servo1 Channel="1" MinLimit="1" MaxLimit="65535" RangeOfMotion="${num(range)}" ServoStyle="Rotate Z"/>`,
+      `<StaticImage1 Image="${xmlEsc(base)}"/>`,
+      `<MotionImage1 Image="${xmlEsc(arm)}" OffsetX="25" ScaleX="0.5" ScaleY="0.12"/>`,
+    ],
+  };
+}
+
 // A Sphere of strings pole-to-pole strands, diameter units across.
 export function sphereShape(strings: number, perString: number, centre: number[], diameter: number): Shape {
   // SphereModel::SetSphereCoord: the sphere is max(strands, nodes per strand) / 1.8 units across.
@@ -635,8 +717,9 @@ export function modelXml(m: ModelXml): string[] {
     ...m.shape.attrs,
   ];
   const text = attrs.map(([k, v]) => `${k}="${xmlEsc(v)}"`).join(' ');
-  if (!m.children || m.children.length === 0) return [`    <model ${text}/>`];
-  return [`    <model ${text}>`, ...m.children.map((c) => `      ${c}`), '    </model>'];
+  const children = [...(m.shape.children ?? []), ...(m.children ?? [])];
+  if (children.length === 0) return [`    <model ${text}/>`];
+  return [`    <model ${text}>`, ...children.map((c) => `      ${c}`), '    </model>'];
 }
 
 export interface RgbeffectsXml {

@@ -468,6 +468,25 @@ function chooseNodeClass(spec: NodeColourSpec, ncc: number, colours: Rgb[]): Nod
   return rgbwClass(rgbOrder, wLast, handling);
 }
 
+// A DMX model's nodes. DmxModel::InitModel sets the string type to Single
+// Color White and then calls SetNodeCount, but Model::Setup has already taken
+// SingleNode, the colour order and the RGBW handling from the file's string
+// type. So a file with a single-node type (or none: DeserializeDmxModel then
+// sets Single Color White) gets white nodes, and any other type gets RGBW
+// nodes in the file type's colour order with the white byte first, each node
+// reading the 4 bytes from its own channel.
+// port of src-core/models/DMX/DmxModel.cpp:80 InitModel (SetNodeCount at :84)
+// and src-core/models/Model.cpp:1148 Setup, src-core/models/Model.cpp:2355 SetNodeCount
+function chooseDmxNodeClass(spec: NodeColourSpec, ncc: number): NodeClass {
+  const st = spec.stringType;
+  if (hasSingleNode(st)) return { kind: 'white' };
+  const rgbOrder = ncc === 4 && chr(st, 0) === 'W' ? st.substr(1, 4) : st.substr(0, 3);
+  let handling = RGBW_HANDLING.indexOf(spec.rgbwHandling);
+  if (handling < 0) handling = RGB_HANDLING_NORMAL;
+  if (ncc <= 3) handling = RGB_HANDLING_RGB;
+  return rgbwClass(rgbOrder, false, handling);
+}
+
 function readSpanOf(nc: NodeClass): number {
   switch (nc.kind) {
     case 'base': {
@@ -501,12 +520,16 @@ function readSpanOf(nc: NodeClass): number {
 // xLights' list each component is rewritten on every decode, so this decoder is
 // stateless. The exception is a malformed string type whose order lacks a
 // letter (offset 255) on an RGBW node in "R=G=B -> W" mode.
-export function makeNodeDecoder(spec: NodeColourSpec): NodeDecoder {
+//
+// dmx: the nodes of a DMX model whose file says spec.stringType
+// (chooseDmxNodeClass). Each is one channel of the model's layout.
+export function makeNodeDecoder(spec: NodeColourSpec, dmx = false): NodeDecoder {
   const colours = spec.superStringColours.map(parseXlColor);
-  const ncc = nodeChannelCount(spec.stringType, colours.length);
-  const nc = chooseNodeClass(spec, ncc, colours);
+  const fileNcc = nodeChannelCount(spec.stringType, colours.length);
+  const ncc = dmx ? 1 : fileNcc;
+  const nc = dmx ? chooseDmxNodeClass(spec, fileNcc) : chooseNodeClass(spec, ncc, colours);
   const readSpan = readSpanOf(nc);
-  const strobe = spec.stringType === 'Strobes White 3fps' || spec.stringType === 'Strobes';
+  const strobe = !dmx && (spec.stringType === 'Strobes White 3fps' || spec.stringType === 'Strobes');
   const pad = new Uint8Array(Math.max(readSpan, 1));
 
   let decodeAt: (b: Uint8Array, o: number, out: Uint8Array) => void;

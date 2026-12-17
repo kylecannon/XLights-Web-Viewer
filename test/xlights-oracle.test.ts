@@ -12,6 +12,13 @@
 //
 // A position matches within 1e-4 of the model's size (its largest extent in
 // the oracle, at least 1).
+//
+// A DMX model draws a shape in place of its nodes. For a layout with an
+// <oracleFrames> element the dump also holds, per DMX model and frame, the
+// draw calls xLights' house preview makes (tools/xlights-oracle/dump.cpp):
+// the test draws the same frames, in the same order, with show.fillDmx and
+// compares call by call: kind, vertex count, colours and texture settings
+// exactly, positions within 1e-4 of the call's own extent.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,6 +30,10 @@ import type { LayoutModel } from '../src/core/layout.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import type { Show, ShowModel } from '../src/core/show.ts';
 import { nodeChannel } from '../src/core/geometry/types.ts';
+import { LIGHT_SHAPE } from '../src/core/show.ts';
+import { DMX_LINES, DMX_TEXTURE, DMX_TRIANGLES, DmxGeometry } from '../src/core/dmx/draw.ts';
+import type { DmxCall } from '../src/core/dmx/draw.ts';
+import { child, children, parseXml } from '../src/core/xml.ts';
 
 const DIR = join(import.meta.dirname, 'fixtures', 'xlights-oracle');
 const PIN_FILE = join(import.meta.dirname, '..', 'tools', 'xlights-oracle', 'XLIGHTS_COMMIT');
@@ -32,6 +43,19 @@ const REL_TOLERANCE = 1e-4;
 // [x, y, z, bufX, bufY]
 type OracleCoord = [number, number, number, number, number];
 
+interface OracleCall {
+  kind: 'lines' | 'triangles' | 'texture';
+  v: number[][]; // [x, y, z, r, g, b, a], or [x, y, z, u, v] for a texture
+  image?: string;
+  bright?: number;
+  alpha?: number;
+}
+
+interface OracleDraw {
+  solid: OracleCall[];
+  transparent: OracleCall[];
+}
+
 interface OracleModel {
   name: string;
   displayAs: string;
@@ -39,6 +63,7 @@ interface OracleModel {
   active: boolean;
   startChannel: number;
   nodes: { ch: number; coords: OracleCoord[] }[];
+  draws?: OracleDraw[]; // DMX models, one per <oracleFrames> frame
 }
 
 interface Oracle {
@@ -118,6 +143,11 @@ function compareModel(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Sho
     const ch = nodeChannel(vm.startChannel, nodes[i]);
     assert.equal(ch, want.ch, `${where} node ${i}: starts at channel ${ch}, xLights ${want.ch}`);
     const lights = nodes[i].coords.length;
+    if (vm.built.dmx !== undefined) {
+      for (let c = 0; c < lights; c++) {
+        assert.equal(show.pixels.style[sm.firstLight + i + c], LIGHT_SHAPE, `${where} node ${i}: a DMX node is not drawn as a light`);
+      }
+    }
     assert.equal(lights, want.coords.length, `${where} node ${i}: ${lights} lights, xLights has ${want.coords.length}`);
     for (let c = 0; c < want.coords.length; c++, light++) {
       assert.equal(nodeIndex[light], sm.firstNode + i, `${where} node ${i} light ${c}: drawn with node ${nodeIndex[light] - sm.firstNode}`);
@@ -132,6 +162,62 @@ function compareModel(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Sho
     }
   }
   assert.equal(sm.lightCount, light - sm.firstLight, `${where}: ${sm.lightCount} lights drawn, xLights has ${light - sm.firstLight}`);
+}
+
+// The frames of a layout's <oracleFrames>: per frame, every channel from 0,
+// as tools/xlights-oracle/dump.cpp builds them.
+function oracleFrames(xml: string): Uint8Array[] {
+  const frames = child(parseXml(xml), 'oracleFrames');
+  if (frames === undefined) return [];
+  return children(frames, 'frame').map((f) => {
+    const data = new Uint8Array(1 << 16);
+    for (const set of children(f, 'set')) {
+      let ch = Number(set.attrs.ch) - 1;
+      for (const v of (set.attrs.values ?? '').split(',')) data[ch++] = Number(v);
+    }
+    return data;
+  });
+}
+
+const IMAGES = join(DIR, 'images');
+// The dump sees test/fixtures/xlights-oracle/images/ at /images.
+function imageReady(file: string): boolean {
+  return file.startsWith('/images/') && existsSync(join(IMAGES, file.slice('/images/'.length)));
+}
+
+const KIND: Record<string, number> = { triangles: DMX_TRIANGLES, lines: DMX_LINES, texture: DMX_TEXTURE };
+
+function compareCalls(where: string, want: OracleCall[], got: DmxCall[], g: DmxGeometry): void {
+  assert.deepEqual(
+    got.map((c) => `${c.kind}x${c.count}`),
+    want.map((c) => `${KIND[c.kind]}x${c.v.length}`),
+    `${where}: draw calls (kind x vertices; 0 triangles, 1 lines, 2 texture)`,
+  );
+  for (let k = 0; k < want.length; k++) {
+    const w = want[k];
+    const c = got[k];
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const v of w.v) for (let a = 0; a < 3; a++) {
+      lo = Math.min(lo, v[a]);
+      hi = Math.max(hi, v[a]);
+    }
+    const tol = REL_TOLERANCE * Math.max(1, hi - lo);
+    if (w.kind === 'texture') {
+      assert.deepEqual([c.image, c.bright, c.alpha], [w.image, w.bright, w.alpha], `${where} call ${k}: texture`);
+    }
+    for (let i = 0; i < w.v.length; i++) {
+      const at = c.first + i;
+      const p = [g.pos[at * 3], g.pos[at * 3 + 1], g.pos[at * 3 + 2]];
+      const off = Math.max(...[0, 1, 2].map((a) => Math.abs(p[a] - w.v[i][a])));
+      assert.ok(off <= tol, `${where} call ${k} vertex ${i}: at [${p.map((x) => x.toFixed(5))}], xLights [${w.v[i].slice(0, 3)}]`);
+      if (w.kind === 'texture') {
+        assert.deepEqual([g.uv[at * 2], g.uv[at * 2 + 1]], w.v[i].slice(3), `${where} call ${k} vertex ${i}: uv`);
+      } else {
+        assert.deepEqual([...g.col.subarray(at * 4, at * 4 + 4)], w.v[i].slice(3), `${where} call ${k} vertex ${i}: colour`);
+      }
+    }
+  }
 }
 
 const pin = readFileSync(PIN_FILE, 'utf8').trim();
@@ -211,6 +297,31 @@ for (const file of layouts) {
     }
     assert.deepEqual(unexpected, [], 'models with the same lights in xLights');
   });
+
+  const frames = oracleFrames(xml);
+  const dmxOracle = oracle.models.filter((om) => om.draws !== undefined);
+  if (frames.length > 0 || dmxOracle.length > 0) {
+    test(`${name}: every DMX model draws what xLights draws, frame by frame`, () => {
+      assert.ok(dmxOracle.length > 0, 'the dump has no draws: regenerate it');
+      // Each model is drawn once with every channel 0 first, as the dump does.
+      const g = new DmxGeometry();
+      show.fillDmx(new Uint8Array(1 << 16), g, imageReady);
+      for (let f = 0; f < frames.length; f++) {
+        show.fillDmx(frames[f], g, imageReady);
+        for (const om of dmxOracle) {
+          const want = (om.draws as OracleDraw[])[f];
+          const d = g.models.find((m) => m.name === om.name);
+          const where = `${om.name} frame ${f}`;
+          if (d === undefined) {
+            assert.deepEqual(want, { solid: [], transparent: [] }, `${where}: not drawn, xLights draws it`);
+            continue;
+          }
+          compareCalls(`${where} solid`, want.solid, d.solid, g);
+          compareCalls(`${where} transparent`, want.transparent, d.transparent, g);
+        }
+      }
+    });
+  }
 
   for (const om of oracle.models) {
     const key = `${name}: ${om.name}`;

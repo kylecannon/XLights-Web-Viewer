@@ -2,6 +2,7 @@
 
 import type { XmlElement } from '../xml.ts';
 import type { Vec3 } from '../math.ts';
+import type { DmxSpec } from '../dmx/model.ts';
 
 // offset: channel offset of the node's first channel from the model's first
 // channel, 0-based (xLights ActChan minus the model start). It can be
@@ -36,6 +37,9 @@ export interface BuiltModel {
   // (Channel Block): the string type its nodes have, and the custom colour
   // of each node in node order, in a form src/core/color.ts parseXlColor reads.
   forcedString?: { stringType: string; nodeColours: string[] };
+  // Set by a DMX model (src/core/geometry/dmx.ts): what the house preview
+  // draws in place of its nodes, which are then not drawn as lights.
+  dmx?: DmxSpec;
 }
 
 export interface BuildContext {

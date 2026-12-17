@@ -317,6 +317,20 @@ test('cinematic bulb sizes follow the model spacing and PixelSize', () => {
   assert.equal(covered, n);
 });
 
+test('a model whose lights are all skipped (a DMX shape) leaves the bulb spacing to the others', () => {
+  // Model 0: 4 lights 3 apart. Model 1: a DMX model's two nodes 500 apart.
+  const pos = [0, 0, 0, 3, 0, 0, 6, 0, 0, 9, 0, 0, -250, -250, 0, 250, 250, 0];
+  const b = {
+    positions: new Float32Array(pos),
+    sizePx: new Float32Array(6).fill(10),
+    nodeIndex: Uint32Array.from({ length: 6 }, (_, i) => i),
+    modelStart: new Uint32Array([0, 4]),
+  };
+  assert.ok(bulbRadii(b).spacing > 3, 'without skip the DMX model counts');
+  const skip = Uint8Array.of(0, 0, 0, 0, 1, 1);
+  assert.equal(bulbRadii(b, skip).spacing, 3);
+});
+
 test('bounds include every v and size the box as MeshObject::loadObject', () => {
   const r = parseObj('v -3 1 2\nv 1 -7 0.5\nv 0 0 -1\nv 9 9 9\nf 1 2 3\n');
   assert.deepEqual(r.bounds, { min: [-3, -7, -1], max: [9, 9, 9] });

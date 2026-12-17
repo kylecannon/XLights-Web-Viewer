@@ -17,6 +17,7 @@ import { buildChannelBlock } from './channelblock.ts';
 import { buildCircle } from './circle.ts';
 import { buildCube } from './cube.ts';
 import { buildCustom } from './custom.ts';
+import { buildDmxFloodArea, buildDmxFloodlight, buildDmxGeneral, buildDmxServo } from './dmx.ts';
 import { buildIcicles } from './icicles.ts';
 import { buildMatrix } from './matrix.ts';
 import { buildMultiPoint } from './multipoint.ts';
@@ -36,6 +37,10 @@ export const BUILDERS: Record<string, ModelBuilder> = Object.freeze({
   Circle: buildCircle,
   Cube: buildCube,
   Custom: buildCustom,
+  DmxFloodArea: buildDmxFloodArea,
+  DmxFloodlight: buildDmxFloodlight,
+  DmxGeneral: buildDmxGeneral,
+  DmxServo: buildDmxServo,
   Icicles: buildIcicles,
   Matrix: buildMatrix,
   'Horiz Matrix': buildMatrix,
