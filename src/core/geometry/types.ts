@@ -4,7 +4,8 @@ import type { XmlElement } from '../xml.ts';
 import type { Vec3 } from '../math.ts';
 
 // offset: channel offset of the node's first channel from the model's first
-// channel, 0-based (xLights ActChan minus the model start).
+// channel, 0-based (xLights ActChan minus the model start). It can be
+// negative: a MultiPoint with Dir="R" counts its channels down from the start.
 // coords: world-space position of each light of the node (xLights Coords after
 // the screen-location transform, 3D).
 export interface BuiltNode {
