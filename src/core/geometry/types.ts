@@ -36,10 +36,18 @@ export interface BuiltModel {
   // Set by a model whose InitModel replaces the StringType the file gives
   // (Channel Block): the string type its nodes have, and the custom colour
   // of each node in node order, in a form src/core/color.ts parseXlColor reads.
-  forcedString?: { stringType: string; nodeColours: string[] };
+  // channelsPerNode, when set, is the channel count of each node
+  // (Model::GetChanCountPerNode) where it differs from the forced type's.
+  forcedString?: { stringType: string; nodeColours: string[]; channelsPerNode?: number };
   // Set by a DMX model (src/core/geometry/dmx.ts): what the house preview
   // draws in place of its nodes, which are then not drawn as lights.
   dmx?: DmxSpec;
+  // Set by a model the house preview selects by a fixed model-space box
+  // rather than by its nodes (a DMX model: -0.5..0.5 on each axis): that box
+  // through the model's matrix, as a world-axis-aligned box. Picking,
+  // outlining and flying to the model use it, so a model whose nodes sit at a
+  // corner, or that has none, is still found where it is drawn.
+  box?: { min: Vec3; max: Vec3 };
 }
 
 export interface BuildContext {

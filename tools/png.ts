@@ -56,15 +56,25 @@ export function encodePng(width: number, height: number, rgba: Uint8Array): Buff
 
 // A made-up picture: a filled box with a frame of another colour, and the
 // corners left fully transparent so the drawn picture shows where alpha 0 is
-// thrown away.
-export function framedBox(width: number, height: number, fill: [number, number, number], frame: [number, number, number]): Buffer {
+// thrown away. With mark, the top-left quarter inside the frame is that
+// colour, so the picture drawn upside down or mirrored looks different.
+export function framedBox(
+  width: number,
+  height: number,
+  fill: [number, number, number],
+  frame: [number, number, number],
+  mark?: [number, number, number],
+): Buffer {
   const px = new Uint8Array(width * height * 4);
+  const markW = Math.max(1, Math.floor(width / 4));
+  const markH = Math.max(1, Math.floor(height / 4));
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4;
       const corner = (x === 0 || x === width - 1) && (y === 0 || y === height - 1);
       const edge = x === 0 || y === 0 || x === width - 1 || y === height - 1;
-      const c = edge ? frame : fill;
+      const marked = mark !== undefined && x >= 1 && x <= markW && y >= 1 && y <= markH;
+      const c = edge ? frame : marked ? mark : fill;
       px[i] = c[0];
       px[i + 1] = c[1];
       px[i + 2] = c[2];

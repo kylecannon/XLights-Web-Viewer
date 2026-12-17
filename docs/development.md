@@ -223,6 +223,10 @@ interface hidden. It then compares the view with
 renderer is `chrome` or `chromium` (`e2e/browsers.ts`). The tolerance is 10
 pixels. Between runs the baselines differed by 0 pixels; two neighbouring
 lights swapped differed by 41, and one Matrix strand drawn in reverse by 296.
+One state of each DMX type is also drawn in the Cinematic look, against
+`gallery-cinematic-<type>.png`, because that look draws DMX shapes by a path
+of its own. The servo pictures have a red top-left quarter, so their
+baselines also fail on a picture drawn upside down or mirrored.
 
 A missing baseline fails the test and writes nothing. Only
 `pnpm e2e:update` writes baselines. To add a type, add its line to `GALLERY`

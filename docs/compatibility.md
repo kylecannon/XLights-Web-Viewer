@@ -58,6 +58,13 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
 - A Servo channel at 0 holds the position of the frame drawn before, as
   xLights' preview does. After a seek, that is the frame on screen before the
   seek.
+- A DMX model whose `StringType` is a multi-channel type such as `RGB Nodes`
+  (current xLights saves `Single Color White`) ends 3 channels past its
+  `DmxChannelCount`, as in xLights, because each of its channels is read as a
+  4-channel RGBW node. A model chained after it with `>Model:1` starts there.
+- Clicking, the selection outline and flying to a DMX model use its whole
+  box, as xLights selects it, so a model with one channel or none is found
+  where it is drawn.
 - The DMX shapes draw after the lights of the other models, in each of
   xLights' two passes (solid, then transparent). xLights draws every model in
   one order, farthest first, so where a DMX shape and another model's lights

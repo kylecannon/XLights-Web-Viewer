@@ -32,6 +32,13 @@ import type { ControllerOutput } from './controller-output.ts';
 import type { DmxDrawModel, DmxGeometry } from './dmx/draw.ts';
 import { drawDmxModel } from './dmx/draw.ts';
 import { dmxImageFiles } from './dmx/model.ts';
+import type { Vec3 } from './math.ts';
+
+// A model's box as its lights are placed: z 0 in a 2D layout.
+function flatBox(b: { min: Vec3; max: Vec3 }, flat: boolean): { min: Vec3; max: Vec3 } {
+  const z = (v: Vec3): Vec3 => [v[0], v[1], flat ? 0 : v[2]];
+  return { min: z(b.min), max: z(b.max) };
+}
 
 // The renderer's light batch (src/web/renderer.ts PixelBatch). Repeated here so
 // that src/core does not import from src/web; the shapes are identical.
@@ -71,6 +78,10 @@ export interface ShowModel {
   firstLight: number;
   lightCount: number;
   output: ControllerOutput; // the brightness and gamma its controller applies
+  // BuiltModel.box (a DMX model's fixed selection box), z 0 in a 2D layout as
+  // its lights are: picking, outlining and flying to the model use it with
+  // its lights.
+  box?: { min: Vec3; max: Vec3 };
 }
 
 export interface Show {
@@ -310,6 +321,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
       firstLight,
       lightCount: light - firstLight,
       output: o,
+      ...(m.built.box === undefined ? {} : { box: flatBox(m.built.box, flat) }),
     });
   }
   runNodeStart.push(node);

@@ -13,7 +13,8 @@
 // A DMX model draws a shape from its channel values instead of lights, so
 // its entries give the bytes of its channels (frame) and appear once per
 // state drawn; a servo's pictures (files) are made-up PNGs written beside the
-// layout.
+// layout. One state of each DMX type is also drawn in the Cinematic look
+// (cinematic).
 //
 // Imported by e2e/shows.ts (which writes the folders) and by the spec (which
 // lists the tests), so it holds the shapes only.
@@ -49,11 +50,17 @@ export interface GalleryEntry {
   shape: () => Shape;
   frame?: number[]; // the channels' bytes from the model's first; without it each node lights in its own colour
   files?: () => Record<string, Uint8Array>; // more files for the show folder, by name
+  // Also drawn in the Cinematic look, against gallery-cinematic-<type>.png:
+  // one state of each DMX type, whose shapes that look draws by its own path.
+  cinematic?: true;
 }
 
+// Each picture has a red top-left quarter, so a baseline also pins which way
+// up and which way round it is drawn: xLights puts the image's top-left at the
+// box's top-left (DmxImage::Draw's drawTexture).
 const SERVO_FILES = (): Record<string, Uint8Array> => ({
-  'servo-base.png': framedBox(32, 32, [70, 80, 110], [240, 200, 40]),
-  'servo-arm.png': framedBox(64, 16, [40, 170, 230], [250, 250, 250]),
+  'servo-base.png': framedBox(32, 32, [70, 80, 110], [240, 200, 40], [230, 30, 30]),
+  'servo-arm.png': framedBox(64, 16, [40, 170, 230], [250, 250, 250], [230, 30, 30]),
 });
 const servo = (): Shape => dmxServoShape('servo-base.png', 'servo-arm.png', 180, [0, 200, 0], [380, 380, 380]);
 
@@ -68,14 +75,14 @@ export const GALLERY: readonly GalleryEntry[] = [
   { type: 'Circle', shape: () => circleShape([8, 16, 24], 30, [0, 200, 0], 380) },
   { type: 'Cube', shape: () => cubeShape(10, 8, 6, [25, 200, 25], 50) },
   { type: 'Custom', shape: () => customShape(24, starPath(5), 60, [0, 200, 0], 420) },
-  { type: 'DMX Floodlight amber', shape: () => dmxFloodShape('DmxFloodlight', 4, [0, 60, 0], [300, 300, 1], 1, -70), frame: [255, 140, 0, 0] },
+  { type: 'DMX Floodlight amber', shape: () => dmxFloodShape('DmxFloodlight', 4, [0, 60, 0], [300, 300, 1], 1, -70), frame: [255, 140, 0, 0], cinematic: true },
   { type: 'DMX Floodlight white', shape: () => dmxFloodShape('DmxFloodlight', 4, [0, 60, 0], [300, 300, 1], 1, -70), frame: [255, 0, 0, 160] },
-  { type: 'DMX Flood Area blue', shape: () => dmxFloodShape('DmxFloodArea', 3, [0, 60, 0], [400, 300, 1], 1, -70), frame: [20, 90, 255] },
+  { type: 'DMX Flood Area blue', shape: () => dmxFloodShape('DmxFloodArea', 3, [0, 60, 0], [400, 300, 1], 1, -70), frame: [20, 90, 255], cinematic: true },
   { type: 'DMX Flood Area white', shape: () => dmxFloodShape('DmxFloodArea', 3, [0, 60, 0], [400, 300, 1], 1, -70), frame: [255, 255, 255] },
-  { type: 'DMX General bars', shape: () => dmxGeneralShape(6, [0, 200, 0], [360, 360, 50]), frame: [255, 128, 40, 0, 200, 60] },
+  { type: 'DMX General bars', shape: () => dmxGeneralShape(6, [0, 200, 0], [360, 360, 50]), frame: [255, 128, 40, 0, 200, 60], cinematic: true },
   { type: 'DMX General full', shape: () => dmxGeneralShape(6, [0, 200, 0], [360, 360, 50]), frame: [0, 255, 255, 255, 10, 255] },
   { type: 'DMX Servo rest', shape: servo, frame: [0, 1], files: SERVO_FILES },
-  { type: 'DMX Servo turned', shape: servo, frame: [192, 0], files: SERVO_FILES },
+  { type: 'DMX Servo turned', shape: servo, frame: [192, 0], files: SERVO_FILES, cinematic: true },
   { type: 'Icicles', shape: () => iciclesShape(64, '3,4,5,4', [-300, 380, 0], [300, 380, 0], -2) },
   { type: 'Matrix', shape: () => matrixShape(24, 16, true, 24, [0, 200, 0]) },
   { type: 'MultiPoint', shape: () => multiPointShape(Array.from({ length: 25 }, (_, i) => [-300 + 25 * i, 200 + 150 * Math.sin(i / 2), 0])) },

@@ -34,6 +34,11 @@ export const SEGMENT_FLOATS = 4;
 // Room for every edge and every bracket.
 export const MAX_SEGMENTS = EDGES.length * 3;
 
+// Whether a model has a box to outline, frame or pick: lights, or a fixed box.
+export function modelHasBox(model: Pick<ModelInfo, 'nodeCount' | 'fixedBox'>): boolean {
+  return model.nodeCount > 0 || model.fixedBox === true;
+}
+
 export interface OutlineCounts {
   edges: number; // segments [0, edges) are box edges
   brackets: number; // segments [edges, edges + brackets) are corner brackets
@@ -108,11 +113,11 @@ function bracket(m: Mat4, c: number, d: number, width: number, height: number, o
 // The selected model's outline projected into a width x height drawing buffer
 // (canvas.width/height, the units of proj): box edges first, then corner
 // brackets, SEGMENT_FLOATS per segment in out (at least MAX_SEGMENTS long).
-// Nothing for no model, or for a model with no lights (it has no box). Writes
+// Nothing for no model, or for a model with no box (modelHasBox). Writes
 // the counts into counts and returns it; allocates nothing, so the player can
 // run it every frame of a flight.
 export function outlineSegments(
-  model: Pick<ModelInfo, 'nodeCount' | 'bboxMin' | 'bboxMax'> | undefined,
+  model: Pick<ModelInfo, 'nodeCount' | 'bboxMin' | 'bboxMax' | 'fixedBox'> | undefined,
   view: Mat4,
   proj: Mat4,
   width: number,
@@ -122,7 +127,7 @@ export function outlineSegments(
 ): OutlineCounts {
   counts.edges = 0;
   counts.brackets = 0;
-  if (!model || model.nodeCount === 0 || width <= 0 || height <= 0) return counts;
+  if (!model || !modelHasBox(model) || width <= 0 || height <= 0) return counts;
   // The corners change only with the model (padBox allocates): a flight
   // re-projects the same ones every frame.
   if (model !== cornersOf) {

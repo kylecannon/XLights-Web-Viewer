@@ -10,6 +10,12 @@ import { DMX_LINES, DMX_TEXTURE, DMX_TRIANGLES, DmxGeometry } from '../src/core/
 import { makeNodeDecoder } from '../src/core/color.ts';
 import { buildShow, LIGHT_SHAPE, loadShowLayout } from '../src/core/show.ts';
 import { modelXml, rgbeffectsXml, dmxFloodShape, dmxGeneralShape, dmxServoShape } from '../src/core/show-writer.ts';
+import type { LayoutCamera } from '../src/core/layout.ts';
+import { mat4Multiply, mat4MulVec4 } from '../src/core/math.ts';
+import { cameraMatrices } from '../src/web/camera.ts';
+import { Picker } from '../src/web/pick.ts';
+import { modelInfo, modelsBox } from '../src/web/player.ts';
+import { MAX_SEGMENTS, modelHasBox, outlineSegments, SEGMENT_FLOATS } from '../src/web/outline.ts';
 
 const rgb = (red: number[]): Uint8Array => Uint8Array.from(red.flatMap((v) => [v, v, v]));
 
@@ -118,6 +124,89 @@ test('a show draws its DMX models from raw frame bytes, never as lights', () => 
   const colours = new Set<string>();
   for (let v = first; v < first + count; v++) colours.add(g.col.subarray(v * 4, v * 4 + 4).join(','));
   assert.deepEqual([...colours].sort(), ['10,20,30,0', '10,20,30,255']);
+});
+
+test('a DMX model whose file names a multi-channel string type ends 3 channels past its last node', () => {
+  // NodeClassRGBW nodes are 4 channels long but step 1 apart (InitModel places
+  // them by Single Color White), so GetLastChannel is start + N + 2 and a model
+  // chained with '>A:1' starts at start + N + 3. Single Color White nodes are
+  // 1 channel long: the control pair chains at start + N.
+  const model = (name: string, stringType: string, start: string, channels: number): string =>
+    `    <model name="${name}" DisplayAs="DmxFloodlight" StringType="${stringType}" StartChannel="${start}" DmxChannelCount="${channels}" LayoutGroup="Default"/>`;
+  const xml = rgbeffectsXml({
+    models: [
+      model('A', 'RGB Nodes', '1', 4),
+      model('B', 'Single Color White', '>A:1', 3),
+      model('C', 'Single Color White', '101', 4),
+      model('D', 'Single Color White', '>C:1', 3),
+      model('E', 'RGBW Nodes', '201', 1),
+      model('F', 'Single Color White', '>E:1', 2),
+    ],
+  });
+  const layout = loadShowLayout(xml, undefined);
+  assert.deepEqual(layout.skipped, []);
+  const start = Object.fromEntries(layout.models.map((m) => [m.name, m.startChannel]));
+  assert.deepEqual(start, { A: 0, B: 7, C: 100, D: 104, E: 200, F: 204 });
+  const a = layout.models.find((m) => m.name === 'A');
+  assert.equal(a?.built.channelCount, 7);
+  assert.equal(a?.channelsPerNode, 4, 'Model::GetChanCountPerNode is the first node\'s GetChanCount');
+  // The channels a model covers, and so how many of them a sequence stores.
+  const show = buildShow(layout, { storedOffset: (abs) => (abs < 5 ? abs : -1) });
+  const channels = Object.fromEntries(show.models.map((m) => [m.name, [m.channels, m.unstoredChannels]]));
+  assert.deepEqual(channels.A, [7, 2]);
+  assert.deepEqual(channels.C, [4, 4]);
+});
+
+// Looks straight down -z at the origin from 1000 units away.
+const FRONT: LayoutCamera = {
+  name: 'test', is3d: true, posX: 0, posY: 0, posZ: 0, angleX: 0, angleY: 0, angleZ: 0,
+  distance: -1000, zoom: 1, panX: 0, panY: 0, panZ: 0, zoomCorrX: 0, zoomCorrY: 0,
+};
+
+test('a DMX model is picked, outlined and framed by its -0.5..0.5 box, with one channel or none', () => {
+  // DmxModel::InitModel puts a 1-channel model's only node at the box corner
+  // and a 0-channel model has none; DisplayModelOnWindow selects with the
+  // fixed box whatever the nodes.
+  const layout = layoutOf([dmxFloodShape('DmxFloodlight', 1, [200, 0, 0], [300, 300, 1]), dmxFloodShape('DmxFloodlight', 0, [-300, 0, 0], [200, 200, 1])]);
+  assert.deepEqual(layout.skipped, []);
+  const show = buildShow(layout, { storedOffset: (abs) => abs });
+  const [one, none] = show.models;
+  assert.deepEqual([one.lightCount, none.lightCount], [1, 0]);
+  assert.deepEqual([...show.pixels.positions.subarray(0, 3)], [50, -150, 0], 'the one node sits at the corner');
+  assert.deepEqual(one.box, { min: [50, -150, -0.5], max: [350, 150, 0.5] });
+  assert.deepEqual(none.box, { min: [-400, -100, -0.5], max: [-200, 100, 0.5] });
+
+  const W = 800;
+  const H = 600;
+  const vp = { width: W, height: H, pixelRatio: 1 };
+  const { view, proj } = cameraMatrices(FRONT, W, H);
+  const screen = (p: [number, number, number]): [number, number] => {
+    const c = mat4MulVec4(mat4Multiply(proj, view), [p[0], p[1], p[2], 1]);
+    return [((c[0] / c[3] + 1) * W) / 2, ((1 - c[1] / c[3]) * H) / 2];
+  };
+  const picker = new Picker({ ...show.pixels, modelBox: show.models.map((m) => m.box) });
+  const [x1, y1] = screen([200, 0, 0]);
+  const [x0, y0] = screen([-300, 0, 0]);
+  assert.equal(picker.pick(x1, y1, view, proj, vp), 0, 'the centre of the drawn disc');
+  assert.equal(picker.lastVia, 'box');
+  assert.equal(picker.pick(x0, y0, view, proj, vp), 1, 'a model with no channels');
+  // Without the fixed boxes neither click finds its model.
+  const lightsOnly = new Picker(show.pixels);
+  assert.equal(lightsOnly.pick(x1, y1, view, proj, vp), -1);
+  assert.equal(lightsOnly.pick(x0, y0, view, proj, vp), -1);
+
+  const [info1, info0] = modelInfo(show);
+  assert.deepEqual([info1.bboxMin, info1.bboxMax, info1.fixedBox], [[50, -150, -0.5], [350, 150, 0.5], true]);
+  assert.deepEqual([info0.bboxMin, info0.bboxMax, info0.fixedBox], [[-400, -100, -0.5], [-200, 100, 0.5], true]);
+  assert.equal(modelHasBox(info0), true);
+  assert.equal(outlineSegments(info0, view, proj, W, H, new Float64Array(MAX_SEGMENTS * SEGMENT_FLOATS)).edges, 12);
+  assert.deepEqual(modelsBox([info1, info0]), { min: [-400, -150, -0.5], max: [350, 150, 0.5] });
+});
+
+test('in a 2D layout a DMX model\'s box is flat, as its lights are', () => {
+  const layout = layoutOf([dmxFloodShape('DmxFloodlight', 0, [0, 0, 0], [100, 100, 40])], false);
+  const show = buildShow(layout, { storedOffset: (abs) => abs });
+  assert.deepEqual(show.models[0].box, { min: [-50, -50, 0], max: [50, 50, 0] });
 });
 
 test('a servo whose pictures are not loaded draws the red cross in their place', () => {

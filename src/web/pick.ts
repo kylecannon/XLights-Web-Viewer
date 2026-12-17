@@ -10,7 +10,8 @@
 //    the one drawn on top. Failing that, the light whose centre is nearest the
 //    point within max(12 CSS px, its drawn radius) wins; distances within half
 //    a pixel count as a tie, and the nearer light breaks it.
-// 2. Boxes. A ray through the point against each model's world bounding box,
+// 2. Boxes. A ray through the point against each model's world bounding box
+//    (its lights, with the fixed box of a DMX model, PickLights.modelBox),
 //    padded so thin props are easy to hit; the nearest entry wins, as xLights'
 //    3D selection does (LayoutPanel::FindNearestModel3D).
 //
@@ -45,6 +46,10 @@ export interface PickLights {
   sizePx: Float32Array; // per light, xLights PixelSize
   style: Uint8Array; // per light: 0 square, 1 smooth, 2 solid circle, 3 blended circle
   modelStart?: Uint32Array; // index of the first light of each model, ascending
+  // Per model, a fixed world box the box pass adds to its lights' bounds
+  // (src/core/show.ts ShowModel.box, a DMX model's), or undefined. A model
+  // with one is found by the box pass even with no lights.
+  modelBox?: readonly ({ min: ArrayLike<number>; max: ArrayLike<number> } | undefined)[];
 }
 
 export interface PickViewport {
@@ -186,7 +191,7 @@ export class Picker {
   // Per light, the index of its model (into modelStart / Show.models).
   readonly modelOfLight: Uint32Array;
   // Per model, the padded world box for the ray pass (xyz min, xyz max);
-  // models with no lights have min > max.
+  // models with no lights and no fixed box (PickLights.modelBox) have min > max.
   readonly boxMin: Float64Array;
   readonly boxMax: Float64Array;
 
@@ -303,11 +308,16 @@ export class Picker {
       const begin = modelBegin(m);
       const end = modelEnd(m);
       this.modelOfLight.fill(m, begin, end);
-      if (end <= begin) continue;
-      bounds(p, begin, end, b6);
+      const fixed = lights.modelBox?.[m];
+      if (end <= begin && fixed === undefined) continue;
+      if (end > begin) bounds(p, begin, end, b6);
       for (let k = 0; k < 3; k++) {
-        lo[k] = b6[k];
-        hi[k] = b6[3 + k];
+        lo[k] = end > begin ? b6[k] : Infinity;
+        hi[k] = end > begin ? b6[3 + k] : -Infinity;
+        if (fixed !== undefined) {
+          lo[k] = Math.min(lo[k], fixed.min[k]);
+          hi[k] = Math.max(hi[k], fixed.max[k]);
+        }
       }
       padBox(lo, hi, lo, hi);
       for (let k = 0; k < 3; k++) {
@@ -553,7 +563,7 @@ export class Picker {
     let bestVol = Infinity;
     for (let m = 0; m < this.modelCount; m++) {
       const at = m * 3;
-      if (!(this.boxMin[at] <= this.boxMax[at])) continue; // a model with no lights
+      if (!(this.boxMin[at] <= this.boxMax[at])) continue; // a model with no lights and no fixed box
       const t = rayBoxDistance(r[0], r[1], r[2], r[3], r[4], r[5], this.boxMin, this.boxMax, at);
       if (t < 0 || (front && !(t > 0))) continue;
       const vol = (this.boxMax[at] - this.boxMin[at]) * (this.boxMax[at + 1] - this.boxMin[at + 1]) * (this.boxMax[at + 2] - this.boxMin[at + 2]);

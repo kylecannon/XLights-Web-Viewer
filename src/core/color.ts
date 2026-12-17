@@ -474,17 +474,28 @@ function chooseNodeClass(spec: NodeColourSpec, ncc: number, colours: Rgb[]): Nod
 // type. So a file with a single-node type (or none: DeserializeDmxModel then
 // sets Single Color White) gets white nodes, and any other type gets RGBW
 // nodes in the file type's colour order with the white byte first, each node
-// reading the 4 bytes from its own channel.
-// port of src-core/models/DMX/DmxModel.cpp:80 InitModel (SetNodeCount at :84)
+// reading the 4 bytes from its own channel (dmxNodeChannelCount).
+// port of src-core/models/DMX/DmxModel.cpp:80 InitModel (SetNodeCount at :85)
 // and src-core/models/Model.cpp:1148 Setup, src-core/models/Model.cpp:2355 SetNodeCount
 function chooseDmxNodeClass(spec: NodeColourSpec, ncc: number): NodeClass {
   const st = spec.stringType;
-  if (hasSingleNode(st)) return { kind: 'white' };
+  if (dmxNodeChannelCount(st) === 1) return { kind: 'white' };
   const rgbOrder = ncc === 4 && chr(st, 0) === 'W' ? st.substr(1, 4) : st.substr(0, 3);
   let handling = RGBW_HANDLING.indexOf(spec.rgbwHandling);
   if (handling < 0) handling = RGB_HANDLING_NORMAL;
   if (ncc <= 3) handling = RGB_HANDLING_RGB;
   return rgbwClass(rgbOrder, false, handling);
+}
+
+// The channel count (GetChanCount) of each node of a DMX model whose file says
+// fileStringType: 1 for the white nodes of a single-node type (or none), 4 for
+// the RGBW nodes of any other (NodeClassRGBW sets chanCnt NODE_RGBW_CHAN_CNT).
+// The nodes still step one channel apart, as InitModel places them by Single
+// Color White, so an RGBW model's last channel is 3 past its last node's and
+// a model chained after it with '>Model:1' starts there.
+// port of src-core/models/Node.h:592 NodeClassRGBW, src-core/models/Model.cpp:1633 GetLastChannel
+export function dmxNodeChannelCount(fileStringType: string): number {
+  return hasSingleNode(fileStringType) ? 1 : 4;
 }
 
 function readSpanOf(nc: NodeClass): number {
@@ -522,7 +533,8 @@ function readSpanOf(nc: NodeClass): number {
 // letter (offset 255) on an RGBW node in "R=G=B -> W" mode.
 //
 // dmx: the nodes of a DMX model whose file says spec.stringType
-// (chooseDmxNodeClass). Each is one channel of the model's layout.
+// (chooseDmxNodeClass). They step one channel apart in the model's layout
+// (channelsPerNode 1), each reading readSpan bytes from its own channel.
 export function makeNodeDecoder(spec: NodeColourSpec, dmx = false): NodeDecoder {
   const colours = spec.superStringColours.map(parseXlColor);
   const fileNcc = nodeChannelCount(spec.stringType, colours.length);

@@ -67,7 +67,7 @@ import type { ControlSettings } from './controls.ts';
 import { cleanVolume, DEFAULT_VOLUME, sameVolume, volumeGain } from './volume.ts';
 import type { VolumeSettings } from './volume.ts';
 import { outputSummary } from '../core/controller-output.ts';
-import { aimGuide, drawAimGuide, drawOutline, MAX_SEGMENTS, outlineSegments, SEGMENT_FLOATS } from './outline.ts';
+import { aimGuide, drawAimGuide, drawOutline, MAX_SEGMENTS, modelHasBox, outlineSegments, SEGMENT_FLOATS } from './outline.ts';
 import type { OutlineCounts } from './outline.ts';
 import { aimListWith, aimPointOf, floodLamps, lampsOf } from './floods.ts';
 import { Latch, ScreenMeter, screenBehind } from './frame-rate.ts';
@@ -146,12 +146,13 @@ export function showPathCandidates(p: string): string[] {
   return out;
 }
 
-// The world box of every model with lights, or null when none has any.
+// The world box of every model with a box (lights or a fixed box), or null
+// when none has one.
 export function modelsBox(models: ModelInfo[]): { min: Vec3; max: Vec3 } | null {
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (const m of models) {
-    if (m.nodeCount === 0) continue;
+    if (!modelHasBox(m)) continue;
     for (let k = 0; k < 3; k++) {
       min[k] = Math.min(min[k], m.bboxMin[k]);
       max[k] = Math.max(max[k], m.bboxMax[k]);
@@ -747,7 +748,7 @@ export class Player {
     this.rendererImpl.setFlat(!s.layout.is3d);
     const ground = this.rendererImpl.groundPlane();
     const surfaces = new SurfaceHits(meshes, ground ? { y: ground.y, cx: ground.cx, cz: ground.cz, reach: ground.radius * GROUND_FOG_END } : null);
-    this.picker = new Picker(s.pixels, surfaces);
+    this.picker = new Picker({ ...s.pixels, modelBox: s.models.map((m) => m.box) }, surfaces);
     this.autoAims = new Map();
     this.endAim();
     this.applyPropSettings();
@@ -1272,11 +1273,11 @@ export class Player {
     this.flight.glideTo(spot, this.glideMin, surfaces ? (from, to, eye): boolean => surfaces.clear(from, to, eye) : undefined);
   }
 
-  // Flies the camera to frame a model. A model with no lights has no box and
-  // is skipped. A 2D layout keeps looking straight on.
+  // Flies the camera to frame a model. A model with no box (no lights and no
+  // fixed box) is skipped. A 2D layout keeps looking straight on.
   flyTo(modelName: string): void {
     const m = this.modelInfos.find((x) => x.name === modelName);
-    if (!m || m.nodeCount === 0) return;
+    if (!m || !modelHasBox(m)) return;
     this.flight.flyToBox(m.bboxMin, m.bboxMax, { width: this.canvas.width, height: this.canvas.height }, this.flatBox !== null);
   }
 
@@ -1541,8 +1542,9 @@ function idleRecording(unavailable: string | undefined): RecordingState {
   return { unavailable, active: false, paused: false, elapsed: 0, mimeType: '' };
 }
 
-// Per drawn model: name, type, node count and the world bounding box of its lights.
-function modelInfo(s: Show): ModelInfo[] {
+// Per drawn model: name, type, node count and the world bounding box of its
+// lights and its fixed box (ShowModel.box). Exported for test/player.test.ts.
+export function modelInfo(s: Pick<Show, 'pixels' | 'models'>): ModelInfo[] {
   const p = s.pixels.positions;
   return s.models.map((m) => {
     const min: [number, number, number] = [0, 0, 0];
@@ -1555,7 +1557,15 @@ function modelInfo(s: Show): ModelInfo[] {
         if (i === 0 || v > max[k]) max[k] = v;
       }
     }
-    return { name: m.name, xlId: m.xlId, displayAs: m.displayAs, nodeCount: m.nodeCount, bboxMin: min, bboxMax: max };
+    const info: ModelInfo = { name: m.name, xlId: m.xlId, displayAs: m.displayAs, nodeCount: m.nodeCount, bboxMin: min, bboxMax: max };
+    if (m.box !== undefined) {
+      for (let k = 0; k < 3; k++) {
+        min[k] = m.lightCount === 0 ? m.box.min[k] : Math.min(min[k], m.box.min[k]);
+        max[k] = m.lightCount === 0 ? m.box.max[k] : Math.max(max[k], m.box.max[k]);
+      }
+      info.fixedBox = true;
+    }
+    return info;
   });
 }
 

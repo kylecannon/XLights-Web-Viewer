@@ -138,8 +138,14 @@ export interface ModelInfo {
   xlId: string;
   displayAs: string;
   nodeCount: number;
-  bboxMin: [number, number, number]; // world space, over the model's lights
+  // World space, over the model's lights and its fixed box (fixedBox). A model
+  // with neither has no box (src/web/outline.ts modelHasBox).
+  bboxMin: [number, number, number];
   bboxMax: [number, number, number];
+  // The box includes a fixed box the house preview selects the model by
+  // (src/core/show.ts ShowModel.box, a DMX model's), so the model has a box
+  // even with no lights.
+  fixedBox?: true;
 }
 
 // Implemented by the renderer once it has more than one look. The player calls

@@ -3,12 +3,16 @@
 // house preview draws in place of the nodes (src/core/dmx/draw.ts).
 //
 // Every DMX model is a box of render size 1 x 1 x 1 (SetRenderSize(1, 1, 1))
-// with DmxChannelCount nodes of one channel each: DmxModel::InitModel sets the
-// string type to Single Color White (the node class still follows the file's
-// string type, src/core/color.ts makeNodeDecoder), and puts node 0 at
-// (-0.5, -0.5), node 1 at (0.5, 0.5) and the rest at the centre, "to fake it
-// into giving a bigger selection area". The nodes are never drawn as lights:
-// DisplayModelOnWindow is overridden by each type.
+// with DmxChannelCount nodes one channel apart: DmxModel::InitModel sets the
+// string type to Single Color White and steps the nodes by its one channel.
+// The node class still follows the file's string type (src/core/color.ts
+// makeNodeDecoder): a node is 1 channel long for a single-node type and 4
+// (RGBW) for any other (dmxNodeChannelCount), which moves the model's last
+// channel. InitModel puts node 0 at (-0.5, -0.5), node 1 at (0.5, 0.5) and the
+// rest at the centre, "to fake it into giving a bigger selection area"; the
+// selection itself uses the fixed -0.5..0.5 box DisplayModelOnWindow returns
+// (BuiltModel.box). The nodes are never drawn as lights: DisplayModelOnWindow
+// is overridden by each type.
 //
 // The moving heads, Servo 3D and Skull are not built here.
 
@@ -16,8 +20,11 @@ import type { XmlElement } from '../xml.ts';
 import { attrStr, children } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import { UnsupportedModelError } from './types.ts';
-import type { LocalNode } from './boxed.ts';
-import { commonWarnings, finishBoxedModelAt, newCoord, pugiInt, pugiStr, readBoxedLocation } from './boxed.ts';
+import type { BoxedLocation, LocalNode } from './boxed.ts';
+import { boxedMatrix, commonWarnings, finishBoxedModelAt, newCoord, pugiInt, pugiStr, readBoxedLocation } from './boxed.ts';
+import type { Vec3 } from '../math.ts';
+import { transformPoint } from '../math.ts';
+import { dmxNodeChannelCount } from '../color.ts';
 import { DmxColorAbilityRGB, readBeamLength, readDmxChannelCount, readPresetChannels, readShutter } from '../dmx/abilities.ts';
 import type { DmxSpec } from '../dmx/model.ts';
 import { Servo, initDmxImage, newDmxImage, readDmxImage } from '../dmx/servo.ts';
@@ -47,9 +54,27 @@ function checkDmxStartChannel(el: XmlElement): void {
   }
 }
 
+// The -0.5..0.5 cube through the model's matrix, as a world-axis-aligned box.
+// port of src-core/models/DMX/DmxFloodlight.cpp:71 (the boundingBox every
+// DMX type's DisplayModelOnWindow returns; DmxGeneral.cpp:152, DmxServo.cpp:166)
+function dmxBox(loc: BoxedLocation, is3d: boolean): { min: Vec3; max: Vec3 } {
+  const m = boxedMatrix(loc, is3d, 0);
+  const min: Vec3 = [Infinity, Infinity, Infinity];
+  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < 8; i++) {
+    const p = transformPoint(m, [i & 1 ? 0.5 : -0.5, i & 2 ? 0.5 : -0.5, i & 4 ? 0.5 : -0.5]);
+    for (let k = 0; k < 3; k++) {
+      min[k] = Math.min(min[k], p[k]);
+      max[k] = Math.max(max[k], p[k]);
+    }
+  }
+  return { min, max };
+}
+
 // port of src-core/models/DMX/DmxModel.cpp:80 DmxModel::InitModel
 // with the location of src-core/models/BoxedScreenLocation.cpp:148 GetModelViewMatrix.
 function dmxModel(ctx: BuildContext, channels: number, spec: DmxSpec, warnings: string[]): BuiltModel {
+  const chanCnt = dmxNodeChannelCount(spec.stringType);
   const nodes: LocalNode[] = [];
   for (let x = 0; x < channels; x++) {
     const c = newCoord();
@@ -60,11 +85,12 @@ function dmxModel(ctx: BuildContext, channels: number, spec: DmxSpec, warnings: 
       c.x = 0.5;
       c.y = 0.5;
     }
-    nodes.push({ actChan: x, chanCnt: 1, coords: [c] });
+    nodes.push({ actChan: x, chanCnt, coords: [c] });
   }
   const built = finishBoxedModelAt(spec.loc, ctx, nodes, 0, warnings);
-  built.forcedString = { stringType: DMX_STRING_TYPE, nodeColours: [] };
+  built.forcedString = { stringType: DMX_STRING_TYPE, nodeColours: [], channelsPerNode: chanCnt };
   built.dmx = spec;
+  built.box = dmxBox(spec.loc, ctx.is3d);
   return built;
 }
 
