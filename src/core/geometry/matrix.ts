@@ -68,7 +68,7 @@ export function matrixStringStartChannels(el: XmlElement, p: MatrixParams): numb
 // For the string types a Matrix/Tree builds: a SingleNode type makes one node
 // per string holding nodesPerString lights; every other type makes one node
 // per light.
-function setNodeCount(numStrings: number, nodesPerString: number, cm: CommonModel): LocalNode[] {
+export function setNodeCount(numStrings: number, nodesPerString: number, cm: CommonModel): LocalNode[] {
   const nodes: LocalNode[] = [];
   if (cm.singleNode) {
     for (let n = 0; n < numStrings; ++n) {
@@ -84,7 +84,7 @@ function setNodeCount(numStrings: number, nodesPerString: number, cm: CommonMode
 }
 
 // port of src-core/models/Model.cpp:3082 Model::CopyBufCoord2ScreenCoord
-function copyBufCoord2ScreenCoord(layout: MatrixLayout): void {
+export function copyBufCoord2ScreenCoord(layout: MatrixLayout): void {
   const xoffset = Math.trunc(layout.bufferWi / 2);
   const yoffset = Math.trunc(layout.bufferHt / 2);
   for (const n of layout.nodes) {
@@ -106,8 +106,12 @@ function strandGeometry(p: MatrixParams): { strandsPerString: number; NumStrands
 }
 
 // port of src-core/models/MatrixModel.cpp:146 MatrixModel::InitVMatrix
-// The low definition branch is not ported: it runs only while xLights renders
-// a sequence whose settings ask for low definition, never in the house preview.
+// The low definition branch is not ported. It runs when LowDefinition is below
+// 100 and xLights' Low Definition Render preference is on
+// (xLightsLowDefinitionRender, xLightsMain.cpp:1682; Model::ApplyLowDefinition,
+// Model.cpp:378), which the viewer cannot read. A Matrix's lights do not move
+// with it: it takes the screen positions before it shrinks the buffer
+// (MatrixModel.cpp:285-292). A Sphere's do (see sphere.ts).
 export function initVMatrix(p: MatrixParams, stringStartChan: number[], firstExportStrand: number = 0): MatrixLayout {
   const { strandsPerString, NumStrands, PixelsPerStrand, PixelsPerString } = strandGeometry(p);
   const isBotToTop = p.cm.isBotToTop;
@@ -202,7 +206,8 @@ export function initVMatrix(p: MatrixParams, stringStartChan: number[], firstExp
 }
 
 // port of src-core/models/MatrixModel.cpp:303 MatrixModel::InitHMatrix
-// The low definition branch is not ported (see initVMatrix).
+// The low definition branch is not ported (see initVMatrix; here
+// MatrixModel.cpp:432-433 take the screen positions first).
 export function initHMatrix(p: MatrixParams, stringStartChan: number[]): MatrixLayout {
   const { strandsPerString, NumStrands, PixelsPerStrand, PixelsPerString } = strandGeometry(p);
   const isBotToTop = p.cm.isBotToTop;
@@ -295,11 +300,7 @@ export const buildMatrix: ModelBuilder = (el: XmlElement, ctx: BuildContext): Bu
     vMatrix = true;
   }
   const p: MatrixParams = { ...readMatrixAttrs(el, cm), vMatrix };
-  if (cm.lowDefFactor !== 100 && !cm.singleNode) {
-    warnings.push(
-      `LowDefinition="${cm.lowDefFactor}" is ignored: the house preview uses the full definition layout unless the open sequence renders in low definition`,
-    );
-  }
+  // LowDefinition moves no Matrix light (see initVMatrix), so it is not read here.
   const ssc = matrixStringStartChannels(el, p);
   const layout = vMatrix ? initVMatrix(p, ssc) : initHMatrix(p, ssc);
   return finishBoxedModel(el, ctx, layout.nodes, 0, warnings);

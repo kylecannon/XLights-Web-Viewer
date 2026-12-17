@@ -12,21 +12,30 @@
 
 import type { ModelBuilder } from './types.ts';
 import { buildArches } from './arches.ts';
+import { buildChannelBlock } from './channelblock.ts';
+import { buildCircle } from './circle.ts';
 import { buildCustom } from './custom.ts';
+import { buildIcicles } from './icicles.ts';
 import { buildMatrix } from './matrix.ts';
 import { buildPolyLine } from './polyline.ts';
 import { buildSingleLine } from './singleline.ts';
+import { buildSphere } from './sphere.ts';
 import { buildTree } from './tree.ts';
 import { buildWindowFrame } from './windowframe.ts';
+import { buildWreath } from './wreath.ts';
 
 export const BUILDERS: Record<string, ModelBuilder> = Object.freeze({
   Arches: buildArches,
+  'Channel Block': buildChannelBlock,
+  Circle: buildCircle,
   Custom: buildCustom,
+  Icicles: buildIcicles,
   Matrix: buildMatrix,
   'Horiz Matrix': buildMatrix,
   'Vert Matrix': buildMatrix,
   'Poly Line': buildPolyLine,
   'Single Line': buildSingleLine,
+  Sphere: buildSphere,
   Tree: buildTree,
   'Tree 360': buildTree,
   'Tree 270': buildTree,
@@ -35,4 +44,5 @@ export const BUILDERS: Record<string, ModelBuilder> = Object.freeze({
   'Tree Flat': buildTree,
   'Tree Ribbon': buildTree,
   'Window Frame': buildWindowFrame,
+  Wreath: buildWreath,
 }) as Record<string, ModelBuilder>;

@@ -64,7 +64,9 @@ export function hasSingleNode(strType: string): boolean {
 // reads them, then the SingleNode/SingleChannel flags Model::Setup derives.
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:354 DeserializeCommonModelAttributes (StartSide, Dir, StringType, Advanced)
 // port of src-core/models/Model.cpp:1148 Model::Setup (SingleNode, SingleChannel)
-export function readModelCommon(el: XmlElement, ctx: BuildContext): ModelCommon {
+// A builder that screens individual start channels itself passes
+// allowIndivChans (Icicles, which reads only String1).
+export function readModelCommon(el: XmlElement, ctx: BuildContext, allowIndivChans = false): ModelCommon {
   const startSide = attrStr(el, 'StartSide');
   const isBtoT = startSide === undefined ? true : startSide === 'B';
   const isLtoR = (attrStr(el, 'Dir') ?? 'L') !== 'R';
@@ -73,7 +75,7 @@ export function readModelCommon(el: XmlElement, ctx: BuildContext): ModelCommon 
   // Individual start channels are absolute channel strings ("!Controller:N",
   // ">Model:N", ...). Resolving them needs the whole show, which a builder does
   // not see, so they are refused rather than silently ignored.
-  if (xmlAsInt(el, 'Advanced', 0) !== 0) {
+  if (!allowIndivChans && xmlAsInt(el, 'Advanced', 0) !== 0) {
     throw new UnsupportedModelError(`Advanced="${attrStr(el, 'Advanced')}" (individual start channels) is not supported`);
   }
 

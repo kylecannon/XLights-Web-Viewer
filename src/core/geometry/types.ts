@@ -7,17 +7,33 @@ import type { Vec3 } from '../math.ts';
 // channel, 0-based (xLights ActChan minus the model start).
 // coords: world-space position of each light of the node (xLights Coords after
 // the screen-location transform, 3D).
+// absolute: offset is the node's 0-based absolute channel rather than an offset
+// from the model's first channel. A node xLights' InitModel never assigns keeps
+// ActChan 0 whatever the model's start (Circle nodes no layer reaches). Such a
+// node counts for Model::GetFirstChannel but not for the builder's channelCount.
 export interface BuiltNode {
   offset: number;
   coords: Vec3[];
+  absolute?: true;
+}
+
+// The node's 0-based absolute channel in a model whose first channel is
+// startChannel (0-based).
+export function nodeChannel(startChannel: number, node: BuiltNode): number {
+  return node.absolute === true ? node.offset : startChannel + node.offset;
 }
 
 // nodes: in xLights node index order.
-// channelCount: channels the model occupies (used for '>Model' chaining).
+// channelCount: channels the model occupies from its first channel, absolute
+// nodes left out (used for '>Model' chaining).
 export interface BuiltModel {
   nodes: BuiltNode[];
   channelCount: number;
   warnings: string[];
+  // Set by a model whose InitModel replaces the StringType the file gives
+  // (Channel Block): the string type its nodes have, and the custom colour
+  // of each node in node order, in a form src/core/color.ts parseXlColor reads.
+  forcedString?: { stringType: string; nodeColours: string[] };
 }
 
 export interface BuildContext {

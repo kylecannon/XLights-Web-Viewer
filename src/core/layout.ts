@@ -28,7 +28,7 @@
 import type { XmlElement } from './xml.ts';
 import { child, children } from './xml.ts';
 import type { BuiltModel, ModelBuilder, BuildContext } from './geometry/types.ts';
-import { UnsupportedModelError } from './geometry/types.ts';
+import { UnsupportedModelError, nodeChannel } from './geometry/types.ts';
 import { nodeChannelCount } from './strings.ts';
 import { resolveWiredOutputs } from './controller-output.ts';
 import type { ControllerDefaults, ControllerOutput, ModelConnection, WiredModel } from './controller-output.ts';
@@ -44,6 +44,9 @@ export interface LayoutModel {
   stringType: string;
   rgbwHandling: string;
   customColor: string;
+  // Per node, the custom colour each node draws in, in place of customColor;
+  // only for a model whose builder forces its string type (Channel Block).
+  nodeColours?: string[];
   superStringColours: string[];
   startChannel: number; // 0-based absolute
   channelsPerNode: number;
@@ -615,8 +618,8 @@ function firstChannel0(m: ModelRec): number {
   const nodes = m.built?.nodes ?? [];
   if (nodes.length === 0) return -1;
   let min = Infinity;
-  for (const n of nodes) min = Math.min(min, n.offset);
-  return m.start1 - 1 + min;
+  for (const n of nodes) min = Math.min(min, nodeChannel(m.start1 - 1, n));
+  return min;
 }
 
 // port of src-core/models/Model.cpp:1633 Model::GetLastChannel, from the
@@ -1206,12 +1209,24 @@ export function loadLayout(
       continue;
     }
     const info = extra.get(m) as ModelProps;
+    // A model that forces its string type (Channel Block) draws with that
+    // type and its own colour per node, not what the file's StringType says.
+    const forced = m.built.forcedString;
+    const strings =
+      forced === undefined
+        ? {}
+        : {
+            stringType: forced.stringType,
+            channelsPerNode: nodeChannelCount(forced.stringType, 0),
+            nodeColours: forced.nodeColours,
+          };
     layoutModels.push({
       name: m.name,
       xlId: pugiStr(m.el, 'xlId', '').trim(),
       displayAs: m.displayAs,
       layoutGroup: m.layoutGroup,
       ...info,
+      ...strings,
       output: outputs.get(m) as ControllerOutput,
       startChannel: m.start1 - 1,
       built: m.built,
