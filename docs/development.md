@@ -117,6 +117,56 @@ one. Two kinds read it:
 Tests that save the settings file (`test/prop-settings.test.ts`,
 `test/show-route.test.ts`) write only to temporary folders.
 
+### Browser tests
+
+`pnpm e2e` runs the Playwright tests in `e2e/` (`playwright.config.ts`).
+`pnpm test` stays Node only. A run starts two servers itself and stops them
+when it ends, so ports 5370 and 5371 must be free:
+
+- `pnpm dev` on 5370, with `XLWV_SHOW` set to a made-up show that
+  `e2e/shows.ts` writes under `local/e2e/` first (`tools/fake-show.ts`, 2,000
+  nodes), and Send to lights pointed at ports on 127.0.0.1 where nothing
+  listens. The tests never press Lights.
+- `pnpm build`, then `pnpm preview` on 5371, with every production header.
+
+| project | runs | what it checks |
+| --- | --- | --- |
+| `chromium` | `e2e/dev.spec.ts` | the render gate reads `PASS exact 252/252`; the demo show plays, its clock moves, its sections show, the volume slider and `M` work and Status carries the song's credit; the server's show opens from Choose files and from its button, with every model listed and none skipped; `Space`, `L`, `M` and the arrows |
+| `chromium` | `e2e/gallery.spec.ts` | one screenshot per drawn model type, below |
+| `chromium-preview` | `e2e/preview.spec.ts` | the open screen's buttons, the Source code and licence links, and the demo show under the production policy |
+| `firefox`, `webkit` | the `@smoke` tests of `e2e/dev.spec.ts` | the same, in that browser |
+
+Every test also fails on a console error, an uncaught exception or a
+Content-Security-Policy violation (`e2e/helpers.ts`).
+
+Nothing is downloaded. Playwright drives only the browser builds of its own
+release. Chromium is Playwright's own build when it is installed, else the
+installed Google Chrome. The `firefox` and `webkit` projects run only when
+Playwright's own builds of them are installed; otherwise the run prints one
+line saying they were left out. `pnpm exec playwright install firefox webkit`
+fetches them.
+
+Results, the HTML report (`local/e2e/report`) and the shows go under
+`local/e2e/`. The one output kept in git is the gallery's baselines.
+
+#### The model-type gallery
+
+`e2e/gallery.ts` lists one entry per model type the viewer draws: Arches,
+Custom, Matrix, Poly Line, Single Line, Tree and Window Frame. Each becomes a
+show holding that one model, with each node in its own colour in every frame
+and a saved camera. The test opens it through Choose files and switches to the
+xLights look with the interface hidden. It then compares the view with
+`e2e/__screenshots__/<platform>/chromium/gallery-<type>.png`. The tolerance is
+10 pixels. Between runs the baselines differed by 0 pixels, and one light
+moved by a grid cell differed by 42.
+
+To add a type, add its line to `GALLERY` in `e2e/gallery.ts`, then write its
+baseline with `pnpm e2e:update --grep "gallery <Type>"`. Look at the new PNG
+before committing it. A change that redraws an existing type on purpose
+updates that type's baseline the same way. Baselines exist for `darwin` only.
+On another platform, write that platform's with `pnpm e2e:update --grep
+gallery` and look at each before committing them.
+
 `local/` holds show data and screenshots and is gitignored, as are `.fseq`,
 `.xsq`, audio and mesh files, all but `src/web/demo/jingle-bells.mp3`, the
 demo show's song. Real show data never enters git. The song's MP3 was

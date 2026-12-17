@@ -1,0 +1,49 @@
+// The model-type gallery (e2e/gallery.spec.ts): one made-up show per drawn
+// model type, each holding one model of that type, drawn in the xLights look
+// from the saved camera GALLERY_CAMERA, with one screenshot baseline per type.
+//
+// Adding a type the viewer has learnt to draw is one line in GALLERY: its
+// name (the test's and the baseline's) and its shape from
+// src/core/show-writer.ts, fitted in the frame: about 600 units across and
+// 400 up, standing on y = 0 and centred on x = 0 and z = 0. Then
+// `pnpm e2e:update --grep "gallery <type>"` writes its baseline.
+//
+// Imported by e2e/shows.ts (which writes the folders) and by the spec (which
+// lists the tests), so it holds the shapes only.
+
+import {
+  archesShape,
+  customShape,
+  matrixShape,
+  polyLineShape,
+  singleLineShape,
+  starPath,
+  treeShape,
+  windowFrameShape,
+} from '../src/core/show-writer.ts';
+import type { Shape } from '../src/core/show-writer.ts';
+
+export interface GalleryEntry {
+  type: string; // the test's name and the baseline's file name
+  shape: () => Shape;
+}
+
+export const GALLERY: readonly GalleryEntry[] = [
+  { type: 'Arches', shape: () => archesShape(3, 25, [-300, 0, 0], [300, 0, 0], 2) },
+  { type: 'Custom', shape: () => customShape(24, starPath(5), 60, [0, 200, 0], 420) },
+  { type: 'Matrix', shape: () => matrixShape(24, 16, true, 24, [0, 200, 0]) },
+  { type: 'Poly Line', shape: () => polyLineShape(50, [[-300, 0, 0], [-150, 400, 0], [0, 100, 0], [150, 400, 0], [300, 0, 0]]) },
+  { type: 'Single Line', shape: () => singleLineShape(40, [-300, 40, 0], [300, 360, 0]) },
+  { type: 'Tree', shape: () => treeShape(16, 25, 420, [0, 0, 0]) },
+  { type: 'Window Frame', shape: () => windowFrameShape(20, 14, [0, 200, 0], 560, 380) },
+];
+
+// The saved camera every gallery show opens on: straight at the frame's
+// middle from the front, a little above.
+export const GALLERY_CAMERA = 'Gallery';
+export const GALLERY_CAMERA_XML = `<Camera name="${GALLERY_CAMERA}" posX="0" posY="0" posZ="0" angleX="8" angleY="0" angleZ="0" distance="-1000" zoom="1" panx="0" pany="-200" panz="0" is_3d="1"/>`;
+
+// The folder name for a type: lowercase, words joined by dashes.
+export function gallerySlug(type: string): string {
+  return type.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+}
