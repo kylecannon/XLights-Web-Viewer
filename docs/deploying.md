@@ -15,7 +15,8 @@ Production is public; the page links its source
    from its commit, and refuses the local-only switches `XLWV_PREVIEW_SHOW`
    and `XLWV_SOURCEMAP`. On Cloudflare (`CF_PAGES=1` or `WORKERS_CI=1`) it
    lists changes instead of refusing.
-2. every test, then `tsc -p .`, then `vite build`.
+2. the unit tests (`node --test test/`), then `tsc -p .`, then `vite build`.
+   The browser tests (`pnpm e2e`) are not part of it.
 
 `dist/` then holds:
 

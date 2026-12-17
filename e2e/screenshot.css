@@ -1,0 +1,6 @@
+/* Applied while the gallery takes its screenshots (e2e/gallery.spec.ts): the
+   view alone, without the interface over it or the selection outline. */
+#ui,
+#outline {
+  visibility: hidden !important;
+}
