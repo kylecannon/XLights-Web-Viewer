@@ -21,6 +21,8 @@ import {
   cubeShape,
   customShape,
   iciclesShape,
+  imageShape,
+  labelShape,
   matrixShape,
   multiPointShape,
   polyLineShape,
@@ -38,7 +40,52 @@ import type { Shape } from '../src/core/show-writer.ts';
 export interface GalleryEntry {
   type: string; // the test's name and the baseline's file name
   shape: () => Shape;
+  // A picture the show folder holds beside the layout (an Image model's),
+  // written as a PNG by e2e/shows.ts.
+  picture?: GalleryPicture;
+  // More models after the first, in layout order, each wired after the one
+  // before: for a type whose draw goes in among other models' lights.
+  more?: () => Shape[];
 }
+
+export interface GalleryPicture {
+  file: string;
+  width: number;
+  height: number;
+  rgba: () => Uint8Array;
+}
+
+// A made-up picture: a sky from deep blue to orange behind a pale disc, inside
+// a rounded frame whose corners are clear and whose rim is half see-through,
+// so the gallery shows the picture's colours and its alpha both.
+export const GALLERY_PICTURE: GalleryPicture = {
+  file: 'e2e-picture.png',
+  width: 96,
+  height: 64,
+  rgba: () => {
+    const w = 96;
+    const h = 64;
+    const out = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const t = y / (h - 1);
+        let r = Math.round(20 + 225 * t);
+        let g = Math.round(40 + 110 * t);
+        let b = Math.round(160 - 120 * t);
+        const dx = x - 62;
+        const dy = y - 24;
+        if (dx * dx + dy * dy <= 13 * 13) [r, g, b] = [250, 240, 200];
+        // Rounded corners of radius 12: clear outside, half alpha on the rim.
+        const cx = Math.max(12 - x, 0, x - (w - 13));
+        const cy = Math.max(12 - y, 0, y - (h - 13));
+        const d = Math.sqrt(cx * cx + cy * cy);
+        const a = d > 12 ? 0 : d > 9 || x < 3 || y < 3 || x > w - 4 || y > h - 4 ? 128 : 255;
+        out.set([r, g, b, a], (y * w + x) * 4);
+      }
+    }
+    return out;
+  },
+};
 
 export const GALLERY: readonly GalleryEntry[] = [
   { type: 'Arches', shape: () => archesShape(3, 25, [-300, 0, 0], [300, 0, 0], 2) },
@@ -52,6 +99,34 @@ export const GALLERY: readonly GalleryEntry[] = [
   { type: 'Cube', shape: () => cubeShape(10, 8, 6, [25, 200, 25], 50) },
   { type: 'Custom', shape: () => customShape(24, starPath(5), 60, [0, 200, 0], 420) },
   { type: 'Icicles', shape: () => iciclesShape(64, '3,4,5,4', [-300, 380, 0], [300, 380, 0], -2) },
+  { type: 'Image', shape: () => imageShape(GALLERY_PICTURE.file, [0, 200, 0], 540, 360), picture: GALLERY_PICTURE },
+  {
+    type: 'Image RGB',
+    shape: () => imageShape(GALLERY_PICTURE.file, [0, 200, 0], 540, 360, 'RGB Nodes'),
+    picture: GALLERY_PICTURE,
+  },
+  // xLights draws the picture in its solid program and the text in its
+  // transparent one, and draws the models far to near, whatever their order
+  // in the layout. In layout order: a line of smooth lights in front of the
+  // picture (solid program: drawn after it, so their soft edges blend over
+  // it), the picture, a line of blended circles just in front of it
+  // (transparent), the text, a line of blended circles behind the picture
+  // (drawn before the text), and a line of smooth lights behind the
+  // picture's half see-through left rim (solid: drawn before the picture,
+  // so they show through the rim at half strength).
+  {
+    type: 'Image Label Lights',
+    shape: () => singleLineShape(30, [-300, 60, 60], [300, 340, 60]),
+    picture: GALLERY_PICTURE,
+    more: () => [
+      imageShape(GALLERY_PICTURE.file, [0, 200, 0], 540, 360),
+      { ...singleLineShape(20, [-300, 260, 10], [300, 260, 10]), pixelStyle: 3 },
+      labelShape('Happy Holidays!', 40, '#FFFFFF', [0, 120, 20], 60, 60),
+      { ...singleLineShape(30, [-300, 340, -60], [300, 60, -60]), pixelStyle: 3 },
+      singleLineShape(24, [-262, -20, -30], [-262, 420, -30]),
+    ],
+  },
+  { type: 'Label', shape: () => labelShape('Happy Holidays!', 40, '#FFD040', [0, 200, 0], 76, 76) },
   { type: 'Matrix', shape: () => matrixShape(24, 16, true, 24, [0, 200, 0]) },
   { type: 'MultiPoint', shape: () => multiPointShape(Array.from({ length: 25 }, (_, i) => [-300 + 25 * i, 200 + 150 * Math.sin(i / 2), 0])) },
   { type: 'Poly Line', shape: () => polyLineShape(50, [[-300, 0, 0], [-150, 400, 0], [0, 100, 0], [150, 400, 0], [300, 0, 0]]) },
@@ -74,6 +149,37 @@ export const GALLERY_CAMERA_XML = galleryCameraXml(GALLERY_CAMERA, 0);
 export function galleryCameraXml(name: string, angleY: number): string {
   return `<Camera name="${name}" posX="0" posY="0" posZ="0" angleX="8" angleY="${angleY}" angleZ="0" distance="-1000" zoom="1" panx="0" pany="-200" panz="0" is_3d="1"/>`;
 }
+
+// The view-object show (e2e/shows.ts writeViewObjectShow; its test in
+// e2e/gallery.spec.ts): one Single Line among every view object type the
+// viewer draws, seen from above and in front. A mesh cube with one
+// translucent face, named to draw between the grids and the pictures; two Gridlines
+// (xLights' default ground grid, and an upright one with axis lines, a
+// colour and the front arrow), a faded and a solid Image, a Terrain with
+// heights, its picture and a coloured grid, and a Ruler. The pictures'
+// brightness is well under 100, so the shot shows it applied. The solid
+// picture stands just in front of the line: its opaque part hides the lights
+// behind it, and its transparent hole, discarded rather than drawn
+// clear, shows the lights there. The picture is a made-up PNG; the Image
+// names it by a path from another machine, as a show copied from Windows
+// does, and the viewer finds it by its file name.
+export const SCENE_SLUG = 'view-objects';
+export const SCENE_PICTURE = 'scene-picture.png';
+export const SCENE_PICTURE_SIZE: [number, number] = [32, 16];
+export const SCENE_MESH = 'scene-cube.obj';
+export const SCENE_MESH_MTL = 'scene-cube.mtl';
+export const SCENE_CAMERA = 'Scene';
+export const SCENE_CAMERA_XML = `<Camera name="${SCENE_CAMERA}" posX="0" posY="0" posZ="0" angleX="25" angleY="-20" angleZ="0" distance="-1500" zoom="1" panx="0" pany="-150" panz="0" is_3d="1"/>`;
+const PICTURE_PATH = `D:\\Shows\\Made Up Show\\Pictures\\${SCENE_PICTURE}`;
+export const SCENE_VIEW_OBJECTS: readonly string[] = [
+  '<view_object DisplayAs="Gridlines" LayoutGroup="Default" name="Gridlines" GridLineSpacing="50" GridWidth="2000.0" GridHeight="1000.0" WorldPosX="0.0000" WorldPosY="0.0000" WorldPosZ="0.0000" ScaleX="1.0000" ScaleY="1.0000" ScaleZ="1.0000" RotateX="90.0" RotateY="0" RotateZ="0" versionNumber="3" Active="1"/>',
+  '<view_object DisplayAs="Gridlines" LayoutGroup="Default" name="Grid Wall" GridLineSpacing="40" GridWidth="320" GridHeight="200" GridColor="#4080C0" GridAxis="1" PointToFront="1" WorldPosX="-380" WorldPosY="120" WorldPosZ="-250"/>',
+  `<view_object DisplayAs="Mesh" LayoutGroup="Default" name="House Cube" ObjFile="D:\\Shows\\Made Up Show\\Meshes\\${SCENE_MESH}" Brightness="100" MeshOnly="0" WorldPosX="-170" WorldPosY="0" WorldPosZ="60" ScaleX="90" ScaleY="90" ScaleZ="90" RotateY="30"/>`,
+  `<view_object DisplayAs="Image" LayoutGroup="Default" name="Picture Faded" Image="${PICTURE_PATH}" Transparency="35" Brightness="40" WorldPosX="330" WorldPosY="150" WorldPosZ="-200" ScaleX="9" ScaleY="9" ScaleZ="1" RotateY="-20"/>`,
+  `<view_object DisplayAs="Image" LayoutGroup="Default" name="Picture Solid" Image="${PICTURE_PATH}" Brightness="60" WorldPosX="0" WorldPosY="300" WorldPosZ="20" ScaleX="5" ScaleY="5" ScaleZ="1"/>`,
+  `<view_object DisplayAs="Terrain" LayoutGroup="Default" name="Terrain Hill" Image="${PICTURE_PATH}" Brightness="80" TerrianLineSpacing="50" TerrianWidth="400" TerrianDepth="300" gridColor="#FF8000" PointData="9.000000,7.000000,0.000000,20.000000,15.000000,30.000000,25.000000,0.000000,6.000000,20.000000,45.000000,60.000000,40.000000,0.000000,6.000000,10.000000,30.000000,35.000000,20.000000,0.000000,20.000000" WorldPosX="150" WorldPosY="1" WorldPosZ="220"/>`,
+  '<view_object DisplayAs="Ruler" LayoutGroup="Default" name="Ruler" Units="1" Length="20" WorldPosX="-350" WorldPosY="5" WorldPosZ="320" X2="300" Y2="0" Z2="-40"/>',
+];
 
 // The folder name for a type: lowercase, words joined by dashes.
 export function gallerySlug(type: string): string {

@@ -66,12 +66,39 @@ export interface BuiltModel {
   nodes: BuiltNode[];
   channelCount: number;
   warnings: string[];
+  // placement.centre is world space and never flattened: the house preview
+  // sorts its models on it every frame (src/core/draw-order.ts).
   placement: ModelPlacement;
   background?: ModelBackground;
   // Set by a model whose InitModel replaces the StringType the file gives
   // (Channel Block): the string type its nodes have, and the custom colour
   // of each node in node order, in a form src/core/color.ts parseXlColor reads.
   forcedString?: { stringType: string; nodeColours: string[] };
+  // Set by a model xLights draws as a picture rather than as lights (Image,
+  // Label). Its node keeps its channels, colour slot and the two corner
+  // coords xLights gives it, but src/core/show.ts places no light for it.
+  surface?: ModelSurface;
+}
+
+// What an Image or Label model draws, in model-local units: the square
+// -0.5..0.5 in x and y at z = 0, through matrix (model-local to world, the
+// matrix BoxedScreenLocation::ApplyModelViewMatrices applies).
+export type ModelSurface = ImageSurface | LabelSurface;
+
+export interface ImageSurface {
+  kind: 'image';
+  matrix: Mat4;
+  file: string; // the Image attribute as written
+  whiteAsAlpha: boolean;
+  offBrightness: number;
+}
+
+export interface LabelSurface {
+  kind: 'label';
+  matrix: Mat4;
+  text: string;
+  fontSize: number; // as set (LabelModel::SetLabelFontSize), before the 8..40 clamp
+  colour: [number, number, number, number]; // r, g, b, a bytes
 }
 
 export interface BuildContext {

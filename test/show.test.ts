@@ -41,8 +41,8 @@ test('registry covers the slice 1 model types and their xLights variants', () =>
   for (const k of ['Custom', 'Window Frame', 'Matrix', 'Horiz Matrix', 'Vert Matrix', 'Tree', 'Tree 360', 'Tree Flat', 'Tree Ribbon', 'Single Line', 'Arches', 'Poly Line']) {
     assert.equal(typeof BUILDERS[k], 'function', k);
   }
-  // Label is a view-only model type: xLights draws no lights for it.
-  assert.equal(Object.hasOwn(BUILDERS, 'Label'), false);
+  // Image and Label draw a picture and text, not lights: test/image-label.test.ts.
+  for (const k of ['Image', 'Label']) assert.equal(typeof BUILDERS[k], 'function', k);
 });
 
 test('show: light batch, stored-channel report and per-node colours in xLights order', async () => {

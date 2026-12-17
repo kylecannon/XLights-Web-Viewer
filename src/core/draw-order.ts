@@ -1,7 +1,9 @@
 // How the house preview orders and shapes what it draws, model by model:
-// which of its two programs a model goes to, the order models are drawn in,
-// and the triangles of a circle-style light. The renderer (src/web/renderer.ts)
-// draws from these; the oracle test checks them against xLights.
+// which of its two programs a model goes to, the order models are drawn in
+// (one order for everything a model draws: its lights, a Custom model's
+// background, an Image or Label, a DMX model's shapes), and the triangles of
+// a circle-style light. The renderer (src/web/renderer.ts) draws from these;
+// the oracle test checks them against xLights.
 //
 // Browser-safe: no node: imports.
 
@@ -49,13 +51,76 @@ export function modelSortKeys(centres: Float32Array, projView: Mat4 | Float64Arr
 // The order ModelPreview::Render draws models in: a std::map from key to the
 // models with that key, walked from the largest key down, each key's models
 // in the order the preview lists them: by rank, the model's place in that
-// list, or with no rank by index. Writes model indices into out, sorted in
-// place.
-export function modelDrawOrder(keys: Int32Array, out: Uint32Array, rank?: ArrayLike<number>): void {
+// list, or with no rank by index. Writes model indices into out. When out
+// already holds that order (the frame before's, while the camera is still or
+// moves without passing one model behind another) it is left alone and the
+// call returns false, allocating nothing; otherwise it is sorted again and
+// the call returns true.
+export function modelDrawOrder(keys: Int32Array, out: Uint32Array, rank?: ArrayLike<number>): boolean {
   const n = Math.min(keys.length, out.length);
-  for (let i = 0; i < n; i++) out[i] = i;
   const r = rank !== undefined && rank.length >= n ? rank : null;
-  out.subarray(0, n).sort((a, b) => keys[b] - keys[a] || (r === null ? 0 : r[a] - r[b]) || a - b);
+  const before = (a: number, b: number): number => keys[b] - keys[a] || (r === null ? 0 : r[a] - r[b]) || a - b;
+  // Strictly in order and every index below n: n distinct indices, so out
+  // is a permutation already sorted.
+  let sorted = true;
+  for (let i = 0; i < n && sorted; i++) {
+    if (out[i] >= n || (i > 0 && before(out[i - 1], out[i]) >= 0)) sorted = false;
+  }
+  if (sorted) return false;
+  for (let i = 0; i < n; i++) out[i] = i;
+  out.subarray(0, n).sort(before);
+  return true;
+}
+
+// What one of the preview's two programs draws for a model, in the order
+// the model adds it while ModelPreview::Render walks the models: a Custom
+// model's background picture (CustomModel::DisplayModelOnWindow adds it
+// before the lights), an Image's picture or a Label's text, the lights (the
+// point styles, then the circle styles) and a DMX model's shapes.
+// port of src-ui-wx/layout/ModelPreview.cpp:1302 ModelPreview::Render (the draw loop, at :1321)
+export const PART_BACKGROUND = 0; // index: the background
+export const PART_ITEM = 1; // index: the Image or Label item
+export const PART_POINTS = 2; // instances from..to of the point program
+export const PART_CIRCLES = 3; // instances from..to of the circle program
+export const PART_SHAPES = 4; // index: the DMX model
+
+// index: which background, item or DMX model; for lights, the caller's
+// own (the renderer's run of instances). from..to: lights only.
+export interface DrawPart {
+  kind: number;
+  index: number;
+  from: number;
+  to: number;
+}
+
+export function drawPart(kind: number, index: number, from = 0, to = 0): DrawPart {
+  return { kind, index, from, to };
+}
+
+// One program's draws for a model order: the parts of each model (slot) in
+// order, in its own order, with runs of points that follow on in the
+// instance buffer joined into one draw. parts[slot] are that slot's parts in
+// this program. Writes into out, whose entries are reused (it must hold at
+// least as many as there are parts), and returns how many it wrote.
+export function planProgram(order: ArrayLike<number>, count: number, parts: readonly (readonly DrawPart[] | undefined)[], out: DrawPart[]): number {
+  let k = 0;
+  for (let r = 0; r < count; r++) {
+    const mine = parts[order[r]];
+    if (mine === undefined) continue;
+    for (const p of mine) {
+      const last = k > 0 ? out[k - 1] : null;
+      if (p.kind === PART_POINTS && last !== null && last.kind === PART_POINTS && last.to === p.from) {
+        last.to = p.to;
+        continue;
+      }
+      const o = out[k++];
+      o.kind = p.kind;
+      o.index = p.index;
+      o.from = p.from;
+      o.to = p.to;
+    }
+  }
+  return k;
 }
 
 // The disc a circle-style light is drawn as lies in the model's local XY

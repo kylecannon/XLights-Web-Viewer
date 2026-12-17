@@ -9,10 +9,12 @@
 // light batch the renderer draws with buildShow, and compares, model by model
 // and node by node: whether the model is drawn, the start channel of each node,
 // and each light's position in the batch; and per model the centre the preview
-// sorts models by.
+// sorts models by. Then the view objects: the draw calls each one's Draw
+// queues in xLights (lines with their colours, textured triangles with their
+// uvs, brightness and alpha) against src/core/view-objects.ts sceneObjects.
 //
 // A position matches within 1e-4 of the model's size (its largest extent in
-// the oracle, at least 1).
+// the oracle, at least 1); a view object's vertex within 1e-4 of its size.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,6 +27,16 @@ import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import type { Show, ShowModel } from '../src/core/show.ts';
 import { nodeChannel } from '../src/core/geometry/types.ts';
 import { circleTriangles } from '../src/core/draw-order.ts';
+import { transformPoint } from '../src/core/math.ts';
+import type { Vec3 } from '../src/core/math.ts';
+import { surfaceItems } from '../src/web/image-label.ts';
+import { loadLabelFonts } from '../src/web/label-fonts.ts';
+import type { LoadedLabelFont } from '../src/web/label-fonts.ts';
+import { IMAGE_QUAD, MISSING_LINES } from '../src/web/render/surfaces.ts';
+import { imageBrightness, imageChannelValue } from '../src/core/image-model.ts';
+import type { SurfaceItem } from '../src/web/render/surfaces.ts';
+import { sceneObjects } from '../src/core/view-objects.ts';
+import type { ImageState, ViewDraw } from '../src/core/view-objects.ts';
 
 const DIR = join(import.meta.dirname, 'fixtures', 'xlights-oracle');
 const PIN_FILE = join(import.meta.dirname, '..', 'tools', 'xlights-oracle', 'XLIGHTS_COMMIT');
@@ -40,9 +52,9 @@ interface OracleModel {
   type: string;
   active: boolean;
   startChannel: number;
-  nodes: { ch: number; coords: OracleCoord[] }[];
   // GetHcenterPos, GetVcenterPos, GetDcenterPos: what ModelPreview sorts by
   centre: [number, number, number];
+  nodes: { ch: number; coords: OracleCoord[] }[];
   // the program DisplayModelOnWindow drew into ('none' for no lights)
   program: 'solid' | 'transparent' | 'none';
   // Circle styles only: per node, every vertex of its triangles (xyz, three
@@ -54,6 +66,38 @@ interface OracleModel {
   // (x, y, z, u, v), brightness and alpha, the program that drew it and
   // whether any of the model's lights came first.
   background?: { brightness: number; alpha: number; program: string; afterLights: boolean; vertices: number[] };
+  // Image and Label only: what DisplayModelOnWindow draws, each vertex
+  // [x, y, z, u, v] in world units (tools/xlights-oracle/dump.cpp).
+  draws?: OracleDraw[];
+}
+
+interface OracleDraw {
+  program: 'solid' | 'transparent';
+  call: 'texture' | 'lines';
+  colour?: [number, number, number, number];
+  brightness?: number;
+  alpha?: number;
+  verts: [number, number, number, number, number][];
+}
+
+// One draw call a view object queued: lines as [x, y, z, r, g, b, a] per
+// vertex, textures as [x, y, z, u, v].
+interface OracleViewDraw {
+  kind: string;
+  verts: number[][];
+  brightness?: number;
+  alpha?: number;
+  imageWidth?: number;
+  imageHeight?: number;
+}
+
+interface OracleViewObject {
+  name: string;
+  displayAs: string;
+  active: boolean;
+  drawn: boolean;
+  solid: OracleViewDraw[];
+  transparent: OracleViewDraw[];
 }
 
 interface Oracle {
@@ -62,6 +106,7 @@ interface Oracle {
   networksSha256: string; // '' when the layout has no networks file
   is3d: boolean;
   models: OracleModel[];
+  viewObjects: OracleViewObject[];
   notLoaded: string[];
 }
 
@@ -122,12 +167,141 @@ function signature(om: OracleModel): string {
   return JSON.stringify(om.nodes.map((n) => [n.ch - om.startChannel, n.coords.map((c) => c.slice(0, 3).map((v) => v.toFixed(3)))]));
 }
 
+// An Image or Label (src/core/show.ts ShowSurface): no light, and its node's
+// two coords, the corners of its square, where the matrix the renderer draws
+// the picture or text with puts them (ImageModel::InitModel,
+// LabelModel::InitModel: -0.5 and +0.5 on each axis).
+function compareSurface(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Show, tol: number): void {
+  const where = `${om.name} (${om.displayAs})`;
+  assert.equal(sm.lightCount, 0, `${where}: ${sm.lightCount} lights drawn; xLights draws a picture or text`);
+  assert.equal(om.nodes.length, 1, `${where}: xLights has ${om.nodes.length} nodes`);
+  const s = show.surfaces.find((x) => show.models[x.model] === sm);
+  assert.ok(s !== undefined, `${where}: no picture or text drawn`);
+  assert.equal(s.node, sm.firstNode, `${where}: drawn with node ${s.node}`);
+  const want = om.nodes[0];
+  assert.equal(want.coords.length, 2, `${where}: xLights has ${want.coords.length} coords`);
+  const corners: Vec3[] = [
+    [-0.5, -0.5, -0.5],
+    [0.5, 0.5, 0.5],
+  ];
+  // The matrix is the draw's, flattened in 2D (z = 0 there, as in the dump);
+  // the built node's coords are the layout's, which the oracle flattens too.
+  for (let c = 0; c < 2; c++) {
+    const w = want.coords[c];
+    const drawn = transformPoint(s.surface.matrix, corners[c]);
+    const built = vm.built.nodes[0].coords[c];
+    for (const [label, g] of [
+      ['drawn', drawn],
+      ['built', [built[0], built[1], show.layout.is3d ? built[2] : 0]],
+    ] as const) {
+      const off = Math.max(Math.abs(g[0] - w[0]), Math.abs(g[1] - w[1]), Math.abs(g[2] - w[2]));
+      assert.ok(
+        off <= tol,
+        `${where} corner ${c} (${label}): [${g[0].toFixed(5)}, ${g[1].toFixed(5)}, ${g[2].toFixed(5)}], ` +
+          `xLights [${w[0]}, ${w[1]}, ${w[2]}] (off by ${off.toExponential(2)}, allowed ${tol.toExponential(2)})`,
+      );
+    }
+  }
+}
+
+// The draw calls of an Image or Label against the renderer's item for it
+// (src/web/image-label.ts surfaceItems, given the pictures the dump's
+// container holds): its program, its colour (or brightness and alpha), and
+// each vertex through the item's matrix, with its texture coordinates.
+// Positions within the model's tolerance, texture coordinates within 1e-6.
+// The node is unlit, as in the dump: its colour is black.
+//
+// One known difference: in a 2D layout xLights draws the red box and cross
+// of a missing picture without flattening it (ImageModel.cpp:381, no
+// ScaleViewMatrix), and the viewer flattens it as it does the picture
+// (src/core/show.ts). Its z is checked in 3D only (docs/compatibility.md).
+function compareDraws(om: OracleModel, item: SurfaceItem | undefined, tol: number, is3d: boolean): void {
+  const where = `${om.name} (${om.displayAs})`;
+  const draws = om.draws ?? [];
+  if (item === undefined) {
+    assert.deepEqual(draws, [], `${where}: the viewer draws nothing, xLights draws ${draws.length} calls`);
+    return;
+  }
+  // [draw, local vertices x y u v, whether to compare uv and z]
+  const calls: [OracleDraw, Float32Array, boolean, boolean][] = [];
+  const program = item.transparent ? 'transparent' : 'solid';
+  if (item.label) {
+    assert.equal(draws.length, 1, `${where}: xLights makes ${draws.length} draw calls`);
+    assert.equal(draws[0].call, 'texture');
+    assert.deepEqual(draws[0].colour, item.label.colour, `${where}: text colour`);
+    calls.push([draws[0], item.label.quads, true, true]);
+  } else if (item.image?.pixels) {
+    // ImageModel.cpp:343: the picture, then in colour mode the overlay in
+    // the node's colour (src/web/render/surfaces.ts SurfacePass.draw).
+    const overlay = item.image.pixels.overlay !== null;
+    assert.equal(draws.length, overlay ? 2 : 1, `${where}: xLights makes ${draws.length} draw calls, the viewer ${overlay ? 2 : 1}`);
+    const d = draws[0];
+    assert.equal(d.call, 'texture', `${where}: xLights draws the red cross, the viewer the picture`);
+    assert.equal(d.brightness, imageBrightness(item.image.offBrightness, imageChannelValue(0, 0, 0)), `${where}: brightness`);
+    assert.equal(d.alpha, item.image.alpha, `${where}: alpha`);
+    calls.push([d, IMAGE_QUAD, true, true]);
+    if (overlay) {
+      assert.equal(draws[1].call, 'texture');
+      assert.deepEqual(draws[1].colour, [0, 0, 0, 255], `${where}: the overlay's colour, the node's with alpha 255`);
+      calls.push([draws[1], IMAGE_QUAD, true, true]);
+    }
+  } else {
+    assert.equal(draws.length, 1, `${where}: xLights makes ${draws.length} draw calls`);
+    assert.equal(draws[0].call, 'lines', `${where}: xLights draws the picture, the viewer the red cross`);
+    assert.deepEqual(draws[0].colour, [255, 0, 0, 255], `${where}: the cross's colour`);
+    calls.push([draws[0], MISSING_LINES, false, is3d]);
+  }
+  for (const [d, local, uv, z] of calls) {
+    assert.equal(d.program, program, `${where}: drawn in the wrong program`);
+    assert.equal(local.length / 4, d.verts.length, `${where}: ${local.length / 4} vertices, xLights ${d.verts.length}`);
+    for (let i = 0; i < d.verts.length; i++) {
+      const w = d.verts[i];
+      const g = transformPoint(item.matrix, [local[i * 4], local[i * 4 + 1], 0]);
+      const off = Math.max(Math.abs(g[0] - w[0]), Math.abs(g[1] - w[1]), z ? Math.abs(g[2] - w[2]) : 0);
+      assert.ok(off <= tol, `${where} vertex ${i}: [${g.map((v) => v.toFixed(5)).join(', ')}], xLights [${w.slice(0, 3).join(', ')}] (off by ${off.toExponential(2)})`);
+      if (uv) {
+        const du = Math.max(Math.abs(local[i * 4 + 2] - w[3]), Math.abs(local[i * 4 + 3] - w[4]));
+        assert.ok(du <= 1e-6, `${where} vertex ${i}: uv [${local[i * 4 + 2]}, ${local[i * 4 + 3]}], xLights [${w[3]}, ${w[4]}]`);
+      }
+    }
+  }
+}
+
+// The pictures the dump's container holds: files beside the layouts, named
+// by the path the container mounts them at (tools/xlights-oracle/run.sh).
+async function containerFile(path: string): Promise<Blob | undefined> {
+  if (!path.startsWith('/layouts/')) return undefined;
+  const file = join(DIR, 'layouts', basename(path));
+  return existsSync(file) ? new Blob([readFileSync(file)]) : undefined;
+}
+
+// The Label fonts from src/web/label-fonts, read from disk.
+async function diskFonts(sizes: number[]): Promise<Map<number, LoadedLabelFont>> {
+  const dir = join(import.meta.dirname, '..', 'src', 'web', 'label-fonts');
+  return loadLabelFonts(sizes, (async (input: URL | RequestInfo) =>
+    new Response(readFileSync(join(dir, basename(new URL(String(input)).pathname))))) as typeof fetch);
+}
+
 // Channels come from the layout's nodes, which is where buildShow reads them;
 // positions come from the light batch the renderer draws.
 function compareModel(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Show): void {
   const where = `${om.name} (${om.displayAs})`;
   const nodes = vm.built.nodes;
   assert.equal(sm.nodeCount, om.nodes.length, `${where}: ${sm.nodeCount} nodes drawn, xLights has ${om.nodes.length}`);
+  // The centre both looks sort the models on (src/core/draw-order.ts),
+  // within 1e-4 of the model's size, never flattened.
+  const mi = show.models.indexOf(sm);
+  const centre = Array.from(show.pixels.modelCentre.subarray(mi * 3, mi * 3 + 3));
+  const centreOff = Math.max(...centre.map((v, k) => Math.abs(v - om.centre[k])));
+  assert.ok(
+    centreOff <= REL_TOLERANCE * Math.max(modelSize(om), ...om.centre.map(Math.abs)),
+    `${where}: centre [${centre.join(', ')}], xLights [${om.centre.join(', ')}]`,
+  );
+  if (vm.built.surface !== undefined) {
+    assert.equal(nodeChannel(vm.startChannel, nodes[0]), om.nodes[0]?.ch, `${where}: starts at the wrong channel`);
+    compareSurface(om, vm, sm, show, REL_TOLERANCE * modelSize(om));
+    return;
+  }
   const { positions, nodeIndex } = show.pixels;
   const tol = REL_TOLERANCE * modelSize(om);
   let light = sm.firstLight;
@@ -151,11 +325,6 @@ function compareModel(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Sho
   }
   assert.equal(sm.lightCount, light - sm.firstLight, `${where}: ${sm.lightCount} lights drawn, xLights has ${light - sm.firstLight}`);
 
-  const centre = vm.built.placement.centre;
-  const centreOff = Math.max(...centre.map((v, k) => Math.abs(v - om.centre[k])));
-  assert.ok(centreOff <= tol, `${where}: centre [${centre.join(', ')}], xLights [${om.centre.join(', ')}]`);
-
-  const mi = show.models.indexOf(sm);
   compareBackground(om, vm, mi, show, tol);
   const px = show.pixels;
   if (om.program !== 'none') {
@@ -213,6 +382,66 @@ function compareBackground(om: OracleModel, vm: LayoutModel, mi: number, show: S
   for (let k = 0; k < want.vertices.length; k++) {
     const off = Math.abs(drawn.vertices[k] - want.vertices[k]);
     assert.ok(off <= tol, `${where}: background vertex ${Math.floor(k / 5)} value ${k % 5} is ${drawn.vertices[k]}, xLights ${want.vertices[k]}`);
+  }
+}
+
+// A PNG's width and height, from its IHDR chunk.
+function pngSize(bytes: Buffer): { width: number; height: number } {
+  assert.equal(bytes.toString('latin1', 12, 16), 'IHDR');
+  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+}
+
+// The images a layout names, as the oracle's container saw them: run.sh mounts
+// the layouts folder at /layouts, and any other path is missing there too.
+function oracleImage(path: string): ImageState {
+  const m = /^\/layouts\/([^/]+\.png)$/.exec(path);
+  const file = m ? join(DIR, 'layouts', m[1]) : '';
+  if (file === '' || !existsSync(file)) return { kind: 'none' };
+  return { kind: 'image', ...pngSize(readFileSync(file)) };
+}
+
+function viewObjectSize(vo: OracleViewObject): number {
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (const d of [...vo.solid, ...vo.transparent]) {
+    for (const v of d.verts) {
+      for (let k = 0; k < 3; k++) {
+        lo[k] = Math.min(lo[k], v[k]);
+        hi[k] = Math.max(hi[k], v[k]);
+      }
+    }
+  }
+  return Math.max(1, hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+}
+
+function compareViewDraws(where: string, want: OracleViewDraw[], got: ViewDraw[], tol: number): void {
+  assert.deepEqual(
+    got.map((d) => d.kind),
+    want.map((d) => d.kind),
+    `${where}: draw calls`,
+  );
+  for (let i = 0; i < want.length; i++) {
+    const w = want[i];
+    const g = got[i];
+    const at = `${where} call ${i} (${w.kind})`;
+    const n = g.positions.length / 3;
+    assert.equal(n, w.verts.length, `${at}: ${n} vertices, xLights ${w.verts.length}`);
+    if (g.kind === 'texture') {
+      assert.equal(g.brightness, w.brightness, `${at}: brightness`);
+      assert.equal(g.alpha, w.alpha, `${at}: alpha`);
+      assert.deepEqual(oracleImage(g.image), { kind: 'image', width: w.imageWidth, height: w.imageHeight }, `${at}: image`);
+    }
+    for (let k = 0; k < n; k++) {
+      const v = w.verts[k];
+      const p = [g.positions[k * 3], g.positions[k * 3 + 1], g.positions[k * 3 + 2]];
+      const off = Math.max(Math.abs(p[0] - v[0]), Math.abs(p[1] - v[1]), Math.abs(p[2] - v[2]));
+      assert.ok(off <= tol, `${at} vertex ${k}: at [${p.map((x) => x.toFixed(5)).join(', ')}], xLights [${v.slice(0, 3).join(', ')}] (off ${off.toExponential(2)})`);
+      if (g.kind === 'lines') {
+        assert.deepEqual([...g.colours.subarray(k * 4, k * 4 + 4)], v.slice(3, 7), `${at} vertex ${k}: colour`);
+      } else {
+        assert.ok(Math.abs(g.uvs[k * 2] - v[3]) <= 1e-6 && Math.abs(g.uvs[k * 2 + 1] - v[4]) <= 1e-6, `${at} vertex ${k}: uv [${g.uvs[k * 2]}, ${g.uvs[k * 2 + 1]}], xLights [${v[3]}, ${v[4]}]`);
+      }
+    }
   }
 }
 
@@ -300,7 +529,7 @@ for (const file of layouts) {
       test(`${key} matches xLights`, { skip: NOT_BUILT[key] }, () => {});
       continue;
     }
-    test(`${key} matches xLights`, { todo: TODO[key] }, () => {
+    test(`${key} matches xLights`, { todo: TODO[key] }, async () => {
       const vm = layout.models.find((m) => m.name === om.name);
       assert.ok(vm !== undefined, `${om.name} is not in the viewer's layout`);
       assert.equal(vm.active, om.active, `${om.name}: active is ${vm.active}, xLights ${om.active}`);
@@ -321,6 +550,45 @@ for (const file of layouts) {
       }
       assert.ok(sm !== undefined, `${om.name} is not drawn`);
       compareModel(om, vm, sm, show);
+      if (vm.built.surface !== undefined) {
+        assert.ok(om.draws !== undefined, `${name}.json has no draws for ${om.name}; ${REGENERATE}`);
+        const notes: string[] = [];
+        // Any picture that loads will do: the draws do not depend on its pixels.
+        const pixels = async (): Promise<{ width: number; height: number; rgba: Uint8Array }> => ({ width: 1, height: 1, rgba: Uint8Array.of(200, 100, 50, 255) });
+        const items = await surfaceItems(show, { resolve: containerFile, pixels, fonts: diskFonts }, notes);
+        compareDraws(
+          om,
+          items.find((it) => it.node === sm.firstNode),
+          REL_TOLERANCE * modelSize(om),
+          show.layout.is3d,
+        );
+      }
+    });
+  }
+
+  // The view objects: drawn flat, as xLights at the pin draws Terrain (see
+  // terrainObject in src/core/view-objects.ts; test/view-objects.test.ts
+  // checks the heights the viewer draws on top).
+  const scene = sceneObjects(layout, { image: oracleImage, flatTerrain: true });
+  test(`${name}: the viewer draws the view objects xLights draws`, () => {
+    assert.deepEqual(
+      layout.viewObjects.map((v) => v.name),
+      oracle.viewObjects.map((v) => v.name),
+      'view objects, in name order',
+    );
+    const drawing = oracle.viewObjects.filter((v) => v.solid.length + v.transparent.length > 0).map((v) => v.name);
+    assert.deepEqual(
+      scene.objects.filter((o) => o.solid.length + o.transparent.length > 0).map((o) => o.name),
+      drawing,
+    );
+  });
+  for (const ov of oracle.viewObjects) {
+    const so = scene.objects.find((o) => o.name === ov.name);
+    if (so === undefined) continue;
+    test(`${name}: view object ${ov.name} matches xLights`, () => {
+      const tol = REL_TOLERANCE * viewObjectSize(ov);
+      compareViewDraws(`${ov.name} solid`, ov.solid, so.solid, tol);
+      compareViewDraws(`${ov.name} transparent`, ov.transparent, so.transparent, tol);
     });
   }
 }

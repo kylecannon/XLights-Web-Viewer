@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Image in a 2D layout (LayoutMode3D 0). The picture's draw is flattened to
+     z = 0 (ImageModel.cpp:347 ScaleViewMatrix(1, 1, 0)); the red box and
+     cross of a missing picture is not, so a model turned about x or y keeps
+     depth in its lines. "Image Flat Shown" names oracle-picture.png beside
+     this file by the path the container mounts it at; the other two name
+     pictures that are not there. WorldPosZ differs per model, which the
+     preview's 2D model sort reads. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="0"/>
+  </settings>
+  <models>
+    <model name="Image Flat Shown" DisplayAs="Image" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Image="/layouts/oracle-picture.png" OffBrightness="30" WorldPosX="300" WorldPosY="200" WorldPosZ="12" ScaleX="120" ScaleY="80" ScaleZ="1" RotateZ="20"/>
+    <model name="Image Flat Missing" DisplayAs="Image" LayoutGroup="Default" StringType="Single Color White" StartChannel="11" Image="pictures/wreath.png" WorldPosX="500" WorldPosY="350" WorldPosZ="-8" ScaleX="90" ScaleY="60" ScaleZ="4" RotateX="30" RotateY="-40" RotateZ="5"/>
+    <model name="Image Flat Faded" DisplayAs="Image" LayoutGroup="Default" StringType="Single Color White" StartChannel="21" Image="pictures/bells.png" Transparency="50" WorldPosX="150" WorldPosY="420" WorldPosZ="0" ScaleX="50" ScaleY="50" ScaleZ="1"/>
+  </models>
+</xrgb>

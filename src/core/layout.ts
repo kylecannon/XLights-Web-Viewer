@@ -99,6 +99,8 @@ export interface Layout {
   skipped: { name: string; displayAs: string; reason: string }[];
   cameras: LayoutCamera[];
   viewObjects: ViewObject[];
+  // The xlights_networks.xml controllers' names, in file order (none without one).
+  controllerNames: string[];
   settings: Record<string, string>;
   is3d: boolean;
   xlightsVersion: string;
@@ -419,6 +421,13 @@ function controllerStartChannel(c: ControllerInfo): number {
 function getController(controllers: ControllerInfo[], name: string): ControllerInfo | undefined {
   const n = xlTrim(name);
   return controllers.find((c) => c.name === n);
+}
+
+// Whether the layout's networks hold a controller of this name, as
+// OutputManager::GetController (OutputManager.cpp:816) finds one.
+export function hasController(layout: Pick<Layout, 'controllerNames'>, name: string): boolean {
+  const n = xlTrim(name);
+  return layout.controllerNames.includes(n);
 }
 
 // port of src-core/outputs/OutputManager.cpp:833 OutputManager::GetController(absoluteChannel)
@@ -1429,6 +1438,7 @@ export function loadLayout(
     skipped: [...visibleSkipped, ...skipped],
     cameras,
     viewObjects,
+    controllerNames: controllers.map((c) => c.name),
     settings,
     is3d,
     xlightsVersion,

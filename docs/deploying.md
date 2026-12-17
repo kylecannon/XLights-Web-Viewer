@@ -24,6 +24,7 @@ Production is public; the page links its source
 | --- | --- |
 | `index.html`, `assets/*.js`, `assets/*.css` | the viewer, minified, with content-hashed names (the demo and its worker are separate chunks) |
 | `assets/jingle-bells-*.mp3` | the demo show's song, byte for byte `src/web/demo/jingle-bells.mp3`, fetched only when the demo is opened |
+| `assets/label-font-*.png`, `assets/label-font-metrics-*.json` | the Label models' bitmap fonts, byte for byte `src/web/label-fonts/`, fetched only for a show with a Label, and only the sizes it uses |
 | `_headers` | the response headers, from `src/web/public/_headers`; read by Cloudflare, never served |
 | `404.html` | the answer, with status 404, for any path that is not a file (from `src/web/public/`) |
 | `LICENSE.txt` | this project's GPL-3.0, copied from `LICENSE` |

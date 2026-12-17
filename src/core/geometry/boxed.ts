@@ -299,7 +299,9 @@ export function finishBoxedModelAt(
   rotateAsRead: Vec3 = loc.rotate,
 ): BuiltModel {
   const m = boxedMatrix(loc, ctx.is3d, perspective);
-  const placement = { matrix: m, centre: loc.worldPos, span: boxedSpan(loc, rotateAsRead, ctx.is3d, perspective) };
+  // centre: port of src-core/models/BoxedScreenLocation.h:68 GetHcenterPos (and :71, :74)
+  const centre: Vec3 = [loc.worldPos[0], loc.worldPos[1], loc.worldPos[2]];
+  const placement = { matrix: m, centre, span: boxedSpan(loc, rotateAsRead, ctx.is3d, perspective) };
   const built: BuiltNode[] = [];
   let channelCount = 0;
   for (const n of nodes) {

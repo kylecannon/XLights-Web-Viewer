@@ -111,6 +111,14 @@ export function readTwoPointLocation(el: XmlElement): TwoPointLocation {
   };
 }
 
+// The centre ModelPreview sorts a two- or three-point model by.
+// port of src-core/models/TwoPointScreenLocation.cpp:632 TwoPointScreenLocation::GetHcenterPos (and
+// :636, :640); ThreePointScreenLocation inherits them.
+export function twoPointCentre(loc: TwoPointLocation): Vec3 {
+  const [wx, wy, wz] = loc.worldPos;
+  return [f32(wx + f32(loc.x2 / 2)), f32(wy + f32(loc.y2 / 2)), f32(wz + f32(loc.z2 / 2))];
+}
+
 export interface PreparedTwoPoint {
   matrix: Mat4; // model space (screenX/Y/Z) -> world space
   origin: Vec3;
@@ -146,13 +154,6 @@ export function prepareTwoPoint(loc: TwoPointLocation, renderWi: number): Prepar
   const translateMatrix = mat4Translate(mat4Identity(), origin);
   const matrix = mat4Multiply(mat4Multiply(translateMatrix, rotationMatrix), scalingMatrix);
   return { matrix, origin, point2, length, scale };
-}
-
-// The centre ModelPreview sorts a two- or three-point model by.
-// port of src-core/models/TwoPointScreenLocation.cpp:632 TwoPointScreenLocation::GetHcenterPos (and GetVcenterPos, GetDcenterPos)
-export function twoPointCentre(loc: TwoPointLocation): Vec3 {
-  const [wx, wy, wz] = loc.worldPos;
-  return [f32(wx + f32(loc.x2 / 2)), f32(wy + f32(loc.y2 / 2)), f32(wz + f32(loc.z2 / 2))];
 }
 
 // port of src-core/models/TwoPointScreenLocation.cpp:85 TwoPointScreenLocation::TranslatePoint

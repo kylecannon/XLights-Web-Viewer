@@ -25,5 +25,7 @@
       {"ch": 78, "coords": [[40, 80, 0, 3, 0]]}
     ]}
   ],
+  "viewObjects": [
+  ],
   "notLoaded": []
 }

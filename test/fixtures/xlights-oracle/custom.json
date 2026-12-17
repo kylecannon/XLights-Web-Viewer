@@ -99,5 +99,7 @@
       {"ch": 615, "coords": [[1, -0.5, 0, 2, 0]]}
     ]}
   ],
+  "viewObjects": [
+  ],
   "notLoaded": []
 }

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Image: one node whose two coords are the corners of the model's unit
+     square (ImageModel::InitModel), on a Boxed location, in 3D. The node has
+     one channel for a Single Color string type and three for RGB, so "Image
+     After" chains on "Image RGB" to check that span. Rotation, scale and depth
+     move the corners; the picture, WhiteAsAlpha and OffBrightness move none.
+     The pictures under pictures/ are not in the container, so xLights draws
+     each of those as a red box with a cross, in its transparent program for
+     "Image Deep", which has Transparency. "Image Shown" and "Image Shown RGB"
+     name oracle-picture.png beside this file by the path the container
+     mounts it at, so xLights draws the picture: its brightness and alpha
+     from OffBrightness and Transparency, and for RGB Nodes the colour
+     overlay too. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Image Base" DisplayAs="Image" LayoutGroup="Default" StringType="Single Color White" StartChannel="1" Image="pictures/snow-scene.png" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="100" ScaleY="60" ScaleZ="1"/>
+    <model name="Image RGB" DisplayAs="Image" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="11" Image="pictures/snow-scene.png" OffBrightness="40" WorldPosX="150" WorldPosY="20" WorldPosZ="-30" ScaleX="80" ScaleY="80" ScaleZ="1"/>
+    <model name="Image After" DisplayAs="Image" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Image RGB:1" Image="pictures/sleigh.png" WhiteAsAlpha="True" WorldPosX="-120" WorldPosY="40" WorldPosZ="25" ScaleX="50" ScaleY="30" ScaleZ="1"/>
+    <model name="Image Turned" DisplayAs="Image" LayoutGroup="Default" StringType="Single Color Red" StartChannel="31" Image="" WorldPosX="10" WorldPosY="120" WorldPosZ="15" ScaleX="70" ScaleY="40" ScaleZ="3" RotateX="20" RotateY="35" RotateZ="-15"/>
+    <model name="Image Deep" DisplayAs="Image" LayoutGroup="Default" StringType="Node Single Color" StartChannel="41" Image="pictures/star.png" OffBrightness="0" Transparency="30" WorldPosX="-60" WorldPosY="-80" WorldPosZ="-90" ScaleX="25" ScaleY="25" ScaleZ="40" RotateY="90"/>
+    <model name="Image Shown" DisplayAs="Image" LayoutGroup="Default" StringType="Single Color White" StartChannel="51" Image="/layouts/oracle-picture.png" OffBrightness="65" WorldPosX="-200" WorldPosY="150" WorldPosZ="-10" ScaleX="60" ScaleY="45" ScaleZ="1" RotateZ="10"/>
+    <model name="Image Shown RGB" DisplayAs="Image" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="61" Image="/layouts/oracle-picture.png" Transparency="25" WorldPosX="220" WorldPosY="-60" WorldPosZ="35" ScaleX="40" ScaleY="70" ScaleZ="2" RotateX="-15" RotateY="25"/>
+  </models>
+</xrgb>

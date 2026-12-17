@@ -127,6 +127,9 @@ export default defineConfig(({ command }) => ({
     // when asked for. The built page has no <link rel=modulepreload>, so the
     // polyfill for it would do nothing.
     modulePreload: { polyfill: false },
+    // The Label fonts (src/web/label-fonts) stay files of their own, however
+    // small, so a show without a Label never loads them (src/web/label-fonts.ts).
+    assetsInlineLimit: (file) => (file.startsWith(path.join(webRoot, 'label-fonts') + path.sep) ? false : undefined),
     // The viewer is one script the page needs whole before it can draw;
     // splitting it would not load anything later. About 200 kB gzipped.
     chunkSizeWarningLimit: 800,

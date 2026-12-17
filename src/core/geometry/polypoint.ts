@@ -342,7 +342,7 @@ export interface PreparedPolyPoint {
   mainMatrix: Mat4;
   minMax: MinMax;
   // GetHcenterPos, GetVcenterPos, GetDcenterPos from this min/max
-  // port of src-core/models/PolyPointScreenLocation.cpp:1119 PolyPointScreenLocation::GetHcenterPos (and V, D)
+  // port of src-core/models/PolyPointScreenLocation.cpp:1119 PolyPointScreenLocation::GetHcenterPos (and :1123, :1127)
   centre: Vec3;
 }
 

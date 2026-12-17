@@ -126,19 +126,34 @@ there is one, is that layout's `xlights_networks.xml`, for start channels
 written against controllers. `test/fixtures/xlights-oracle/<name>.json` is
 what xLights draws for the layout once it has loaded the models and run the
 two more start channel passes the app runs when it opens a show folder: per
-model, whether it is active, and per
-node the node's start channel and each light's world position as
-`[x, y, z, bufX, bufY]`. Per model it also has the centre the house preview
-sorts models by and, from drawing the model through the fake graphics
-context of xLights' unit tests (`tests/unit/core/test_modelcore_fakegfx.h`),
-the program it went to (solid or transparent) and, for the circle pixel
-styles, every triangle vertex of every node. It also records the xLights
-commit and the sha256 of the layout and networks files it was made from. The
-test loads the same files with `loadShowLayout`, builds the light batch with
-`buildShow`, and compares every node's channel, every drawn light's position
-and the model's centre within 1e-4 of the model's size, which program
+model, whether it is active, the centre the house preview sorts the models on
+every frame, and per node the node's start channel and each light's world
+position as `[x, y, z, bufX, bufY]`. From drawing each model through the fake
+graphics context of xLights' unit tests
+(`tests/unit/core/test_modelcore_fakegfx.h`) it also has the program the
+model's lights went to (solid or transparent) and, for the circle pixel
+styles, every triangle vertex of every node. An Image or Label model has no
+lights: its one node's two coords are the corners of its square, and the dump
+adds the draw calls its `DisplayModelOnWindow` makes through the same fake
+context: program, colour or brightness and alpha, and each vertex in world
+units with its texture coordinates. An Image that names
+`/layouts/oracle-picture.png`, the made-up picture beside the layouts at the
+path the container mounts it at, draws its picture; any other draws its red
+box and cross. The dump also lists the layout's view objects in xLights' draw
+order with what each one draws: the vertices and colours of its lines and the
+vertices, texture coordinates, brightness and alpha of its pictures, per
+program (solid, then transparent). It records the xLights commit and the
+sha256 of the layout and networks files it was made from.
+
+The test loads the same files with `loadShowLayout`, builds the light batch
+with `buildShow`, and compares every model's centre, every node's channel and
+every drawn light's position within 1e-4 of the model's size, which program
 draws the model, and, for the circle styles, every disc triangle the
-renderer's circle shader draws (`src/core/draw-order.ts` circleTriangles). It fails when a dump is missing, when a layout or networks file
+renderer's circle shader draws (`src/core/draw-order.ts` circleTriangles). It
+compares an Image or Label's draws with the renderer's item for the model,
+glyph by glyph for a Label, and builds the view objects' draws with
+`sceneObjects` (`src/core/view-objects.ts`), compared within 1e-4 of the
+object's size. It fails when a dump is missing, when a layout or networks file
 changed since its dump, or when a dump is from another commit than the pin. It
 reads only the committed JSON, so `pnpm test` needs neither Docker nor
 xLights.
@@ -207,7 +222,7 @@ different ports, for example `E2E_PORT=5372 pnpm e2e`.
 | project | runs | what it checks |
 | --- | --- | --- |
 | `chromium` | `e2e/dev.spec.ts` | the render gate reads `PASS exact 252/252`; the demo show plays, its clock moves, its sections show, the volume slider and `M` work and Status carries the song's credit; the server's show opens from Choose files and from its button, with every model listed and none skipped; `Space`, `L`, `M` and the arrows |
-| `chromium` | `e2e/gallery.spec.ts` | one screenshot per drawn model type, below |
+| `chromium` | `e2e/gallery.spec.ts` | one screenshot per drawn model type, and the view objects in both looks, below |
 | `chromium` | `e2e/drawing.spec.ts` | one screenshot per drawing scene, below |
 | `chromium-preview` | `e2e/preview.spec.ts` | the open screen's buttons, the Source code and licence links, the demo show under the production policy at 1x and at 2x (the song as a `blob:` URL), and a show opened from Choose files |
 | `firefox`, `webkit` | the `@smoke` tests of `e2e/dev.spec.ts` | the same, in that browser |
@@ -234,7 +249,8 @@ and the drawing scenes' baselines.
 `e2e/gallery.ts` lists one entry per model type the viewer draws, and
 `test/e2e-gallery.test.ts` fails while a builder in
 `src/core/geometry/index.ts` has none. Each entry becomes a show holding that
-one model, with each node in its own colour in every frame (golden-ratio hue
+one model (an entry may add more, and a picture file for an Image), with each
+node in its own colour in every frame (golden-ratio hue
 steps, so neighbours along a string differ strongly) and a saved camera. The
 test opens it through Choose files and switches to the xLights look with the
 interface hidden. It then compares the view with
@@ -242,6 +258,12 @@ interface hidden. It then compares the view with
 renderer is `chrome` or `chromium` (`e2e/browsers.ts`). The tolerance is 10
 pixels. Between runs the baselines differed by 0 pixels; two neighbouring
 lights swapped differed by 41, and one Matrix strand drawn in reverse by 296.
+
+`gallery view objects` opens one more show (`SCENE_VIEW_OBJECTS` in
+`e2e/gallery.ts`): a Single Line among a mesh cube and every other view
+object type the viewer draws, with a made-up picture. It checks that Status
+notes nothing, then compares `gallery-view-objects.png` in the xLights look
+and `gallery-view-objects-cinematic.png` in the Cinematic look by day.
 
 A missing baseline fails the test and writes nothing. Only
 `pnpm e2e:update` writes baselines. To add a type, add its line to `GALLERY`
@@ -270,3 +292,12 @@ scene's baseline. A scene with further saved cameras (Model Order's
 demo show's song. Real show data never enters git. The song's MP3 was
 re-encoded from the 320 kbps original to 160 kbps with LAME 4.0
 (`lame -b 160 --cbr -q 2`), which keeps all 102 s, and is 2,041,469 bytes.
+
+### The Label fonts
+
+`src/web/label-fonts/` holds xLights' bitmap fonts for the Label model, one
+grey PNG per size a Label can use and `label-font-metrics.json`, converted by
+`node tools/label-fonts.ts /path/to/xLights` from `include/fonts/` at the
+commit `tools/xlights-oracle/XLIGHTS_COMMIT` pins. Run it again after moving
+the pin. `test/image-label.test.ts` checks the files against the metrics and
+the pin.

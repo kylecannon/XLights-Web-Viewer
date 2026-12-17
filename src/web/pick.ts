@@ -254,7 +254,9 @@ export class Picker {
   // The meshes and the ground, or null for none.
   readonly surfaces: SurfaceHits | null;
 
-  constructor(lights: PickLights, surfaces: SurfaceHits | null = null) {
+  // boxes: per model, a world box for a model drawn with no lights (an Image
+  // or Label's square), hit by the ray pass as a light model's box is.
+  constructor(lights: PickLights, surfaces: SurfaceHits | null = null, boxes: readonly ({ min: readonly number[]; max: readonly number[] } | undefined)[] = []) {
     this.surfaces = surfaces;
     const n = Math.floor(lights.positions.length / 3);
     this.lightCount = n;
@@ -328,11 +330,19 @@ export class Picker {
     for (let m = 0; m < models; m++) {
       const begin = modelBegin(m);
       const end = modelEnd(m);
-      if (end <= begin) continue;
-      bounds(p, begin, end, b6);
-      for (let k = 0; k < 3; k++) {
-        lo[k] = b6[k];
-        hi[k] = b6[3 + k];
+      const box = boxes[m];
+      if (end <= begin) {
+        if (!box) continue;
+        for (let k = 0; k < 3; k++) {
+          lo[k] = box.min[k];
+          hi[k] = box.max[k];
+        }
+      } else {
+        bounds(p, begin, end, b6);
+        for (let k = 0; k < 3; k++) {
+          lo[k] = b6[k];
+          hi[k] = b6[3 + k];
+        }
       }
       padBox(lo, hi, lo, hi);
       for (let k = 0; k < 3; k++) {

@@ -142,5 +142,7 @@
       {"ch": 991, "coords": [[50, 30, 0, 5, 0]]}
     ]}
   ],
+  "viewObjects": [
+  ],
   "notLoaded": []
 }
