@@ -327,7 +327,8 @@ interface on a stand-in player, and with test doubles.
 - A model with a `MotionParent` stays at its saved position. xLights' house
   preview moves it with the part of a DMX model it names: a Skull's Head or
   Jaw, a Servo 3D's Mesh N, a DMX Servo's Servo N. The Status drawer names
-  each such model.
+  each such model except an Arches, Candy Canes, Channel Block, Icicles,
+  MultiPoint, Poly Line or Single Line, which gets no note.
 - Picking a light ignores the house mesh, so a light behind a wall can be
   picked through it.
 - A fly-to frames the model in the whole window, so the bottom of a low prop
