@@ -27,6 +27,21 @@ export const test = base.extend<{ problems: PageProblems }>({
         if (m.type() === 'error') problems.console.push(m.text());
       });
       page.on('pageerror', (e) => problems.console.push(`uncaught: ${e.message}`));
+      // A violation in a dedicated worker fires on the worker's own global
+      // and reaches neither the page's listener nor the console, so each
+      // worker gets a listener of its own, from when Playwright sees it
+      // start: one raised in the worker's first moments can be missed.
+      page.on('worker', (w) => {
+        w.evaluate(
+          () =>
+            new Promise<string>((resolve) => {
+              self.addEventListener('securitypolicyviolation', (e) => resolve(`worker ${e.violatedDirective} ${e.blockedURI}`), { once: true });
+            }),
+        ).then(
+          (v) => problems.csp.push(v),
+          () => {}, // the worker ended first
+        );
+      });
       await page.addInitScript(() => {
         window.__cspViolations = [];
         document.addEventListener('securitypolicyviolation', (e) => {
@@ -34,7 +49,7 @@ export const test = base.extend<{ problems: PageProblems }>({
         });
       });
       await use(problems);
-      if (!page.isClosed()) problems.csp = await page.evaluate(() => window.__cspViolations ?? []).catch(() => []);
+      if (!page.isClosed()) problems.csp.push(...(await page.evaluate(() => window.__cspViolations ?? []).catch(() => [])));
       expect(problems.console, 'console errors').toEqual([]);
       expect(problems.csp, 'Content-Security-Policy violations').toEqual([]);
     },

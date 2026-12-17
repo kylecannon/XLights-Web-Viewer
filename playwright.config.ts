@@ -1,12 +1,16 @@
 // Browser tests: `pnpm e2e` (docs/development.md "Browser tests"). Two servers,
 // both started here and stopped by Playwright when the run ends:
 //
-//   dev      `pnpm dev` on 127.0.0.1:5370 with XLWV_SHOW set to a made-up show
-//            (e2e/shows.ts writes it, and the gallery's shows, under local/e2e
-//            first). Send to lights points at ports where nothing listens, so
-//            nothing can reach a real controller or player.
-//   preview  `pnpm build`, then `pnpm preview` on 127.0.0.1:5371: the page as
-//            it deploys, with every production header.
+//   dev      `pnpm dev` on 127.0.0.1:<E2E_PORT> with XLWV_SHOW set to a
+//            made-up show (e2e/shows.ts writes it, and the gallery's shows,
+//            under local/e2e first). Send to lights points at ports where
+//            nothing listens, so nothing can reach a real controller or player.
+//   preview  `vite build` into local/e2e/dist, then `vite preview` of it on
+//            127.0.0.1:<E2E_PORT + 1>: the page as it deploys, with every
+//            production header. dist/ is left alone.
+//
+// E2E_PORT is 5370 unless set, and may be 5370 to 5378, so two checkouts can
+// run at once on different ports.
 //
 // Projects: chromium (e2e/dev.spec.ts, e2e/gallery.spec.ts) against dev,
 // chromium-preview (e2e/preview.spec.ts) against preview, and firefox and
@@ -14,20 +18,27 @@
 // build of that browser is installed (e2e/browsers.ts). Nothing here downloads
 // a browser.
 //
-// Everything a run writes (results, the HTML report, the shows) goes under
-// local/e2e, which git ignores. The gallery's baselines are the one output
-// kept: e2e/__screenshots__/<platform>/<project>/.
+// Everything a run writes (results, the HTML report, the shows, the preview's
+// build) goes under local/e2e, which git ignores. The gallery's baselines are
+// the one output kept: e2e/__screenshots__/<platform>/<renderer>/, and only
+// `pnpm e2e:update` writes them; a missing one fails the test.
 
 import { defineConfig } from '@playwright/test';
 import type { PlaywrightTestProject } from '@playwright/test';
-import { chromiumUse, otherBrowsers } from './e2e/browsers.ts';
+import { chromiumRenderer, chromiumUse, otherBrowsers } from './e2e/browsers.ts';
+import { PREVIEW_DIST, SERVER_SHOW } from './e2e/paths.ts';
 
-const DEV_PORT = 5370;
-const PREVIEW_PORT = 5371;
+function basePort(): number {
+  const raw = process.env.E2E_PORT ?? '5370';
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 5370 || port > 5378) throw new Error(`E2E_PORT=${raw}: use 5370 to 5378 (the preview takes the next port)`);
+  return port;
+}
+const DEV_PORT = basePort();
+const PREVIEW_PORT = DEV_PORT + 1;
 // Send to lights' destinations on this machine where nothing listens.
 const DDP_TARGET = '127.0.0.1:45379';
 const FPP_URL = 'http://127.0.0.1:45378';
-const SERVER_SHOW = `${import.meta.dirname}/local/e2e/server-show`;
 
 // The servers' environment, without any XLWV_ setting the shell carries.
 function serverEnv(extra: Record<string, string>): Record<string, string> {
@@ -39,7 +50,13 @@ function serverEnv(extra: Record<string, string>): Record<string, string> {
 const view = { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 };
 
 const projects: PlaywrightTestProject[] = [
-  { name: 'chromium', testMatch: /(dev|gallery)\.spec\.ts$/, use: { ...chromiumUse(), ...view, baseURL: `http://127.0.0.1:${DEV_PORT}` } },
+  {
+    name: 'chromium',
+    testMatch: /(dev|gallery)\.spec\.ts$/,
+    // Keyed by the browser that draws, not the project's name.
+    snapshotPathTemplate: `{testDir}/__screenshots__/{platform}/${chromiumRenderer()}/{arg}{ext}`,
+    use: { ...chromiumUse(), ...view, baseURL: `http://127.0.0.1:${DEV_PORT}` },
+  },
   { name: 'chromium-preview', testMatch: /preview\.spec\.ts$/, use: { ...chromiumUse(), ...view, baseURL: `http://127.0.0.1:${PREVIEW_PORT}` } },
 ];
 const missing: string[] = [];
@@ -56,6 +73,9 @@ export default defineConfig({
   testDir: 'e2e',
   outputDir: 'local/e2e/test-results',
   snapshotPathTemplate: '{testDir}/__screenshots__/{platform}/{projectName}/{arg}{ext}',
+  // A missing baseline fails without writing one; `pnpm e2e:update`
+  // (--update-snapshots) is the one way to write them.
+  updateSnapshots: 'none',
   fullyParallel: true,
   forbidOnly: true,
   retries: 0,
@@ -73,8 +93,10 @@ export default defineConfig({
       gracefulShutdown: { signal: 'SIGTERM', timeout: 2000 },
     },
     {
+      // vite build without `tsc -p .` first: `pnpm typecheck` is its own
+      // check, and a type error should not stop the dev tests from running.
       name: 'preview',
-      command: `pnpm build && pnpm exec vite preview --config vite.config.ts --port ${PREVIEW_PORT} --strictPort`,
+      command: `pnpm exec vite build --config vite.config.ts --outDir "${PREVIEW_DIST}" --emptyOutDir && pnpm exec vite preview --config vite.config.ts --outDir "${PREVIEW_DIST}" --port ${PREVIEW_PORT} --strictPort`,
       url: `http://127.0.0.1:${PREVIEW_PORT}/`,
       env: serverEnv({}),
       reuseExistingServer: false,

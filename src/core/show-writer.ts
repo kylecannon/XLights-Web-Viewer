@@ -7,6 +7,9 @@
 //   *Shape                     a prop's DisplayAs, attributes, node and channel
 //                              count, from its size and place in the yard
 //   modelXml                   one <model> element of xlights_rgbeffects.xml
+//   rgbeffectsXml, ddpNetworksXml
+//                              a one-controller show's layout and networks
+//                              files (the demo and e2e/shows.ts)
 //   xsqText                    an .xsq holding timing tracks only
 //   nodeGeometry               per node: channel, channels, and where it sits in
 //                              its model (0..1 across, up, along, around)
@@ -407,6 +410,54 @@ export function modelXml(m: ModelXml): string[] {
   const text = attrs.map(([k, v]) => `${k}="${xmlEsc(v)}"`).join(' ');
   if (!m.children || m.children.length === 0) return [`    <model ${text}/>`];
   return [`    <model ${text}>`, ...m.children.map((c) => `      ${c}`), '    </model>'];
+}
+
+export interface RgbeffectsXml {
+  models: string[]; // the <model> lines, from modelXml
+  viewObjects?: string[]; // <view_object> elements, one per line, unindented
+  camera?: string; // one <Camera> element for <Viewpoints>, unindented
+}
+
+// xlights_rgbeffects.xml for a show on one controller, without groups: the
+// demo show's and the browser tests' gallery shows (e2e/shows.ts).
+// tools/fake-show.ts writes its own, for many controllers and model groups.
+export function rgbeffectsXml(o: RgbeffectsXml): string {
+  const views = o.viewObjects && o.viewObjects.length > 0 ? ['  <view_objects>', ...o.viewObjects.map((v) => `    ${v}`), '  </view_objects>'] : ['  <view_objects/>'];
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<xrgb>',
+    '  <models type="rgb_effects">',
+    ...o.models,
+    '  </models>',
+    ...views,
+    '  <effects version="0007"/>',
+    '  <palettes/>',
+    '  <modelGroups/>',
+    '  <layoutGroups/>',
+    '  <perspectives/>',
+    '  <settings>',
+    '    <LayoutMode3D value="1"/>',
+    '  </settings>',
+    '  <colors/>',
+    ...(o.camera !== undefined ? ['  <Viewpoints>', `    ${o.camera}`, '  </Viewpoints>'] : ['  <Viewpoints/>']),
+    '</xrgb>',
+    '',
+  ].join('\n');
+}
+
+// xlights_networks.xml with one DDP controller of `channels` channels, as
+// the demo show and the gallery shows have. tools/fake-show.ts writes its
+// own, for E1.31 and DDP controllers with brightness and gamma.
+export function ddpNetworksXml(computer: string, name: string, ip: string, channels: number): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<Networks computer="${xmlEsc(computer)}">`,
+    `\t<Controller Id="1" Name="${xmlEsc(name)}" Type="Ethernet" Vendor="" Model="" Protocol="DDP" IP="${ip}" ActiveState="Active" AutoLayout="1" AutoSize="1" FullxLightsControl="1">`,
+    `\t\t<network NetworkType="DDP" ComPort="${ip}" BaudRate="1" MaxChannels="${channels}" KeepChannelNumbers="1" ChannelsPerPacket="1440"/>`,
+    '\t</Controller>',
+    '</Networks>',
+    '',
+  ].join('\n');
 }
 
 // ------------------------------------------------------------------ the .xsq

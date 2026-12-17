@@ -137,7 +137,7 @@ usually means Local Network privacy is blocking the dev server;
 | --- | --- |
 | `pnpm dev` | Vite dev server on http://127.0.0.1:5180/ |
 | `pnpm test` | the unit tests: `node --test test/` |
-| `pnpm e2e` | the browser tests in `e2e/` with Playwright, against a dev server on 5370 and a preview on 5371 it starts itself ([docs/development.md](docs/development.md#browser-tests)) |
+| `pnpm e2e` | the browser tests in `e2e/` with Playwright, against a dev server and a preview it starts itself, on 5370 and 5371 unless `E2E_PORT` says otherwise ([docs/development.md](docs/development.md#browser-tests)) |
 | `pnpm e2e:update` | the same, writing new gallery screenshots; add `--grep "gallery <Type>"` for one |
 | `pnpm typecheck` | `tsc -p .` over `src/core` and `src/web` |
 | `pnpm build` | type-check, then the production build into `dist/`, checked by `tools/check-dist.ts` |

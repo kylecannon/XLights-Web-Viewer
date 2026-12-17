@@ -20,45 +20,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { generateShow, writeFseq } from '../tools/fake-show.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
-import { hueTo, modelXml, nodeGeometry } from '../src/core/show-writer.ts';
+import { ddpNetworksXml, hueTo, modelXml, nodeGeometry, rgbeffectsXml } from '../src/core/show-writer.ts';
 import { GALLERY, GALLERY_CAMERA_XML, gallerySlug } from './gallery.ts';
 import { E2E_DIR, GALLERY_DIR, SERVER_SHOW } from './paths.ts';
 
 const STEP_MS = 25;
 const GALLERY_FRAMES = 40; // 1 s, every frame the same
 const CONTROLLER_IP = '192.0.2.10'; // TEST-NET-1: nothing answers there
-
-function networksXml(channels: number): string {
-  return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<Networks computer="e2e-gallery">',
-    `\t<Controller Id="1" Name="E2E Controller" Type="Ethernet" Vendor="" Model="" Protocol="DDP" IP="${CONTROLLER_IP}" ActiveState="Active" AutoLayout="1" AutoSize="1" FullxLightsControl="1">`,
-    `\t\t<network NetworkType="DDP" ComPort="${CONTROLLER_IP}" BaudRate="1" MaxChannels="${channels}" KeepChannelNumbers="1" ChannelsPerPacket="1440"/>`,
-    '\t</Controller>',
-    '</Networks>',
-    '',
-  ].join('\n');
-}
-
-function rgbeffectsXml(model: string[]): string {
-  return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<xrgb>',
-    '  <models type="rgb_effects">',
-    ...model,
-    '  </models>',
-    '  <view_objects/>',
-    '  <modelGroups/>',
-    '  <settings>',
-    '    <LayoutMode3D value="1"/>',
-    '  </settings>',
-    '  <Viewpoints>',
-    `    ${GALLERY_CAMERA_XML}`,
-    '  </Viewpoints>',
-    '</xrgb>',
-    '',
-  ].join('\n');
-}
+const GOLDEN = (Math.sqrt(5) - 1) / 2; // 0.618..., the hue step between nodes
 
 // Writes one gallery show into dir, which this run owns (it is emptied first).
 export function writeGalleryShow(type: string, dir: string): { nodes: number } {
@@ -67,8 +36,11 @@ export function writeGalleryShow(type: string, dir: string): { nodes: number } {
   const shape = entry.shape();
   const name = `E2E ${type}`;
   const channelCount = Math.ceil(shape.channels / 4) * 4;
-  const rgbeffects = rgbeffectsXml(modelXml({ shape, name, xlId: `e2e-${gallerySlug(type)}`, pixelSize: 8, startChannel: '1' }));
-  const networks = networksXml(channelCount);
+  const rgbeffects = rgbeffectsXml({
+    models: modelXml({ shape, name, xlId: `e2e-${gallerySlug(type)}`, pixelSize: 8, startChannel: '1' }),
+    camera: GALLERY_CAMERA_XML,
+  });
+  const networks = ddpNetworksXml('e2e-gallery', 'E2E Controller', CONTROLLER_IP, channelCount);
 
   const layout = loadShowLayout(rgbeffects, networks);
   if (layout.skipped.length > 0) throw new Error(`${type}: the viewer skips it: ${layout.skipped.map((s) => s.reason).join('; ')}`);
@@ -76,11 +48,14 @@ export function writeGalleryShow(type: string, dir: string): { nodes: number } {
   if (show.warnings.length > 0) throw new Error(`${type}: the viewer warns: ${show.warnings.join('; ')}`);
   if (show.notStored.length > 0 || show.partlyStored.length > 0) throw new Error(`${type}: channels outside the sequence`);
 
-  // Each node its own colour round the hue circle, in string order, so a
-  // light out of place shows as a colour out of place.
+  // Each node its own colour, stepping the golden ratio round the hue circle
+  // in string order, so neighbours along a string differ by about 137
+  // degrees and a light out of place, or a strand drawn in reverse, shows as
+  // a colour well past Playwright's per-pixel threshold. Hues in plain string
+  // order (i / count) put neighbours a few degrees apart, under it.
   const { count, chan, ncc } = nodeGeometry(layout);
   const frame = new Uint8Array(channelCount);
-  for (let i = 0; i < count; i++) hueTo(i / count, 1, frame, chan[i], ncc[i]);
+  for (let i = 0; i < count; i++) hueTo((i * GOLDEN) % 1, 1, frame, chan[i], ncc[i]);
 
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });

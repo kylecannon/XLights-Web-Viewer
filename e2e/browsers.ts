@@ -9,7 +9,9 @@
 //   WebKit    is left out and the run says so on one line.
 //
 // `pnpm exec playwright install firefox webkit` fetches the two builds this
-// release drives; the run picks them up the next time.
+// release drives; the run picks them up the next time. A bare
+// `pnpm exec playwright install` fetches Chromium too, and the chromium
+// project then draws with it (chromiumRenderer).
 
 import fs from 'node:fs';
 import { chromium, firefox, webkit } from '@playwright/test';
@@ -26,6 +28,14 @@ function installed(b: BrowserType): boolean {
 // The Chromium to use: Playwright's own build, else Google Chrome.
 export function chromiumUse(): { browserName: 'chromium'; channel?: string } {
   return installed(chromium) ? { browserName: 'chromium' } : { browserName: 'chromium', channel: 'chrome' };
+}
+
+// Which of the two drew a screenshot: 'chromium' (Playwright's own build) or
+// 'chrome'. The gallery's baselines are kept per renderer
+// (playwright.config.ts), so installing Playwright's Chromium later finds no
+// baseline and fails, where it would otherwise compare against Chrome's.
+export function chromiumRenderer(): 'chromium' | 'chrome' {
+  return installed(chromium) ? 'chromium' : 'chrome';
 }
 
 // Firefox and WebKit, each when Playwright's own build of it is installed.

@@ -1,16 +1,17 @@
 // The model-type gallery (e2e/gallery.ts): each drawn model type, alone in its
 // own made-up show, opened through Choose files and drawn in the xLights look
 // from the saved camera, against its baseline in
-// e2e/__screenshots__/<platform>/chromium/gallery-<type>.png.
+// e2e/__screenshots__/<platform>/<renderer>/gallery-<type>.png (renderer:
+// chromium or chrome, e2e/browsers.ts).
 //
 // The tolerance passes the few pixels a GPU may draw differently from run to
 // run and fails a light out of place. Measured in Google Chrome 159 (the
-// chromium project's fallback, e2e/browsers.ts) on an M1 Max, which drew the
-// darwin baselines: 21
-// runs of the seven types differed from their baselines in 0 pixels, and one
-// Custom light moved by one grid cell (about 15 px on screen) differed in 42, past
-// Playwright's per-pixel colour threshold (0.2). Lights are PixelSize 8, each
-// node its own colour.
+// chromium project's fallback) on an M1 Max, which drew the darwin
+// baselines, with nodes coloured by golden-ratio hue steps (e2e/shows.ts):
+// 21 runs of the gallery differed from their baselines in 0 pixels; two
+// neighbouring Custom lights swapped differed in 41, one Matrix strand drawn
+// in reverse in 296, and every other strand reversed in 3,385, each past
+// Playwright's per-pixel colour threshold (0.2). Lights are PixelSize 8.
 
 import fs from 'node:fs';
 import path from 'node:path';

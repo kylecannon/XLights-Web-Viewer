@@ -22,10 +22,12 @@ import {
   archesShape,
   customPointsShape,
   customShape,
+  ddpNetworksXml,
   makeRng,
   matrixShape,
   modelXml,
   polyLineShape,
+  rgbeffectsXml,
   singleLineShape,
   starPath,
   treeShape,
@@ -246,34 +248,15 @@ function modelLines(): Models {
 const MESH_BRIGHTNESS = 60;
 
 function rgbeffectsText(models: string[], cam: DemoCamera | null): string {
-  return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<xrgb>',
-    '  <models type="rgb_effects">',
-    ...models,
-    '  </models>',
-    '  <view_objects>',
-    `    <view_object DisplayAs="Mesh" name="Demo House" LayoutGroup="Default" Active="1" ObjFile="${HOUSE_FILE}" Brightness="${MESH_BRIGHTNESS}" MeshOnly="0" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1" RotateX="0" RotateY="0" RotateZ="0"/>`,
-    '  </view_objects>',
-    '  <effects version="0007"/>',
-    '  <palettes/>',
-    '  <modelGroups/>',
-    '  <layoutGroups/>',
-    '  <perspectives/>',
-    '  <settings>',
-    '    <LayoutMode3D value="1"/>',
-    '  </settings>',
-    '  <colors/>',
-    ...(cam
-      ? [
-          '  <Viewpoints>',
-          `    <Camera name="${DEMO_CAMERA}" posX="0" posY="0" posZ="0" angleX="${cam.angleX}" angleY="0" angleZ="0" distance="${cam.distance}" zoom="1" panx="0" pany="${cam.panY}" panz="0" is_3d="1"/>`,
-          '  </Viewpoints>',
-        ]
-      : ['  <Viewpoints/>']),
-    '</xrgb>',
-    '',
-  ].join('\n');
+  return rgbeffectsXml({
+    models,
+    viewObjects: [
+      `<view_object DisplayAs="Mesh" name="Demo House" LayoutGroup="Default" Active="1" ObjFile="${HOUSE_FILE}" Brightness="${MESH_BRIGHTNESS}" MeshOnly="0" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1" RotateX="0" RotateY="0" RotateZ="0"/>`,
+    ],
+    camera: cam
+      ? `<Camera name="${DEMO_CAMERA}" posX="0" posY="0" posZ="0" angleX="${cam.angleX}" angleY="0" angleZ="0" distance="${cam.distance}" zoom="1" panx="0" pany="${cam.panY}" panz="0" is_3d="1"/>`
+      : undefined,
+  });
 }
 
 // The layout alone, without a camera: what the lights are rendered on.
@@ -285,15 +268,7 @@ export function yardLayoutText(): string {
 export function yardFiles(aspect: number): YardFiles {
   const { lines, floodsId } = modelLines();
   const rgbeffects = rgbeffectsText(lines, cameraFor(aspect));
-  const networks = [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<Networks computer="demo">',
-    `\t<Controller Id="1" Name="Demo Controller" Type="Ethernet" Vendor="" Model="" Protocol="DDP" IP="${CONTROLLER_IP}" ActiveState="Active" AutoLayout="1" AutoSize="1" FullxLightsControl="1">`,
-    `\t\t<network NetworkType="DDP" ComPort="${CONTROLLER_IP}" BaudRate="1" MaxChannels="${CHANNEL_COUNT}" KeepChannelNumbers="1" ChannelsPerPacket="1440"/>`,
-    '\t</Controller>',
-    '</Networks>',
-    '',
-  ].join('\n');
+  const networks = ddpNetworksXml('demo', 'Demo Controller', CONTROLLER_IP, CHANNEL_COUNT);
   const settings = `${JSON.stringify({ version: 1, props: { [floodsId]: { name: FLOODS, lamp: 'flood', beamDegrees: 70, watts: FLOOD_WATTS, aim: FLOOD_AIMS } } }, null, 2)}\n`;
   return { rgbeffects, networks, ...house(), settings };
 }

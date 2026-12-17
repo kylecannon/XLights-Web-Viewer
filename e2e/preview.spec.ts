@@ -2,9 +2,16 @@
 // `pnpm build` served by `pnpm preview` with every header in
 // src/web/public/_headers. The open screen's buttons and notices, with no
 // console error and no Content-Security-Policy violation (helpers.ts checks
-// both after each test), and the demo show playing under that policy.
+// both after each test), the demo show playing under that policy at 1x and
+// at 2x, and a show opened from Choose files. The gallery's Custom show is
+// the one opened; the dev server's command writes it before any test runs.
 
-import { expect, test } from './helpers.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Page } from '@playwright/test';
+import { chooseFiles, expect, test } from './helpers.ts';
+import { gallerySlug } from './gallery.ts';
+import { GALLERY_DIR } from './paths.ts';
 
 test('the open screen offers its buttons and the source link', async ({ page }) => {
   const res = await page.goto('/');
@@ -23,13 +30,58 @@ test('the open screen offers its buttons and the source link', async ({ page }) 
   }
 });
 
+// The bar's clock in whole seconds, from its label ("0:12 of 1:42" while
+// playing). The build has no window.__xlwv.
+async function clockSeconds(page: Page): Promise<number> {
+  const label = (await page.locator('.clock').getAttribute('aria-label')) ?? '';
+  const m = /^(\d+):(\d\d)/.exec(label);
+  if (!m) throw new Error(`clock label "${label}"`);
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
 test('the demo show plays under the production policy', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Try the demo show' }).click();
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
   await expect(page.locator('.show-section')).not.toBeEmpty();
-  // The bar's clock moves (the build has no window.__xlwv).
+  // The clock moves.
   const clock = page.locator('.clock');
   const first = await clock.getAttribute('aria-label');
   await expect.poll(() => clock.getAttribute('aria-label'), { timeout: 10_000 }).not.toBe(first);
+});
+
+// Any speed but 1x plays the song through an <audio> element from a blob: URL
+// (src/web/audio.ts), which only the policy's media-src blob: allows. Until
+// that element takes over the song plays on at 1x, so the test waits for the
+// clock to run at 2x: 8 s of song in 4 s, where 1x gives 4 (each reading is
+// whole seconds, so 6 or more is past 1x).
+test('the demo show plays at 2x under the production policy', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
+  for (let i = 0; i < 3; i++) await page.locator('body').press('>'); // 1.25x, 1.5x, 2x
+  await expect(page.locator('.speed-chip')).toHaveAttribute('aria-label', 'Speed: 2x');
+  let before = await clockSeconds(page);
+  await expect
+    .poll(
+      async () => {
+        await page.waitForTimeout(4000);
+        const now = await clockSeconds(page);
+        const gained = now - before;
+        before = now;
+        return gained;
+      },
+      { timeout: 30_000, intervals: [0] },
+    )
+    .toBeGreaterThanOrEqual(6);
+});
+
+test('a show opens from Choose files under the production policy', async ({ page }) => {
+  await page.goto('/');
+  const dir = path.join(GALLERY_DIR, gallerySlug('Custom'));
+  await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
+  await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 1', { timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Status/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Status' })).toContainText('None: every model is drawn.');
 });
