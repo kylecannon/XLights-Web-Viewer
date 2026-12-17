@@ -67,10 +67,6 @@ export type ImageState = { kind: 'image'; width: number; height: number } | { ki
 
 export interface SceneOptions {
   image?: (path: string) => ImageState;
-  // Draw Terrain flat, as xLights at the pinned commit does (its loader zeroes
-  // the heights after reading them; see terrainObject). Only the oracle test
-  // asks for this.
-  flatTerrain?: boolean;
 }
 
 export interface SceneObjects {
@@ -117,7 +113,7 @@ export function sceneObjects(layout: Pick<Layout, 'viewObjects' | 'is3d' | 'cont
     let why: string | null = null;
     if (vo.displayAs === 'Gridlines') why = gridlinesObject(el, o);
     else if (vo.displayAs === 'Image') why = imageObject(el, o, image);
-    else if (vo.displayAs === 'Terrain' || vo.displayAs === 'Terrian') why = terrainObject(el, o, image, options.flatTerrain === true);
+    else if (vo.displayAs === 'Terrain' || vo.displayAs === 'Terrian') why = terrainObject(el, o, image);
     else if (vo.displayAs === 'Ruler') rulerObject(el, o);
     if (why !== null) {
       notes.push(`${o.displayAs} "${vo.name}" ${why}`);
@@ -353,47 +349,19 @@ function textureDraw(verts: [Vec3, number, number][], brightness: number, alpha:
   return { kind: 'texture', positions, uvs, brightness, alpha, image };
 }
 
-// port of src-core/models/TerrainScreenLocation.cpp:268 TerrainScreenLocation::SetDataFromString
-// The first two values are the grid's points wide and deep when saved; then a
-// height per point, a 0 followed by a count standing for that many zeros.
-export function terrainHeights(pointData: string, numPoints: number): Float32Array {
-  const out = new Float32Array(numPoints);
-  const a = pointData.split(',');
-  const strtof = (s: string): number => {
-    const v = parseFloat(s);
-    return f32(Number.isNaN(v) ? 0 : v);
-  };
-  let i = 0;
-  for (let p = 2; p < a.length && i < numPoints; ) {
-    const val = strtof(a[p]);
-    if (val === 0) {
-      p++;
-      if (p >= a.length) break;
-      const zeros = strtof(a[p]);
-      for (let j = 0; j < zeros; ++j) {
-        if (i === numPoints) break;
-        out[i++] = 0;
-      }
-    } else {
-      out[i++] = val;
-    }
-    p++;
-  }
-  return out;
-}
-
 // port of src-core/models/TerrainObject.cpp:74 TerrainObject::Draw
 // with src-core/XmlSerializer/XmlDeserializingObjectFactory.cpp:154 DeserializeTerrain
 // and :79 DeserializeTerrainScreenLocationAttributes.
 //
-// Heights: xLights reads PointData (SetDataFromString) and then Setup() calls
-// TerrainScreenLocation::Init (TerrainScreenLocation.cpp:302), which sets every
-// height back to 0, so at the pinned commit a loaded terrain is flat. The
-// viewer draws the heights the file stores unless flat is asked for.
+// Heights: xLights reads PointData (TerrainScreenLocation::SetDataFromString)
+// and then Setup() calls TerrainScreenLocation::Init
+// (TerrainScreenLocation.cpp:302), which sets every height back to 0, so at
+// the pinned commit a loaded terrain is flat. The viewer draws it flat too and
+// does not read PointData.
 //
 // Terrain's screen location replaces BoxedScreenLocation::Init with its own,
 // so its position and scale are used as read, without the boxed clean-up.
-function terrainObject(el: XmlElement, o: SceneObject, image: (path: string) => ImageState, flat: boolean): string | null {
+function terrainObject(el: XmlElement, o: SceneObject, image: (path: string) => ImageState): string | null {
   // The drawing spaces the points by the spacing as read (TerrainObject::SetSpacing);
   // the point counts come from clamped copies (DeserializeTerrainScreenLocationAttributes).
   const spacing = pugiInt(el, 'TerrianLineSpacing', 50);
@@ -405,7 +373,6 @@ function terrainObject(el: XmlElement, o: SceneObject, image: (path: string) => 
     deep = 21;
   }
   const numPoints = wide * deep;
-  const heights = flat ? new Float32Array(numPoints) : terrainHeights(pugiStr(el, 'PointData', ''), numPoints);
   const m = translateMatrix(readBoxedLocationAttrs(el));
   // Integer arithmetic, then a float, as written.
   const xOffset = Math.trunc(((wide - 1) * spacing) / 2);
@@ -414,7 +381,7 @@ function terrainObject(el: XmlElement, o: SceneObject, image: (path: string) => 
   for (let j = 0; j < deep; ++j) {
     for (let i = 0; i < wide; ++i) {
       const k = j * wide + i;
-      const p = transformPoint(m, [f32(i * spacing - xOffset), heights[k], f32(j * spacing - zOffset)]);
+      const p = transformPoint(m, [f32(i * spacing - xOffset), 0, f32(j * spacing - zOffset)]);
       pos.set(p, k * 3);
     }
   }

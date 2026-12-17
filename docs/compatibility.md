@@ -203,10 +203,10 @@ interface on a stand-in player, and with test doubles.
   missing picture without flattening it, so a model turned about x or y keeps
   depth in its lines; the viewer flattens them, as it does the picture. Where
   such an Image crosses lights, which of them is in front can differ.
-- A Terrain is drawn with the heights its layout stores. The xLights commit
-  the viewer is checked against (`tools/xlights-oracle/XLIGHTS_COMMIT`) zeroes
-  them when it loads the layout and draws the terrain flat until it is edited;
-  the oracle test compares the viewer's flat terrain with that.
+- A Terrain is drawn flat, whatever heights its layout stores. The xLights
+  commit the viewer is checked against (`tools/xlights-oracle/XLIGHTS_COMMIT`)
+  zeroes them when it loads the layout, so its preview shows the terrain flat
+  until it is edited there, and the viewer draws it as loaded.
 - Picking a light ignores the house mesh, so a light behind a wall can be
   picked through it.
 - A fly-to frames the model in the whole window, so the bottom of a low prop

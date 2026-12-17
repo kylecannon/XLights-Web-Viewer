@@ -187,8 +187,9 @@ export function galleryCameraXml(name: string, angleY: number): string {
 // viewer draws, seen from above and in front. A mesh cube with one
 // translucent face, named to draw between the grids and the pictures; two Gridlines
 // (xLights' default ground grid, and an upright one with axis lines, a
-// colour and the front arrow), a faded and a solid Image, a Terrain with
-// heights, its picture and a coloured grid, and a Ruler. The pictures'
+// colour and the front arrow), a faded and a solid Image, a Terrain whose
+// file stores heights (drawn flat, as xLights loads it) with its picture and
+// a coloured grid, and a Ruler. The pictures'
 // brightness is well under 100, so the shot shows it applied. The solid
 // picture stands just in front of the line: its opaque part hides the lights
 // behind it, and its transparent hole, discarded rather than drawn

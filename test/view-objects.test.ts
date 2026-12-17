@@ -1,7 +1,6 @@
 // src/core/view-objects.ts beyond what the xLights oracle checks
-// (test/xlights-oracle.test.ts compares the geometry): the Terrain heights the
-// viewer draws where xLights at the pin draws flat, the run-length height data
-// against xLights' own test vectors, and what is noted or left out.
+// (test/xlights-oracle.test.ts compares the geometry): a Terrain drawn flat
+// whatever heights its file stores, and what is noted or left out.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { loadShowLayout } from '../src/core/show.ts';
-import { programSteps, sceneImagePaths, sceneObjects, terrainHeights } from '../src/core/view-objects.ts';
+import { programSteps, sceneImagePaths, sceneObjects } from '../src/core/view-objects.ts';
 import type { ImageState, LineDraw, TextureDraw, ViewDraw } from '../src/core/view-objects.ts';
 
 const ORACLE_LAYOUT = join(import.meta.dirname, 'fixtures', 'xlights-oracle', 'layouts', 'view-objects.xml');
@@ -23,45 +22,22 @@ function layoutWith(viewObjects: string, is3d = true, networks?: string): Return
   );
 }
 
-// xLights' tests/unit/core/test_screenloc_terrain.cpp, on a 3 x 2 grid.
-test('Terrain height data reads as xLights reads it', () => {
-  const cases: [string, number[]][] = [
-    ['3.000000,2.000000,0.000000,2.000000,5.000000,0.000000,3.000000', [0, 0, 5, 0, 0, 0]],
-    ['3.000000,2.000000,1.000000,0.000000,4.000000,2.000000', [1, 0, 0, 0, 0, 2]],
-    ['3,2,1.5,2.5', [1.5, 2.5, 0, 0, 0, 0]],
-    ['3,2,0,100,7', [0, 0, 0, 0, 0, 0]],
-    ['3,2,1,2,3,4,5,6,7,8', [1, 2, 3, 4, 5, 6]],
-    ['3,2,7,0', [7, 0, 0, 0, 0, 0]],
-    ['', [0, 0, 0, 0, 0, 0]],
-  ];
-  for (const [data, want] of cases) assert.deepEqual([...terrainHeights(data, 6)], want, data);
-  // A fractional run of zeros counts up to the next whole number, as the float loop does.
-  assert.deepEqual([...terrainHeights('3,2,0,1.5,9', 6)], [0, 0, 9, 0, 0, 0]);
-});
-
-test('Terrain is drawn with the heights the file stores; xLights at the pin draws it flat', () => {
+test('Terrain is drawn flat whatever heights the file stores, as xLights at the pin draws it', () => {
   const layout = loadShowLayout(readFileSync(ORACLE_LAYOUT, 'utf8'));
-  const image = (): ImageState => PICTURE;
-  const flat = sceneObjects(layout, { image, flatTerrain: true }).objects.find((o) => o.name === 'Terrain Hills');
-  const hills = sceneObjects(layout, { image }).objects.find((o) => o.name === 'Terrain Hills');
-  assert.ok(flat && hills);
-  // A 5 x 4 grid; its heights, scaled by ScaleY 2. RotateY moves nothing up or down.
-  const heights = terrainHeights(layout.viewObjects.find((v) => v.name === 'Terrain Hills')?.element.attrs.PointData ?? '', 20);
-  assert.deepEqual([...heights], [0, 0, 0, 12.5, -4, 0, 0, 0, 0, 0, 0, 30, 0, 0, 0, 0, 0, 0, 0, 0]);
-  const gridFlat = flat.solid[0] as LineDraw;
-  const gridHills = hills.solid[0] as LineDraw;
-  // The first row's lines: points 0-1, 1-2, 2-3, 3-4.
-  const rowPoints = [0, 1, 1, 2, 2, 3, 3, 4];
-  rowPoints.forEach((p, v) => {
-    assert.equal(gridHills.positions[v * 3], gridFlat.positions[v * 3]);
-    assert.equal(gridHills.positions[v * 3 + 2], gridFlat.positions[v * 3 + 2]);
-    assert.ok(Math.abs(gridHills.positions[v * 3 + 1] - gridFlat.positions[v * 3 + 1] - 2 * heights[p]) < 1e-4, `vertex ${v}`);
-  });
-  const texFlat = flat.transparent[0] as TextureDraw;
-  const texHills = hills.transparent[0] as TextureDraw;
-  assert.deepEqual(texHills.uvs, texFlat.uvs);
-  assert.equal(texHills.alpha, 191);
-  assert.notDeepEqual(texHills.positions, texFlat.positions);
+  const hills = sceneObjects(layout, { image: (): ImageState => PICTURE }).objects.find((o) => o.name === 'Terrain Hills');
+  assert.ok(hills);
+  // The file stores heights (12.5, -4 and 30 among zeros); xLights' loader
+  // sets them back to 0 (TerrainScreenLocation::Init).
+  const stored = layout.viewObjects.find((v) => v.name === 'Terrain Hills')?.element.attrs.PointData ?? '';
+  assert.match(stored, /12\.5/);
+  // RotateY moves nothing up or down: every grid and picture vertex sits at
+  // the terrain's own height.
+  const grid = hills.solid[0] as LineDraw;
+  const picture = hills.transparent[0] as TextureDraw;
+  assert.equal(picture.alpha, 191);
+  const ys = [grid.positions, picture.positions].flatMap((p) => [...p].filter((_, i) => i % 3 === 1));
+  assert.ok(ys.length > 0);
+  for (const y of ys) assert.ok(Math.abs(y - ys[0]) < 1e-4, `a vertex at height ${y}, the terrain at ${ys[0]}`);
 });
 
 test('nothing is drawn in a 2D layout, and nothing is noted', () => {

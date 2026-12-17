@@ -682,10 +682,9 @@ for (const file of layouts) {
     });
   }
 
-  // The view objects: drawn flat, as xLights at the pin draws Terrain (see
-  // terrainObject in src/core/view-objects.ts; test/view-objects.test.ts
-  // checks the heights the viewer draws on top).
-  const scene = sceneObjects(layout, { image: oracleImage, flatTerrain: true });
+  // The view objects, Terrain flat in both (terrainObject in
+  // src/core/view-objects.ts).
+  const scene = sceneObjects(layout, { image: oracleImage });
   test(`${name}: the viewer draws the view objects xLights draws`, () => {
     assert.deepEqual(
       layout.viewObjects.map((v) => v.name),
