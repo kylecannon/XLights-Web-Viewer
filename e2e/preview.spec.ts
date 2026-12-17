@@ -1,6 +1,6 @@
 // The page as it deploys (playwright.config.ts, project chromium-preview):
-// `pnpm build` served by `pnpm preview` with every header in
-// src/web/public/_headers. The open screen's buttons and notices, with no
+// `vite build` into local/e2e/dist, served by `vite preview` with every header
+// in src/web/public/_headers. The open screen's buttons and notices, with no
 // console error and no Content-Security-Policy violation (helpers.ts checks
 // both after each test), the demo show playing under that policy at 1x and
 // at 2x, and a show opened from Choose files. The gallery's Custom show is
