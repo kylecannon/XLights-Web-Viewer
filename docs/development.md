@@ -159,15 +159,25 @@ into a new model type.
 The script needs git and Docker; it builds and runs `linux/arm64` images
 (tested under OrbStack). It exports the pinned commit with `git archive` and
 reads its submodule commits with `git ls-tree`, and changes nothing in the
-checkout. The image `xlwv-oracle:<commit>` fetches every submodule under
-`dependencies/` but Catch2 and pybind11, Ubuntu's packages and ISPC, builds
-xLights' `src-core` as `tests/unit` does with `-DXL_TEST_FULL_CORE=ON`, and
-links `tools/xlights-oracle/dump.cpp` against it. The first build of a commit
-took 8 minutes on a 10-core Mac; later runs reuse the image and take about 7
-seconds. Each layout then runs in its own container with no network, which is
-removed when it exits. The script deletes any `<name>.json` with no
-`layouts/<name>.xml`. The image is about 3 GB; `docker images xlwv-oracle`
-lists them and `docker image rm xlwv-oracle:<tag>` removes one.
+checkout. The image `xlwv-oracle:<commit>-<sources>` fetches every submodule
+under `dependencies/` but Catch2 and pybind11, Ubuntu's packages and ISPC,
+builds xLights' `src-core` as `tests/unit` does with `-DXL_TEST_FULL_CORE=ON`,
+and links `tools/xlights-oracle/dump.cpp` against it. The first build of a
+commit took 8 minutes on a 10-core Mac; later runs reuse the image and take
+about 7 seconds. Each layout then runs in its own container with no network,
+which is removed when it exits. The script deletes any `<name>.json` with no
+`layouts/<name>.xml`.
+
+The tag is the first 12 hex digits of the xLights commit, then the first 12 of
+a sha256 over `Dockerfile`, `CMakeLists.txt` and `dump.cpp` in
+`tools/xlights-oracle/`, the files that go into the image. Two checkouts whose
+dump sources differ get different tags, so a run in one never builds over or
+runs the other's image. Images of one commit share the xLights build layers,
+so a new tag rebuilds only the dump. `XLWV_ORACLE_IMAGE=<name>` builds into
+the repository `<name>` instead of `xlwv-oracle`, for a run that should not
+share images with any other checkout. Each image is about 3 GB;
+`docker images xlwv-oracle` lists them and `docker image rm xlwv-oracle:<tag>`
+removes one.
 
 A new model type gets its own `layouts/<type>.xml`, with one model per option
 that moves a light. Within a layout no two models may come out with the same

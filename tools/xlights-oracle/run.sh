@@ -17,8 +17,13 @@
 # objects: git archive exports the commit, git ls-tree reads its submodule
 # commits, and nothing reads or refreshes its index. Building xLights, and
 # fetching the submodules and system packages it needs, happen inside the
-# linux/arm64 image xlwv-oracle:<commit>, which Docker keeps cached. The dump
-# runs with no network, one throwaway container per layout.
+# linux/arm64 image xlwv-oracle:<commit>-<sources>, which Docker keeps cached.
+# <commit> is the first 12 hex digits of the xLights commit and <sources> the
+# first 12 of a sha256 over the files of this folder that go into the image
+# (Dockerfile, CMakeLists.txt, dump.cpp), so two checkouts with different
+# dump sources never build into, or run, each other's image.
+# XLWV_ORACLE_IMAGE names another repository than xlwv-oracle. The dump runs
+# with no network, one throwaway container per layout.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -89,7 +94,13 @@ done < <(git -C "$xl" ls-tree "$commit" dependencies/)
 mkdir "$ctx/oracle"
 cp "$here/CMakeLists.txt" "$here/dump.cpp" "$ctx/oracle/"
 
-image="xlwv-oracle:${commit:0:12}"
+# The tag names what the image holds: the xLights commit and the oracle's own
+# sources, each file's hash and name in a fixed order.
+sources="$(for file in Dockerfile CMakeLists.txt dump.cpp; do
+    echo "$(sha256 "$here/$file") $file"
+done | sha256 - | cut -c1-12)"
+image="${XLWV_ORACLE_IMAGE:-xlwv-oracle}:${commit:0:12}-$sources"
+echo "image $image"
 docker build --platform "$platform" -t "$image" -f "$here/Dockerfile" "$ctx"
 
 shopt -s nullglob
