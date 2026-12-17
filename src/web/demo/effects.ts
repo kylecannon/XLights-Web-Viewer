@@ -9,7 +9,8 @@
 //
 // What the props do, by section (the song plays one verse and chorus three
 // times, so each pass gets its own colours):
-//   Intro         warm white comes up; red and green twinkles on the mini trees
+//   Intro         warm white comes up, pulsing on the beat; red and green
+//                 twinkles on the mini trees
 //   Verse         red, green and white: chases from the ends of the rooflines,
 //                 a two-colour spiral on the megatree, an equaliser on the big
 //                 matrix, the arches hopping, a pulse down the path's arches
@@ -19,18 +20,19 @@
 //   Chorus 2      a white hit, then a colour a beat wiping across the yard:
 //                 turning wedges on the big matrix, a fast spiral on the
 //                 megatree
-//   Verse 3       ice and blue: snow on the matrices and the megatree,
-//                 sparkles on each beat
+//   Verse 3       ice and blue: snow on the matrices and the megatree, all
+//                 of it pumping on each beat, and sparkles bursting on it
 //   Final chorus  the Chorus for four bars, the Chorus 2 for two, then white
 //                 fills every prop from the ground up to the last chord's hit
-//   Ending        snow and a turning star outline, then down to black
+//                 (beat 198), held while the chord rings
+//   Ending       snow and a turning star outline, then down to black
 //
 // Levels are fractions of full (255). The matrices show shapes and sweeps
 // only: no names, no text, no digits.
 
 import type { Layout } from '../../core/layout.ts';
 import { makeRng, nodeGeometry } from '../../core/show-writer.ts';
-import { BAR_S, BEAT_S, beatAt, LAST_BEAT_S, sectionAt, sinceBeat, STEP_MS } from './song.ts';
+import { BAR_S, BEAT_S, beatAt, LAST_CHORD_S, sectionAt, sinceBeat, STEP_MS } from './song.ts';
 import type { Look } from './song.ts';
 
 type Rgb = readonly [number, number, number];
@@ -218,8 +220,8 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
     const inFinale = sec.look === 'finale' ? Math.floor((t - sec.start) / BAR_S + 1e-9) : -1;
     const look: Look | 'fill' = inFinale < 0 ? sec.look : inFinale < 4 ? 'chorus' : inFinale < 6 ? 'chorus2' : 'fill';
     const lookStart = inFinale < 0 ? sec.start : sec.start + (inFinale < 4 ? 0 : inFinale < 6 ? 4 : 6) * BAR_S;
-    // The fill is full at the last chord.
-    const lookEnd = inFinale < 0 ? sec.end : inFinale >= 6 ? LAST_BEAT_S : sec.start + (inFinale < 4 ? 4 : 6) * BAR_S;
+    // The fill is full at the last chord (beat 198, song.ts).
+    const lookEnd = inFinale < 0 ? sec.end : inFinale >= 6 ? LAST_CHORD_S : sec.start + (inFinale < 4 ? 4 : 6) * BAR_S;
     const p = clamp01((t - lookStart) / (lookEnd - lookStart)); // 0..1 through the look
 
     // The colour being put, as three channel levels.
@@ -307,7 +309,7 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
           for (let i = pr.first; i < pr.end; i++) {
             switch (pr.kind) {
               case Kind.Megatree:
-                set(i, WARM, whole * (0.2 + 0.6 * Math.max(0, Math.sin(Math.PI * (fv[i] * 1.5 - t * 0.5)))));
+                set(i, WARM, whole * (0.15 + 0.3 * kick + 0.55 * Math.max(0, Math.sin(Math.PI * (fv[i] * 1.5 - t * 0.5)))));
                 break;
               case Kind.Minitree:
                 set(i, rnd[i] < 0.5 ? RED : GREEN, whole * (0.25 + 0.75 * twinkle(i, 1.4)));
@@ -322,9 +324,10 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
               case Kind.Soffit:
               case Kind.Window:
               case Kind.Corner: {
-                // A brighter comet along each outline, over steady warm white.
+                // A brighter comet along each outline, over warm white that
+                // pulses on the beat.
                 const d = frac(ft[i] - t * 0.3);
-                set(i, WARM, whole * (0.4 + (d < 0.08 ? 0.6 * (1 - d / 0.08) : 0)));
+                set(i, WARM, whole * (0.25 + 0.35 * kick + (d < 0.08 ? 0.6 * (1 - d / 0.08) : 0)));
                 break;
               }
               case Kind.Spinner:
@@ -529,34 +532,36 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
       }
 
       case 'verse3': {
-        // Sparkles on each beat.
+        // The same loud verse as the first: the snow pumps on each beat, and
+        // sparkles burst on it.
         const bell = decay(bp * BEAT_S, 5);
         for (const pr of props) {
           for (let i = pr.first; i < pr.end; i++) {
             switch (pr.kind) {
               case Kind.Megatree:
-                set(i, fall(i) ? WHITE : BLUE, fall(i) ? 1 : 0.18);
+                set(i, fall(i) ? WHITE : rnd[i] < 0.3 ? ICE : BLUE, fall(i) ? 1 : 0.15 + 0.6 * kick);
                 break;
               case Kind.MegaMatrix:
               case Kind.GarageMatrix: {
                 const s = flake(pr, i, 0.35);
-                set(i, s > 0 ? WHITE : DEEP_BLUE, s > 0 ? s : 0.08);
+                set(i, s > 0 ? WHITE : DEEP_BLUE, s > 0 ? s : 0.06 + 0.5 * kick);
                 break;
               }
               case Kind.Roofline:
               case Kind.Soffit:
               case Kind.Corner:
               case Kind.Window: {
-                // A slow wave of ice, and sparkles on the beat.
-                const sparkle = rnd[i] < 0.12 && bell > 0.3;
-                set(i, sparkle ? WHITE : ICE, sparkle ? bell : 0.2 + 0.4 * (frac(ft[i] * 2 - t * 0.25) < 0.5 ? 1 : 0));
+                // A slow wave of ice under the beat, and sparkles on it.
+                const sparkle = rnd[i] < 0.3 && bell > 0.3;
+                const wave = 0.2 + 0.4 * (frac(ft[i] * 2 - t * 0.25) < 0.5 ? 1 : 0);
+                set(i, sparkle ? WHITE : ICE, sparkle ? bell : wave * (0.4 + 0.6 * kick));
                 break;
               }
               case Kind.Minitree:
-                set(i, rnd[i] < 0.5 ? BLUE : ICE, 0.2 + 0.8 * twinkle(i, 0.8));
+                set(i, rnd[i] < 0.5 ? BLUE : ICE, 0.15 + 0.45 * twinkle(i, 0.8) + 0.4 * kick);
                 break;
               case Kind.Spinner:
-                set(i, ICE, frac(ang[i] * 3 - t * 0.2) < 0.15 ? 0.9 : 0.1);
+                set(i, ICE, frac(ang[i] * 3 - t * 0.2) < 0.15 ? 0.5 + 0.5 * kick : 0.05 + 0.3 * kick);
                 break;
               case Kind.PathArch:
                 set(i, ICE, 0.2 + 0.8 * (pr.rank === bi % pr.count ? bell : 0));
@@ -566,13 +571,13 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
                 set(i, WHITE, 0.3 + 0.7 * bell);
                 break;
               case Kind.Floods:
-                set(i, DEEP_BLUE, 0.6);
+                set(i, DEEP_BLUE, 0.35 + 0.35 * kick);
                 break;
               case Kind.LawnArches:
-                set(i, BLUE, 0.3 + 0.4 * bell);
+                set(i, BLUE, 0.25 + 0.75 * bell);
                 break;
               default:
-                set(i, BLUE, 0.3);
+                set(i, BLUE, 0.15 + 0.6 * kick);
             }
           }
         }
@@ -635,9 +640,9 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
 
       case 'fill': {
         // White over purple, which stays lit underneath, rising on the
-        // eighths to the last chord's hit.
+        // eighths to the last chord's hit; held full while the chord rings.
         const under = 0.25;
-        const roll = eighth;
+        const roll = t >= LAST_CHORD_S ? 1 : eighth;
         for (const pr of props) {
           for (let i = pr.first; i < pr.end; i++) {
             switch (pr.kind) {
@@ -675,7 +680,7 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
             }
           }
         }
-        hitOver(decay(t - LAST_BEAT_S, 2.5));
+        hitOver(decay(t - LAST_CHORD_S, 2.5));
         return;
       }
 
@@ -721,7 +726,7 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
           }
         }
         // The last chord's white hit dies away into it.
-        hitOver(fade * decay(t - LAST_BEAT_S, 2.5));
+        hitOver(fade * decay(t - LAST_CHORD_S, 2.5));
         return;
       }
     }

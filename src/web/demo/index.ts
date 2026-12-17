@@ -10,7 +10,7 @@
 //                  camera ("Yard") fitted to any aspect, for the page to fit
 //                  again when the window changes shape. Nothing here keeps
 //                  them: once another show opens, the page lets go of them
-//                  and their memory (about 34 MB: 32 MB of compressed fseq,
+//                  and their memory (about 35 MB: 33 MB of compressed fseq,
 //                  the 2 MB song and the house) can be freed.
 //   SONG_CREDIT    the song's credit, which the page shows while the demo is
 //                  on screen

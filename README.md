@@ -8,7 +8,7 @@ cameras. Nothing is uploaded: the files are read in the browser.
 With no show at hand, the open screen's "Try the demo show" plays a 102-second
 show made in the browser (src/web/demo/): a modern two-storey house with
 about 60,000 lights round it, to Kevin MacLeod's "Jingle Bells". Web workers
-build its sequence, a zlib-compressed `.fseq` of about 32 MB in 25 ms frames,
+build its sequence, a zlib-compressed `.fseq` of about 33 MB in 25 ms frames,
 while the page fetches the song (a 2 MB MP3 the site serves, asked for only
 on that click) and the open screen counts the percent; from the click to the
 first frame took 3.9 s in Chromium on an M1 Max. The same button stops the
@@ -145,7 +145,7 @@ Cloudflare on each push or uploaded from here. It refuses a working tree that
 differs from HEAD (uncommitted or untracked files), so a deployed build can be
 made again from its commit, and the local-only switches `XLWV_PREVIEW_SHOW`
 and `XLWV_SOURCEMAP` (`tools/release-guard.ts`); then it runs every test,
-type-checks and builds these 8 files:
+type-checks and builds these files:
 
 | file | what it is |
 | --- | --- |

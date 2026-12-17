@@ -25,7 +25,7 @@ import { DEMO_TITLE, demoFiles, demoShow, SONG_CREDIT, SONG_FILE, SONG_URL } fro
 import { blockRenderer, FSEQ_PLAN } from '../src/web/demo/build.ts';
 import { catalogueShow, memoryFolder, openSequence, readSettingsText, settingsTarget } from '../src/web/sources/index.ts';
 import { FADE_FROM_S, FADE_TO_S } from '../src/web/demo/effects.ts';
-import { BEAT_S, BEATS, beatTime, creditText, FIRST_BEAT_S, FRAMES, LAST_BEAT_S, markMs, SECTIONS, SONG_BYTES, SONG_SECONDS, STEP_MS } from '../src/web/demo/song.ts';
+import { BEAT_S, BEATS, beatTime, creditText, FIRST_BEAT_S, FRAMES, LAST_CHORD_BEAT, LAST_CHORD_S, markMs, SECTIONS, SONG_BYTES, SONG_SECONDS, STEP_MS } from '../src/web/demo/song.ts';
 import { cameraFor, CHANNEL_COUNT, NODE_COUNT, PROPS, yardFiles, yardLayoutText } from '../src/web/demo/yard.ts';
 import { DEMO_SONG, SONG_NOTICE } from '../tools/check-dist.ts';
 
@@ -217,8 +217,13 @@ test('demo credit: the exact text CC BY 4.0 asks for, with "Re-encoded.", in the
 test('demo timing map: 120 bpm from 10 ms, sections back to back from 0 to the song\'s end, each after the intro on a bar', () => {
   assert.equal(BEAT_S, 0.5);
   assert.equal(beatTime(0), FIRST_BEAT_S);
-  assert.equal(LAST_BEAT_S, beatTime(BEATS - 1));
-  assert.ok(LAST_BEAT_S < SONG_SECONDS);
+  // The last chord: beat 198 (99.01 s), the loudest attack in the last bars
+  // of the decoded song (song.ts), in the final chorus's last bar.
+  assert.equal(LAST_CHORD_BEAT, 198);
+  assert.equal(LAST_CHORD_S, beatTime(LAST_CHORD_BEAT));
+  assert.ok(Math.abs(LAST_CHORD_S - 99.01) < 1e-9);
+  const finale = SECTIONS.find((s) => s.label === 'Final chorus')!;
+  assert.ok(LAST_CHORD_S > finale.end - 2 && LAST_CHORD_S < finale.end, 'in the final chorus\'s last bar');
   assert.deepEqual(
     SECTIONS.map((s) => s.label),
     ['Intro', 'Verse', 'Chorus', 'Verse 2', 'Chorus 2', 'Verse 3', 'Final chorus', 'Ending'],
@@ -274,12 +279,14 @@ test('demo house: the .obj parses with no warnings, every material is in the .mt
 
 // One pass over every frame, read back through the viewer's reader one at a
 // time (the whole sequence is about 740 MB): the share of nodes lit, the sum
-// of all channels, and the sums over the floods and the lawn arches.
+// of all channels, the sums over the floods and the lawn arches, and the
+// share of channels that jump by more than 64 from the frame before.
 interface Scan {
   lit: Float64Array;
   total: Float64Array;
   floods: Float64Array;
   arches: Float64Array;
+  jumps: Float64Array;
   last: Uint8Array;
 }
 let scanned: Promise<Scan> | undefined;
@@ -293,9 +300,23 @@ function scan(): Promise<Scan> {
     const [fa, fz] = span('Demo Floods');
     const [aa, az] = span('Demo Lawn Arches');
     const fseq = await openFseq(browserFileAccess((await files()).get(FSEQ)!));
-    const s: Scan = { lit: new Float64Array(FRAMES), total: new Float64Array(FRAMES), floods: new Float64Array(FRAMES), arches: new Float64Array(FRAMES), last: new Uint8Array() };
+    const s: Scan = {
+      lit: new Float64Array(FRAMES),
+      total: new Float64Array(FRAMES),
+      floods: new Float64Array(FRAMES),
+      arches: new Float64Array(FRAMES),
+      jumps: new Float64Array(FRAMES),
+      last: new Uint8Array(),
+    };
+    const prev = new Uint8Array(CHANNEL_COUNT);
     for (let f = 0; f < FRAMES; f++) {
       const b = await fseq.readFrame(f);
+      let jumps = 0;
+      for (let c = 0; c < CHANNEL_COUNT; c++) {
+        if (Math.abs(b[c] - prev[c]) > 64) jumps++;
+        prev[c] = b[c];
+      }
+      s.jumps[f] = f === 0 ? 0 : jumps / CHANNEL_COUNT;
       let lit = 0;
       let total = 0;
       for (let n = 0; n < NODE_COUNT; n++) {
@@ -348,11 +369,13 @@ test('demo lights: at every beat of the first Chorus the floods and the lawn arc
   }
 });
 
-test('demo lights: the yard changes most on each beat\'s own frame, within half a frame of the timing map\'s beat, through the whole song', { timeout: 120000 }, async () => {
+test('demo lights: the yard changes most on each beat\'s own frame, within half a frame of the timing map\'s beat, from the first to the last chord', { timeout: 120000 }, async () => {
   const s = await scan();
   const change = (f: number): number => Math.abs(s.total[f] - s.total[f - 1]);
   const off: number[] = [];
-  for (let k = 1; k < BEATS; k++) {
+  // Beat 199 falls inside the last chord, which rings to its cut: no beat
+  // to mark there.
+  for (let k = 1; k <= LAST_CHORD_BEAT; k++) {
     const t = beatTime(k);
     const fb = beatFrame(t);
     // The frame of the biggest change near the beat, within a quarter beat.
@@ -362,6 +385,39 @@ test('demo lights: the yard changes most on each beat\'s own frame, within half 
     off.push(best * STEP_MS - t * 1000);
   }
   assert.ok(Math.max(...off.map(Math.abs)) <= STEP_MS / 2, `the light changes start within ${STEP_MS / 2} ms of the beats`);
+});
+
+test('demo lights: the last chord\'s white hit lands on its own frame, the brightest and the biggest change from the fill\'s start to the end', { timeout: 120000 }, async () => {
+  const s = await scan();
+  const finale = SECTIONS.find((x) => x.label === 'Final chorus')!;
+  const hit = beatFrame(LAST_CHORD_S);
+  assert.equal(hit, 3960);
+  const from = beatFrame(finale.start + 12); // the fill: the final chorus's last two bars
+  let brightest = from;
+  let biggest = from + 1;
+  for (let f = from; f < FRAMES; f++) {
+    if (s.total[f] > s.total[brightest]) brightest = f;
+    if (f > from && Math.abs(s.total[f] - s.total[f - 1]) > Math.abs(s.total[biggest] - s.total[biggest - 1])) biggest = f;
+  }
+  assert.equal(brightest, hit, `the brightest frame is ${brightest}`);
+  assert.equal(biggest, hit, `the biggest change is on frame ${biggest}`);
+  // Nearly every channel at full on the hit.
+  assert.ok(s.total[hit] / CHANNEL_COUNT > 250, `the hit's mean level ${(s.total[hit] / CHANNEL_COUNT).toFixed(1)}`);
+});
+
+test('demo lights: every verse and chorus marks the beat (the median beat frame jumps more than 15% of the channels by over 64)', { timeout: 120000 }, async () => {
+  const s = await scan();
+  for (const sec of SECTIONS.filter((x) => /Verse|Chorus|chorus/.test(x.label))) {
+    const shares: number[] = [];
+    for (let k = 1; k < BEATS; k++) {
+      const t = beatTime(k);
+      if (t >= sec.start - 1e-9 && t < sec.end - 1e-9) shares.push(s.jumps[beatFrame(t)]);
+    }
+    assert.equal(shares.length, 32, sec.label);
+    shares.sort((a, b) => a - b);
+    const median = shares[16];
+    assert.ok(median > 0.15, `${sec.label}: the median beat frame jumps ${(median * 100).toFixed(1)}% of the channels`);
+  }
 });
 
 test('demo: the same blocks from a fresh renderer, and they are what the .fseq holds', async () => {

@@ -21,7 +21,8 @@
 //   C F) played three times: the second and third passes match the first
 //   sample for sample, within 1.5% of the bar's level (3.7% in the first
 //   verse bar, where the bar before differs). The last chorus's final chord
-//   is cut at about 99.6 s and the rest is its tail.
+//   comes on beat 198 (99.01 s), is cut at about 99.6 s, and the rest is its
+//   tail, silent from about 100.6 s.
 // Frames are 25 ms: 4,080 of them cover the song's 102 s.
 
 export const SONG_FILE = 'Jingle Bells.mp3'; // its name in the show folder
@@ -34,9 +35,14 @@ const BPM = 120;
 export const BEAT_S = 60 / BPM; // 0.5
 export const BAR_S = 4 * BEAT_S; // 2
 export const FIRST_BEAT_S = 0.01;
-// Beats 0 to 199: the last is the final chord at 99.51 s.
+// Beats 0 to 199, to the end of the final chorus's last bar.
 export const BEATS = 200;
-export const LAST_BEAT_S = FIRST_BEAT_S + (BEATS - 1) * BEAT_S;
+// The song's last chord: the attack on beat 198 (99.01 s), the loudest rise
+// in the last four bars (the level over 20 ms goes from 0.02 at 99.00 s to
+// 0.17 at 99.10 s and holds to the cut at about 99.6 s; beat 199 is only a
+// small re-attack inside it). The lights' fill ends and their last white hit
+// lands here.
+export const LAST_CHORD_BEAT = 198;
 
 // The credit CC BY 4.0 asks for, as text and links. creditText() is the
 // text the licences file and the README carry, word for word.
@@ -77,6 +83,7 @@ const SECTION_BEATS: [string, Look, number][] = [
 ];
 
 export const beatTime = (beat: number): number => FIRST_BEAT_S + beat * BEAT_S;
+export const LAST_CHORD_S = beatTime(LAST_CHORD_BEAT);
 
 export const SECTIONS: readonly Section[] = SECTION_BEATS.map(([label, look, beat], index) => ({
   label,
