@@ -1,0 +1,142 @@
+# Internals
+
+How the clock, the lighting and the camera work, for anyone changing them.
+Known limits are in [compatibility.md](compatibility.md#known-limits).
+
+## The clock and the song
+
+The frame shown is `floor(time * 1000 / stepMs)`, clamped to the sequence.
+The song is decoded once and the buffer is kept (`src/web/audio.ts`).
+
+- **At 1x** it plays from an `AudioBufferSourceNode` started at a known
+  context time; the clock is that start plus the context's audible time
+  since, so sound and picture are sample-exact. 1x went back to this from the
+  audio element because the element put the sound 40 to 50 ms later on a
+  real show. It was not late on a made-up click track, and why is not known.
+- **At other speeds** it plays a 16-bit WAV of the same samples through an
+  audio element (`playbackRate`, `preservesPitch`) routed into the page's
+  AudioContext. The clock follows the context's audible time at the speed,
+  holds after a play or seek until the element starts, and is pulled toward
+  the element's `currentTime` when they drift more than 8 ms of song apart.
+- **A speed change while playing** hands over with no gap. To another speed,
+  the buffer and the picture carry on while the element starts muted; once it
+  moves, the buffer stops and the element is heard where their positions
+  meet. The new speed is heard about 0.3 s after it is chosen (0.5 s the
+  first time on a 7-minute song, while the WAV is built). Back to 1x, a
+  buffer source starts 20 ms after the change from where the element is.
+  Within the last second of the song a change from 1x is not handed over.
+- **Seeks.** Previous/next section and the 5 s arrow seeks start from the
+  clock's time at the key press.
+- **Outside controls.** A pause from a media key, the system's Now Playing or
+  unplugged headphones pauses the lights with the song at speeds other than
+  1x; a play from outside is refused at any speed.
+- **Channels.** A song with more than two channels is folded to stereo in the
+  WAV as the speakers fold it at 1x (quad and 5.1; other layouts keep the
+  first two).
+- **Memory.** At 1x the song is held once, as floats (about 23 MB per minute
+  of stereo at 48 kHz). The WAV is built the first time another speed is
+  chosen, about 5 ms of work at a time between frames, adds about half that
+  again, and is kept until the next song loads.
+- **Volume** is a gain between the song bus and the speakers
+  (`setSongVolume`), gliding over about 20 ms. A recording taps the bus
+  before it.
+- **Keep-alive.** A -120 dBFS constant goes straight to the speakers while
+  the page is in use, so a muted song does not let Chromium park the output
+  and unmuting is heard at once.
+- **Frame step sound** (`src/web/frame-sound.ts`) copies the frame's samples
+  out of the decoded song and plays them through the song's gain node, so no
+  second copy of the song is kept.
+
+## Controller brightness and gamma
+
+With **Use controller brightness** on, each prop is lit the way its
+controller drives it (`src/core/controller-output.ts`):
+
+- Only pixel ports apply brightness and gamma. A prop on a DMX, serial,
+  matrix or PWM output, with no port, or on no controller, gets 100% and 1.0.
+- A prop on a pixel port takes the Brightness and Gamma on its controller
+  connection when set, else the controller's DefaultBrightnessUnderFullControl
+  and DefaultGammaUnderFullControl.
+- Per-port vendors: on a Falcon, a prop that sets nothing and directly follows
+  another on the same port takes that prop's values, as xLights merges them
+  into one virtual string. On HinksPix, SanDevices, HolidayCoro AlphaPix and
+  Advatek PixLite the whole port takes its first prop's brightness.
+- A light gives brightness/100 × (byte/255)^gamma of full output per channel,
+  as linear light, from the byte the controller receives (a prop's dimming
+  curve is put back first). A custom-colour or superstring bulb has one byte,
+  so the controller changes its brightness and keeps its colour.
+- Off, colours are read as sRGB. Even at 100% and 1.0 the switch changes the
+  picture: a half byte gives half the light, where sRGB gives about a fifth.
+
+## Cinematic lighting
+
+- **Light spill.** A bulb of colour c lights a face at distance d with
+  Light spill × spacing² × c / d², the median light spacing over every model
+  standing in for the unit a layout lacks. Spill is lit through clusters of
+  bulbs, softened by half a cluster's size.
+- **Smallest bulb** keeps small or distant bulbs at least that share of the
+  prop's xLights pixel size across, at full brightness. At 0 bulbs keep their
+  physical size and spread their light when enlarged to one pixel.
+- **Time of day.** The other sliders tune the night end; toward Day they blend
+  toward fixed values (`src/web/render/daylight.ts`). Night draws exactly what
+  the viewer drew before the slider existed. The sun stands behind and to the
+  left of the opening camera, low and warm at Dusk, 40° up at Day, and stays
+  put in the world as the camera moves. By day unlit bulbs are pale plastic.
+  It is saved in `xlwv.scene.v1` as `timeOfDay` (0 Night, 0.5 Dusk, 1 Day);
+  a copy saved before it existed loads at Night, and every slider back at its
+  default removes the saved copy.
+- **Sun shadows.** `src/web/render/shadow.ts` draws a 2048x2048 depth map from
+  the sun over the meshes' footprint, redrawn only when the sun or meshes
+  move, sampled with 16 filtered taps.
+
+## Flood lamps
+
+`src/web/render/floods.ts` draws, `src/web/floods.ts` aims.
+
+- A bulb counts as 0.5 W given out evenly. A flood pours its `watts` into a
+  beam whose intensity falls off the axis as cos^m, with m set so it is half
+  at the edge of `beamDegrees` (m = 1 at 120°). On its axis a flood is
+  2(m + 1) × watts / 0.5 bulbs of its colour: 80 for a 10 W, 120° lamp.
+- Light falls off as 1/d² from a lamp the size of its lens (0.4 light
+  spacings) and with the cosine of the face's angle, so a lamp at the foot of
+  a wall lights a bright band low down that fades toward the eaves.
+- The profile fades from 0.4 of its peak and is cut at a quarter (75.5° off
+  the axis at 120°, never past 84°), inside a shadow map just wider than the
+  cut (153° at 120°). A beam is drawn at most 156° across. Each lamp has a
+  1024x1024 shadow map, redrawn only when its aim or the meshes change.
+- Auto-aim casts horizontal rays a quarter of the way from the lamp to the top
+  of the meshes to find the nearest near-vertical face (so a curb or low fence
+  does not take it), steps up that face to find its top, and aims a little
+  above half way up, never steeper than 45°. With no wall at that height it
+  tries the lamp's own height, then the middle of the meshes, 20° up.
+- The wash scales with Light spill at the time of day, so it is gone at Day.
+  Haze draws a faint cone along each beam, as bright as the light 6 spacings
+  down the axis times Haze.
+- At most 8 flood nodes light the house, in layout order; only those are
+  aimed.
+- `floodWash` is the JavaScript copy of the shader's flood term that
+  `test/floods.test.ts` checks.
+
+## The camera
+
+`src/web/camera.ts`, `src/web/flyto.ts`, `src/web/controls.ts`.
+
+- Default rates: a mouse drag turns half a degree a pixel, a trackpad swipe a
+  quarter, a pinch zooms a fifth of the fingers' spread, the wheel 10% a
+  notch. Scene > Controls multiplies them. A press becomes a drag after 4 px.
+- Tilt stops 1° short of straight up and down; a saved camera already past
+  that is left as it is and can only be dragged back.
+- Wheel events do not say what sent them. `classifyWheel` classes each stream
+  (events under 180 ms apart) once, as a notched mouse wheel or a trackpad; a
+  smooth-scrolling mouse or Magic Mouse counts as a trackpad, and a Ctrl+wheel
+  in pixels is a pinch.
+- A glide keeps the camera's angles and ends with the spot centred at half its
+  distance, down to 2% of the scene's radius (at least 10 units). When the
+  camera that centres the spot would not see it (a wall in the way, the eye
+  near or behind the face, the eye under the ground) the eye moves halfway
+  along its line of sight instead. The ground for a glide is a plane just
+  under the lowest light or mesh, out to 14 times the scene's radius.
+- A Mesh Only (wireframe) mesh is not a surface: clicks go through it. A
+  prop's padded pick box behind the house, or around the eye, is passed over.
+- A Ctrl-click never counts toward a double-click, and clicks while aiming a
+  flood never make one.

@@ -1,0 +1,124 @@
+# Development
+
+Setup, the command list and the repository layout are in the
+[README](../README.md#development).
+
+## Stack
+
+TypeScript 7 (`tsc` native), React 19, Vite 8, and `fzstd` for zstd. Every
+file is an ES module that imports others by their `.ts` path. `tsc -p .`
+checks `src/core` and `src/web` only, strictly and with no Node types.
+`src/node`, `scripts`, `tools`, `test` and `vite.config.ts` use Node
+built-ins; there is no `@types/node`, so nothing type-checks them, and Node
+strips their types when it runs them. There is no build step for tools or
+tests.
+
+`pnpm-workspace.yaml` holds back packages released in the last 7 days
+(`minimumReleaseAge`) and fails an install on a dependency build script that
+was not approved (`strictDepBuilds`). Install with
+`pnpm install --frozen-lockfile --ignore-scripts`.
+
+## Dev server
+
+`pnpm dev` serves `src/web` (Vite's root) on http://127.0.0.1:5180/:
+`index.html` is the viewer, and each `src/web/dev/*.html` is a test page at
+`/dev/<name>.html`. The build holds the viewer only. Pass `--port <n>` for
+another port. `pnpm dev` and `pnpm preview` bind to 127.0.0.1 only, refuse
+cross-origin reads (`cors: false`), and fail rather than move when their port
+is taken.
+
+Both send headers from `src/web/public/_headers`. The dev server sends only
+COOP `same-origin` and COEP `require-corp`, since Vite's dev client breaks the
+Content-Security-Policy. Preview sends every header the deployed site does,
+so a change the policy blocks shows up there first.
+
+### Environment variables
+
+| variable | when | what it does |
+| --- | --- | --- |
+| `XLWV_SHOW=/path` | dev, preview, tests, build | serves that show folder under `/__show/`, offers it on the open screen, adds the real-show tests (see [Tests](#tests)), and makes the build check for its names |
+| `XLWV_PREVIEW_SHOW=1` | build | puts back the `/__show/` request, the open-screen button and `window.__xlwv`, for `pnpm preview` against `XLWV_SHOW`. `build:prod` refuses it. |
+| `XLWV_SOURCEMAP=1` | build | adds `assets/*.js.map`. `build:prod` refuses it. |
+| `XLWV_DDP_TARGET`, `XLWV_FPP_URL`, `XLWV_LIVE_LOG` | dev | Send to lights testing; see [send-to-lights.md](send-to-lights.md#testing-without-controllers) |
+
+To try the minified build against your show:
+
+```sh
+XLWV_PREVIEW_SHOW=1 pnpm build
+XLWV_SHOW="/path/to/show folder" pnpm preview
+```
+
+The page reads `/__show/` under the policy's `connect-src 'self'`, which is
+there for the demo show's song
+([deploying.md](deploying.md#response-headers)). A `dist/` built this way is
+for preview only; `pnpm build:prod` rebuilds it without.
+
+### The show route
+
+With `XLWV_SHOW` set, either server serves the folder under `/__show/`
+(`tools/show-route.ts`, whose header comment is the full reference):
+
+| request | answer |
+| --- | --- |
+| `GET /__show/__info.json` | `{"available":true}`, or `false` when `XLWV_SHOW` is unset |
+| `GET /__show/__index.json` | `{"files":[{"path","size","mtime"}]}`: every file up to 4 folders deep, leaving out `Backup/`, `RenderCache/` and names starting with `.` |
+| `GET`/`HEAD /__show/<path>` | the file, with single byte ranges (206), sent with `Content-Security-Policy: sandbox; default-src 'none'` and `nosniff` |
+| `PATCH /__show/xlights-web-viewer.json` | `{"props":{"<xlId>": entry or null}}`: merges the props into the settings file and answers with the file written |
+
+The PATCH is the only write. Any other path, another site's page, or a
+settings file that is a symlink or folder gets 403; a bad body 400; over 4 MB
+413; an unreadable or other-version file 409 (left as it is); other methods
+405. A path that leaves the folder, directly or through a symlink, is 403; a
+directory is 404. With `XLWV_SHOW` unset, everything under `/__show/` but
+`__info.json` is 404. One merge runs at a time, written to a temporary file and
+renamed into place.
+
+The dev server, not preview, also watches the folder (`fs.watch`) and sends
+the page the HMR event `xlwv:show-files`: `{"kind":"changing","paths":[…]}`
+when a listed file starts being written, and `{"kind":"settled",…}` once its
+size and date have held for 600 ms. `src/web/hot-reload.ts` listens.
+
+## Test pages
+
+Served by `pnpm dev` only, at `/dev/<name>.html`:
+
+| page | what it shows |
+| --- | --- |
+| `gate` | the exact-colour gate: a synthetic grid of lights in the xLights look, read back with `gl.readPixels` and compared with `src/core/color.ts`. Result in `window.__gate` and `#result`; `window.__gateRun()` runs it again. |
+| `look` | Cinematic and xLights looks side by side; `?mode=synthetic`, `show` or `perf`, `&lights=N`. `window.__look` measures ms per frame per look. |
+| `pixels` | synthetic lights in each pixel style around a cube mesh |
+| `sync` | a click track through the audio clock, measuring clock against audible time; `?rates=` |
+| `ui` | the whole interface on a stand-in player (400 s song, 24 sections), no show needed. Query: `screen=player\|list\|open`, `dev=1`, `play=0`, `t=`, `sections=`, `duration=`, `wheel=`, `tour=1`..`6` |
+
+On the dev server, `window.__xlwv` exposes the player, its state, the clock
+time and frame on screen (`live()`), how the last sequence was opened
+(`opened()`), the catalogue counts, `reload()` (the watch state) and
+`settings` (`get`, `set`, `ids`, `status`, `flush` for per-prop settings). The
+build has none of it.
+
+## Tests
+
+`pnpm test` runs `node --test test/` with Node's own runner; fixtures are in
+`test/fixtures/`. Tests that need a real show run only when `XLWV_SHOW` names
+one. Two kinds read it:
+
+- For any show: `test/privacy.test.ts` reads names, paths and camera values
+  from the show (`tools/show-terms.ts`) and fails if any appears in a file git
+  would commit; `test/dist.test.ts` checks the build the same way;
+  `test/sources.test.ts` opens the folder through a directory-handle stand-in
+  and through the dev route. To run only these:
+  `XLWV_SHOW="/path/to/show folder" node --test test/privacy.test.ts test/dist.test.ts test/sources.test.ts`.
+- For the maintainer's own show: `test/real-show.test.ts` (the channel
+  oracle, which compares every model's node count and channel range with that
+  show's) and the tests named "owner show" or "owner's" in the colour, layout,
+  geometry and XML tests, with a few more that expect that show's house mesh
+  and sequences. They fail on any other folder.
+
+Tests that save the settings file (`test/prop-settings.test.ts`,
+`test/show-route.test.ts`) write only to temporary folders.
+
+`local/` holds show data and screenshots and is gitignored, as are `.fseq`,
+`.xsq`, audio and mesh files, all but `src/web/demo/jingle-bells.mp3`, the
+demo show's song. Real show data never enters git. The song's MP3 was
+re-encoded from the 320 kbps original to 160 kbps with LAME 4.0
+(`lame -b 160 --cbr -q 2`), which keeps all 102 s, and is 2,041,469 bytes.

@@ -1,5 +1,5 @@
-// The production build, as it is deployed (README "Deploying to
-// Cloudflare"): built into a temporary folder with the project's own Vite config,
+// The production build, as it is deployed (docs/deploying.md "What every
+// build checks"): built into a temporary folder with the project's own Vite config,
 // then each check in tools/check-dist.ts run as its own test. The build runs
 // the same checks and fails on any problem; here they are also shown to catch a
 // bad build, and the build for `pnpm preview` with the server's show
@@ -130,13 +130,13 @@ function sourceProblems(change: (dir: string) => void, o: DistOptions = opts): s
   return checkDist(bad, o).filter((p) => p.startsWith('no source:'));
 }
 
-const SHIPS_NONE = /the deployed site ships no source until release/;
+const SHIPS_NONE = /the site ships no source; the page links the repository/;
 
-test('the build ships no source and the page links none: no archive, no source path, no "Source code"', () => {
+test('the build ships no source and the page links the repository for it: no archive, no source path', () => {
   assert.ok(!dist.files.some((f) => ARCHIVE_NAME.test(f) || TYPESCRIPT_NAME.test(f) || f.endsWith('.map')), dist.files.join(', '));
   const js = dist.bundle();
   assert.ok(!js.includes('xlights-web-viewer-source'), 'the page names the former archive');
-  assert.ok(!js.includes('Source code'), 'the page has a Source code link');
+  assert.ok(js.includes('https://github.com/kylecannon/XLights-Web-Viewer'), 'the page does not link the repository (src/web/ui/Notices.tsx)');
   for (const f of ['LICENSE.txt', 'THIRD-PARTY-LICENSES.txt']) assert.ok(js.includes(`./${f}`), f);
 });
 

@@ -2,9 +2,9 @@
 // runs them on what it wrote and fails on any problem (vite.config.ts
 // finishDist), so both ways of deploying check what they ship;
 // test/dist.test.ts runs each as a test. Each returns its problems, empty when
-// the build is right. The build ships no source: the site is private until
-// release (README "Private until release"), and one check refuses anything
-// that would carry source.
+// the build is right. The build ships no source: the page links the public
+// repository instead (docs/deploying.md "Source code and licences"), and one
+// check refuses anything that would carry source.
 import fs from 'node:fs';
 import path from 'node:path';
 import { findLeaks, showTerms, walkFiles } from './show-terms.ts';
@@ -188,7 +188,7 @@ const SCRIPT_COMMENT = /(?:^[ \t]*|[ \t]+)\/\/(?: |$)[^\n]*/m;
 // Cloudflare, or `wrangler setup` run locally), and then the fix is in the code.
 export const CLOUDFLARE_PLUGIN_FILES = ['wrangler.json', '.assetsignore'];
 export const AUTOCONFIG_HINT =
-  "Cloudflare's automatic configuration added @cloudflare/vite-plugin to this build. It runs when Wrangler finds no valid wrangler.jsonc where the build runs: in the Worker's Settings > Build, set Root directory to empty (the repository root, which holds wrangler.jsonc), and build only branches that have wrangler.jsonc. If the commit itself has the plugin (merged from Cloudflare's configuration pull request or from `wrangler setup`), take @cloudflare/vite-plugin and wrangler out of package.json and pnpm-lock.yaml and cloudflare() out of vite.config.ts (README \"Deploying to Cloudflare\")";
+  "Cloudflare's automatic configuration added @cloudflare/vite-plugin to this build. It runs when Wrangler finds no valid wrangler.jsonc where the build runs: in the Worker's Settings > Build, set Root directory to empty (the repository root, which holds wrangler.jsonc), and build only branches that have wrangler.jsonc. If the commit itself has the plugin (merged from Cloudflare's configuration pull request or from `wrangler setup`), take @cloudflare/vite-plugin and wrangler out of package.json and pnpm-lock.yaml and cloudflare() out of vite.config.ts (docs/deploying.md \"Cloudflare Workers, Git integration\")";
 
 export const CHECKS: Check[] = [
   {
@@ -213,12 +213,13 @@ export const CHECKS: Check[] = [
     },
   },
   {
-    // The site is private until release and ships no source (README "Private
-    // until release"). XLWV_SOURCEMAP=1, a local build only, allows maps.
+    // The site ships no source; the page links the public repository instead
+    // (docs/deploying.md "Source code and licences"). XLWV_SOURCEMAP=1, a
+    // local build only, allows maps.
     name: 'no source: no archive, source map, TypeScript file, path or comment from src/ or tools/',
     run(d, o) {
       const p: string[] = [];
-      const why = 'the deployed site ships no source until release (README "Private until release")';
+      const why = 'the site ships no source; the page links the repository instead (docs/deploying.md "Source code and licences")';
       const maps = (f: string) => o.sourcemap && f.endsWith('.map');
       const some = (xs: string[]) => `${xs.slice(0, 3).join(', ')}${xs.length > 3 ? ` and ${xs.length - 3} more` : ''}`;
       for (const f of d.files) {
@@ -402,7 +403,7 @@ export const CHECKS: Check[] = [
     run(d) {
       const js = d.bundle();
       const p = [LICENSE_FILE, THIRD_PARTY_FILE].filter((f) => !js.includes(`./${f}`)).map((f) => `the page does not link ./${f}`);
-      for (const m of js.matchAll(/["'`](\.?\/[\w./-]+\.(?:tgz|tar|gz|zip|bz2|xz|7z))["'`]/gi)) p.push(`the page links ${m[1]}, an archive: the deployed site ships no source until release`);
+      for (const m of js.matchAll(/["'`](\.?\/[\w./-]+\.(?:tgz|tar|gz|zip|bz2|xz|7z))["'`]/gi)) p.push(`the page links ${m[1]}, an archive: the site ships no source; the page links the repository instead`);
       return p;
     },
   },

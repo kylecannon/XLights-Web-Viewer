@@ -1,5 +1,5 @@
-// First step of `pnpm build:prod`, the build to deploy (README "Deploying to
-// Cloudflare"). Refuses what would make dist/ something other than a
+// First step of `pnpm build:prod`, the build to deploy (docs/deploying.md
+// "The build"). Refuses what would make dist/ something other than a
 // reproducible build of a commit: uncommitted or untracked files, and the
 // build switches that are for local use only. On Cloudflare's own builds
 // (Pages: CF_PAGES=1, Workers Builds: WORKERS_CI=1) the checkout is a fresh

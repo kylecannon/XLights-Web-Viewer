@@ -1,7 +1,7 @@
 // Takes the // comments out of the GLSL shaders, the template literals that
 // start "#version 300 es". Minifying keeps a template string's text whole, so
 // without this every comment in a shader would ship in the bundle, and the
-// site ships no source until release (README "Private until release";
+// site ships no source (docs/deploying.md "Source code and licences";
 // tools/check-dist.ts refuses a source comment in the build). Only the comment
 // text goes: each newline stays, so a compile error's line number and the
 // columns of the code before a comment still match the source, and the

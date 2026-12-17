@@ -49,7 +49,7 @@ test('the site: the policy and isolation on every path, caching per path', () =>
   assert.match(headersFor(rules, '/').get('cache-control') ?? '', /must-revalidate/);
   assert.match(headersFor(rules, '/assets/x-abcdefgh.css').get('cache-control') ?? '', /immutable/);
   assert.equal(headersFor(rules, '/LICENSE.txt').get('cache-control'), undefined);
-  // No rule for a source archive: the site ships none until release.
+  // No rule for a source archive: the site ships none and links the repository.
   assert.deepEqual(
     rules.map((r) => r.pattern),
     ['/*', '/assets/*', '/'],

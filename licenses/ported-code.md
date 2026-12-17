@@ -7,9 +7,8 @@ This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software
 Foundation, version 3 (LICENSE.txt). It is distributed WITHOUT ANY WARRANTY;
 without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
-PARTICULAR PURPOSE. See the GNU General Public License for more details. This
-site is a private deployment with no public address: it is not yet released
-and is not offered to the public.
+PARTICULAR PURPOSE. See the GNU General Public License for more details. The
+complete source code is at https://github.com/kylecannon/XLights-Web-Viewer.
 
 Parts of it are translated by hand from the projects below. Each part keeps
 its authors' copyright and licence, given here in full.

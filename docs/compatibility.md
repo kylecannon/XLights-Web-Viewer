@@ -1,0 +1,107 @@
+# Compatibility and limits
+
+## Browsers
+
+The build targets Chrome and Edge 111, Firefox 114, Safari and iOS 16.4. It
+needs WebGL2.
+
+| | Chrome, Edge | Firefox, Safari |
+| --- | --- | --- |
+| Play a show folder | folder picker or drop | folder input or drop (file copies) |
+| Reload when files change | yes | the dev server's show only: other copies cannot change |
+| Save per-prop settings | into a folder opened with Choose show folder; a dropped folder gets a download | offered as a download |
+| Record | MP4 or WebM, whichever the browser can write | the same |
+
+The page has touch controls and a layout that fits a phone. A phone has no
+show folder to open, so on a phone the demo show and picked files are what
+plays.
+
+## Sequences
+
+- `.fseq` version 2 as xLights writes it: uncompressed, zstd or zlib.
+- Only sequences xLights has rendered. The viewer does not render effects.
+- A lone `.fseq` plays from the layout and timing embedded in it.
+
+## Model types
+
+Drawn: Arches, Custom, Matrix (also Horiz Matrix and Vert Matrix), Poly Line,
+Single Line, Tree (Tree, 360, 270, 180, 90, Flat, Ribbon) and Window Frame.
+
+Not supported yet: Candy Canes, Circle, Cube, Icicles, Matrix in low
+definition, MultiPoint, Sphere, Spinner, Star, Wreath, DMX and others, and the
+Gridlines view object. They are skipped, and the Status drawer lists each one
+with the reason. In 2D layouts xLights' background image is not drawn.
+
+## Checked on a real show
+
+In Chromium on an Apple M1 Max:
+
+- zstd sequences read over byte ranges and `File.slice`, with the embedded
+  layout and `.xsq`.
+- Song and house mesh found by themselves, with `.mtl` materials and textures.
+- Picture and sound in sync: on every sample the frame on screen equalled
+  `floor(time * 1000 / stepMs)`.
+- The exact-colour gate (`/dev/gate.html`) in the xLights look.
+- Time of day at Night drew the same pixels as before the slider existed;
+  Dusk and Day, sun shadows and flood lamps were checked by eye.
+
+Much of the interface was checked on `/dev/ui.html`, which runs the whole
+interface on a stand-in player, and with test doubles.
+
+## Known limits
+
+- The Cinematic look is this viewer's own rendering, not xLights'.
+- Light positions follow xLights' geometry code and are tested for channel
+  tiling (every model's nodes cover its channels once, with no gap). They
+  have not been compared pixel for pixel with an xLights screenshot.
+- Picking a light ignores the house mesh, so a light behind a wall can be
+  picked through it.
+- A fly-to frames the model in the whole window, so the bottom of a low prop
+  can sit under the control bar.
+- By day only the house meshes cast shadows; props, bulbs and the ground cast
+  none, and translucent materials let the sun through. The sun follows the
+  opening camera's heading, so a layout whose first saved camera faces the
+  back of the house is lit from the back.
+- The sun's shadow map covers the meshes, so a large yard mesh makes shadow
+  edges softer.
+- Without `EXT_color_buffer_float`, sunlit walls brighter than 1.0 clip to one
+  flat colour by day. Not tried.
+- A GPU that cannot render into a depth texture gets the Cinematic look with
+  no shadows, and the look's notes say so.
+- Flood strength rests on two assumptions, not measurements: a pixel bulb
+  gives out 0.5 W evenly in every direction, and floods and pixels turn watts
+  into light alike. The wash has not been compared with a photograph. Props,
+  bulbs and lamp heads cast no flood shadows, and trim standing close to a
+  wall may cast none either. Haze is a cone drawn over the scene, so where a
+  beam meets a wall at a slant part of it can show past the wall's edge.
+- Controller brightness and gamma were checked on made-up layouts only. Not
+  modelled: what a controller keeps when xLights uploads nothing for it, the
+  older Falcon uploader (before V4), the Minleon uploader, PWM port settings,
+  the extra ports of a prop with several strings, and a controller's own gamma
+  table. RGBW props in mixed white modes and multi-colour superstrings are
+  close, not exact.
+- At speeds other than 1x the browser's time-stretching smears short sounds:
+  the picture runs about 10 to 25 ms of song ahead at 2x and 4x, and 20 to
+  40 ms behind at 0.25x and 0.5x, on made-up data. The song-position jump at
+  a speed change (12 to 49 ms of song) is not corrected.
+- A glide or drag press tests mesh triangles in runs of 64. A mesh exported
+  with its triangles in no spatial order costs about 23 ms a press at a
+  million triangles.
+- Playback falls behind somewhere between 250,000 and 500,000 nodes; see
+  [big-shows.md](big-shows.md).
+
+## Not checked yet
+
+- Checked against test doubles only, not in a browser run: the folder picker,
+  the folder-input fallback, a real folder or file drop, touch, the Status
+  drawer, drag scrubbing on the timeline and the bar's auto-hide. The keys, the Models drawer and `F` were run on `/dev/ui.html`, not on
+  the viewer with a show.
+- Speed with a real show's song, in Safari, Firefox or iOS, or with a real
+  media key; nobody has listened to a speed change or a frame step's fades.
+- Real trackpad, mouse and touch input on the shipped viewer: the gesture
+  rates were checked against test doubles, double-click glides on a made-up
+  scene.
+- Ctrl-click-drag on a Mac trackpad, Option+arrows in Safari and Firefox, and
+  the shortcut sheet's wording on Windows and Linux.
+- Aiming floods by touch or with a screen reader running; the roles and names
+  were checked in Chromium's accessibility tree.

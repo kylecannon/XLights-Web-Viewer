@@ -3,11 +3,11 @@
 // XLWV_SHOW under /__show/ (tools/show-route.ts). The dev server also sends the
 // sequence playing to the lights when the page asks (tools/live-output.ts).
 //
-// The build is the viewer page only, for hosting (README "Deploying to
-// Cloudflare"): minified for build.target, no source maps unless
+// The build is the viewer page only, for hosting (docs/deploying.md "The
+// build"): minified for build.target, no source maps unless
 // XLWV_SOURCEMAP=1, src/web/public copied as is (_headers, 404.html), the
 // licence files written from LICENSE, node_modules and licenses/. It ships no
-// source (README "Private until release"), the shaders' comments included
+// source (docs/deploying.md "Source code and licences"), the shaders' comments included
 // (tools/shader-comments.ts). It then checks what it wrote
 // (tools/check-dist.ts) and fails on any problem, a file that ships source
 // included.

@@ -1,5 +1,5 @@
 # Response headers for Cloudflare, as a Worker's static assets or on Pages
-# (README "Deploying to Cloudflare"); both read this file the same way.
+# (docs/deploying.md "Response headers"); both read this file the same way.
 # Every matching rule applies, in order. The first rule to set a header
 # replaces Cloudflare's default for it and a later one appends to it, so each
 # path gets Cache-Control from exactly one rule and /* sets none. Pages answers
