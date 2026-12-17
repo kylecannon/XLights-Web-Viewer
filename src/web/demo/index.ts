@@ -5,17 +5,19 @@
 // in memory.
 //
 //   demoFiles(o)   the show folder's files, by path
-//   demoFolder(o)  those files as a ShowFolder (sources/folder.ts
-//                  memoryFolder), made anew at each call. Nothing here keeps
-//                  it: once another show opens, the page lets go of it and
-//                  its memory (about 25 MB: 20 MB of compressed fseq, a
-//                  5 MB song and the house) can be freed.
+//   demoShow(o)    those files as a ShowFolder (sources/folder.ts
+//                  memoryFolder), made anew at each call, and the saved
+//                  camera ("Yard") fitted to any aspect, for the page to fit
+//                  again when the window changes shape. Nothing here keeps
+//                  them: once another show opens, the page lets go of them
+//                  and their memory (about 25 MB: 20 MB of compressed fseq,
+//                  a 5 MB song and the house) can be freed.
 //
-// The sequence and the song are made in a few web workers (worker.ts), a
-// block of frames at a time (build.ts), so the page stays responsive and
-// never holds the uncompressed sequence. With workers: 0 they are made in
-// this thread instead (Node, the tests). Aborting the signal stops the
-// workers at once.
+// The sequence and the song are made in a few web workers (worker.ts running
+// build.ts jobRunner), a block of frames at a time, so the page stays
+// responsive and never holds the uncompressed sequence. With workers: 0 they
+// are made in this thread instead (Node, the tests). Aborting the signal
+// stops the workers at once.
 //
 // Nothing is fetched and nothing comes from anyone's real show.
 
@@ -23,13 +25,14 @@ import { xsqText } from '../../core/show-writer.ts';
 import { memoryFolder } from '../sources/folder.ts';
 import type { ShowFolder } from '../sources/folder.ts';
 import { blockRenderer, deflate, FSEQ_PLAN, fseqHeader, SONG_FILE } from './build.ts';
+import type { WorkerJob, WorkerReply } from './build.ts';
 import { beatMarks, FRAMES, sectionMarks, STEP_MS } from './score.ts';
 import { songWav, synthSong } from './song.ts';
-import { HOUSE_FILE, HOUSE_MTL, PROPS, yardFiles } from './yard.ts';
-import type { YardFiles } from './yard.ts';
-import type { WorkerJob, WorkerReply } from './worker.ts';
+import { cameraFor, HOUSE_FILE, HOUSE_MTL, PROPS, yardExtents, yardFiles } from './yard.ts';
+import type { DemoCamera, YardFiles } from './yard.ts';
 
 export { SONG_FILE };
+export { DEMO_CAMERA } from './yard.ts';
 export const DEMO_TITLE = 'Demo show';
 
 export interface DemoOptions {
@@ -39,6 +42,12 @@ export interface DemoOptions {
   workers?: number;
   onProgress?(fraction: number): void; // 0..1, as the blocks come in
   signal?: AbortSignal;
+}
+
+export interface DemoShow {
+  folder: ShowFolder;
+  // The saved camera's fields for a window of this aspect, null for none.
+  camera(aspect: number): DemoCamera | null;
 }
 
 // Blocks a worker is given at a time: small enough that the workers finish
@@ -60,6 +69,7 @@ interface Made {
   blocks: Uint8Array<ArrayBuffer>[];
   song: Blob;
   yard: YardFiles;
+  extents: number[][];
 }
 
 // In this thread, block after block.
@@ -73,10 +83,12 @@ async function makeHere(o: DemoOptions, progress: (n: number) => void): Promise<
   }
   const song = songWav(await synthSong());
   progress(SONG_BLOCKS);
-  return { blocks, song, yard: yardFiles(o.aspect) };
+  return { blocks, song, yard: yardFiles(o.aspect), extents: yardExtents() };
 }
 
 // In a pool of web workers, each taking the next job as it finishes one.
+// Done once every block, the song and the yard are in, whichever worker
+// brings the last of them.
 function makeInWorkers(o: DemoOptions, count: number, progress: (n: number) => void): Promise<Made> {
   return new Promise<Made>((resolve, reject) => {
     const total = FSEQ_PLAN.blocks.length;
@@ -85,7 +97,7 @@ function makeInWorkers(o: DemoOptions, count: number, progress: (n: number) => v
     const blocks = new Array<Uint8Array<ArrayBuffer>>(total);
     let got = 0;
     let song: Blob | undefined;
-    let yard: YardFiles | undefined;
+    let yard: { files: YardFiles; extents: number[][] } | undefined;
     const workers: Worker[] = [];
     let over = false;
     const finish = (err?: Error): void => {
@@ -94,7 +106,7 @@ function makeInWorkers(o: DemoOptions, count: number, progress: (n: number) => v
       for (const w of workers) w.terminate();
       o.signal?.removeEventListener('abort', onAbort);
       if (err) reject(err);
-      else resolve({ blocks, song: song!, yard: yard! });
+      else resolve({ blocks, song: song!, yard: yard!.files, extents: yard!.extents });
     };
     const onAbort = (): void => finish(aborted(o.signal));
     o.signal?.addEventListener('abort', onAbort);
@@ -110,15 +122,15 @@ function makeInWorkers(o: DemoOptions, count: number, progress: (n: number) => v
         const r = e.data;
         if (over) return;
         if (r.type === 'block') {
+          if (blocks[r.index] === undefined) got++;
           blocks[r.index] = r.bytes;
-          got++;
           progress(1);
         } else if (r.type === 'song') {
           song = r.wav;
           progress(SONG_BLOCKS);
           next(w);
         } else if (r.type === 'yard') {
-          yard = r.files;
+          yard = { files: r.files, extents: r.extents };
           next(w);
         } else if (r.type === 'done') next(w);
         else finish(new Error(r.message));
@@ -132,7 +144,7 @@ function makeInWorkers(o: DemoOptions, count: number, progress: (n: number) => v
   });
 }
 
-export async function demoFiles(o: DemoOptions): Promise<Map<string, Blob>> {
+async function make(o: DemoOptions): Promise<{ files: Map<string, Blob>; extents: number[][] }> {
   if (o.signal?.aborted) throw aborted(o.signal);
   const all = FSEQ_PLAN.blocks.length + SONG_BLOCKS;
   let done = 0;
@@ -161,7 +173,7 @@ export async function demoFiles(o: DemoOptions): Promise<Map<string, Blob>> {
   });
 
   const text = (s: string, type: string): Blob => new Blob([s], { type });
-  return new Map<string, Blob>([
+  const files = new Map<string, Blob>([
     ['xlights_rgbeffects.xml', text(yard.rgbeffects, 'application/xml')],
     ['xlights_networks.xml', text(yard.networks, 'application/xml')],
     [`${DEMO_TITLE}.fseq`, fseq],
@@ -171,9 +183,15 @@ export async function demoFiles(o: DemoOptions): Promise<Map<string, Blob>> {
     [HOUSE_MTL, text(yard.mtl, 'text/plain')],
     ['xlights-web-viewer.json', text(yard.settings, 'application/json')],
   ]);
+  return { files, extents: made.extents };
 }
 
-// The camera is fitted to this call's aspect.
-export async function demoFolder(o: DemoOptions): Promise<ShowFolder> {
-  return memoryFolder(DEMO_TITLE, await demoFiles(o));
+export async function demoFiles(o: DemoOptions): Promise<Map<string, Blob>> {
+  return (await make(o)).files;
+}
+
+// The folder's saved camera is fitted to o.aspect; camera() fits it to any.
+export async function demoShow(o: DemoOptions): Promise<DemoShow> {
+  const { files, extents } = await make(o);
+  return { folder: memoryFolder(DEMO_TITLE, files), camera: (aspect) => cameraFor(aspect, extents) };
 }

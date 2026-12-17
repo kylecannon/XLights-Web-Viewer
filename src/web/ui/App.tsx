@@ -45,6 +45,8 @@ export interface AppDeps {
   // the demo, then asks for the tour with tourRequest). Absent, neither shows.
   onOpenDemo?(): void;
   onTakeTour?(): void;
+  // The demo show is being made: its button reads Stop, and onOpenDemo stops it.
+  demoBuilding?: boolean;
   // A new number starts the tour at its first step over the show on screen.
   // The tour starts only from this or from the Help sheet, never by itself.
   tourRequest?: number;
@@ -482,6 +484,7 @@ export function App(deps: AppDeps) {
           onOpenDevShow={deps.onOpenDevShow}
           onOpenDemo={deps.onOpenDemo}
           onTakeTour={deps.onTakeTour}
+          demoBuilding={deps.demoBuilding}
         />
       )}
       {screen === 'list' && (

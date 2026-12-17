@@ -172,8 +172,10 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
     }
     const attr = (k: string): number => Number(model.element.attrs[k] ?? 0) || 0;
     const matrix = span.displayAs.endsWith('Matrix');
-    // A vertical matrix's strands are its columns, two to a string.
-    const cols = matrix ? attr('NumStrings') * 2 : 1;
+    // A vertical matrix's strands are its columns, a horizontal one's its
+    // rows (show-writer.ts matrixShape).
+    const strands = attr('NumStrings') * Math.max(1, attr('StrandsPerString'));
+    const cols = !matrix ? 1 : span.displayAs === 'Horiz Matrix' ? Math.round((span.end - span.first) / strands) : strands;
     centre.push((x0 + x1) / 2);
     props.push({
       kind: kindOf(span.name),

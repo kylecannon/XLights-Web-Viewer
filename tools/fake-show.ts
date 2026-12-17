@@ -70,8 +70,8 @@ import {
   xmlEsc,
   xsqText,
   fseqBlockLayout,
+  fseqBlockPlan,
   fseqV2Header,
-  FIRST_BLOCK_FRAMES,
   FSEQ_V2_BLOCK_ENTRY,
   FSEQ_V2_FIXED_HEADER,
 } from '../src/core/show-writer.ts';
@@ -1192,8 +1192,8 @@ export function planShow(opts: FakeShowOptions): FakeShowPlan {
 
 // ------------------------------------------------------------------ the .fseq
 
-// The block layout (fseqBlockLayout) lives in src/core/show-writer.ts, which
-// the demo show's writer shares.
+// The block layout (fseqBlockLayout) and the blocks it closes (fseqBlockPlan)
+// live in src/core/show-writer.ts, which the demo show's writer shares.
 export { fseqBlockLayout };
 export type { FseqLayout };
 
@@ -1215,7 +1215,9 @@ export function writeFseq(
   h: { channelCount: number; frameCount: number; stepMs: number; uniqueId: bigint; source: string },
   render: (f: number, out: Uint8Array) => void,
 ): FseqWriteResult {
-  const { maxBlocks, framesPerBlock } = fseqBlockLayout(h.channelCount, h.frameCount);
+  // The blocks the writer closes, by the one rule (show-writer.ts
+  // fseqBlockPlan) the demo show's writer follows too.
+  const { maxBlocks, blocks } = fseqBlockPlan(h.channelCount, h.frameCount);
   // minor: 2.3 features asked for, none needed, so 2.2
   const header = fseqV2Header(h, { minor: 2, maxBlocks });
 
@@ -1223,29 +1225,19 @@ export function writeFseq(
   try {
     fs.writeSync(fd, header, 0, header.length, 0);
     let offset = header.length;
-    const cap = Math.max(FIRST_BLOCK_FRAMES, framesPerBlock) * h.channelCount;
-    const block = Buffer.alloc(cap);
+    const block = Buffer.alloc(blocks.reduce((m, [, n]) => Math.max(m, n), 0) * h.channelCount);
     const table: [number, number][] = [];
-    let inBlock = 0;
-    let blockStart = 0;
     let rawBytes = 0;
-    const flush = (): void => {
-      const level = blockStart === 0 ? -5 : 3;
-      const raw = block.subarray(0, inBlock * h.channelCount);
+    for (const [first, frames] of blocks) {
+      for (let j = 0; j < frames; j++) render(first + j, block.subarray(j * h.channelCount, (j + 1) * h.channelCount));
+      const level = first === 0 ? -5 : 3;
+      const raw = block.subarray(0, frames * h.channelCount);
       const comp = zlib.zstdCompressSync(raw, { params: { [zlib.constants.ZSTD_c_compressionLevel]: level } });
       fs.writeSync(fd, comp, 0, comp.length, offset);
-      table.push([blockStart, comp.length]);
+      table.push([first, comp.length]);
       offset += comp.length;
       rawBytes += raw.length;
-      inBlock = 0;
-    };
-    for (let f = 0; f < h.frameCount; f++) {
-      if (inBlock === 0) blockStart = f;
-      render(f, block.subarray(inBlock * h.channelCount, (inBlock + 1) * h.channelCount));
-      inBlock++;
-      if ((table.length === 0 && inBlock === FIRST_BLOCK_FRAMES) || (inBlock >= framesPerBlock && table.length + 1 < maxBlocks)) flush();
     }
-    if (inBlock > 0) flush();
     const tableBytes = Buffer.alloc(maxBlocks * FSEQ_V2_BLOCK_ENTRY);
     table.forEach(([first, len], k) => {
       tableBytes.writeUInt32LE(first, k * FSEQ_V2_BLOCK_ENTRY);

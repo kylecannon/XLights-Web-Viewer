@@ -51,6 +51,7 @@ import type { HeldBy } from './hot-reload.ts';
 import { LastOpen } from './retry.ts';
 import { Opens } from './opens.ts';
 import type { Turn } from './opens.ts';
+import type { DemoShow } from './demo/index.ts'; // the module itself loads on the click
 import { PropSettingsStore, SETTINGS_FILE, SettingsOwner, SettingsSaver } from './prop-settings.ts';
 import type { PropSettings, SaveState } from './prop-settings.ts';
 import { LiveLink } from './live.ts';
@@ -611,47 +612,78 @@ async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPic
 // tourRequest: a new number asks the interface to start the tour (App.tsx).
 let tourRequests = 0;
 
+// The demo show being made, while it is: its turn, and whether to start the
+// tour once it plays.
+let demoBuild: { turn: Turn; tour: boolean } | null = null;
+
 // Makes the demo show (src/web/demo, loaded only now) in web workers, saying
-// how far it has got, then opens it like any folder and plays it; with tour,
-// then starts the tour over it. Nothing else ever starts the tour from here.
-// Any open begun meanwhile, this one again included, stops the workers at
-// once (Turn.signal). Runs from the click: the AudioContext is resumed inside
-// it, since play() comes after the awaits (Safari plays only what a gesture
-// allowed).
+// how far it has got in tenths (the busy text is a live region, read out at
+// each change), then opens it like any folder and plays it; with tour, then
+// starts the tour over it. Nothing else ever starts the tour from here.
+// While it is being made, the demo button reads Stop and a second click on
+// it stops the workers and goes back to the open screen as it was; Take the
+// tour then only asks for the tour at the end. Any other open begun
+// meanwhile stops the workers too (Turn.signal). Runs from the click: the
+// AudioContext is resumed inside it, since play() comes after the awaits
+// (Safari plays only what a gesture allowed).
 function openDemo(tour: boolean): void {
+  if (demoBuild?.turn.latest) {
+    if (tour) {
+      demoBuild.tour = true;
+      return;
+    }
+    opens.begin(); // aborts the build's turn
+    demoBuild = null;
+    ui.update({ sourceBusy: undefined, demoBuilding: false });
+    return;
+  }
   lastOpen.remember(() => openDemo(tour));
   picked = [];
   void sharedAudioContext()
     .resume()
     .catch(() => undefined);
-  ui.update({ sourceBusy: 'Building the demo show… 0%', sourceError: undefined });
+  ui.update({ sourceBusy: 'Building the demo show… 0%', sourceError: undefined, demoBuilding: true });
   const turn = opens.begin();
+  const build = { turn, tour };
+  demoBuild = build;
   void (async () => {
-    let folder: ShowFolder;
+    let show: DemoShow;
+    let cameraName: string;
     let shown = 0;
     try {
-      const { demoFolder } = await import('./demo/index.ts');
-      folder = await demoFolder({
+      const demo = await import('./demo/index.ts');
+      cameraName = demo.DEMO_CAMERA;
+      show = await demo.demoShow({
         aspect: window.innerWidth / Math.max(1, window.innerHeight),
         signal: turn.signal,
         onProgress: (fraction) => {
-          const pct = Math.floor(fraction * 100);
-          if (pct === shown || !turn.latest) return;
-          shown = pct;
-          ui.update({ sourceBusy: `Building the demo show… ${pct}%` });
+          const tenth = Math.floor(fraction * 10) * 10;
+          if (tenth === shown || !turn.latest) return;
+          shown = tenth;
+          ui.update({ sourceBusy: `Building the demo show… ${tenth}%` });
         },
       });
     } catch (err) {
       if (turn.latest) ui.update({ sourceBusy: undefined, sourceError: `The demo show could not be made: ${errorText(err)}` });
       return;
+    } finally {
+      if (demoBuild === build) {
+        demoBuild = null;
+        ui.update({ demoBuilding: false });
+      }
     }
     if (!turn.latest) return;
+    const { folder } = show;
     const newest = await openFolder(folder);
     // Only when this open is the one on screen, and nothing newer began.
     const onScreen = newest && catalogue?.folder === folder && shownEntry !== null && catalogue.sequences.includes(shownEntry);
     if (!onScreen || player.getState().status !== 'ready') return;
+    // The camera fits the window as it is now, and again whenever it
+    // changes shape, until another show loads. show.camera holds only the
+    // yard's corner points, never the files.
+    player.fitCamera(cameraName, show.camera);
     player.play();
-    if (tour) ui.update({ tourRequest: ++tourRequests });
+    if (build.tour) ui.update({ tourRequest: ++tourRequests });
   })();
 }
 

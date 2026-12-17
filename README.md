@@ -9,7 +9,9 @@ With no show at hand, the open screen's "Try the demo show" plays a 56-second
 show made in the browser (src/web/demo/): a modern two-storey house with
 about 60,000 lights round it, and a song synthesised in code. Web workers
 build its sequence in about 3 seconds, a zlib-compressed `.fseq` of about
-20 MB, while the open screen counts the percent. "Take the tour" plays it
+20 MB, while the open screen counts the percent; the same button stops the
+build. Its camera fits the whole yard to the window, again whenever the
+window changes shape. "Take the tour" plays it
 with six short steps over the controls; the tour is also in the shortcut
 sheet and never opens by itself.
 

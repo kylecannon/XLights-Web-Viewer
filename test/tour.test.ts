@@ -195,7 +195,8 @@ test('tour start: nothing about the tour is stored, and only two places start it
   assert.equal(app.match(/startTour\b/g)?.length, 4, 'declared, used by the tourRequest effect (twice) and passed to the sheet');
   const page = fs.readFileSync(path.join(UI, '../app.tsx'), 'utf8');
   assert.equal(page.match(/\{ tourRequest:/g)?.length, 1, 'the page sends tourRequest in one place');
-  assert.match(page, /if \(tour\) ui\.update\(\{ tourRequest: \+\+tourRequests \}\)/);
+  // build.tour: asked for when the demo opened, or by Take the tour while it was made.
+  assert.match(page, /if \(build\.tour\) ui\.update\(\{ tourRequest: \+\+tourRequests \}\)/);
   assert.match(page, /onOpenDemo: \(\) => openDemo\(false\)/);
   assert.match(page, /onTakeTour: \(\) => openDemo\(true\)/);
 });

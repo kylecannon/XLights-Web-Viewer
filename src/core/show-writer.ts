@@ -667,8 +667,10 @@ export function fseqBlockLayout(channelCount: number, frames: number): FseqLayou
 
 // The blocks a writer closes, in order, as [first frame, frames]: the first
 // at min(FIRST_BLOCK_FRAMES, framesPerBlock), then every framesPerBlock, the
-// last taking what is left once the table has one entry to spare (the loop in
-// tools/fake-show.ts writeFseq).
+// last taking what is left once the table has one entry to spare, as
+// xLights' V2 compression handlers' addFrame closes them. The one copy of
+// that rule: tools/fake-show.ts writeFseq and the demo show (web/demo/build.ts)
+// both write these blocks.
 export function fseqBlockPlan(channelCount: number, frames: number): { maxBlocks: number; blocks: [number, number][] } {
   const { maxBlocks, framesPerBlock } = fseqBlockLayout(channelCount, frames);
   const blocks: [number, number][] = [];

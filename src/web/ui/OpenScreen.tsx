@@ -17,6 +17,8 @@ export interface OpenScreenProps {
   // The demo row shows only when both are given.
   onOpenDemo?(): void;
   onTakeTour?(): void;
+  // The demo is being made: its button stops it (onOpenDemo again).
+  demoBuilding?: boolean;
 }
 
 export function OpenScreen(p: OpenScreenProps) {
@@ -52,7 +54,7 @@ export function OpenScreen(p: OpenScreenProps) {
             <span className="open-demo-lead">No show at hand?</span>
             <span className="open-demo-actions">
               <button type="button" className="btn" onClick={p.onOpenDemo}>
-                Try the demo show
+                {p.demoBuilding ? 'Stop building the demo' : 'Try the demo show'}
               </button>
               <button type="button" className="open-link" onClick={p.onTakeTour}>
                 Take the tour

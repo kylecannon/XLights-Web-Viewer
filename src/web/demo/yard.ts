@@ -135,12 +135,13 @@ function makeProps(): YardProp[] {
   const add = (p: YardProp): void => {
     out.push(p);
   };
-  // Permanent-style lights along every flat roof edge seen from the street,
-  // the underside of the upper floor and the corners.
+  // Permanent-style lights round the upper roof's whole edge (seen from
+  // above, a run up one side and not the back reads as a stray stroke), along
+  // the lower roofs' fronts, under the upper floor and up the corners.
   const [ux0, ux1, , uy1, uz0, uz1] = ROOF_UPPER;
-  add(polyProp('Demo Roofline Upper', [[ux0 - 2, uy1 + 2, uz0], [ux0 - 2, uy1 + 2, uz1 + 2], [ux1 + 2, uy1 + 2, uz1 + 2], [ux1 + 2, uy1 + 2, uz0]], 2));
+  add(polyProp('Demo Roofline Upper', [[ux0 - 2, uy1 + 2, uz0 - 2], [ux0 - 2, uy1 + 2, uz1 + 2], [ux1 + 2, uy1 + 2, uz1 + 2], [ux1 + 2, uy1 + 2, uz0 - 2], [ux0 - 2, uy1 + 2, uz0 - 2]], 2));
   const gy = ROOF_GROUND[3] + 2;
-  add(polyProp('Demo Roofline Lower', [[UPPER[1] + 2, gy, ROOF_GROUND[5] + 2], [ROOF_GROUND[1] + 2, gy, ROOF_GROUND[5] + 2], [ROOF_GROUND[1] + 2, gy, ROOF_GARAGE[5] + 2], [ROOF_GARAGE[1] + 2, gy, ROOF_GARAGE[5] + 2], [ROOF_GARAGE[1] + 2, gy, ROOF_GARAGE[4]]], 2));
+  add(polyProp('Demo Roofline Lower', [[UPPER[1] + 2, gy, ROOF_GROUND[5] + 2], [ROOF_GROUND[1] + 2, gy, ROOF_GROUND[5] + 2], [ROOF_GROUND[1] + 2, gy, ROOF_GARAGE[5] + 2], [ROOF_GARAGE[1] + 2, gy, ROOF_GARAGE[5] + 2]], 2));
   add(lineProp('Demo Soffit', [UPPER[0], UPPER[2] - 4, UPPER[5] + 2], [UPPER[1], UPPER[2] - 4, UPPER[5] + 2], 2));
   add(lineProp('Demo Corner 1', [UPPER[0] - 2, UPPER[2], UPPER[5] + 2], [UPPER[0] - 2, UPPER[3], UPPER[5] + 2], 2));
   add(lineProp('Demo Corner 2', [UPPER[1] + 2, UPPER[2], UPPER[5] + 2], [UPPER[1] + 2, UPPER[3], UPPER[5] + 2], 2));
@@ -156,15 +157,17 @@ function makeProps(): YardProp[] {
   // is 176 x 96 at 3.2.
   const [gx0, gx1, gy0, gy1] = GARAGE_DOOR;
   add(prop('Demo Garage Matrix', matrixShape(108, 48, true, 5, [(gx0 + gx1) / 2, (gy0 + gy1) / 2, GARAGE[5] + 8]), 2));
-  add(prop('Demo Mega Matrix', matrixShape(176, 96, true, 3.2, [1330, 214, 250]), 2));
+  // It stands on a frame, its foot about 150 up, clear of the spinners
+  // before it.
+  add(prop('Demo Mega Matrix', matrixShape(176, 96, true, 3.2, [1330, 300, 250]), 2));
   // The megatree, 9 m, 64 strings of 200, and its star.
   add(prop('Demo Megatree', treeShape(64, 200, 900, [-1300, 0, 300])));
   add(prop('Demo Tree Star', customShape(40, starPath(5), 120, [-1300, 965, 300], 150), 3));
-  // Spinners on stakes.
+  // Spinners on stakes, the left three clear of the megatree's skirt.
   const spinners: [number, number][] = [
-    [-1050, 640],
-    [-700, 640],
-    [-350, 640],
+    [-820, 640],
+    [-570, 640],
+    [-320, 640],
     [1150, 680],
     [1500, 680],
   ];
@@ -264,7 +267,7 @@ function rgbeffectsText(models: string[], cam: DemoCamera | null): string {
     ...(cam
       ? [
           '  <Viewpoints>',
-          `    <Camera name="Yard" posX="0" posY="0" posZ="0" angleX="${cam.angleX}" angleY="0" angleZ="0" distance="${cam.distance}" zoom="1" panx="0" pany="${cam.panY}" panz="0" is_3d="1"/>`,
+          `    <Camera name="${DEMO_CAMERA}" posX="0" posY="0" posZ="0" angleX="${cam.angleX}" angleY="0" angleZ="0" distance="${cam.distance}" zoom="1" panx="0" pany="${cam.panY}" panz="0" is_3d="1"/>`,
           '  </Viewpoints>',
         ]
       : ['  <Viewpoints/>']),
@@ -297,6 +300,9 @@ export function yardFiles(aspect: number): YardFiles {
 
 // ------------------------------------------------------------------ camera
 
+// The saved camera's name.
+export const DEMO_CAMERA = 'Yard';
+
 export interface DemoCamera {
   angleX: number;
   panY: number;
@@ -314,8 +320,11 @@ const BOTTOM_UPRIGHT = -0.05;
 
 // The corners of every prop's lights and of the house: once the camera has
 // them all in view it has everything, since each prop lies within its box.
+// Under a thousand points; finding them builds the whole layout (about
+// 300 ms), so the worker that does it hands them to the page, which fits
+// the camera again whenever the window changes shape (app.tsx).
 let extents: number[][] | undefined;
-function yardExtents(): number[][] {
+export function yardExtents(): number[][] {
   if (extents) return extents;
   const layout = loadShowLayout(yardLayoutText());
   const boxes: number[][] = [];
@@ -340,7 +349,7 @@ function yardExtents(): number[][] {
 
 // The clip-space bounds of the points under this camera, or null when one is
 // behind it.
-function spread(aspect: number, cam: DemoCamera, pts: number[][]): { side: number; lo: number; hi: number } | null {
+function spread(aspect: number, cam: DemoCamera, pts: readonly number[][]): { side: number; lo: number; hi: number } | null {
   const mvp = mat4Multiply(
     projectionMatrix(aspect * 1000, 1000),
     viewMatrix({ name: '', is3d: true, posX: 0, posY: 0, posZ: 0, angleX: cam.angleX, angleY: 0, angleZ: 0, distance: cam.distance, zoom: 1, panX: 0, panY: cam.panY, panZ: 0, zoomCorrX: 0, zoomCorrY: 0 }),
@@ -360,10 +369,10 @@ function spread(aspect: number, cam: DemoCamera, pts: number[][]): { side: numbe
 
 // The saved camera for a window of this aspect (width / height), or null for
 // none known (the player then frames "All models"): the nearest that has the
-// whole yard inside the area above, the yard centred up and down in it.
-export function cameraFor(aspect: number): DemoCamera | null {
+// whole yard inside the area above, the yard centred up and down in it. pts:
+// yardExtents(), or the copy a worker sent. A few milliseconds.
+export function cameraFor(aspect: number, pts: readonly number[][] = yardExtents()): DemoCamera | null {
   if (!(aspect > 0) || !Number.isFinite(aspect)) return null;
-  const pts = yardExtents();
   const bottom = aspect >= 1 ? BOTTOM_WIDE : BOTTOM_UPRIGHT;
   // panY centring the yard between bottom and TOP at this distance.
   const centred = (distance: number): DemoCamera => {

@@ -5,7 +5,7 @@
 // budget; the song and the lights follow one score; the lights never go dark
 // before the end; and the generator gives the same frames every time. Made
 // here in this thread (workers: 0); the page makes the same blocks in web
-// workers (index.ts), which the browser checks cover. Math.sin and Math.tanh
+// workers (index.ts), which test/demo-workers.test.ts covers. Math.sin and Math.tanh
 // may differ between JS engines, so the song is pinned by its structure, not
 // its bytes.
 import { test } from 'node:test';
@@ -19,7 +19,7 @@ import { parseTimingTracks, pickBeatTrack, pickSectionsTrack } from '../src/core
 import { parseXml } from '../src/core/xml.ts';
 import { projectionMatrix, viewMatrix } from '../src/web/camera.ts';
 import { parseMtl, parseObj } from '../src/web/mesh.ts';
-import { DEMO_TITLE, demoFiles, demoFolder, SONG_FILE } from '../src/web/demo/index.ts';
+import { DEMO_TITLE, demoFiles, demoShow, SONG_FILE } from '../src/web/demo/index.ts';
 import { blockRenderer, FSEQ_PLAN } from '../src/web/demo/build.ts';
 import { catalogueShow, memoryFolder, openSequence, readSettingsText, settingsTarget } from '../src/web/sources/index.ts';
 import { FADE_FROM_S, FADE_TO_S } from '../src/web/demo/effects.ts';
@@ -112,7 +112,7 @@ test('demo .fseq: v2.2, zlib blocks as xLights lays them out, the song named, 22
 
 test('fseqBlockPlan: the blocks the writer closes, the first at min(10, framesPerBlock), within the table', () => {
   for (const [channels, frames] of [
-    [180640, 2240],
+    [CHANNEL_COUNT, FRAMES],
     [8364, 1280],
     [300, 100],
     [3, 7],
@@ -352,10 +352,10 @@ test('demo folder: opens through the normal loader with its song, its house and 
   assert.equal(settingsTarget(folder).kind, 'visit');
 });
 
-test('demoFolder: an in-memory folder with nowhere to save', async () => {
+test('demoShow: an in-memory folder with nowhere to save', async () => {
   const ac = new AbortController();
   ac.abort();
-  await assert.rejects(demoFolder({ aspect: 1, workers: 0, signal: ac.signal }), (err: Error) => err.name === 'AbortError');
+  await assert.rejects(demoShow({ aspect: 1, workers: 0, signal: ac.signal }), (err: Error) => err.name === 'AbortError');
   const a = memoryFolder(DEMO_TITLE, await files());
   assert.equal(a.kind, 'files');
   assert.equal(a.name, DEMO_TITLE);

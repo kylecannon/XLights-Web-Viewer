@@ -210,6 +210,9 @@ export class Player {
   private colours = new Uint8Array(4);
   private cameraList: LayoutCamera[] = cameraChoices([]);
   private cameraIndex = 0;
+  // A saved camera fitted to the canvas's shape (fitCamera), until the next
+  // show loads.
+  private cameraFit: { name: string; fit: (aspect: number) => Partial<LayoutCamera> | null } | null = null;
   // Where the sequence stood when reading it failed; kept until a load that
   // is not Try again, or one that put the viewer back.
   private resumePoint: ResumePoint | null = null;
@@ -316,6 +319,7 @@ export class Player {
 
   private readonly onResize = (): void => {
     this.resize();
+    this.refitCamera();
   };
 
   constructor(canvas: HTMLCanvasElement, options: PlayerOptions = {}) {
@@ -706,6 +710,7 @@ export class Player {
     this.cameraIndex = cams.index;
     this.flatBox = flat ? modelsBox(this.modelInfos) : null;
     this.controller.flat = flat;
+    this.cameraFit = null; // the last show's
     this.controller.set(this.cameraList[this.cameraIndex]);
     // Time of day's sun stands behind-left of this opening camera, for the show.
     this.rendererImpl.setSunHeading(this.cameraList[this.cameraIndex].angleY);
@@ -958,6 +963,34 @@ export class Player {
     this.cameraIndex = i;
     this.controller.set(this.cameraList[i]);
     this.update({ cameraName: this.cameraList[i].name, cameraMoved: false });
+  }
+
+  // Fits the show's saved camera of this name to the canvas, now and each
+  // time the canvas changes shape, until another show loads: fit(width /
+  // height) gives the fields that change, null to leave it. The view goes
+  // with it while it is on that camera; moved off it, it stays, and Back to
+  // camera and choosing that camera again land on the new fit. The demo
+  // show's "Yard" (app.tsx), so a phone turned or a window narrowed after it
+  // opened still shows the whole yard.
+  fitCamera(name: string, fit: (aspect: number) => Partial<LayoutCamera> | null): void {
+    this.cameraFit = { name, fit };
+    this.refitCamera();
+  }
+
+  private refitCamera(): void {
+    const f = this.cameraFit;
+    if (!f) return;
+    const i = this.cameraList.findIndex((c) => c.name === f.name);
+    if (i < 0) return;
+    const fields = f.fit(Math.max(1, this.canvas.width) / Math.max(1, this.canvas.height));
+    if (!fields) return;
+    const old = this.cameraList[i];
+    const cam = { ...old, ...fields };
+    if (sameCamera(old, cam)) return;
+    const follow = i === this.cameraIndex && !this.flight.active && sameCamera(this.controller.current(), old);
+    this.cameraList[i] = cam;
+    if (follow) this.controller.set(cam);
+    else this.cameraChanged();
   }
 
   // Flies back to the camera last chosen, undoing mouse moves and fly-tos. It
