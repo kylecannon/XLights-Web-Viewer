@@ -87,14 +87,14 @@ export interface CircleLayout {
   unassigned: number;
 }
 
-// port of src-core/models/CircleModel.cpp:70 CircleModel::InitModel
-// with :91 InitCircle and :153 SetCircleCoord.
+// port of src-core/models/CircleModel.cpp:71 CircleModel::InitModel
+// with :95 InitCircle and :165 SetCircleCoord.
 export function initCircleModel(p: CircleParams, cm: CommonModel, stringStartChan: number[]): CircleLayout {
   const layers = new LayerSizes(p.layerSizes);
   if (layers.count === 0) layers.setCount(1);
   if (layers.count === 1) layers.set(0, p.numStrings * p.nodesPerString);
 
-  // port of src-core/models/CircleModel.cpp:27 CircleModel::GetStrandLength
+  // port of src-core/models/CircleModel.cpp:26 CircleModel::GetStrandLength
   // strands are in wiring order; layer sizes are stored inside -> outside
   const strandLength = (strand: number): number => {
     if (cm.singleNode) return 1;

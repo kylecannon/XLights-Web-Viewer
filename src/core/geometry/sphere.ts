@@ -33,7 +33,7 @@ function toRadians(degrees: number): number {
   return (2.0 * Math.PI * f32(degrees)) / 360.0;
 }
 
-// port of src-core/models/SphereModel.cpp:37 SphereModel::SetSphereCoord
+// port of src-core/models/SphereModel.cpp:43 SphereModel::SetSphereCoord
 // Mutates the coordinates of layout.nodes in place.
 export function setSphereCoord(layout: MatrixLayout, s: SphereParams): void {
   const BufferWi = layout.bufferWi;
@@ -88,7 +88,7 @@ function legacySphereScale(el: XmlElement, p: MatrixParams, loc: BoxedLocation):
 }
 
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:935 XmlDeserializingModelFactory::DeserializeSphere
-// and src-core/models/SphereModel.cpp:30 SphereModel::InitModel
+// and src-core/models/SphereModel.cpp:36 SphereModel::InitModel
 // InitSingleChannelModel only rewrites buffer coordinates, so it does not move
 // nodes; LowDefinition moves none either (see initVMatrix).
 export const buildSphere: ModelBuilder = (el: XmlElement, ctx: BuildContext): BuiltModel => {

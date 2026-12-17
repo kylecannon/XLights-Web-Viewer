@@ -17,12 +17,13 @@ export const CHANNEL_BLOCK_STRING_TYPE = 'Single Color Custom';
 // (src-core/utils/Color.cpp:115 xlColor::SetFromString): the forms the viewer's
 // colour code reads (#rrggbb, 0xrrggbb, rgb()) pass through; a colour name is
 // looked up. xLights writes '#rrggbb' (ChannelBlockPropertyAdapter.cpp:60) and
-// reads a missing one as "white", so white is the one name resolved here; any
-// other name is drawn white with a warning.
+// reads a missing one as "white", and InitChannelBlock turns an empty one into
+// "white" (ChannelBlockModel.cpp:112), so white is the one name resolved here;
+// any other name is drawn white with a warning.
 function channelColour(value: string, attr: string, warnings: string[]): string {
   const n = value.length;
+  if (n === 0) return '#ffffff';
   const readAsIs =
-    n === 0 ||
     (value[0] === '#' && (n === 7 || n === 9)) ||
     (value.startsWith('0x') && (n === 8 || n === 10)) ||
     (n > 5 && value.startsWith('rgb') && (value[3] === '(' || value[4] === '('));
@@ -33,8 +34,8 @@ function channelColour(value: string, attr: string, warnings: string[]): string 
 }
 
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:661 XmlDeserializingModelFactory::DeserializeChannelBlock
-// then src-core/models/ChannelBlockModel.cpp:64 ChannelBlockModel::InitModel and
-// :96 InitChannelBlock, as ModelManager::RecalcStartChannels leaves them: the
+// then src-core/models/ChannelBlockModel.cpp:68 ChannelBlockModel::InitModel and
+// :99 InitChannelBlock, as ModelManager::RecalcStartChannels leaves them: the
 // load ends with UpdateChannels on every model (ModelManager.cpp:917), by which
 // time StringType is Single Color Custom, so every node is one channel
 // (CalcChannelsPerString is GetNodeChannelCount(StringType)) and takes the

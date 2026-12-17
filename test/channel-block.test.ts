@@ -64,3 +64,15 @@ test('a channel colour given by a name other than white is drawn white, with a w
   assert.deepEqual(m.nodeColours, ['#ffffff', '#ffffff']);
   assert.deepEqual(m.built.warnings, ['ChannelProperties.ChannelColor2="Red": colour names other than white are not read; drawn white']);
 });
+
+test('an empty channel colour is white, as InitChannelBlock makes it', () => {
+  const layout = loadShowLayout(
+    layoutOf(
+      '<model name="Empty" DisplayAs="Channel Block" LayoutGroup="Default" StringType="Single Color White" StartChannel="1" NumChannels="2" ' +
+        'ChannelProperties.ChannelColor1="" ChannelProperties.ChannelColor2="#00ff00" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>',
+    ),
+  );
+  const m = layout.models[0];
+  assert.deepEqual(m.nodeColours, ['#ffffff', '#00ff00']);
+  assert.deepEqual(m.built.warnings, []);
+});
