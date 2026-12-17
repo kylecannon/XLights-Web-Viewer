@@ -1016,30 +1016,124 @@ test('the blackout from the server thread: refused sends are failures with the r
   assert.deepEqual(ok, { counts: { '192.0.2.1:4048': 3 * FRAME_LENGTHS.length }, failed: [], hint: undefined });
 });
 
-// The real engine in its worker, with every UDP send to 192.0.2.0/24 refused
-// as macOS Local Network privacy refuses it (EHOSTUNREACH from sendmsg). It
-// posts each try as { type: 'tries' }, which LiveOutput ignores.
-function refusingEngine(dir: string): URL {
-  const file = path.join(dir, 'refusing.mjs');
+// The real engine in its worker, with no UDP send to 192.0.2.0/24 leaving the
+// machine: sends to the addresses in refuse are refused as macOS Local Network
+// privacy refuses them (EHOSTUNREACH from sendmsg), and the rest taken and
+// dropped. connectFails: the connect itself is refused, for every one of
+// them. It posts each refused try as { type: 'tries' }, which LiveOutput
+// ignores.
+function refusingEngine(dir: string, refuse: 'all' | string[] = 'all', connectFails = false): URL {
+  const file = path.join(dir, `refusing-${Math.random().toString(36).slice(2)}.mjs`);
   fs.writeFileSync(
     file,
     `import dgram from 'node:dgram';
 import { parentPort } from 'node:worker_threads';
+const refuse = ${JSON.stringify(refuse)};
 const send = dgram.Socket.prototype.send;
+const connect = dgram.Socket.prototype.connect;
 let tries = 0;
+const fail = (what, address, port) => Object.assign(new Error(what + ' EHOSTUNREACH ' + address + ':' + port), { code: 'EHOSTUNREACH', syscall: what });
+dgram.Socket.prototype.connect = function (port, address, cb) {
+  if (!${connectFails} || !address.startsWith('192.0.2.')) return connect.call(this, port, address, cb);
+  process.nextTick(() => cb(fail('connect', address, port)));
+};
 dgram.Socket.prototype.send = function (msg, ...rest) {
   const r = this.remoteAddress();
   if (!r.address.startsWith('192.0.2.')) return send.call(this, msg, ...rest);
-  parentPort.postMessage({ type: 'tries', n: ++tries });
   const cb = rest.at(-1);
-  const err = Object.assign(new Error('send EHOSTUNREACH ' + r.address + ':' + r.port), { code: 'EHOSTUNREACH', syscall: 'send' });
-  process.nextTick(() => (typeof cb === 'function' ? cb(err) : this.emit('error', err)));
+  const refused = refuse === 'all' || refuse.includes(r.address);
+  if (refused) parentPort.postMessage({ type: 'tries', n: ++tries });
+  const err = refused ? fail('send', r.address, r.port) : null;
+  process.nextTick(() => (typeof cb === 'function' ? cb(err, err ? undefined : msg.length) : err && this.emit('error', err)));
 };
 await import(${JSON.stringify(new URL('../tools/live-engine.ts', import.meta.url).href)});
 `,
   );
   return new URL(`file://${file}`);
 }
+
+// Starts a LiveOutput on the show folder with the refusing engine, plays from
+// 1 s, and waits for the stop; its page's last status.
+async function refusedRun(dir: string, opts: { ddpTarget?: string; refuse?: 'all' | string[]; connectFails?: boolean }): Promise<LiveStatus> {
+  const live = new LiveOutput({ showDir: dir, ddpTarget: opts.ddpTarget }, () => workerEngine(refusingEngine(dir, opts.refuse, opts.connectFails)));
+  const a = new FakeClient();
+  const now = (): number => Number(process.hrtime.bigint()) / 1e6;
+  try {
+    await live.message({ kind: 'sequence', page: 'a', path: 'Seq/Test.fseq', load: 1 }, a, now());
+    await live.message({ kind: 'start', page: 'a', force: true }, a, now());
+    await live.message({ kind: 'sample', page: 'a', epoch: 1, playing: true, rate: 1, t: 1.0, at: 0, offsetMs: 0 }, a, now());
+    await until(() => a.last.stopped !== undefined, 3000);
+    return a.last;
+  } finally {
+    await live.close();
+  }
+}
+
+const hintAfter = (host: string): string => {
+  const h = localNetworkHint('EHOSTUNREACH', host);
+  return h ? ` ${h}` : '';
+};
+
+test('two controllers, both refused: the stop names both and claims no blackout', async () => {
+  const dir = showFolder();
+  try {
+    const st = await refusedRun(dir, {});
+    assert.equal(
+      st.stopped,
+      'Sending to 192.0.2.10:4048 (Tree DDP) failed: send EHOSTUNREACH 192.0.2.10:4048, so sending stopped. Nothing was sent there. ' +
+        `192.0.2.11:4048 (Yard DDP) failed too: send EHOSTUNREACH 192.0.2.11:4048.${hintAfter('192.0.2.10')}`,
+    );
+    assert.deepEqual(
+      st.destinations?.map((d) => [d.destination, d.sent, d.failed > 0]),
+      [
+        ['192.0.2.10:4048', 0, true],
+        ['192.0.2.11:4048', 0, true],
+      ],
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('two controllers, one refused: the other is blacked out, and the stop says so only for it', async () => {
+  const dir = showFolder();
+  try {
+    const st = await refusedRun(dir, { refuse: ['192.0.2.10'] });
+    assert.equal(
+      st.stopped,
+      `Sending to 192.0.2.10:4048 (Tree DDP) failed: send EHOSTUNREACH 192.0.2.10:4048, so sending stopped. Nothing was sent there. 192.0.2.11:4048 (Yard DDP) was blacked out.${hintAfter('192.0.2.10')}`,
+    );
+    const yard = st.destinations?.find((d) => d.destination === '192.0.2.11:4048');
+    assert.ok(yard && yard.sent > 0 && yard.failed === 0, JSON.stringify(yard));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a connect refused: sending stops, says why, and the destination shows as failed', async () => {
+  const dir = showFolder();
+  try {
+    const st = await refusedRun(dir, { ddpTarget: '192.0.2.1:4048', connectFails: true });
+    assert.equal(st.sending, false);
+    assert.equal(st.stopped, `Could not connect to 192.0.2.1:4048 (Tree DDP, Yard DDP): connect EHOSTUNREACH 192.0.2.1:4048, so sending stopped.${hintAfter('192.0.2.1')}`);
+    assert.deepEqual(st.destinations, [
+      { destination: '192.0.2.1:4048', controllers: ['Tree DDP', 'Yard DDP'], sent: 0, failed: 1, error: 'connect EHOSTUNREACH 192.0.2.1:4048', ...(hintAfter('192.0.2.1') ? { hint: hintAfter('192.0.2.1').trim() } : {}) },
+    ]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  // The server thread's blackout, the same: a failure, with the reason.
+  const create = (): dgram.Socket => {
+    const s = new FakeSocket(() => null);
+    s.connect = (port: number, address: string, cb: (err?: Error) => void): void => {
+      process.nextTick(() => cb(Object.assign(new Error(`connect EHOSTUNREACH ${address}:${port}`), { code: 'EHOSTUNREACH' })));
+    };
+    return s as unknown as dgram.Socket;
+  };
+  const r = await sendBlackout(TWO_TARGETS, TEST_NET, create);
+  assert.deepEqual(r, { counts: {}, failed: ['192.0.2.1:4048: connect EHOSTUNREACH 192.0.2.1:4048'], hint: localNetworkHint('EHOSTUNREACH', '192.0.2.1') });
+});
 
 test('sends refused: sending stops within a second through the stop path, says why and the fix, and /__live/status shows it', async () => {
   const dir = showFolder();

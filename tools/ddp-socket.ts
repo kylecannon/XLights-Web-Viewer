@@ -52,7 +52,7 @@ export interface Link {
   ready: boolean;
   error?: SendFailure; // why the connect failed
   sent: number; // packets the system took
-  failed: number; // sends refused (and ECONNREFUSED, as it comes)
+  failed: number; // sends refused, a failed connect, and ECONNREFUSED as it comes
   last?: SendFailure; // the last refusal
   dead: boolean; // a refusal that will not pass: nothing more goes here
   failingSince: number; // when refusals began with none taken since; -1 none
@@ -136,7 +136,12 @@ export function openLink(dest: Destination, create: SocketFactory = udp4): { lin
     const connect = (): void =>
       socket.connect(dest.port, dest.host, (err?: Error) => {
         link.ready = !err;
-        if (err) link.error = failureOf(err);
+        if (err) {
+          // Counted as a refusal too: nothing can be sent there.
+          link.error = failureOf(err);
+          link.last = link.error;
+          link.failed++;
+        }
         resolve();
       });
     if (isLoopback(dest.host)) socket.bind({ address: '127.0.0.1', port: 0 }, connect);

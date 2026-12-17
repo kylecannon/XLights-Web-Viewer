@@ -217,8 +217,7 @@ class Engine {
       const failed = [...this.links.values()].find((l) => !l.ready);
       if (failed) {
         failed.dead = true;
-        const f = failed.error ?? { code: 'ERROR', message: 'not connected' };
-        void this.stop(`Could not send to ${failed.key} (${this.controllersAt(failed.key).join(', ')}): ${f.message}.${hintText(localNetworkHint(f.code, failed.host))}`, true);
+        this.refused(failed);
       } else this.schedule();
     });
   }
@@ -278,18 +277,42 @@ class Engine {
     });
   }
 
-  // A destination refused a send for good: nothing more goes there (its link
-  // is dead), and sending stops, the other destinations blacked out.
-  private refused(l: Link): void {
+  // A destination refused a send for good, or could not be connected to:
+  // nothing more goes there (its link is dead), and sending stops. What it
+  // says is written once the blackout has gone, from what each link did.
+  private refused(first: Link): void {
     if (!this.sending) return;
-    const f = l.last ?? { code: 'ERROR', message: 'refused' };
-    const others = this.links.size > 1 ? ' The other controllers were blacked out.' : '';
-    const none = l.sent === 0 ? ' Nothing was sent there.' : '';
-    void this.stop(`Sending to ${l.key} (${this.controllersAt(l.key).join(', ')}) failed: ${f.message}, so sending stopped.${none}${others}${hintText(localNetworkHint(f.code, l.host))}`, true);
+    void this.stop((blacked) => this.refusedText(first, blacked), true);
+  }
+
+  // first: the destination that stopped it; blacked: those that took the
+  // blackout's packets. Every destination that refused is named, and the
+  // blackout claimed only where it went.
+  private refusedText(first: Link, blacked: ReadonlySet<string>): string {
+    const name = (l: Link): string => `${l.key} (${this.controllersAt(l.key).join(', ')})`;
+    const why = (l: Link): string => (l.last ?? l.error ?? { message: 'refused' }).message;
+    const all = [...this.links.values()];
+    const refused = [first, ...all.filter((l) => l !== first && (l.dead || !l.ready))];
+    const parts = [first.ready ? `Sending to ${name(first)} failed: ${why(first)}, so sending stopped.` : `Could not connect to ${name(first)}: ${why(first)}, so sending stopped.`];
+    if (first.ready && first.sent === 0) parts.push('Nothing was sent there.');
+    for (const l of refused.slice(1)) parts.push(`${name(l)} failed too: ${why(l)}.`);
+    const rest = all.filter((l) => !refused.includes(l));
+    const dark = rest.filter((l) => blacked.has(l.key));
+    const lit = rest.filter((l) => !blacked.has(l.key));
+    if (dark.length > 0) parts.push(`${dark.map(name).join(', ')} ${dark.length === 1 ? 'was' : 'were'} blacked out.`);
+    if (lit.length > 0) parts.push(`${lit.map(name).join(', ')} could not be blacked out.`);
+    const hint = refused.map((l) => {
+      const f = l.last ?? l.error;
+      return f && localNetworkHint(f.code, l.host);
+    }).find(Boolean);
+    if (hint) parts.push(hint);
+    return parts.join(' ');
   }
 
   // Sending stops: all channels to zero, a few times over, then nothing.
-  async stop(reason: string, byItself: boolean): Promise<void> {
+  // reason: why, for 'stopped'; a function is asked once the blackout went,
+  // with the destinations that took its packets.
+  async stop(reason: string | ((blacked: ReadonlySet<string>) => string), byItself: boolean): Promise<void> {
     if (!this.sending) return;
     this.sending = false;
     this.cancel();
@@ -299,11 +322,14 @@ class Engine {
     this.wanted = { file: null, load: -1 };
     this.opening++;
     this.closeSeq();
+    const before = new Map([...this.links.values()].map((l) => [l.key, l.sent]));
     await this.blackout();
     // The blackout's last sends answered, so the counts hold them.
     await settled(this.links.values());
     this.post({ type: 'sent', counts: this.counts(), destinations: this.destinations() });
-    if (byItself) this.post({ type: 'stopped', reason });
+    if (!byItself) return;
+    const blacked = new Set([...this.links.values()].filter((l) => l.sent > (before.get(l.key) ?? 0)).map((l) => l.key));
+    this.post({ type: 'stopped', reason: typeof reason === 'string' ? reason : reason(blacked) });
   }
 
   private async blackout(): Promise<void> {
@@ -550,10 +576,6 @@ class Engine {
     }
     this.post({ type: 'stats', stats, counts: this.counts(), destinations: this.destinations() });
   }
-}
-
-function hintText(hint: string | undefined): string {
-  return hint ? ` ${hint}` : '';
 }
 
 if (parentPort) {
