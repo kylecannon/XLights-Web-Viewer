@@ -1,4 +1,4 @@
-// The DMX Floodlight, Flood Area, General, Servo and Moving Head models: their nodes, one
+// The DMX Floodlight, Flood Area, General, Servo, Servo 3D, Skull and Moving Head models: their nodes, one
 // per channel, and what they draw (src/core/dmx/model.ts DmxSpec), which the
 // house preview draws in place of the nodes (src/core/dmx/draw.ts).
 //
@@ -21,14 +21,18 @@
 // xLights selects it by the mesh's size instead (advHitBox, which the
 // player picks by).
 //
-// The Servo 3D and Skull are not built here.
+// The Servo 3D draws its meshes the same way, and is selected by the size of
+// the last mesh that controls its size once that has loaded
+// (src/core/dmx/servo3d-draw.ts servo3dHitBox). The Skull draws xLights'
+// Skull meshes and keeps the -0.5..0.5 box (DmxSkull.cpp:369
+// UpdateBoundingBox(1, 1, 1)).
 
 import type { XmlElement } from '../xml.ts';
 import { attrStr, children } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import { UnsupportedModelError } from './types.ts';
 import type { BoxedLocation, LocalNode } from './boxed.ts';
-import { boxedMatrix, commonWarnings, finishBoxedModelAt, newCoord, pugiFloat, pugiInt, pugiStr, readBoxedLocation } from './boxed.ts';
+import { boxedMatrix, commonWarnings, finishBoxedModelAt, newCoord, pugiFloat, pugiInt, pugiStr, readBoxedLocation, strtol } from './boxed.ts';
 import type { Vec3 } from '../math.ts';
 import { transformPoint } from '../math.ts';
 import { dmxNodeChannelCount } from '../color.ts';
@@ -230,17 +234,20 @@ function migrate3D(el: XmlElement): XmlElement {
 
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:1302
 // DeserializeMesh then src-core/models/DMX/Mesh.cpp:42 Mesh::Init; with no
-// element, the mesh DmxMovingHeadAdv::InitModel (:155-180) makes. Width,
-// Height and Depth are not read: Init copies them over the mesh's size,
-// which loading the file then replaces before anything draws with it.
-function readDmxMesh(n: XmlElement | undefined, made: Partial<DmxMesh>, controlsSize: boolean): DmxMesh {
+// element, the mesh the model's InitModel makes (made). Width, Height and
+// Depth are not read: Init copies them over the mesh's size, which loading
+// the file then replaces before anything draws with it. clamp false is a
+// mesh Init ran on before the file was read (the Skull's: DmxSkull.cpp:182
+// CreateMesh), which keeps the file's brightness, scale and rotation as
+// written.
+function readDmxMesh(n: XmlElement | undefined, made: Partial<DmxMesh>, controlsSize: boolean, clamp = true): DmxMesh {
   const v = (name: string, def: number): number => (n === undefined ? def : pugiFloat(n, name, def));
   let brightness = n === undefined ? (made.brightness ?? 100) : pugiFloat(n, 'Brightness', 100);
-  if (brightness > 100) brightness = 100;
-  else if (brightness < 0) brightness = 0;
-  const scale = [v('ScaleX', 1), v('ScaleY', 1), v('ScaleZ', 1)].map((s) => (s < 0 ? 1 : s)) as Vec3;
+  if (clamp && brightness > 100) brightness = 100;
+  else if (clamp && brightness < 0) brightness = 0;
+  const scale = [v('ScaleX', 1), v('ScaleY', 1), v('ScaleZ', 1)].map((s) => (clamp && s < 0 ? 1 : s)) as Vec3;
   const md = (n === undefined ? made.rotate : undefined) ?? [0, 0, 0];
-  const rotate = [v('RotateX', md[0]), v('RotateY', md[1]), v('RotateZ', md[2])].map((r) => (r < -180 || r > 180 ? 0 : r)) as Vec3;
+  const rotate = [v('RotateX', md[0]), v('RotateY', md[1]), v('RotateZ', md[2])].map((r) => (clamp && (r < -180 || r > 180) ? 0 : r)) as Vec3;
   const mo = (n === undefined ? made.offset : undefined) ?? [0, 0, 0];
   return {
     file: n === undefined ? (made.file ?? '') : pugiStr(n, 'ObjFile', ''),
@@ -391,6 +398,199 @@ export const buildDmxServo: ModelBuilder = (el: XmlElement, ctx: BuildContext): 
     statics: statics.map((s) => s ?? newDmxImage()),
     // a motion image made afresh sits i * 0.01 forward "so its not hidden"
     motions: motions.map((m, i) => m ?? initDmxImage({ ...newDmxImage(), offset: [0, 0, Math.fround(Math.fround(i * 0.01) / 100)] })),
+  };
+  return dmxModel(ctx, channels, spec, warnings);
+};
+
+// atoi on what follows a link's "Mesh " (XmlDeserializingModelFactory.cpp:1422):
+// held to the int range, which a value past it reads as no link anyway.
+function atoiFrom(s: string, at: number): number {
+  const v = strtol(s.slice(at));
+  return Math.max(-2147483648, Math.min(2147483647, v));
+}
+
+// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:1411-1446:
+// ServoNLinkage or MeshNLinkage, "Mesh N" by default; anything under 5
+// characters is "Mesh 1", a negative number is 1. The index of the mesh it
+// names, or null when it names its own (the link stays -1); "Mesh 0" is -1.
+function readLink(el: XmlElement, attr: string, i: number): number | null {
+  let link = pugiStr(el, attr, `Mesh ${i + 1}`);
+  if (link.length < 5) link = 'Mesh 1';
+  let id = atoiFrom(link, 5);
+  if (id < 0) id = 1;
+  return id !== i + 1 ? id - 1 : null;
+}
+
+// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:1365
+// DeserializeDmxServo3d with src-core/models/DMX/DmxServo3D.cpp:70-110
+// (SetNumServos, SetNumStatic, SetNumMotion) and :129 InitModel. NumServos
+// is held to 24 and NumMotion to NumServos, as xLights holds them; a
+// negative NumServos, NumStatic or NumMotion, or a NumStatic over 24 (the
+// most xLights' own settings allow), is refused: xLights sizes its arrays
+// by them unchecked. The servo count raises the channel count to what the
+// servos need. A servo the file does not have is made on channel i * 2 + 1
+// (SetNumServos runs while the model is still 16-bit), and InitModel holds
+// every servo's limits to 255 at 8 bits. The first static mesh controls the
+// model's size, and each next one when the one before has no file; the
+// first motion mesh when the first static one has none, and each next one
+// when the one before has none.
+export const buildDmxServo3d: ModelBuilder = (el: XmlElement, ctx: BuildContext): BuiltModel => {
+  const { warnings } = start(el);
+  let channels = readDmxChannelCount(el);
+  const servosIn = pugiInt(el, 'NumServos', 1);
+  const numStatic = pugiInt(el, 'NumStatic', 1);
+  const motionIn = pugiInt(el, 'NumMotion', 1);
+  if (servosIn < 0) throw new UnsupportedModelError(`NumServos="${servosIn}" is negative`);
+  if (numStatic < 0 || numStatic > SUPPORTED_SERVOS) {
+    throw new UnsupportedModelError(`NumStatic="${numStatic}" is outside 0..${SUPPORTED_SERVOS}`);
+  }
+  if (motionIn < 0) throw new UnsupportedModelError(`NumMotion="${motionIn}" is negative`);
+  const numServos = Math.min(servosIn, SUPPORTED_SERVOS);
+  const numMotion = Math.min(motionIn, numServos);
+  const is16Bit = pugiStr(el, 'Bits16', '1') === '1';
+  const servos: Servo[] = [];
+  for (let i = 0; i < numServos; i++) {
+    const s = new Servo(false);
+    s.channel = i * 2 + 1;
+    servos.push(s);
+  }
+  const staticEls: (XmlElement | undefined)[] = new Array<XmlElement | undefined>(numStatic).fill(undefined);
+  const motionEls: (XmlElement | undefined)[] = new Array<XmlElement | undefined>(numMotion).fill(undefined);
+  for (const n of children(el)) {
+    const name = n.name;
+    if (name === 'StaticMesh') {
+      // the original name had no number
+      if (numStatic > 0) staticEls[0] = n;
+    } else if (name === 'MotionMesh') {
+      if (numMotion > 0) motionEls[0] = n;
+    } else if (name.includes('StaticMesh')) {
+      const id = childIndex(name, 10);
+      if (id >= 0 && id < numStatic) staticEls[id] = n;
+    } else if (name.includes('MotionMesh')) {
+      const id = childIndex(name, 10);
+      if (id >= 0 && id < numMotion) motionEls[id] = n;
+    } else if (name.includes('Servo')) {
+      const id = childIndex(name, 5);
+      if (id >= 0 && id < numServos) {
+        const s = new Servo(false);
+        s.read(n);
+        servos[id] = s;
+      }
+    }
+  }
+  const servoLinks = new Array<number>(numServos).fill(-1);
+  const meshLinks = new Array<number>(SUPPORTED_SERVOS).fill(-1);
+  for (let i = 0; i < numServos; i++) {
+    const s = readLink(el, `Servo${i + 1}Linkage`, i);
+    if (s !== null) servoLinks[i] = s;
+    const m = readLink(el, `Mesh${i + 1}Linkage`, i);
+    if (m !== null) meshLinks[i] = m;
+  }
+  const minChannels = numServos * (is16Bit ? 2 : 1);
+  if (channels < minChannels) {
+    // xLights raises it and tells the user (UpdateChannelCount, "Minimum Channel Violation").
+    warnings.push(`DmxChannelCount ${channels} is raised to ${minChannels} for ${numServos} servo(s) at ${is16Bit ? 16 : 8} bits, as xLights does`);
+    channels = minChannels;
+  }
+  for (const s of servos) s.set16Bit(is16Bit);
+  const statics: DmxMesh[] = [];
+  let lastExists = false;
+  for (const n of staticEls) {
+    const mesh = readDmxMesh(n, {}, !lastExists);
+    statics.push(mesh);
+    lastExists = mesh.file !== '';
+  }
+  const motions: DmxMesh[] = [];
+  lastExists = statics.length > 0 && statics[0].file !== '';
+  for (const n of motionEls) {
+    const mesh = readDmxMesh(n, {}, !lastExists);
+    motions.push(mesh);
+    lastExists = mesh.file !== '';
+  }
+  const spec: DmxSpec = {
+    kind: 'servo3d',
+    loc: readBoxedLocation(el),
+    presets: readPresetChannels(el),
+    stringType: fileStringType(el),
+    is16Bit,
+    servos,
+    statics,
+    motions,
+    servoLinks,
+    meshLinks,
+  };
+  return dmxModel(ctx, channels, spec, warnings);
+};
+
+// port of src-core/models/DMX/DmxSkull.cpp:31 the defaults of each servo the
+// Skull makes, in SKULL_JAW..SKULL_EYE_LR order: channel, limits, range,
+// style, and the angle added to its position.
+const SKULL_SERVOS = [
+  { el: 'JawServo', has: 'HasJaw', orient: 'DmxJawOrient', channel: 1, min: 500, max: 750, range: -20, style: 'Rotate X', angle: 0 },
+  { el: 'PanServo', has: 'HasPan', orient: 'DmxPanOrient', channel: 3, min: 400, max: 1100, range: 180, style: 'Rotate Y', angle: 90 },
+  { el: 'TiltServo', has: 'HasTilt', orient: 'DmxTiltOrient', channel: 5, min: 442, max: 836, range: -40, style: 'Rotate Z', angle: -20 },
+  { el: 'NodServo', has: 'HasNod', orient: 'DmxNodOrient', channel: 7, min: 452, max: 745, range: 58, style: 'Rotate X', angle: 29 },
+  { el: 'EyeUpDownServo', has: 'HasEyeUD', orient: 'DmxEyeUDOrient', channel: 9, min: 575, max: 1000, range: 70, style: 'Rotate X', angle: 35 },
+  { el: 'EyeLeftRightServo', has: 'HasEyeLR', orient: 'DmxEyeLROrient', channel: 11, min: 499, max: 878, range: -70, style: 'Rotate Y', angle: -35 },
+] as const;
+
+// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:1506
+// DeserializeDmxSkull with src-core/models/DMX/DmxSkull.cpp:140 CreateServo,
+// :182 CreateMesh and :211 InitModel: the RGB colour ability (red, green and
+// blue on 1, 2 and 3 unless the file says), the eye brightness channel (15),
+// each servo's switch and angle, and the meshes. A servo the file has is
+// made with the Skull's defaults, held to 255 at 8 bits, then given every
+// value the file has, so its limits are the file's even at 8 bits; one it
+// does not have keeps the defaults, held to 255 at 8 bits (both 255, which
+// draws nothing in xLights: its position divides by 0). A mesh the file has
+// keeps its values unclamped and its ObjFile, '' when it names none; one it
+// does not have is xLights' own Skull mesh. The model's MeshOnly is every
+// mesh's.
+export const buildDmxSkull: ModelBuilder = (el: XmlElement, ctx: BuildContext): BuiltModel => {
+  const { warnings, channels } = start(el);
+  const is16Bit = pugiStr(el, 'Bits16', '1') === '1';
+  const meshOnly = pugiStr(el, 'MeshOnly', '0') === '1';
+  const servos = SKULL_SERVOS.map((d) => {
+    const s = new Servo(false);
+    s.minLimit = d.min;
+    s.maxLimit = d.max;
+    s.rangeOfMotion = d.range;
+    s.setStyle(d.style);
+    s.channel = d.channel;
+    s.set16Bit(is16Bit);
+    return s;
+  });
+  let head: XmlElement | undefined;
+  let jaw: XmlElement | undefined;
+  let eyeL: XmlElement | undefined;
+  let eyeR: XmlElement | undefined;
+  for (const n of children(el)) {
+    if (n.name === 'HeadMesh') head = n;
+    else if (n.name === 'JawMesh') jaw = n;
+    else if (n.name === 'EyeMeshL') eyeL = n;
+    else if (n.name === 'EyeMeshR') eyeR = n;
+    else {
+      const k = SKULL_SERVOS.findIndex((d) => d.el === n.name);
+      if (k >= 0) servos[k].read(n);
+    }
+  }
+  const dir = `${RESOURCES_DIR}/meshobjects/Skull/`;
+  const mesh = (n: XmlElement | undefined, file: string): DmxMesh => ({ ...readDmxMesh(n, { file: `${dir}${file}` }, false, n === undefined), meshOnly });
+  const spec: DmxSpec = {
+    kind: 'skull',
+    loc: readBoxedLocation(el),
+    presets: readPresetChannels(el),
+    stringType: fileStringType(el),
+    color: DmxColorAbilityRGB.read(el),
+    hasColor: pugiStr(el, 'HasColor', '1') === '1',
+    eyeBrightnessChannel: pugiInt(el, 'DmxEyeBrtChannel', 15),
+    has: SKULL_SERVOS.map((d) => pugiStr(el, d.has, '1') === '1'),
+    servos,
+    orient: SKULL_SERVOS.map((d) => pugiInt(el, d.orient, d.angle)),
+    head: mesh(head, 'SkullHead.obj'),
+    jaw: mesh(jaw, 'SkullJaw.obj'),
+    eyeL: mesh(eyeL, 'Eyeball.obj'),
+    eyeR: mesh(eyeR, 'Eyeball.obj'),
   };
   return dmxModel(ctx, channels, spec, warnings);
 };

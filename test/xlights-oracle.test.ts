@@ -71,6 +71,7 @@ interface OracleCall {
   matrix?: number[];
   corners?: number;
   bounds?: number[];
+  forced?: [string, number, number, number, number][]; // a mesh's materials whose colour the model forces
 }
 
 // A DMX model's draw calls for one <oracleFrames> frame.
@@ -553,13 +554,21 @@ function corners(m: ArrayLike<number>, b: number[]): Vec3[] {
 }
 
 // A mesh call: the file, brightness, the file's triangles and bounds as
-// xLights loads them, and its bounding box's corners through the matrix.
-// In 2D the viewer's matrix leaves out the 0.5 the flattening adds to z, and
+// xLights loads them, the colours forced on its materials (those of the
+// call's that the file uses), and its bounding box's corners through the
+// matrix. In 2D the viewer's matrix leaves out the plane the model's
+// flattening moves z to (the Adv's 0.5; 0 for the Servo 3D and Skull), and
 // its normal matrix is xLights' without the flattening (z times 1000 back).
-function compareMesh(where: string, w: OracleCall, c: DmxCall, is3d: boolean): void {
+function compareMesh(where: string, w: OracleCall, c: DmxCall, is3d: boolean, plane: number): void {
   assert.deepEqual([meshKey(c.image), c.bright], [dumpMeshKey(w.image ?? ''), w.bright], `${where}: mesh file and brightness`);
   const obj = meshObj(c.image);
   assert.ok(obj !== null && c.matrix !== undefined, `${where}: no mesh`);
+  const used = new Set(obj.groups.map((g) => g.material));
+  assert.deepEqual(
+    (c.colors ?? []).filter((f) => used.has(f.material)).map((f) => [f.material, ...f.rgba]),
+    w.forced ?? [],
+    `${where}: forced material colours`,
+  );
   assert.equal(obj.positions.length / 3, w.corners, `${where}: vertices of the file's triangles`);
   const b = w.bounds as number[];
   // The dump writes each float to 9 significant digits, which reads back as that float.
@@ -584,19 +593,19 @@ function compareMesh(where: string, w: OracleCall, c: DmxCall, is3d: boolean): v
   } else {
     close(
       corners(c.matrix, b),
-      want.map((p) => [p[0], p[1], p[2] - 0.5]),
+      want.map((p) => [p[0], p[1], p[2] - plane]),
       'matrix',
     );
     assert.ok(c.normal, `${where}: a 2D mesh's normal matrix`);
     close(
       corners(c.normal, b),
-      want.map((p) => [p[0], p[1], (p[2] - 0.5) * 1000]),
+      want.map((p) => [p[0], p[1], (p[2] - plane) * 1000]),
       'normal',
     );
   }
 }
 
-function compareCalls(where: string, want: OracleCall[], got: DmxCall[], g: DmxGeometry, is3d: boolean): void {
+function compareCalls(where: string, want: OracleCall[], got: DmxCall[], g: DmxGeometry, is3d: boolean, plane: number): void {
   const label = (kind: string, n: number): string => (kind === 'meshWireframe' ? 'wire' : kind.startsWith('mesh') ? 'mesh' : `${KIND[kind]}x${n}`);
   assert.deepEqual(
     got.map((c) => (c.kind === DMX_MESH ? (c.wire === true ? 'wire' : 'mesh') : `${c.kind}x${c.count}`)),
@@ -607,7 +616,7 @@ function compareCalls(where: string, want: OracleCall[], got: DmxCall[], g: DmxG
     const w = want[k];
     const c = got[k];
     if (c.kind === DMX_MESH) {
-      compareMesh(`${where} call ${k}`, w, c, is3d);
+      compareMesh(`${where} call ${k}`, w, c, is3d, plane);
       continue;
     }
     let lo = Infinity;
@@ -731,8 +740,10 @@ for (const file of layouts) {
             assert.deepEqual(want, { solid: [], transparent: [] }, `${where}: not drawn, xLights draws it`);
             continue;
           }
-          compareCalls(`${where} solid`, want.solid, d.solid, g, layout.is3d);
-          compareCalls(`${where} transparent`, want.transparent, d.transparent, g, layout.is3d);
+          // The Adv flattens a 2D layout to the 0.5 plane, the Servo 3D and Skull to 0.
+          const plane = layout.models.find((m) => m.name === om.name)?.built.dmx?.kind === 'movingHeadAdv' ? 0.5 : 0;
+          compareCalls(`${where} solid`, want.solid, d.solid, g, layout.is3d, plane);
+          compareCalls(`${where} transparent`, want.transparent, d.transparent, g, layout.is3d, plane);
         }
       }
     });

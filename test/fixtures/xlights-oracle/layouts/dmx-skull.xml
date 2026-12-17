@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The DMX Skull in 3D: xLights' Skull meshes (a skull with no elements, and
+     one as xLights saves it, its meshes named by a path from another
+     machine), the jaw, pan, tilt, nod and eye servos with their orientations,
+     the eye colour forced on the eyeball's EyeColor material, transparency
+     and black transparency on it, 8-bit servos (each with limits under 256:
+     a default servo's both clamp to 255, and xLights then draws at NaN), a
+     servo saved with no style (Translate X), servos switched off, the wireframe, a head mesh that is
+     missing (no scaling to the head's width), an eye mesh with no EyeColor
+     material, and the red crosses for a channel past the model's end.
+     Channels: 1-2 jaw, 3-4 pan, 5-6 tilt, 7-8 nod, 9-10 eye up/down,
+     11-12 eye left/right, 15 eye brightness, 16-18 eye red, green, blue. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Skull Default" DisplayAs="DmxSkull" LayoutGroup="Default" StartChannel="1" DmxChannelCount="26" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="100" ScaleY="100" ScaleZ="100"/>
+    <model name="Skull Saved" DisplayAs="DmxSkull" LayoutGroup="Default" StartChannel="1" DmxChannelCount="26" DmxRedChannel="16" DmxGreenChannel="17" DmxBlueChannel="18" DmxWhiteChannel="0" DmxEyeBrtChannel="15" HasJaw="1" HasPan="1" HasTilt="1" HasNod="1" HasEyeUD="1" HasEyeLR="1" HasColor="1" Bits16="1" MeshOnly="0" DmxJawOrient="0" DmxPanOrient="90" DmxTiltOrient="-20" DmxNodOrient="29" DmxEyeUDOrient="35" DmxEyeLROrient="-35" WorldPosX="150" WorldPosY="20" WorldPosZ="-40" ScaleX="120" ScaleY="90" ScaleZ="110" RotateX="5" RotateY="-30" RotateZ="8">
+      <JawServo Channel="1" MinLimit="500" MaxLimit="750" RangeOfMotion="-20" ServoStyle="Rotate X"/>
+      <PanServo Channel="3" MinLimit="400" MaxLimit="1100" RangeOfMotion="180" ServoStyle="Rotate Y"/>
+      <TiltServo Channel="5" MinLimit="442" MaxLimit="836" RangeOfMotion="-40" ServoStyle="Rotate Z"/>
+      <NodServo Channel="7" MinLimit="452" MaxLimit="745" RangeOfMotion="58" ServoStyle="Rotate X"/>
+      <EyeUpDownServo Channel="9" MinLimit="575" MaxLimit="1000" RangeOfMotion="70" ServoStyle="Rotate X"/>
+      <EyeLeftRightServo Channel="11" MinLimit="499" MaxLimit="878" RangeOfMotion="-70" ServoStyle="Rotate Y"/>
+      <HeadMesh ObjFile="/Applications/xLights.app/Contents/Resources/meshobjects/Skull/SkullHead.obj" Brightness="85" Width="1" Height="1" Depth="1"/>
+      <JawMesh ObjFile="/Applications/xLights.app/Contents/Resources/meshobjects/Skull/SkullJaw.obj" Brightness="85" OffsetZ="0.2"/>
+      <EyeMeshL ObjFile="/Applications/xLights.app/Contents/Resources/meshobjects/Skull/Eyeball.obj" Brightness="100" OffsetX="7" RotateY="10"/>
+      <EyeMeshR ObjFile="/Applications/xLights.app/Contents/Resources/meshobjects/Skull/Eyeball.obj" Brightness="120"/>
+    </model>
+    <model name="Skull Eight Bit" DisplayAs="DmxSkull" LayoutGroup="Default" StartChannel="1" DmxChannelCount="26" DmxRedChannel="16" DmxGreenChannel="17" DmxBlueChannel="18" HasNod="0" Bits16="0" Transparency="40" DmxPanOrient="45" WorldPosX="-150" WorldPosY="0" WorldPosZ="30" ScaleX="80" ScaleY="80" ScaleZ="80">
+      <JawServo Channel="1" RangeOfMotion="-30"/>
+      <PanServo Channel="3" MinLimit="10" MaxLimit="240" RangeOfMotion="120" ServoStyle="Rotate Y"/>
+      <TiltServo Channel="5" MinLimit="20" MaxLimit="200" RangeOfMotion="-40" ServoStyle="Rotate Z"/>
+      <EyeUpDownServo Channel="9" MinLimit="30" MaxLimit="220" RangeOfMotion="70" ServoStyle="Rotate X"/>
+      <EyeLeftRightServo Channel="11" MinLimit="0" MaxLimit="255" RangeOfMotion="-60" ServoStyle="Rotate Y"/>
+    </model>
+    <model name="Skull Wire" DisplayAs="DmxSkull" LayoutGroup="Default" StartChannel="1" DmxChannelCount="26" HasColor="0" HasPan="0" HasEyeLR="0" MeshOnly="1" BlackTransparency="30" WorldPosX="0" WorldPosY="150" WorldPosZ="0" ScaleX="100" ScaleY="100" ScaleZ="100">
+      <HeadMesh ObjFile="/opt/xLights/resources/meshobjects/Skull/SkullHead.obj" Brightness="100" MeshOnly="0"/>
+      <JawMesh ObjFile="/opt/xLights/resources/meshobjects/Skull/SkullJaw.obj" Brightness="100"/>
+      <EyeMeshL ObjFile="/opt/xLights/resources/meshobjects/Skull/Eyeball.obj" Brightness="100"/>
+      <EyeMeshR ObjFile="/opt/xLights/resources/meshobjects/Skull/Eyeball.obj" Brightness="100"/>
+    </model>
+    <model name="Skull No Head" DisplayAs="DmxSkull" LayoutGroup="Default" StartChannel="1" DmxChannelCount="26" DmxRedChannel="16" DmxGreenChannel="17" DmxBlueChannel="18" WorldPosX="150" WorldPosY="150" WorldPosZ="0" ScaleX="4" ScaleY="4" ScaleZ="4">
+      <HeadMesh ObjFile="/images/missing.obj"/>
+      <EyeMeshL ObjFile="/images/prism.obj" Brightness="90" OffsetY="2"/>
+    </model>
+    <model name="Skull Bright Past End" DisplayAs="DmxSkull" LayoutGroup="Default" StartChannel="1" DmxChannelCount="26" DmxEyeBrtChannel="40" WorldPosX="-150" WorldPosY="150" WorldPosZ="0" ScaleX="100" ScaleY="100" ScaleZ="100"/>
+    <model name="Skull Servo Past End" DisplayAs="DmxSkull" LayoutGroup="Default" StartChannel="1" DmxChannelCount="26" HasColor="0" WorldPosX="300" WorldPosY="0" WorldPosZ="0" ScaleX="100" ScaleY="100" ScaleZ="100">
+      <NodServo Channel="30" ServoStyle="Rotate X"/>
+    </model>
+  </models>
+  <oracleFrames>
+    <frame ms="1000">
+      <set ch="1" values="2,128,3,0,2,100,2,50,3,50,2,200,0,0,255,255,64,0"/>
+    </frame>
+    <frame ms="1025">
+      <set ch="16" values="0,200,255"/>
+    </frame>
+    <frame ms="1050">
+      <set ch="1" values="2,250,4,40,3,30,2,200,2,90,3,100,0,0,10,0,0,0"/>
+    </frame>
+  </oracleFrames>
+</xrgb>

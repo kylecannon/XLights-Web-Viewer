@@ -15,25 +15,32 @@
 // port of src-core/graphics/metal/xlMetalGraphicsContext.mm:1669 drawTexture
 // and xLights-macOS src-apple-core/Shaders/MetalShaders.metal:89 textureFragmentShader
 //
-// A mesh (a Moving Head Adv's) goes through the caller's mesh program, as
-// xLights' Mesh::Draw puts drawMeshSolids and drawMeshTransparents in the
-// model's own programs: the faithful look's is the view objects' xLights
-// mesh program (render/meshgpu.ts FaithfulMeshProgram), the cinematic
-// look's is its lit one (CinematicMeshProgram), which shades a moving head
-// as it shades the house. Each mesh file is uploaded once per way it is
-// drawn (solids, or MeshOnly's wireframe) and drawn at each call's matrix
-// and brightness.
+// A mesh (a Moving Head Adv's, a Servo 3D's, a Skull's) goes through the
+// caller's mesh program, as xLights' Mesh::Draw puts drawMeshSolids and
+// drawMeshTransparents in the model's own programs: the faithful look's is
+// the view objects' xLights mesh program (render/meshgpu.ts
+// FaithfulMeshProgram), the cinematic look's is its lit one
+// (CinematicMeshProgram), which shades a moving head as it shades the
+// house. Each mesh file is uploaded once per way it is drawn (solids, or
+// MeshOnly's wireframe) and drawn at each call's matrix, brightness and
+// forced material colours (a Skull's eyes).
 //
 // Cinematic look: the same shapes in the scene's HDR pass, their colours
 // taken to linear light and unlit by the scene: they show at the brightness
 // they have, and the bloom spreads what is bright. They light nothing.
 
-import type { DmxGeometry, DmxModelDraw } from '../../core/dmx/draw.ts';
+import type { DmxGeometry, DmxModelDraw, MeshColor } from '../../core/dmx/draw.ts';
 import { DMX_LINES, DMX_MESH, DMX_TEXTURE } from '../../core/dmx/draw.ts';
 import { GLSL_SRGB, program } from './gl.ts';
 import type { Program } from './gl.ts';
 import { mulInto, releaseMesh, uploadMesh, uploadTexture } from './meshgpu.ts';
-import type { MeshBatch, MeshGpu, MeshTexture } from './meshgpu.ts';
+import type { GpuMaterial, MeshBatch, MeshGpu, MeshTexture } from './meshgpu.ts';
+
+// A mesh's materials and whether any is drawn in the transparent pass.
+interface MaterialSet {
+  materials: GpuMaterial[];
+  hasTransparent: boolean;
+}
 
 // Draws a run of a DMX model's meshes, in order, in the solid or the
 // transparent program: one program setup for the run. The caller's program
@@ -87,6 +94,9 @@ export class DmxGpu {
   private readonly pv = new Float64Array(16);
   // drawModel's run of consecutive meshes.
   private readonly meshRun: MeshGpu[] = [];
+  // Per uploaded mesh that a call has forced material colours on: its own
+  // materials, and the materials it has been drawn with, by the colours.
+  private readonly meshColours = new WeakMap<MeshGpu, { base: MaterialSet; forced: Map<string, MaterialSet> }>();
   private linear = false;
 
   constructor(gl: WebGL2RenderingContext) {
@@ -154,6 +164,36 @@ export class DmxGpu {
     for (const m of this.meshGpu.values()) releaseMesh(gl, m);
     this.meshGpu.clear();
     this.meshWarnings.length = 0;
+  }
+
+  // Gives an uploaded mesh the materials a call draws it with: its own, or
+  // with the colours the call forces on the materials it names
+  // (xlMesh::SetMaterialColor: the colour, its alpha choosing the pass, and
+  // forceColor). Kept per colour set, at most 64 of them a mesh.
+  private forceColours(mesh: MeshGpu, colors: readonly MeshColor[] | undefined): void {
+    let kept = this.meshColours.get(mesh);
+    if (colors === undefined || colors.length === 0) {
+      if (kept !== undefined) ({ materials: mesh.materials, hasTransparent: mesh.hasTransparent } = kept.base);
+      return;
+    }
+    if (kept === undefined) {
+      kept = { base: { materials: mesh.materials, hasTransparent: mesh.hasTransparent }, forced: new Map() };
+      this.meshColours.set(mesh, kept);
+    }
+    const key = colors.map((c) => `${c.material}\u0000${c.rgba.join(',')}`).join('\u0001');
+    let set = kept.forced.get(key);
+    if (set === undefined) {
+      const materials = kept.base.materials.map((m): GpuMaterial => {
+        const c = colors.find((f) => f.material === m.name);
+        if (c === undefined) return m;
+        return { ...m, color: [c.rgba[0] / 255, c.rgba[1] / 255, c.rgba[2] / 255, c.rgba[3] / 255], opaque: c.rgba[3] === 255, forceColor: true };
+      });
+      set = { materials, hasTransparent: mesh.groups.some((g) => g.material >= 0 && !materials[g.material].opaque) };
+      if (kept.forced.size >= 64) kept.forced.clear();
+      kept.forced.set(key, set);
+    }
+    mesh.materials = set.materials;
+    mesh.hasTransparent = set.hasTransparent;
   }
 
   private meshFor(gl: WebGL2RenderingContext, file: string, wire: boolean): MeshGpu | null {
@@ -228,10 +268,11 @@ export class DmxGpu {
       if (call.kind === DMX_MESH) {
         const mesh = drawMesh === null || call.matrix === undefined ? null : this.meshFor(gl, call.image, call.wire === true);
         if (mesh === null || drawMesh === null || call.matrix === undefined) continue;
-        // Both mesh programs draw nothing of these in the transparent pass.
-        if (transparent && (mesh.wireframe || !mesh.hasTransparent)) continue;
         // A file drawn twice in a run is one MeshGpu: its first matrix is drawn first.
         if (run.includes(mesh)) flush();
+        this.forceColours(mesh, call.colors);
+        // Both mesh programs draw nothing of these in the transparent pass.
+        if (transparent && (mesh.wireframe || !mesh.hasTransparent)) continue;
         mesh.model = call.matrix;
         mesh.normalModel = call.normal ?? null;
         mesh.brightness = call.bright;

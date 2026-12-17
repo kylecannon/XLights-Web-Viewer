@@ -372,7 +372,7 @@ test('a servo whose pictures are not loaded draws the red cross in their place',
   assert.ok(kinds.length > 0 && kinds.every((k) => k === DMX_LINES), `drawn: ${kinds}`);
 });
 
-test('a legacy DMX model becomes the type its DmxStyle names, a DmxMovingHead3D a Moving Head Adv; the DMX types not drawn yet are skipped', () => {
+test('a legacy DMX model becomes the type its DmxStyle names, a DmxMovingHead3D a Moving Head Adv, a DmxServo3Axis a Servo 3D; every DMX type is built', () => {
   const model = (name: string, displayAs: string, start: number, extra = ''): string =>
     `    <model name="${name}" DisplayAs="${displayAs}"${extra} StringType="Single Color White" StartChannel="${start}" DmxChannelCount="4" LayoutGroup="Default"/>`;
   const xml = rgbeffectsXml({
@@ -385,25 +385,28 @@ test('a legacy DMX model becomes the type its DmxStyle names, a DmxMovingHead3D 
       model('Head', 'DmxMovingHead', 21),
       model('Head Adv', 'DmxMovingHeadAdv', 31),
       model('Servo 3D', 'DmxServo3d', 41),
+      model('Servo 3 Axis', 'DmxServo3Axis', 45),
       model('Skull', 'DmxSkull', 51),
       model('Flood', 'DmxFloodlight', 61),
     ],
   });
   const layout = loadShowLayout(xml, undefined);
-  const reasons = Object.fromEntries(layout.skipped.map((s) => [s.name, `${s.displayAs}: ${s.reason}`]));
-  for (const name of ['Servo 3D', 'Skull']) assert.match(reasons[name], /no builder/, name);
-  // XmlDeserializingModelFactory MigrateLegacyDmx: the skull is a DmxSkull, not drawn yet.
-  assert.match(reasons['Old Skull'], /^DmxSkull: no builder/);
+  assert.deepEqual(layout.skipped, []);
+  // XmlDeserializingModelFactory MigrateLegacyDmx: the skull is a DmxSkull.
   assert.deepEqual(
-    layout.models.map((m) => [m.name, m.displayAs]),
+    layout.models.map((m) => [m.name, m.displayAs, m.built.dmx?.kind]),
     [
-      ['Flood', 'DmxFloodlight'],
-      ['Head', 'DmxMovingHead'],
-      ['Head Adv', 'DmxMovingHeadAdv'],
-      ['Old Flood', 'DmxFloodlight'],
-      ['Old Head', 'DmxMovingHead'],
-      ['Old Head 3D', 'DmxMovingHeadAdv'],
-      ['Old Side', 'DmxMovingHead'],
+      ['Flood', 'DmxFloodlight', 'floodlight'],
+      ['Head', 'DmxMovingHead', 'movingHead'],
+      ['Head Adv', 'DmxMovingHeadAdv', 'movingHeadAdv'],
+      ['Old Flood', 'DmxFloodlight', 'floodlight'],
+      ['Old Head', 'DmxMovingHead', 'movingHead'],
+      ['Old Head 3D', 'DmxMovingHeadAdv', 'movingHeadAdv'],
+      ['Old Side', 'DmxMovingHead', 'movingHead'],
+      ['Old Skull', 'DmxSkull', 'skull'],
+      ['Servo 3 Axis', 'DmxServo3Axis', 'servo3d'], // displayAs as written; built as the DmxServo3d
+      ['Servo 3D', 'DmxServo3d', 'servo3d'],
+      ['Skull', 'DmxSkull', 'skull'],
     ],
   );
 });

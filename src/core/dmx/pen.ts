@@ -1,6 +1,7 @@
 // The geometry a DMX model draws on one frame and the pen that writes it:
 // coloured triangles, coloured lines (the red cross of DmxModel::DrawInvalid),
-// textured quads (a servo's images) and lit meshes (the Moving Head Adv's),
+// textured quads (a servo's images) and lit meshes (the Moving Head Adv's,
+// the Servo 3D's and the Skull's),
 // each call in the program xLights draws it in, solid or transparent.
 //
 // Each model's draw pushes matrices on xLights' graphics context; the Pen
@@ -49,6 +50,18 @@ export interface DmxCall {
   matrix?: Mat4;
   normal?: Mat4 | null;
   wire?: boolean;
+  // DMX_MESH: the materials whose colour the model forces, by name
+  // (xlMesh::SetMaterialColor), when there are any.
+  colors?: MeshColor[];
+}
+
+// A material colour a model forces on its mesh (xlMesh::SetMaterialColor:
+// the Skull's eye colour on the eyeball's EyeColor material). In the solid
+// pass the material draws this colour even over a texture; its alpha says
+// which pass it is drawn in (255: solid).
+export interface MeshColor {
+  material: string;
+  rgba: Rgba;
 }
 
 // One model's calls, in each program's order. model is the model's index in
@@ -201,18 +214,21 @@ export class Pen {
   // A mesh drawn through the matrix in force times local (Mesh::Draw's
   // PushMatrix, ApplyMatrix(m), drawMeshSolids/Wireframe/Transparents). In
   // 2D the matrix keeps its 0.001 z scale, so the mesh's own faces still
-  // hide one another, but not the 0.5 the flattening moves z by, so it
-  // draws at z about 0 as every other 2D vertex does; its normals turn by
-  // the model's matrix alone (drawMeshSolids(..., is3d false)), without
-  // the 0.001.
-  mesh(list: DmxCall[], file: string, bright: number, wire: boolean, local: Mat4): void {
+  // hide one another, but not the plane the model's flattening moves z to
+  // (the Adv's 0.5; 0 for a model that moves it nowhere), so it draws at z
+  // about 0 as every other 2D vertex does; its normals turn by the model's
+  // matrix alone (drawMeshSolids(..., is3d false)), without the 0.001.
+  // colors are the material colours the model forces on it, if any.
+  mesh(list: DmxCall[], file: string, bright: number, wire: boolean, local: Mat4, plane: number, colors: MeshColor[] | null = null): void {
     let matrix = mat4Multiply(this.m, local);
     let normal: Mat4 | null = null;
     if (this.flat) {
-      matrix = mat4Multiply(mat4Translate(mat4Identity(), [0, 0, -0.5]), matrix);
+      if (plane !== 0) matrix = mat4Multiply(mat4Translate(mat4Identity(), [0, 0, -plane]), matrix);
       normal = mat4Multiply(mat4Scale(mat4Identity(), [1, 1, 1000]), matrix);
     }
-    list.push({ kind: DMX_MESH, first: this.g.count, count: 0, image: file, bright, alpha: 255, matrix, normal, wire });
+    const call: DmxCall = { kind: DMX_MESH, first: this.g.count, count: 0, image: file, bright, alpha: 255, matrix, normal, wire };
+    if (colors !== null && colors.length > 0) call.colors = colors;
+    list.push(call);
   }
 
   // port of src-core/graphics/metal/xlMetalGraphicsContext.mm:1669 drawTexture

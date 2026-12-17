@@ -60,7 +60,10 @@ const builtinLookup: DmxMeshLookup = (file) => {
 };
 
 test('the viewer ships each built-in mesh the core names, with a URL for each, and the files parse cleanly', async () => {
-  const shipped = fs.readdirSync(MESHES).flatMap((d) => fs.readdirSync(path.join(MESHES, d)).map((f) => `${d}/${f}`)).sort();
+  const shipped = (fs.readdirSync(MESHES, { recursive: true }) as string[])
+    .filter((f) => fs.statSync(path.join(MESHES, f)).isFile())
+    .map((f) => f.split(path.sep).join('/'))
+    .sort();
   assert.deepEqual([...BUILTIN_MESH_FILES].sort(), shipped);
   assert.deepEqual([...BUILTIN_MESH_URL_KEYS].sort(), shipped);
   // Byte for byte as xLights ships them.
@@ -75,6 +78,9 @@ test('the viewer ships each built-in mesh the core names, with a URL for each, a
     'SimpleMovingHead/MovingHead.obj': 152,
     'MovingHead3D/MovingHead3D_Base.obj': 37,
     'MovingHead3D/MovingHead3DX_Head.obj': 0,
+    'Skull/SkullHead.obj': 0,
+    'Skull/SkullJaw.obj': 0,
+    'Skull/Eyeball.obj': 0,
   };
   for (const rel of BUILTIN_MESH_FILES.filter((f) => f.endsWith('.obj'))) {
     const obj = parseObj(new TextDecoder().decode(await fetchBuiltinMesh(rel, fetcher)));
@@ -83,7 +89,13 @@ test('the viewer ships each built-in mesh the core names, with a URL for each, a
     assert.ok(obj.positions.length > 0, rel);
     const resolve = async (p: string) => (BUILTIN_MESH_FILES.includes(p) ? new Blob([(await fetchBuiltinMesh(p, fetcher)).slice()]) : undefined);
     const m = await loadObjMaterials(obj, rel, resolve);
-    assert.deepEqual(m.warnings, [], `${rel}: its materials`);
+    // A texture is found beside its .mtl; Node cannot decode it (the
+    // browser does: e2e/preview.spec.ts), which is the only warning allowed.
+    assert.deepEqual(
+      m.warnings.filter((w) => !/could not be decoded \(createImageBitmap is not defined\)/.test(w)),
+      [],
+      `${rel}: its materials`,
+    );
   }
   await assert.rejects(fetchBuiltinMesh('SimpleMovingHead/Other.obj', fetcher), /not a mesh the viewer ships/);
 });

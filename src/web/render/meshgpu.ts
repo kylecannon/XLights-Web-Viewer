@@ -62,6 +62,12 @@ export interface GpuMaterial {
   // look only: its texture's alpha is multiplied by this, and a texel whose
   // alpha comes to 0 is discarded, as xLights' texture program discards it.
   surfaceAlpha?: number;
+  name?: string; // the .mtl's newmtl name
+  // A colour the model forces on the material (xlMesh::SetMaterialColor, a
+  // DMX Skull's eyes): the solid pass draws it even over a texture
+  // (xlMetalGraphicsContext.mm:1321 drawMeshSolids); the transparent pass
+  // still draws the texture.
+  forceColor?: boolean;
 }
 
 export interface MeshGpu {
@@ -207,7 +213,7 @@ export function uploadMesh(gl: WebGL2RenderingContext, mb: MeshBatch, warnings: 
         else warnings.push(`material "${m.name}": its ${m.texture.width}x${m.texture.height} texture exceeds this GPU's ${maxSize} limit; drawn in its Kd colour`);
       }
     }
-    return { color: [m.color[0] / 255, m.color[1] / 255, m.color[2] / 255, m.color[3] / 255], texture: tex, opaque: m.color[3] === 255 };
+    return { color: [m.color[0] / 255, m.color[1] / 255, m.color[2] / 255, m.color[3] / 255], texture: tex, opaque: m.color[3] === 255, name: m.name };
   });
   const groups: MeshGroup[] = mb.groups && mb.groups.length && !wireframe ? mb.groups.slice() : [{ first: 0, count, material: -1 }];
   for (const g of groups) if (g.material >= materials.length) g.material = -1;
@@ -347,7 +353,7 @@ export class FaithfulMeshProgram {
         const mat = g.material >= 0 ? m.materials[g.material] : null;
         const opaque = !mat || mat.opaque;
         if (opaque !== (pass === 'solid')) continue;
-        if (mat && mat.texture) {
+        if (mat && mat.texture && !(pass === 'solid' && mat.forceColor === true)) {
           gl.bindTexture(gl.TEXTURE_2D, mat.texture);
           gl.uniform1i(u.u_textured, 1);
           gl.uniform4f(u.u_color, 1, 1, 1, 1);
@@ -741,7 +747,7 @@ export class CinematicMeshProgram {
         // the band bilinear filtering makes at a cut-out) in either pass, as
         // xLights' texture program does; in the solid pass it still writes depth.
         const picture = mat !== null && mat.texture !== null && mat.surfaceAlpha !== undefined;
-        if (mat && mat.texture) {
+        if (mat && mat.texture && !(pass === 'solid' && mat.forceColor === true)) {
           gl.bindTexture(gl.TEXTURE_2D, mat.texture);
           gl.uniform1i(u.u_textured, 1);
           gl.uniform1f(u.u_surfaceAlpha, mat.surfaceAlpha ?? -1);

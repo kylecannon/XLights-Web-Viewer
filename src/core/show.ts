@@ -33,11 +33,13 @@ import { msOf } from './timing.ts';
 import { discAxes, drawsTransparent } from './draw-order.ts';
 import { outputTableRow } from './controller-output.ts';
 import type { ControllerOutput } from './controller-output.ts';
-import type { DmxDrawModel, DmxGeometry, DmxMeshLookup } from './dmx/draw.ts';
-import { drawDmxModel } from './dmx/draw.ts';
-import { dmxImageFiles, dmxMeshFiles } from './dmx/model.ts';
+import type { DmxDrawModel, DmxMeshLookup } from './dmx/draw.ts';
+import { DmxGeometry, drawDmxModel } from './dmx/draw.ts';
+import { dmxImageFiles, dmxMeshFiles, dmxServos } from './dmx/model.ts';
 import { PanTiltState } from './dmx/movinghead.ts';
 import { advHitBox, advMeshReach } from './dmx/movinghead-adv-draw.ts';
+import { meshCallsReach } from './dmx/mesh-draw.ts';
+import { servo3dHitBox } from './dmx/servo3d-draw.ts';
 
 // A model's box as its lights are placed: z 0 in a 2D layout.
 function flatBox(b: { min: Vec3; max: Vec3 }, flat: boolean): { min: Vec3; max: Vec3 } {
@@ -426,7 +428,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
           transparency: m.transparency,
           blackTransparency: m.blackTransparency,
           pixelStyle: m.pixelStyle,
-          servos: spec.kind === 'servo' ? spec.servos.map((sv) => sv.fresh()) : [],
+          servos: dmxServos(spec).map((sv) => sv.fresh()),
           panTilt: spec.kind === 'movingHead' || spec.kind === 'movingHeadAdv' ? new PanTiltState() : null,
         },
         decoder,
@@ -523,8 +525,23 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const dmxMeshReach = (meshes: DmxMeshLookup): ({ min: Vec3; max: Vec3 } | undefined)[] => {
     const out: ({ min: Vec3; max: Vec3 } | undefined)[] = models.map(() => undefined);
     for (const d of dmx) {
-      if (d.model.spec.kind !== 'movingHeadAdv') continue;
-      const reach = advMeshReach(d.model.spec, meshes, layout.is3d);
+      const spec = d.model.spec;
+      let reach: { min: Vec3; max: Vec3 } | null = null;
+      if (spec.kind === 'movingHeadAdv') reach = advMeshReach(spec, meshes, layout.is3d);
+      else if (spec.kind === 'servo3d' || spec.kind === 'skull') {
+        // Where its meshes sit with every channel at 0 and with every
+        // channel at 255 (each servo at either end of its travel), drawn
+        // with servos of its own so the show's are not moved. A servo
+        // between the ends can reach past both.
+        for (const value of [0, 255]) {
+          const own: DmxDrawModel = { ...d.model, servos: dmxServos(spec).map((sv) => sv.fresh()) };
+          const nodes = new Uint8Array(d.red.length).fill(value);
+          const drawn = drawDmxModel(new DmxGeometry(), own, nodes, new Uint8Array(d.rgb.length).fill(value), layout.is3d, () => false, 0, meshes);
+          const r = meshCallsReach(drawn.solid, meshes);
+          if (r === null) continue;
+          reach = reach === null ? r : { min: r.min.map((v, k) => Math.min(v, (reach as { min: Vec3 }).min[k])) as Vec3, max: r.max.map((v, k) => Math.max(v, (reach as { max: Vec3 }).max[k])) as Vec3 };
+        }
+      }
       if (reach !== null) out[d.model.model] = flatBox(reach, !layout.is3d);
     }
     return out;
@@ -532,8 +549,10 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const dmxHitBoxes = (meshes: DmxMeshLookup): ({ min: Vec3; max: Vec3 } | undefined)[] => {
     const out: ({ min: Vec3; max: Vec3 } | undefined)[] = models.map(() => undefined);
     for (const d of dmx) {
-      if (d.model.spec.kind !== 'movingHeadAdv') continue;
-      const hit = advHitBox(d.model.spec, meshes, d.red.length, layout.is3d);
+      const spec = d.model.spec;
+      let hit: { min: Vec3; max: Vec3 } | null = null;
+      if (spec.kind === 'movingHeadAdv') hit = advHitBox(spec, meshes, d.red.length, layout.is3d);
+      else if (spec.kind === 'servo3d') hit = servo3dHitBox(spec, meshes, d.red.length, layout.is3d);
       if (hit !== null) out[d.model.model] = flatBox(hit, !layout.is3d);
     }
     return out;

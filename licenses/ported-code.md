@@ -22,6 +22,10 @@ xLights' bitmap fonts, include/fonts/font_*.xpm and include/fonts/fonts.h,
 converted to PNG.
 The moving head meshes (assets/MovingHead*.obj and .mtl) are xLights'
 resources/meshobjects/SimpleMovingHead and MovingHead3D files, unchanged.
+The Skull meshes (assets/SkullHead*, SkullJaw*, Eyeball* .obj and .mtl, and
+assets/Stone_Brushed_Khaki*.jpg) are xLights' resources/meshobjects/Skull
+files, unchanged. The DMX Servo 3D and Skull drawing is ported from
+src-core/models/DMX/DmxServo3D.cpp, DmxSkull.cpp, Mesh.cpp and Servo.cpp.
 Copyright the xLights contributors; that project's commit history records who
 wrote what. Licensed under the GNU General Public License version 3, the
 licence of this whole program (LICENSE.txt).

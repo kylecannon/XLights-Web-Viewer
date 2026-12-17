@@ -1,8 +1,8 @@
 // What xLights' house preview draws for a DMX model on one frame, as world-space
 // geometry (src/core/dmx/pen.ts): coloured triangles, coloured lines (the red
 // cross of DmxModel::DrawInvalid), textured quads (a servo's images) and lit
-// meshes (a Moving Head Adv's), each in the program xLights draws it in,
-// solid or transparent.
+// meshes (a Moving Head Adv's, a Servo 3D's and a Skull's), each in the
+// program xLights draws it in, solid or transparent.
 //
 // The house preview (ModelPreview::Render with frame data, src-ui-wx/layout/
 // ModelPreview.cpp:1302) sets every node from the frame and calls
@@ -22,13 +22,15 @@ import type { Servo } from './servo.ts';
 import type { PanTiltState } from './movinghead.ts';
 import { drawMovingHead } from './movinghead-draw.ts';
 import { drawMovingHeadAdv } from './movinghead-adv-draw.ts';
-import type { DmxMeshLookup } from './movinghead-adv-draw.ts';
+import type { DmxMeshLookup } from './mesh-draw.ts';
+import { drawServo3d } from './servo3d-draw.ts';
+import { drawSkull } from './skull-draw.ts';
 import { applyModelView, DMX_TRIANGLES, drawInvalid, Pen } from './pen.ts';
 import type { DmxCall, DmxGeometry, DmxModelDraw } from './pen.ts';
 
 export { DMX_LINES, DMX_MESH, DMX_TEXTURE, DMX_TRIANGLES, DmxGeometry } from './pen.ts';
-export type { DmxMeshBounds, DmxMeshLookup } from './movinghead-adv-draw.ts';
-export type { DmxCall, DmxModelDraw } from './pen.ts';
+export type { DmxMeshBounds, DmxMeshLookup } from './mesh-draw.ts';
+export type { DmxCall, DmxModelDraw, MeshColor } from './pen.ts';
 
 const f32 = Math.fround;
 
@@ -43,7 +45,7 @@ export interface DmxDrawModel {
   transparency: number;
   blackTransparency: number;
   pixelStyle: number; // Antialias: 2 is the solid circle
-  servos: Servo[]; // this show's copies of spec.servos (servo specs only)
+  servos: Servo[]; // this show's copies of spec.servos (Servo, Servo 3D and Skull specs: dmxServos)
   panTilt: PanTiltState | null; // where this show last drew the head (moving heads only)
 }
 
@@ -223,7 +225,8 @@ function drawServo(
 // rgb each node's r, g, b (abilities.ts). imageReady says whether an image
 // file was found and decoded; ms is the frame's time (a moving head's slew
 // runs on it); meshes gives the size of each mesh file loaded (a Moving Head
-// Adv's; with none, its meshes draw nothing). An inactive model draws nothing
+// Adv's, a Servo 3D's or a Skull's; with none, its meshes draw nothing, or
+// the red cross a Servo 3D draws for one missing). An inactive model draws nothing
 // (DisplayModelOnWindow returns).
 export function drawDmxModel(
   g: DmxGeometry,
@@ -240,6 +243,8 @@ export function drawDmxModel(
   const pen = new Pen(g, !is3d);
   if (spec.kind === 'general') drawGeneral(pen, d, m, spec, nodes, is3d);
   else if (spec.kind === 'servo') drawServo(pen, d, spec, m.servos, nodes, is3d, imageReady);
+  else if (spec.kind === 'servo3d') drawServo3d(pen, d, spec, m.servos, nodes, is3d, meshes);
+  else if (spec.kind === 'skull') drawSkull(pen, d, spec, m.servos, m.transparency, m.blackTransparency, nodes, rgb, is3d, meshes);
   else if (spec.kind === 'movingHead' || spec.kind === 'movingHeadAdv') {
     if (m.panTilt === null) throw new Error(`${m.name}: a moving head drawn without its pan and tilt state`);
     if (spec.kind === 'movingHead') drawMovingHead(pen, d, spec, m.panTilt, m.blackTransparency, nodes, rgb, is3d, ms);

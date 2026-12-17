@@ -97,7 +97,10 @@
 // passed ("bright"), the matrix in force as 16 floats column by column, as
 // the vertices' matrix is, z not flattened ("matrix"), the vertex count of
 // the file's triangles ("corners") and xlMesh's bounds of its v records as
-// min x, y, z then max x, y, z ("bounds").
+// min x, y, z then max x, y, z ("bounds"). A mesh with a material whose
+// colour the model forces (xlMesh::SetMaterialColor: the Skull's eye colour)
+// also gives each such material as [name, r, g, b, a] ("forced"); a call
+// with none has no "forced".
 
 #include <array>
 #include <cstdio>
@@ -148,6 +151,14 @@ struct CountedMesh : xlMesh {
             for (const auto& s : objects.GetShapes()) n += s.mesh.indices.size();
         }
         return n;
+    }
+    // The materials whose colour SetMaterialColor forced, in file order.
+    std::vector<std::pair<std::string, xlColor>> Forced() const {
+        std::vector<std::pair<std::string, xlColor>> out;
+        for (const auto& m : materials) {
+            if (m.forceColor) out.emplace_back(m.name, m.color);
+        }
+        return out;
     }
 };
 
@@ -435,6 +446,7 @@ struct Call {
     std::vector<float> matrix; // a mesh's: 16, column by column
     size_t corners = 0;        // a mesh's
     std::array<float, 6> bounds{}; // a mesh's: min x, y, z, max x, y, z
+    std::vector<std::pair<std::string, xlColor>> forced; // a mesh's forced material colours
 };
 
 // fakegfx::FakeContext with the matrix stack kept: every matrix operation
@@ -512,6 +524,7 @@ struct MatrixContext : fakegfx::FakeContext {
             call.image = cm->File();
             call.corners = cm->Corners();
             call.bounds = { cm->GetXMin(), cm->GetYMin(), cm->GetZMin(), cm->GetXMax(), cm->GetYMax(), cm->GetZMax() };
+            call.forced = cm->Forced();
         }
         for (int c = 0; c < 4; ++c) {
             for (int r = 0; r < 4; ++r) call.matrix.push_back(m[c][r]);
@@ -546,6 +559,15 @@ std::string CallsJson(const std::vector<Call>& calls) {
             out += "], \"bounds\": [";
             for (size_t j = 0; j < c.bounds.size(); ++j) out += (j == 0 ? "" : ", ") + Num(c.bounds[j]);
             out += "]";
+            if (!c.forced.empty()) {
+                out += ", \"forced\": [";
+                for (size_t j = 0; j < c.forced.size(); ++j) {
+                    const xlColor& fc = c.forced[j].second;
+                    out += std::string(j == 0 ? "[" : ", [") + Json(c.forced[j].first) + ", " + std::to_string(fc.red) + ", " +
+                           std::to_string(fc.green) + ", " + std::to_string(fc.blue) + ", " + std::to_string(fc.alpha) + "]";
+                }
+                out += "]";
+            }
         }
         out += ", \"v\": [";
         for (size_t k = 0; k < c.v.size(); ++k) {

@@ -1,14 +1,16 @@
 // The meshes xLights ships in its resources/meshobjects folder that the
 // viewer ships too (src/web/meshobjects, the same bytes): the ones a DMX
 // Moving Head Adv draws, by default (SimpleMovingHead) and after a legacy
-// DmxMovingHead3D is migrated to one (MovingHead3D). A layout names them by
+// DmxMovingHead3D is migrated to one (MovingHead3D), and the DMX Skull's
+// (Skull, with the texture its head and jaw .mtl name). A layout names them by
 // a path into the resources folder of the machine that saved it, so they are
 // found by that path's tail or, as a last resort, by file name, as xLights'
 // FixFile finds them.
 //
 // Browser-safe: no node: imports.
 
-// Paths under meshobjects/, each an .obj with the .mtl its mtllib names.
+// Paths under meshobjects/, each an .obj with the .mtl its mtllib names (and
+// any texture the .mtl names).
 export const BUILTIN_MESH_FILES: readonly string[] = [
   'SimpleMovingHead/MovingHeadBase.obj',
   'SimpleMovingHead/MovingHeadBase.mtl',
@@ -20,11 +22,20 @@ export const BUILTIN_MESH_FILES: readonly string[] = [
   'MovingHead3D/MovingHead3D_Base.mtl',
   'MovingHead3D/MovingHead3DX_Head.obj',
   'MovingHead3D/MovingHead3D_Head.mtl',
+  'Skull/SkullHead.obj',
+  'Skull/SkullHead.mtl',
+  'Skull/SkullHead/Stone_Brushed_Khaki.jpg',
+  'Skull/SkullJaw.obj',
+  'Skull/SkullJaw.mtl',
+  'Skull/SkullJaw/Stone_Brushed_Khaki.jpg',
+  'Skull/Eyeball.obj',
+  'Skull/Eyeball.mtl',
 ];
 
 // xLights' resources folder as the viewer writes it into a path xLights
 // would build from FileUtils::GetResourcesDir(): the meshes a model makes
-// for itself (DmxMovingHeadAdv.cpp:75) and the head a migrated 3D head gets.
+// for itself (DmxMovingHeadAdv.cpp:75, DmxSkull.cpp:38) and the head a
+// migrated 3D head gets.
 export const RESOURCES_DIR = '';
 
 const MESH_DIR = '/meshobjects/';
@@ -62,7 +73,7 @@ export function meshPlaces(path: string): MeshPlace[] {
 
 // port of src-core/utils/FileUtils.cpp:276 FindBundledMeshObjectFile, which
 // FixFileImpl (:451) tries last for an .obj or .mtl found nowhere else: the
-// bundled file of that name. The names the viewer ships are all different, so
+// bundled file of that name. The .obj and .mtl names the viewer ships are all different, so
 // which folder the search reaches first does not matter.
 export function builtinMeshByName(path: string): string | null {
   const name = fileNameOf(path);

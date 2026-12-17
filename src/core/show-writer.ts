@@ -556,6 +556,61 @@ export function dmxMovingHeadAdvShape(centre: number[], scale: number, beamLengt
   };
 }
 
+// A DMX Servo 3D of two 16-bit servos built from xLights' own
+// SimpleMovingHead meshes, named by a path into another machine's
+// resources folder: the base stands still (and sets the size, about 30 x
+// 36 units at scale 1), servo 1 on channels 1 and 2 turns the yoke about y
+// by up to 180 degrees, and servo 2 on 3 and 4 tilts the head about x by up
+// to 90 degrees about its hinge 17 up, the head linked to the yoke so it
+// turns with it.
+export function dmxServo3dShape(centre: number[], scale: number): Shape {
+  const mesh = (name: string): string => `/opt/xLights/resources/meshobjects/SimpleMovingHead/${name}.obj`;
+  return {
+    displayAs: 'DmxServo3d',
+    stringType: 'Single Color White',
+    attrs: [
+      ['DmxChannelCount', '4'],
+      ['NumServos', '2'],
+      ['NumStatic', '1'],
+      ['NumMotion', '2'],
+      ['Bits16', '1'],
+      ['Mesh2Linkage', 'Mesh 1'],
+      ...dmxBox(centre, [scale, scale, scale]),
+    ],
+    nodes: 4,
+    channels: 4,
+    children: [
+      '<Servo1 Channel="1" MinLimit="1" MaxLimit="65535" RangeOfMotion="180" ServoStyle="Rotate Y"/>',
+      '<Servo2 Channel="3" MinLimit="1" MaxLimit="65535" RangeOfMotion="90" PivotOffsetY="17" ServoStyle="Rotate X"/>',
+      `<StaticMesh1 ObjFile="${xmlEsc(mesh('MovingHeadBase'))}" Brightness="40"/>`,
+      `<MotionMesh1 ObjFile="${xmlEsc(mesh('MovingHeadYoke'))}" Brightness="50" RotateY="90"/>`,
+      `<MotionMesh2 ObjFile="${xmlEsc(mesh('MovingHead'))}" Brightness="80" RotateX="90" RotateY="90" OffsetY="17"/>`,
+    ],
+  };
+}
+
+// A DMX Skull of 18 channels with xLights' own Skull meshes (the model
+// names none) and its default servos, each 16-bit: jaw on 1 and 2, pan 3
+// and 4, tilt 5 and 6, nod 7 and 8, eyes up and down 9 and 10, eyes left
+// and right 11 and 12, the eye brightness on 15 and the eye colour's red,
+// green and blue on 16, 17 and 18. The head is 0.7 of the box wide.
+export function dmxSkullShape(centre: number[], scale: number): Shape {
+  return {
+    displayAs: 'DmxSkull',
+    stringType: 'Single Color White',
+    attrs: [
+      ['DmxChannelCount', '18'],
+      ['DmxRedChannel', '16'],
+      ['DmxGreenChannel', '17'],
+      ['DmxBlueChannel', '18'],
+      ['DmxEyeBrtChannel', '15'],
+      ...dmxBox(centre, [scale, scale, scale]),
+    ],
+    nodes: 18,
+    channels: 18,
+  };
+}
+
 // A Sphere of strings pole-to-pole strands, diameter units across.
 export function sphereShape(strings: number, perString: number, centre: number[], diameter: number): Shape {
   // SphereModel::SetSphereCoord: the sphere is max(strands, nodes per strand) / 1.8 units across.

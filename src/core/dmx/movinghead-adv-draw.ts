@@ -19,26 +19,23 @@ import type { PanTiltState } from './movinghead.ts';
 import type { DmxMesh, DmxMovingHeadAdvSpec, PositionZone } from './model.ts';
 import { applyModelView, DMX_TRIANGLES, drawInvalid } from './pen.ts';
 import type { DmxModelDraw, Pen } from './pen.ts';
-import type { Mat4, Vec3 } from '../math.ts';
-import { mat4Identity, mat4Multiply, mat4Rotate, mat4Scale, mat4Translate, transformPoint } from '../math.ts';
+import { drawDmxMesh, glmRadians, meshLoaded, meshSize, sizeHitBox } from './mesh-draw.ts';
+import type { DmxMeshLookup } from './mesh-draw.ts';
+import type { Vec3 } from '../math.ts';
+import { transformPoint } from '../math.ts';
 import { boxedMatrix } from '../geometry/boxed.ts';
+
+export type { DmxMeshBounds, DmxMeshLookup } from './mesh-draw.ts';
 
 const f32 = Math.fround;
 
 // UtilFunctions.h:88 PI, as ToRadians uses it (in double).
 const PI = 3.141592653589793238463;
 const toRadians = (deg: number): number => (deg * PI) / 180.0;
-// glm::radians on a float
-const GLM_RADIANS = f32(0.01745329251994329576923690768489);
-const glmRadians = (deg: number): number => f32(f32(deg) * GLM_RADIANS);
 
-// A mesh file's extent once loaded (xlMesh's bounds of its v records), or
-// null while it is not (not yet fetched, missing, or not an OBJ).
-export interface DmxMeshBounds {
-  min: Vec3;
-  max: Vec3;
-}
-export type DmxMeshLookup = (file: string) => DmxMeshBounds | null;
+// The z the Adv's 2D flattening moves its drawing to (DisplayModelOnWindow's
+// Translate(0, 0, 0.5)), which its meshes leave out (Pen.mesh).
+const ADV_PLANE = 0.5;
 
 type P3 = [number, number, number];
 
@@ -56,26 +53,6 @@ function dmxPoint3(x: number, y: number, z: number, pan: number, tilt: number): 
   const tz = f32(z);
   // * rotationMatrixPan
   return [f32(f32(tx * cp) - f32(tz * sp)), ty, f32(f32(tx * sp) + f32(tz * cp))];
-}
-
-// port of src-core/models/DMX/Mesh.cpp:136 the matrix Mesh::Draw applies (no
-// pivot, no rotation link): offset, then z, y and x rotation, then scale.
-function meshMatrix(mesh: DmxMesh, xrot: number, yrot: number): Mat4 {
-  let m = mat4Translate(mat4Identity(), mesh.offset);
-  m = mat4Rotate(m, glmRadians(f32(mesh.rotate[2])), [0, 0, 1]);
-  m = mat4Rotate(m, glmRadians(f32(mesh.rotate[1] + yrot)), [0, 1, 0]);
-  m = mat4Rotate(m, glmRadians(f32(mesh.rotate[0] + xrot)), [1, 0, 0]);
-  return mat4Scale(m, mesh.scale);
-}
-
-// port of src-core/models/DMX/Mesh.cpp:125 Mesh::Draw. The brightness goes
-// to the int the graphics context takes.
-function drawMesh(pen: Pen, d: DmxModelDraw, mesh: DmxMesh, loaded: boolean, xrot: number, yrot: number): void {
-  if (!loaded) return;
-  const m = meshMatrix(mesh, xrot, yrot);
-  const bright = Number.isFinite(mesh.brightness) ? Math.trunc(mesh.brightness) : 0;
-  pen.mesh(d.solid, mesh.file, bright, mesh.meshOnly, m);
-  if (!mesh.meshOnly) pen.mesh(d.transparent, mesh.file, bright, false, m);
 }
 
 // The model's render size (ModelScreenLocation RenderWi, RenderHt,
@@ -96,45 +73,18 @@ export function advRenderSize(spec: DmxMovingHeadAdvSpec, meshes: DmxMeshLookup 
   return size;
 }
 
-// The box xLights selects the head by once its size mesh has drawn, as a
-// world-axis-aligned box: Mesh::Draw replaces the model's selection box with
-// that mesh's own size (without the mesh's scale) times the model's scale,
-// centred on the model, on every draw. The 3D preview turns it with the
-// model (HitTest3D, ModelMatrix: translate and rotate); the 2D one only
-// moves it there (HitTest, TranslateMatrix). The minimum size
-// UpdateBoundingBox gives a box under 4 across is the picker's to add
-// (src/web/pick.ts padBox), as it adds it to every box. Null, so the fixed
-// -0.5..0.5 box stays, when no size mesh has loaded, when the model draws
-// its red cross instead of its meshes, or for a value that is not finite.
-// port of src-core/models/DMX/Mesh.cpp:156 (UpdateBoundingBox for the mesh
-// that controls the size) and src-core/models/ModelScreenLocation.cpp:825
-// ModelScreenLocation::UpdateBoundingBox, read by
-// src-core/models/ModelScreenLocation.cpp:811 HitTest3D and
-// src-core/models/BoxedScreenLocation.cpp:188 HitTest
+// The box xLights selects the head by once its size mesh has drawn
+// (sizeHitBox): that mesh's own size, without the mesh's scale. Null, so
+// the fixed -0.5..0.5 box stays, when no size mesh has loaded, when the
+// model draws its red cross instead of its meshes, or for a value that is
+// not finite.
 export function advHitBox(spec: DmxMovingHeadAdvSpec, meshes: DmxMeshLookup, nodeCount: number, is3d: boolean): { min: Vec3; max: Vec3 } | null {
   if (advMinChannels(spec) > nodeCount || !movingHeadValid(spec, nodeCount)) return null;
   let size: Vec3 | null = null;
   for (const mesh of [spec.base, spec.yoke, spec.head]) {
-    if (!mesh.controlsSize || mesh.file === '') continue;
-    const b = meshes(mesh.file);
-    if (b === null) continue;
-    size = [0, 1, 2].map((k) => f32(f32(b.max[k]) - f32(b.min[k]))) as Vec3;
+    if (mesh.controlsSize) size = meshSize(mesh, meshes) ?? size;
   }
-  if (size === null) return null;
-  const loc = spec.loc;
-  const half = [0, 1, 2].map((k) => f32(f32(size[k] * f32(loc.scale[k])) / 2));
-  const m = boxedMatrix({ worldPos: loc.worldPos, scale: [1, 1, 1], rotate: is3d ? loc.rotate : [0, 0, 0] }, is3d, 0);
-  const min: Vec3 = [Infinity, Infinity, Infinity];
-  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < 8; i++) {
-    const w = transformPoint(m, [0, 1, 2].map((k) => ((i >> k) & 1 ? half[k] : -half[k])) as Vec3);
-    if (!w.every(Number.isFinite)) return null;
-    for (let k = 0; k < 3; k++) {
-      min[k] = Math.min(min[k], w[k]);
-      max[k] = Math.max(max[k], w[k]);
-    }
-  }
-  return { min, max };
+  return size === null ? null : sizeHitBox(spec.loc, size, is3d);
 }
 
 // Not a port: the world box the head's loaded meshes stay inside at any pan
@@ -236,10 +186,10 @@ export function drawMovingHeadAdv(
   // nothing reads after it.
   let panRaw = pan;
 
-  const loaded = (m: DmxMesh): boolean => m.file !== '' && (meshes?.(m.file) ?? null) !== null;
-  drawMesh(pen, d, spec.base, loaded(spec.base), 0, 0);
-  drawMesh(pen, d, spec.yoke, loaded(spec.yoke), 0, panRaw);
-  drawMesh(pen, d, spec.head, loaded(spec.head), tilt, panRaw);
+  const draw = (m: DmxMesh, xrot: number, yrot: number): void => drawDmxMesh(pen, d, m, meshLoaded(m, meshes), { xrot, yrot }, ADV_PLANE);
+  draw(spec.base, 0, 0);
+  draw(spec.yoke, 0, panRaw);
+  draw(spec.head, tilt, panRaw);
 
   const [rw, rh, rd] = advRenderSize(spec, meshes);
   const scw = f32(rw * spec.loc.scale[0]);

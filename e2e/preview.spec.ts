@@ -100,10 +100,10 @@ function fontRequests(page: Page): string[] {
   return seen;
 }
 
-// xLights' moving head meshes are assets of their own too
-// (src/web/builtin-meshes.ts): fetched only for a show whose Moving Head Adv
-// draws them.
-const MESH_FILE = /\/assets\/([A-Za-z0-9_]+)-[A-Za-z0-9_-]{8}\.(obj|mtl)$/;
+// xLights' moving head and Skull meshes are assets of their own too
+// (src/web/builtin-meshes.ts): fetched only for a show whose Moving Head
+// Adv, Servo 3D or Skull draws them.
+const MESH_FILE = /\/assets\/([A-Za-z0-9_]+)-[A-Za-z0-9_-]{8}\.(obj|mtl|jpg)$/;
 
 function meshRequests(page: Page): string[] {
   const seen: string[] = [];
@@ -114,7 +114,7 @@ function meshRequests(page: Page): string[] {
   return seen;
 }
 
-test('the open screen and the demo show fetch no Label font and no moving head mesh', async ({ page }) => {
+test('the open screen and the demo show fetch no Label font and no moving head or Skull mesh', async ({ page }) => {
   const seen = fontRequests(page);
   const meshes = meshRequests(page);
   await page.goto('/');
@@ -135,6 +135,21 @@ test('a show with a Moving Head Adv fetches the meshes it draws under the produc
   await page.getByRole('button', { name: /^Status/ }).click();
   await expect(page.getByRole('complementary', { name: 'Status' })).toContainText('None: every model is drawn.');
   expect(meshes.sort()).toEqual(['MovingHead.mtl', 'MovingHead.obj', 'MovingHeadBase.mtl', 'MovingHeadBase.obj', 'MovingHeadYoke.mtl', 'MovingHeadYoke.obj']);
+});
+
+test('a show with a Skull fetches xLights\' Skull meshes and their texture under the production policy, and decodes it', async ({ page }) => {
+  const meshes = meshRequests(page);
+  await page.goto('/');
+  const dir = path.join(GALLERY_DIR, gallerySlug('DMX Skull rest'));
+  await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
+  await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 1', { timeout: 30_000 });
+  await page.getByRole('button', { name: /^Status/ }).click();
+  const status = page.getByRole('complementary', { name: 'Status' });
+  await expect(status).toContainText('None: every model is drawn.');
+  await expect(status).not.toContainText('could not be decoded');
+  await expect(status).not.toContainText('mesh is not drawn');
+  // The head's and the jaw's texture are one file: one asset, fetched once or twice.
+  expect([...new Set(meshes)].sort()).toEqual(['Eyeball.mtl', 'Eyeball.obj', 'SkullHead.mtl', 'SkullHead.obj', 'SkullJaw.mtl', 'SkullJaw.obj', 'Stone_Brushed_Khaki.jpg']);
 });
 
 test('a show with a Label fetches its font under the production policy', async ({ page }) => {
