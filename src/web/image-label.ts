@@ -35,7 +35,7 @@ function errorText(err: unknown): string {
 }
 
 // The kind of a picture that starts with these bytes (16 are enough) when it
-// is one a browser decodes and xLights cannot read, else null.
+// is one xLights cannot read and some browser decodes, else null.
 // xlImage::LoadFromMemory (src-core/utils/xlImage.cpp:337) is stb_image with
 // every format compiled in (xlImage.cpp:25-26): JPEG, PNG, BMP, PSD, TGA,
 // GIF, HDR, PIC and PNM, told apart by their bytes, whatever the file's name.

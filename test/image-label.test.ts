@@ -363,7 +363,7 @@ test('the renderer items: pictures read and processed, a missing or broken one a
   ] as const) {
     assert.equal(pictureXlightsCannotRead(head), null, kind);
   }
-  // A browser reads these; stb_image has no reader for them.
+  // Some browser reads each of these; stb_image has no reader for them.
   assert.equal(pictureXlightsCannotRead(WEBP), 'WebP');
   assert.equal(pictureXlightsCannotRead(enc('\0\0\0\x1cftypavif')), 'AVIF');
   assert.equal(pictureXlightsCannotRead(enc('\0\0\0\x18ftypheic')), 'HEIF');

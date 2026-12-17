@@ -43,8 +43,8 @@ lights:
   and Transparency apply. The picture is drawn as stored: like xLights, the
   viewer does not turn it by its EXIF orientation. A picture that is not in
   the show is drawn as xLights draws a missing one, a red box with a cross,
-  and so is a WebP, AVIF, HEIF, ICO, JPEG XL or SVG picture, which browsers
-  read and xLights does not. A picture the browser cannot decode is drawn as
+  and so is a WebP, AVIF, HEIF, ICO, JPEG XL or SVG picture, which xLights
+  does not read and some or all browsers do. A picture the browser cannot decode is drawn as
   the red box too; that includes TGA, PSD, HDR, PIC and PNM pictures, which
   xLights reads and draws. The Status drawer names each file and says which
   of these it is.

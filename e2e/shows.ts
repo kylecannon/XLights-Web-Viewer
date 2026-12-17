@@ -11,7 +11,8 @@
 //                         with that one model and the saved camera, a
 //                         networks file, a .fseq whose every frame
 //                         lights each node in its own fixed colour, and
-//                         the entry's picture when it has one
+//                         the entry's picture when it has one, marked
+//                         with an EXIF turn xLights ignores (withTurnedExif)
 //
 // Nothing comes from a real show. Each gallery layout goes through the
 // viewer's own loader first, and the run fails if its model is skipped,
@@ -19,6 +20,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { generateShow, writeFseq } from '../tools/fake-show.ts';
 import { encodePng } from '../tools/png.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
@@ -30,6 +32,21 @@ const STEP_MS = 25;
 const GALLERY_FRAMES = 40; // 1 s, every frame the same
 const CONTROLLER_IP = '192.0.2.10'; // TEST-NET-1: nothing answers there
 const GOLDEN = (Math.sqrt(5) - 1) / 2; // 0.618..., the hue step between nodes
+
+// The PNG with an eXIf chunk after IHDR whose Orientation is 6 (turn 90
+// degrees). xLights ignores it; the browser turns the picture by it unless
+// the player drops it (src/core/exif-orientation.ts), so the gallery's
+// Image baselines hold only while the player draws the picture as stored.
+function withTurnedExif(png: Buffer): Buffer {
+  const tiff = [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
+  const body = Buffer.from([0x65, 0x58, 0x49, 0x66, ...tiff]); // "eXIf"
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(tiff.length);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(zlib.crc32(body));
+  const ihdrEnd = 8 + 12 + 13;
+  return Buffer.concat([png.subarray(0, ihdrEnd), len, body, crc, png.subarray(ihdrEnd)]);
+}
 
 // Writes one gallery show into dir, which this run owns (it is emptied first).
 export function writeGalleryShow(type: string, dir: string): { nodes: number } {
@@ -68,7 +85,7 @@ export function writeGalleryShow(type: string, dir: string): { nodes: number } {
   fs.writeFileSync(path.join(dir, 'xlights_rgbeffects.xml'), rgbeffects);
   fs.writeFileSync(path.join(dir, 'xlights_networks.xml'), networks);
   const pic = entry.picture;
-  if (pic) fs.writeFileSync(path.join(dir, pic.file), encodePng(pic.width, pic.height, 4, pic.rgba()));
+  if (pic) fs.writeFileSync(path.join(dir, pic.file), withTurnedExif(encodePng(pic.width, pic.height, 4, pic.rgba())));
   writeFseq(
     path.join(dir, `${name}.fseq`),
     { channelCount, frameCount: GALLERY_FRAMES, stepMs: STEP_MS, uniqueId: 1765000000000000n, source: 'xlights-web-viewer e2e/shows.ts' },
