@@ -236,7 +236,12 @@ function drawModel(
   }
   let facingRight = true;
   if (style === MH_3D) {
-    while (panRaw > 360) panRaw = f32(panRaw - 360);
+    // xLights subtracts 360 in a loop while panRaw > 360. One remainder gives
+    // the same angle (each float subtraction of 360 there is exact) without
+    // looping forever on a huge or infinite pan from the layout's range of
+    // motion; a pan that is not a number draws at 0.
+    if (!Number.isFinite(panRaw)) panRaw = 0;
+    else if (panRaw > 360) panRaw = f32(panRaw % 360 || 360);
     panRaw = f32(360 - panRaw);
     facingRight = panRaw <= 90 || panRaw >= 270;
     draw3DBeam(pen, beam, spec.beam.width, length, panRaw, tilt, shutterOpen);

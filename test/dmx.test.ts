@@ -253,6 +253,26 @@ test('a show draws a moving head per style, its beam only with the shutter open,
   assert.notDeepEqual(heads()[0], before[0]);
 });
 
+test('a 3D moving head with a huge or infinite pan range draws at once', () => {
+  for (const range of ['1e30', '1e39']) {
+    const shape = dmxMovingHeadShape('Moving Head 3D', [0, 0, 0], [100, 100, 100]);
+    // Not reversed, so the pan is a huge positive angle: xLights' subtract
+    // loop never gets below 360 from there.
+    shape.children = [`<PanMotor ChannelCoarse="1" ChannelFine="2" RangeOfMotion="${range}"/>`, '<TiltMotor ChannelCoarse="3" ChannelFine="4" RangeOfMotion="180"/>'];
+    const show = buildShow(layoutOf([shape]), { storedOffset: (abs) => abs });
+    const g = new DmxGeometry();
+    const frame = new Uint8Array(16);
+    frame.set([200, 0, 128, 0, 255, 255, 255, 0, 0, 0]);
+    const t0 = performance.now();
+    // The first draw shows the head at rest; the second, a second later,
+    // jumps it to the channel's pan.
+    show.fillDmx(frame, g, () => true, 1000);
+    show.fillDmx(frame, g, () => true, 2000);
+    assert.ok(performance.now() - t0 < 1000, `range ${range} took too long`);
+    assert.equal(g.models.length, 1);
+  }
+});
+
 test('a DMX model whose file names a multi-channel string type ends 3 channels past its last node', () => {
   // NodeClassRGBW nodes are 4 channels long but step 1 apart (InitModel places
   // them by Single Color White), so GetLastChannel is start + N + 2 and a model
