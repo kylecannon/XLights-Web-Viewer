@@ -4,7 +4,8 @@
      sets its own default). Drop patterns: the default 3,4,5,4, a 0 drop (a
      gap), unparsable and negative pieces, one icicle (width 0); strings,
      Dir, AlternateNodes, shear, a reversed line, dumb strings, the parm
-     fallback. -->
+     fallback, and individual start channels with String1 equal to
+     StartChannel (every string starts at String1; String2 is not read). -->
 <xrgb>
   <settings>
     <LayoutMode3D value="1"/>
@@ -23,5 +24,6 @@
     <model name="Icicles Tilted" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1001" NumStrings="1" NodesPerString="16" Angle="30" RotateX="40" Height="-0.5" WorldPosX="25" WorldPosY="-10" WorldPosZ="15" X2="60" Y2="35" Z2="-20"/>
     <model name="Icicles Dumb" DisplayAs="Icicles" LayoutGroup="Default" StringType="Single Color White" StartChannel="1101" NumStrings="2" NodesPerString="9" Height="-0.5" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
     <model name="Icicles Parm" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" parm1="2" parm2="8" DropPattern="4" Height="-0.5" WorldPosX="0" WorldPosY="-20" WorldPosZ="0" X2="80" Y2="0" Z2="0"/>
+    <model name="Icicles Advanced" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1301" Advanced="1" String1="1301" String2="1901" NumStrings="2" NodesPerString="7" DropPattern="2,4" Height="-0.4" WorldPosX="-10" WorldPosY="25" WorldPosZ="0" X2="90" Y2="0" Z2="0"/>
   </models>
 </xrgb>

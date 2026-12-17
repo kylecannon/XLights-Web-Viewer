@@ -20,6 +20,7 @@
 //                              block table: zstd (fake-show) or zlib (the demo)
 
 import type { Layout } from './layout.ts';
+import { nodeChannel } from './geometry/types.ts';
 
 export const XLIGHTS_VERSION = '2026.10';
 
@@ -706,7 +707,7 @@ export function nodeGeometry(layout: Layout): NodeGeometry {
     const midZ = (Math.min(...cz) + Math.max(...cz)) / 2;
     const round = m.displayAs.startsWith('Tree');
     for (let k = 0; k < nodes.length; k++, i++) {
-      g.chan[i] = m.startChannel + nodes[k].offset;
+      g.chan[i] = nodeChannel(m.startChannel, nodes[k]);
       g.ncc[i] = m.channelsPerNode;
       g.fu[i] = maxX > minX ? (cx[k] - minX) / (maxX - minX) : 0.5;
       g.fv[i] = maxY > minY ? (cy[k] - minY) / (maxY - minY) : 0.5;

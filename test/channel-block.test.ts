@@ -53,26 +53,51 @@ test('each channel block node lights in its own channel colour, white when none 
   assert.deepEqual(show.warnings, []);
 });
 
-test('a channel colour given by a name other than white is drawn white, with a warning', () => {
+// Draws a one-model layout with every channel at full and returns each node's colour.
+function drawnColours(colours: string): number[][] {
   const layout = loadShowLayout(
     layoutOf(
-      '<model name="Named" DisplayAs="Channel Block" LayoutGroup="Default" StringType="Single Color White" StartChannel="1" NumChannels="2" ' +
-        'ChannelProperties.ChannelColor1="WHITE" ChannelProperties.ChannelColor2="Red" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>',
+      `<model name="Named" DisplayAs="Channel Block" LayoutGroup="Default" StringType="Single Color White" StartChannel="1" NumChannels="7" ${colours} ` +
+        'WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>',
     ),
   );
-  const m = layout.models[0];
-  assert.deepEqual(m.nodeColours, ['#ffffff', '#ffffff']);
-  assert.deepEqual(m.built.warnings, ['ChannelProperties.ChannelColor2="Red": colour names other than white are not read; drawn white']);
+  assert.deepEqual(layout.skipped, []);
+  assert.deepEqual(layout.models[0].built.warnings, []);
+  const show = buildShow(layout, { storedOffset: (c) => c });
+  const frame = new Uint8Array(16).fill(255);
+  const out = new Uint8Array(show.nodeCount * 4);
+  show.fillColours(frame, 0, out);
+  return Array.from({ length: show.nodeCount }, (_, i) => Array.from(out.subarray(i * 4, i * 4 + 3)));
+}
+
+// xlColor::SetFromString looks names up and reads anything else as black;
+// NodeClassCustom::GetColor draws the colour's hue and saturation at the
+// channel's value, so ORANGE (204,50,50) is (255,62,62) at full and black is
+// white at full.
+test('a channel colour is read as xlColor::SetFromString reads it and drawn as NodeClassCustom draws it', () => {
+  assert.deepEqual(
+    drawnColours(
+      'ChannelProperties.ChannelColor1="Red" ChannelProperties.ChannelColor2="red" ChannelProperties.ChannelColor3="ORANGE" ' +
+        'ChannelProperties.ChannelColor4="orange" ChannelProperties.ChannelColor5="#f00" ChannelProperties.ChannelColor6="Bogus" ' +
+        'ChannelProperties.ChannelColor7="WHITE"',
+    ),
+    [
+      [255, 0, 0],
+      [255, 0, 0],
+      [255, 62, 62],
+      [255, 165, 0],
+      [255, 255, 255],
+      [255, 255, 255],
+      [255, 255, 255],
+    ],
+  );
 });
 
-test('an empty channel colour is white, as InitChannelBlock makes it', () => {
-  const layout = loadShowLayout(
-    layoutOf(
-      '<model name="Empty" DisplayAs="Channel Block" LayoutGroup="Default" StringType="Single Color White" StartChannel="1" NumChannels="2" ' +
-        'ChannelProperties.ChannelColor1="" ChannelProperties.ChannelColor2="#00ff00" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>',
-    ),
-  );
-  const m = layout.models[0];
-  assert.deepEqual(m.nodeColours, ['#ffffff', '#00ff00']);
-  assert.deepEqual(m.built.warnings, []);
+test('an empty or missing channel colour is white, as InitChannelBlock makes it', () => {
+  const colours = drawnColours('ChannelProperties.ChannelColor1="" ChannelProperties.ChannelColor2="#00ff00"');
+  assert.deepEqual(colours.slice(0, 3), [
+    [255, 255, 255],
+    [0, 255, 0],
+    [255, 255, 255],
+  ]);
 });

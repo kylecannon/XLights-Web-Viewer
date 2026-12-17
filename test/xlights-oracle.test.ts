@@ -22,6 +22,7 @@ import { basename, join } from 'node:path';
 import type { LayoutModel } from '../src/core/layout.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import type { Show, ShowModel } from '../src/core/show.ts';
+import { nodeChannel } from '../src/core/geometry/types.ts';
 
 const DIR = join(import.meta.dirname, 'fixtures', 'xlights-oracle');
 const PIN_FILE = join(import.meta.dirname, '..', 'tools', 'xlights-oracle', 'XLIGHTS_COMMIT');
@@ -104,7 +105,7 @@ function compareModel(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Sho
   let light = sm.firstLight;
   for (let i = 0; i < om.nodes.length; i++) {
     const want = om.nodes[i];
-    const ch = vm.startChannel + nodes[i].offset;
+    const ch = nodeChannel(vm.startChannel, nodes[i]);
     assert.equal(ch, want.ch, `${where} node ${i}: starts at channel ${ch}, xLights ${want.ch}`);
     const lights = nodes[i].coords.length;
     assert.equal(lights, want.coords.length, `${where} node ${i}: ${lights} lights, xLights has ${want.coords.length}`);

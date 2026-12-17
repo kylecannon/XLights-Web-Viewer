@@ -237,9 +237,10 @@ export interface LocalCoord {
 }
 
 export interface LocalNode {
-  actChan: number; // relative to the model's first channel
+  actChan: number; // relative to the model's first channel, unless absolute
   chanCnt: number;
   coords: LocalCoord[];
+  absolute?: true; // actChan is absolute (see BuiltNode.absolute)
 }
 
 export function newCoord(): LocalCoord {
@@ -284,6 +285,10 @@ export function finishBoxedModelAt(
   let channelCount = 0;
   for (const n of nodes) {
     const coords: Vec3[] = n.coords.map((c) => transformPoint(m, [Math.fround(c.x), Math.fround(c.y), Math.fround(c.z)]));
+    if (n.absolute === true) {
+      built.push({ offset: n.actChan, coords, absolute: true });
+      continue;
+    }
     built.push({ offset: n.actChan, coords });
     channelCount = Math.max(channelCount, n.actChan + n.chanCnt);
   }

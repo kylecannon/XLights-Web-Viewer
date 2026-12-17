@@ -28,7 +28,7 @@
 import type { XmlElement } from './xml.ts';
 import { child, children } from './xml.ts';
 import type { BuiltModel, ModelBuilder, BuildContext } from './geometry/types.ts';
-import { UnsupportedModelError } from './geometry/types.ts';
+import { UnsupportedModelError, nodeChannel } from './geometry/types.ts';
 import { nodeChannelCount } from './strings.ts';
 import { resolveWiredOutputs } from './controller-output.ts';
 import type { ControllerDefaults, ControllerOutput, ModelConnection, WiredModel } from './controller-output.ts';
@@ -618,8 +618,8 @@ function firstChannel0(m: ModelRec): number {
   const nodes = m.built?.nodes ?? [];
   if (nodes.length === 0) return -1;
   let min = Infinity;
-  for (const n of nodes) min = Math.min(min, n.offset);
-  return m.start1 - 1 + min;
+  for (const n of nodes) min = Math.min(min, nodeChannel(m.start1 - 1, n));
+  return min;
 }
 
 // port of src-core/models/Model.cpp:1633 Model::GetLastChannel, from the

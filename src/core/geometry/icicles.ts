@@ -4,9 +4,10 @@
 import type { XmlElement } from '../xml.ts';
 import { attrStr } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
+import { UnsupportedModelError } from './types.ts';
 import type { ThreePointOptions } from './threepoint.ts';
 import { prepareThreePoint, readThreePointLocation } from './threepoint.ts';
-import { readPositiveAttrWithParmFallback, strtol10 } from './twopoint.ts';
+import { readPositiveAttrWithParmFallback, strtol10, xmlAsInt } from './twopoint.ts';
 import { finishModel, readModelCommon, setNodeCount } from './singleline.ts';
 
 // IciclesModel's constructor: SetSupportsShear(true); the height scales the
@@ -34,12 +35,30 @@ export function parseDropSizes(pattern: string): { dropSizes: number[]; maxH: nu
   return { dropSizes, maxH };
 }
 
+// Individual start channels (Advanced="1"): InitModel places every node from
+// stringStartChan[0] (IciclesModel.cpp:69), so String1 is the only one read.
+// String1 resolves to an absolute channel (Model.cpp:1384); written the same
+// as StartChannel it lands where the plain start channel does, so that case
+// builds. Any other String1, an empty one included (GetNumberFromChannelString
+// reads "" as channel 1, not computable), is refused.
+function checkIciclesStartChannel(el: XmlElement): void {
+  if (xmlAsInt(el, 'Advanced', 0) === 0) return;
+  const start = attrStr(el, 'StartChannel') ?? '1';
+  const s1 = attrStr(el, 'String1') ?? '';
+  if (s1 !== start) {
+    throw new UnsupportedModelError(
+      `Advanced="1" (individual start channels) with String1="${s1}" other than StartChannel="${start}" is not supported`,
+    );
+  }
+}
+
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:782 XmlDeserializingModelFactory::DeserializeIcicles
 // then src-core/models/IciclesModel.cpp:38 IciclesModel::InitModel, PrepareToDraw
 // and TranslatePoint on every light.
 export const buildIcicles: ModelBuilder = (el: XmlElement, ctx: BuildContext): BuiltModel => {
   const warnings: string[] = [];
-  const common = readModelCommon(el, ctx);
+  const common = readModelCommon(el, ctx, true);
+  checkIciclesStartChannel(el);
   const numStrings = readPositiveAttrWithParmFallback(el, 'NumStrings', 'parm1', '1');
   const lightsPerString = readPositiveAttrWithParmFallback(el, 'NodesPerString', 'parm2', '1');
   const loc = readThreePointLocation(el);

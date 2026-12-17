@@ -26,8 +26,10 @@ plays.
 
 Drawn: Arches, Channel Block, Circle, Custom, Icicles, Matrix (also Horiz
 Matrix and Vert Matrix), Poly Line, Single Line, Sphere, Tree (Tree, 360, 270,
-180, 90, Flat, Ribbon), Window Frame and Wreath. A Channel Block colour given
-by name rather than as `#rrggbb` is drawn white unless the name is white.
+180, 90, Flat, Ribbon), Window Frame and Wreath. A Sphere with LowDefinition
+below 100 is drawn at full definition. xLights draws it with fewer meridians and
+rings when its Low Definition Render preference is on, a preference the viewer
+cannot read; the Status drawer flags each such Sphere.
 
 Not supported yet: Candy Canes, Cube, MultiPoint, Spinner, Star, DMX and
 others, and the Gridlines view object. They are skipped, and the Status drawer lists each one

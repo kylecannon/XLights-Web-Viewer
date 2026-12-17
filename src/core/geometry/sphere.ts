@@ -90,10 +90,21 @@ function legacySphereScale(el: XmlElement, p: MatrixParams, loc: BoxedLocation):
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:935 XmlDeserializingModelFactory::DeserializeSphere
 // and src-core/models/SphereModel.cpp:36 SphereModel::InitModel
 // InitSingleChannelModel only rewrites buffer coordinates, so it does not move
-// nodes; LowDefinition moves none either (see initVMatrix).
+// nodes. LowDefinition does: when xLights' Low Definition Render preference is
+// on, InitVMatrix shrinks BufferWi/BufferHt and every bufX/bufY
+// (MatrixModel.cpp:157, :291-292), and SetSphereCoord places the lights from
+// those (SphereModel.cpp:43-90). The viewer cannot read that preference, so it
+// draws the full definition sphere and says so.
 export const buildSphere: ModelBuilder = (el: XmlElement, ctx: BuildContext): BuiltModel => {
   const cm = readCommonModel(el, ctx);
   const warnings = commonWarnings(el);
+  // Model::ApplyLowDefinition (Model.cpp:378): SupportsLowDefinitionRender is
+  // !SingleNode for a Sphere (MatrixModel.h:30).
+  if (cm.lowDefFactor !== 100 && !cm.singleNode) {
+    warnings.push(
+      `LowDefinition="${cm.lowDefFactor}" is drawn at full definition; with xLights' Low Definition Render preference on, xLights draws this Sphere with fewer meridians and rings, lights doubled up`,
+    );
+  }
   const p: MatrixParams = { ...readMatrixAttrs(el, cm), vMatrix: true };
   const s: SphereParams = {
     startLatitude: pugiInt(el, 'StartLatitude', -86),

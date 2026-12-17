@@ -106,10 +106,12 @@ function strandGeometry(p: MatrixParams): { strandsPerString: number; NumStrands
 }
 
 // port of src-core/models/MatrixModel.cpp:146 MatrixModel::InitVMatrix
-// The low definition branch is not ported: it runs only while xLights renders
-// a sequence whose settings ask for low definition, and it takes the screen
-// positions before it shrinks the buffer (MatrixModel.cpp:285-289), so the
-// lights sit where the full definition branch puts them.
+// The low definition branch is not ported. It runs when LowDefinition is below
+// 100 and xLights' Low Definition Render preference is on
+// (xLightsLowDefinitionRender, xLightsMain.cpp:1682; Model::ApplyLowDefinition,
+// Model.cpp:378), which the viewer cannot read. A Matrix's lights do not move
+// with it: it takes the screen positions before it shrinks the buffer
+// (MatrixModel.cpp:285-292). A Sphere's do (see sphere.ts).
 export function initVMatrix(p: MatrixParams, stringStartChan: number[], firstExportStrand: number = 0): MatrixLayout {
   const { strandsPerString, NumStrands, PixelsPerStrand, PixelsPerString } = strandGeometry(p);
   const isBotToTop = p.cm.isBotToTop;
@@ -298,7 +300,7 @@ export const buildMatrix: ModelBuilder = (el: XmlElement, ctx: BuildContext): Bu
     vMatrix = true;
   }
   const p: MatrixParams = { ...readMatrixAttrs(el, cm), vMatrix };
-  // LowDefinition moves no light (see initVMatrix), so it is not read here.
+  // LowDefinition moves no Matrix light (see initVMatrix), so it is not read here.
   const ssc = matrixStringStartChannels(el, p);
   const layout = vMatrix ? initVMatrix(p, ssc) : initHMatrix(p, ssc);
   return finishBoxedModel(el, ctx, layout.nodes, 0, warnings);

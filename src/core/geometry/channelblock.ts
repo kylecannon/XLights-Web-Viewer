@@ -13,24 +13,16 @@ const f32 = Math.fround;
 // ChannelBlockModel::InitModel sets these whatever the file says.
 export const CHANNEL_BLOCK_STRING_TYPE = 'Single Color Custom';
 
-// A ChannelColor value as xLights' colour parser reads it
-// (src-core/utils/Color.cpp:115 xlColor::SetFromString): the forms the viewer's
-// colour code reads (#rrggbb, 0xrrggbb, rgb()) pass through; a colour name is
-// looked up. xLights writes '#rrggbb' (ChannelBlockPropertyAdapter.cpp:60) and
+// A ChannelColor value. xLights writes '#rrggbb' (ChannelBlockPropertyAdapter.cpp:60),
 // reads a missing one as "white", and InitChannelBlock turns an empty one into
-// "white" (ChannelBlockModel.cpp:112), so white is the one name resolved here;
-// any other name is drawn white with a warning.
-function channelColour(value: string, attr: string, warnings: string[]): string {
-  const n = value.length;
-  if (n === 0) return '#ffffff';
-  const readAsIs =
-    (value[0] === '#' && (n === 7 || n === 9)) ||
-    (value.startsWith('0x') && (n === 8 || n === 10)) ||
-    (n > 5 && value.startsWith('rgb') && (value[3] === '(' || value[4] === '('));
-  if (readAsIs) return value;
-  if (value.toLowerCase() === 'white') return '#ffffff';
-  warnings.push(`${attr}="${value}": colour names other than white are not read; drawn white`);
-  return '#ffffff';
+// "white" (ChannelBlockModel.cpp:112). Any other value goes to
+// xlColor::SetFromString as written (parseXlColor in src/core/color.ts): a
+// colour name is looked up, and a value it cannot read is black. The node
+// draws only the hue and saturation of its colour, at the channel's value
+// (NodeClassCustom::GetColor, Node.h:459), so black, with no saturation, lights
+// as grey to white, as white does.
+function channelColour(value: string): string {
+  return value === '' ? 'white' : value;
 }
 
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:661 XmlDeserializingModelFactory::DeserializeChannelBlock
@@ -54,8 +46,7 @@ export const buildChannelBlock: ModelBuilder = (el: XmlElement, ctx: BuildContex
     // SetNodeCount(_numChannels, 1) with SingleNode: one node, one light, per
     // channel; stringStartChan[n] is n with one channel per string.
     nodes.push({ actChan: n, stringNum: n, coords: [{ bufX: n, bufY: 0, screenX: f32(n + 0.5), screenY: 0, screenZ: 0 }] });
-    const attr = `ChannelProperties.ChannelColor${n + 1}`;
-    nodeColours.push(channelColour(attrStr(el, attr) ?? 'white', attr, warnings));
+    nodeColours.push(channelColour(attrStr(el, `ChannelProperties.ChannelColor${n + 1}`) ?? 'white'));
   }
 
   // SetBufferSize(1, _numChannels), then SetRenderSize(BufferWi, 1).

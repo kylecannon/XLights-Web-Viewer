@@ -80,10 +80,11 @@ function circleNodesPerString(p: CircleParams, cm: CommonModel): number {
 
 export interface CircleLayout {
   nodes: LocalNode[];
-  // Nodes no layer reached (the layer sizes add up to fewer lights than the
-  // model has). xLights leaves their ActChan at 0, an absolute channel this
-  // builder cannot express relative to the model, so they are dropped from
-  // the tail.
+  // Nodes no layer reached, at the tail: the layer sizes add up to fewer
+  // lights than the model has, or a SingleNode Circle has more strings than
+  // layers (GetStrandLength gives one node a layer). InitCircle and
+  // SetCircleCoord skip them, so they keep ActChan 0, an absolute channel,
+  // and every coord at the model's centre.
   unassigned: number;
 }
 
@@ -186,7 +187,8 @@ export function initCircleModel(p: CircleParams, cm: CommonModel, stringStartCha
     }
     nodesToMap -= loopCount;
   }
-  return { nodes: nodes.slice(0, assigned), unassigned: nodes.length - assigned };
+  for (let n = assigned; n < nodes.length; n++) nodes[n].absolute = true;
+  return { nodes, unassigned: nodes.length - assigned };
 }
 
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:675 XmlDeserializingModelFactory::DeserializeCircle
@@ -202,9 +204,11 @@ export const buildCircle: ModelBuilder = (el: XmlElement, ctx: BuildContext): Bu
   const ssc = stringStartChannels(p.numStrings, calcChannelsPerString(circleNodesPerString(p, cm), cm));
   const layout = initCircleModel(p, cm, ssc);
   if (layout.unassigned > 0) {
+    const cause = cm.singleNode
+      ? `a single-node Circle places one string per layer, and its ${Math.max(1, p.layerSizes.length)} layer(s) are fewer than its ${p.numStrings} strings`
+      : `LayerSizes="${p.layerSizes.join(',')}" adds up to fewer than the model's ${p.numStrings * p.nodesPerString} lights`;
     warnings.push(
-      `LayerSizes="${p.layerSizes.join(',')}" covers fewer lights than the model's ${p.numStrings * p.nodesPerString}; ` +
-        `the last ${layout.unassigned} node(s) have no channel in xLights (ActChan 0) and were dropped`,
+      `${cause}; the last ${layout.unassigned} node(s) sit at the model's centre on channel 1, as xLights leaves them (ActChan 0)`,
     );
   }
   return finishBoxedModel(el, ctx, layout.nodes, 0, warnings);

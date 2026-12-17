@@ -4,7 +4,13 @@
      layers with centerPercent, InsideOut, the legacy circleSizes (read in
      reverse), layer sizes clamped to the model's lights (and the clamp to 0
      that SetLayerSize ignores, "Circle Clamp Equal"), a one-light layer,
-     strings, dumb strings, the parm fallback and a boxed location. -->
+     strings, the parm fallback and a boxed location. Dumb strings: as many
+     strings as layers ("Circle Dumb Layers"), one string ("Circle Dumb One"),
+     and more strings than layers ("Circle Dumb Multi"). Nodes no layer
+     reaches, there and in "Circle Short Layers" (sizes adding up to fewer
+     lights than the model has), stay at the model's centre on channel 0, so
+     the model's first channel is 0: "Circle After Dumb" chains from it with
+     "@", "Circle After Short" with ">". -->
 <xrgb>
   <settings>
     <LayoutMode3D value="1"/>
@@ -23,5 +29,9 @@
     <model name="Circle Dumb Layers" DisplayAs="Circle" LayoutGroup="Default" StringType="Single Color White" StartChannel="1001" NumStrings="3" NodesPerString="5" LayerSizes="5,5,5" centerPercent="25" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
     <model name="Circle Dumb One" DisplayAs="Circle" LayoutGroup="Default" StringType="Single Color Red" StartChannel="1101" NumStrings="1" NodesPerString="12" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
     <model name="Circle Parm" DisplayAs="Circle" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" parm1="1" parm2="12" parm3="40" LayerSizes="4,8" WorldPosX="0" WorldPosY="-20" WorldPosZ="10" ScaleX="2" ScaleY="2" ScaleZ="2" RotateX="40"/>
+    <model name="Circle Dumb Multi" DisplayAs="Circle" LayoutGroup="Default" StringType="Single Color Red" StartChannel="1301" NumStrings="3" NodesPerString="10" WorldPosX="40" WorldPosY="20" WorldPosZ="-10" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Circle Short Layers" DisplayAs="Circle" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1401" NumStrings="1" NodesPerString="20" LayerSizes="4,6" centerPercent="35" WorldPosX="-30" WorldPosY="10" WorldPosZ="5" ScaleX="2" ScaleY="2" ScaleZ="1"/>
+    <model name="Circle After Dumb" DisplayAs="Circle" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="@Circle Dumb Multi:5" NumStrings="1" NodesPerString="7" WorldPosX="0" WorldPosY="40" WorldPosZ="0" ScaleX="2" ScaleY="2" ScaleZ="1"/>
+    <model name="Circle After Short" DisplayAs="Circle" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Circle Short Layers:1" NumStrings="1" NodesPerString="9" WorldPosX="0" WorldPosY="-40" WorldPosZ="0" ScaleX="2" ScaleY="2" ScaleZ="1"/>
   </models>
 </xrgb>

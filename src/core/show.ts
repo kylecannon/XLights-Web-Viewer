@@ -22,6 +22,7 @@ import { parseXml } from './xml.ts';
 import type { Layout, LayoutModel } from './layout.ts';
 import { loadLayout } from './layout.ts';
 import { BUILDERS } from './geometry/index.ts';
+import { nodeChannel } from './geometry/types.ts';
 import type { NodeColourPipeline } from './color.ts';
 import { buildReverseCurve, makeNodeColourPipeline, makeNodeDecoder, strobeLitStandIn } from './color.ts';
 import type { FseqFile } from './fseq.ts';
@@ -212,7 +213,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
       }
       const span = kind.span;
       const row = kind.row;
-      const abs = m.startChannel + n.offset;
+      const abs = nodeChannel(m.startChannel, n);
       for (let k = 0; k < m.channelsPerNode; k++) covered.add(abs + k);
 
       const base = stored.storedOffset(abs);
