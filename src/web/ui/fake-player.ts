@@ -234,8 +234,8 @@ export class FakePlayer implements PlayerLike {
       cameraMoved: false,
       selectedModel: undefined,
       skipped: [
-        { name: 'Demo spinner', reason: 'Spinner: no builder for this type yet' },
-        { name: 'Demo star', reason: 'Star: no builder for this type yet' },
+        { name: 'Demo moving head', reason: 'DmxMovingHeadAdv: no builder for this type yet' },
+        { name: 'Demo label', reason: 'Label: no builder for this type yet' },
       ],
       notStored: ['Demo model 07'],
       hasAudio: true,

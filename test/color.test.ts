@@ -206,6 +206,26 @@ test('parseXlColor reads the forms xlColor::SetFromString reads', () => {
   assert.deepEqual(parseXlColor(''), { r: 0, g: 0, b: 0 });
 });
 
+test('parseXlColor looks a name up as xlColor::SetFromString does, and reads anything else as black', () => {
+  // NAME_MAP, exact case
+  assert.deepEqual(parseXlColor('Red'), { r: 255, g: 0, b: 0 });
+  assert.deepEqual(parseXlColor('ORANGE'), { r: 204, g: 50, b: 50 });
+  assert.deepEqual(parseXlColor('LIGHT MAGENTA'), { r: 255, g: 119, b: 255 });
+  // namedColours, any ASCII case, first match
+  assert.deepEqual(parseXlColor('red'), { r: 255, g: 0, b: 0 });
+  assert.deepEqual(parseXlColor('orange'), { r: 255, g: 165, b: 0 });
+  assert.deepEqual(parseXlColor('Orange'), { r: 255, g: 165, b: 0 });
+  assert.deepEqual(parseXlColor('white'), { r: 255, g: 255, b: 255 });
+  assert.deepEqual(parseXlColor('dark slate GRAY'), { r: 47, g: 79, b: 79 });
+  // commented out in xLights' table
+  assert.deepEqual(parseXlColor('Fuchsia'), { r: 0, g: 0, b: 0 });
+  // no case folding beyond ASCII: U+212A KELVIN SIGN lowers to k in JS
+  assert.deepEqual(parseXlColor('Khaki'), { r: 0, g: 0, b: 0 });
+  // short hex and unknown names
+  assert.deepEqual(parseXlColor('#f00'), { r: 0, g: 0, b: 0 });
+  assert.deepEqual(parseXlColor('Bogus'), { r: 0, g: 0, b: 0 });
+});
+
 // ---------------------------------------------------------------------------
 // Dimming curves
 

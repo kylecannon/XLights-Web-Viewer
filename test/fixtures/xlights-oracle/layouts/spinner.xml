@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Spinner: each option that moves a light, on a Boxed location. A missing
+     StartSide reads as bottom, which numbers each arm from the outside in;
+     StartSide="T" starts at the centre. Dir="R" turns the arms clockwise.
+     Alternate overrides ZigZag on pixel strings; a single-colour string
+     ignores Alternate and honours ZigZag. An Arc under 360 spreads the arms
+     over arms - 1 steps (SpinnerModel.cpp:257). Advanced="1" draws when its
+     one string starts at StartChannel. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Spinner Base" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" NumStrings="1" NodesPerArm="10" ArmsPerString="6" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner Strings" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="201" NumStrings="3" NodesPerArm="8" ArmsPerString="4" WorldPosX="50" WorldPosY="40" WorldPosZ="-10" ScaleX="2" ScaleY="2.5" ScaleZ="1"/>
+    <model name="Spinner Centre Out" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" NumStrings="1" NodesPerArm="10" ArmsPerString="6" StartSide="T" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner Clockwise" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="801" NumStrings="1" NodesPerArm="10" ArmsPerString="6" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner Hollow" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1001" NumStrings="1" NodesPerArm="10" ArmsPerString="6" Hollow="55" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner No Hollow" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" NumStrings="1" NodesPerArm="10" ArmsPerString="6" Hollow="0" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner Start Angle" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1401" NumStrings="1" NodesPerArm="10" ArmsPerString="6" StartAngle="40" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner Arc" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1601" NumStrings="2" NodesPerArm="9" ArmsPerString="3" Arc="180" StartAngle="-90" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner Arc One Arm" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1801" NumStrings="1" NodesPerArm="9" ArmsPerString="1" Arc="120" StartAngle="30" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner ZigZag" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="2001" NumStrings="1" NodesPerArm="10" ArmsPerString="6" ZigZag="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner ZigZag Centre Out" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="2201" NumStrings="1" NodesPerArm="10" ArmsPerString="6" ZigZag="true" StartSide="T" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner Alternate" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="2401" NumStrings="1" NodesPerArm="9" ArmsPerString="6" Alternate="true" ZigZag="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner Alternate Clockwise" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="2601" NumStrings="1" NodesPerArm="10" ArmsPerString="6" Alternate="true" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner Rotated" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="2801" NumStrings="2" NodesPerArm="6" ArmsPerString="4" RotateX="30" RotateY="-50" RotateZ="15" WorldPosX="-30" WorldPosY="60" WorldPosZ="20" ScaleX="4" ScaleY="2" ScaleZ="3"/>
+    <model name="Spinner Single Color" DisplayAs="Spinner" LayoutGroup="Default" StringType="Single Color Red" StartChannel="3001" NumStrings="2" NodesPerArm="5" ArmsPerString="3" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner Single Color ZigZag" DisplayAs="Spinner" LayoutGroup="Default" StringType="Single Color White" StartChannel="3101" NumStrings="3" NodesPerArm="5" ArmsPerString="2" ZigZag="true" Alternate="true" StartSide="T" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner Single Color ZigZag Bottom" DisplayAs="Spinner" LayoutGroup="Default" StringType="Single Color Red" StartChannel="3201" NumStrings="2" NodesPerArm="5" ArmsPerString="3" ZigZag="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner Individual Start" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="3301" Advanced="1" String1="3301" NumStrings="1" NodesPerArm="6" ArmsPerString="5" WorldPosX="10" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+  </models>
+</xrgb>

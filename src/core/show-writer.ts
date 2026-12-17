@@ -7,6 +7,9 @@
 //   *Shape                     a prop's DisplayAs, attributes, node and channel
 //                              count, from its size and place in the yard
 //   modelXml                   one <model> element of xlights_rgbeffects.xml
+//   rgbeffectsXml, ddpNetworksXml
+//                              a one-controller show's layout and networks
+//                              files (the demo and e2e/shows.ts)
 //   xsqText                    an .xsq holding timing tracks only
 //   nodeGeometry               per node: channel, channels, and where it sits in
 //                              its model (0..1 across, up, along, around)
@@ -17,6 +20,7 @@
 //                              block table: zstd (fake-show) or zlib (the demo)
 
 import type { Layout } from './layout.ts';
+import { nodeChannel } from './geometry/types.ts';
 
 export const XLIGHTS_VERSION = '2026.10';
 
@@ -222,6 +226,85 @@ export function archesShape(count: number, perArch: number, from: number[], to: 
   };
 }
 
+// Canes stand side by side between from and to; height is a ratio, as for arches.
+export function candyCanesShape(count: number, perCane: number, from: number[], to: number[], height: number): Shape {
+  return {
+    displayAs: 'Candy Canes',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumCanes', String(count)],
+      ['NodesPerCane', String(perCane)],
+      ['LightsPerNode', '1'],
+      ['CandyCaneHeight', '1'],
+      ['CandyCaneReverse', 'false'],
+      ['CandyCaneSticks', 'false'],
+      ['AlternateNodes', 'false'],
+      ['WorldPosX', num(from[0])],
+      ['WorldPosY', num(from[1])],
+      ['WorldPosZ', num(from[2])],
+      ['X2', num(to[0] - from[0])],
+      ['Y2', num(to[1] - from[1])],
+      ['Z2', num(to[2] - from[2])],
+      ['Height', num(height)],
+      ['Angle', '0'],
+      ['Shear', '0'],
+    ],
+    nodes: count * perCane,
+    channels: count * perCane * 3,
+  };
+}
+
+// A spinner size across, its arms spread round the full circle, each arm
+// numbered from the centre out.
+export function spinnerShape(strings: number, armsPerString: number, perArm: number, centre: number[], size: number): Shape {
+  const hollow = 20;
+  // SpinnerModel's outermost light sits at 0.5 + (perArm - 1) + hollow * 2 * perArm / 100.
+  const radius = perArm - 0.5 + (hollow * 2 * perArm) / 100;
+  const s = size / (2 * radius);
+  return {
+    displayAs: 'Spinner',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumStrings', String(strings)],
+      ['NodesPerArm', String(perArm)],
+      ['ArmsPerString', String(armsPerString)],
+      ['Hollow', String(hollow)],
+      ['StartAngle', '0'],
+      ['Arc', '360'],
+      ['ZigZag', 'false'],
+      ['Alternate', 'false'],
+      ['StartSide', 'T'],
+      ...boxedAttrs(centre, [s, s, s]),
+    ],
+    nodes: strings * armsPerString * perArm,
+    channels: strings * armsPerString * perArm * 3,
+  };
+}
+
+// One node at each point. The points are written relative to the first, so
+// the model's box (which starts at max 0) holds them where they are given.
+export function multiPointShape(points: number[][]): Shape {
+  const o = points[0];
+  const data = points.map((p) => [p[0] - o[0], p[1] - o[1], p[2] - o[2]].map((v) => v.toFixed(6)).join(',')).join(',');
+  return {
+    displayAs: 'MultiPoint',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['MultiStrings', '1'],
+      ['NumPoints', String(points.length)],
+      ['PointData', data],
+      ['WorldPosX', num(o[0])],
+      ['WorldPosY', num(o[1])],
+      ['WorldPosZ', num(o[2])],
+      ['ScaleX', '1'],
+      ['ScaleY', '1'],
+      ['ScaleZ', '1'],
+    ],
+    nodes: points.length,
+    channels: points.length * 3,
+  };
+}
+
 export function windowFrameShape(top: number, side: number, centre: number[], w: number, h: number): Shape {
   return {
     displayAs: 'Window Frame',
@@ -235,6 +318,153 @@ export function windowFrameShape(top: number, side: number, centre: number[], w:
     ],
     nodes: 2 * top + 2 * side,
     channels: (2 * top + 2 * side) * 3,
+  };
+}
+
+// A Wreath of nodes lights, diameter units across.
+export function wreathShape(nodes: number, centre: number[], diameter: number): Shape {
+  // WreathModel::InitWreath: the lights sit on a circle nodes units across.
+  const s = diameter / nodes;
+  return {
+    displayAs: 'Wreath',
+    stringType: 'RGB Nodes',
+    attrs: [['NumStrings', '1'], ['NodesPerString', String(nodes)], ...boxedAttrs(centre, [s, s, 1])],
+    nodes,
+    channels: nodes * 3,
+  };
+}
+
+// A Circle of rings, layers listed inside to outside, diameter units across.
+export function circleShape(layers: number[], centerPercent: number, centre: number[], diameter: number): Shape {
+  // CircleModel::SetCircleCoord: the outer ring is as many units across as it has lights.
+  const nodes = layers.reduce((a, b) => a + b, 0);
+  const s = diameter / Math.max(...layers);
+  return {
+    displayAs: 'Circle',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumStrings', '1'],
+      ['NodesPerString', String(nodes)],
+      ['LayerSizes', layers.join(',')],
+      ['centerPercent', String(centerPercent)],
+      ['InsideOut', '0'],
+      ...boxedAttrs(centre, [s, s, 1]),
+    ],
+    nodes,
+    channels: nodes * 3,
+  };
+}
+
+// A Channel Block: one single-colour channel per colour, in a row from from to to.
+export function channelBlockShape(colours: string[], from: number[], to: number[]): Shape {
+  return {
+    displayAs: 'Channel Block',
+    stringType: 'Single Color Custom',
+    attrs: [
+      ['NumChannels', String(colours.length)],
+      ...colours.map((c, i) => [`ChannelProperties.ChannelColor${i + 1}`, c] as [string, string]),
+      ['WorldPosX', num(from[0])],
+      ['WorldPosY', num(from[1])],
+      ['WorldPosZ', num(from[2])],
+      ['X2', num(to[0] - from[0])],
+      ['Y2', num(to[1] - from[1])],
+      ['Z2', num(to[2] - from[2])],
+    ],
+    nodes: colours.length,
+    channels: colours.length,
+  };
+}
+
+// A Sphere of strings pole-to-pole strands, diameter units across.
+export function sphereShape(strings: number, perString: number, centre: number[], diameter: number): Shape {
+  // SphereModel::SetSphereCoord: the sphere is max(strands, nodes per strand) / 1.8 units across.
+  const s = diameter / (Math.max(strings, perString) / 1.8);
+  return {
+    displayAs: 'Sphere',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['versionNumber', '8'],
+      ['NumStrings', String(strings)],
+      ['NodesPerString', String(perString)],
+      ['StrandsPerString', '1'],
+      ['StartLatitude', '-86'],
+      ['EndLatitude', '86'],
+      ['Degrees', '360'],
+      ...boxedAttrs(centre, [s, s, s]),
+    ],
+    nodes: strings * perString,
+    channels: strings * perString * 3,
+  };
+}
+
+// Icicles hanging from the line from from to to; height is the drop length
+// as a ratio of the spacing between drops, negative to hang down.
+export function iciclesShape(nodes: number, dropPattern: string, from: number[], to: number[], height: number): Shape {
+  return {
+    displayAs: 'Icicles',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumStrings', '1'],
+      ['NodesPerString', String(nodes)],
+      ['DropPattern', dropPattern],
+      ['AlternateNodes', 'false'],
+      ['WorldPosX', num(from[0])],
+      ['WorldPosY', num(from[1])],
+      ['WorldPosZ', num(from[2])],
+      ['X2', num(to[0] - from[0])],
+      ['Y2', num(to[1] - from[1])],
+      ['Z2', num(to[2] - from[2])],
+      ['Height', num(height)],
+      ['Angle', '0'],
+      ['Shear', '0'],
+    ],
+    nodes,
+    channels: nodes * 3,
+  };
+}
+
+// A Star of one layer per entry of layers (outermost first), top point up.
+// xLights' LayerSizes runs the other way: its last layer is the outer one
+// (StarModel::InitModel). scale multiplies xLights' own size, which grows
+// with the layers' node counts.
+export function starShape(layers: number[], points: number, centre: number[], scale: number): Shape {
+  const nodes = layers.reduce((a, b) => a + b, 0);
+  return {
+    displayAs: 'Star',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumStrings', '1'],
+      ['NodesPerString', String(nodes)],
+      ['StarPoints', String(points)],
+      ['LayerSizes', layers.toReversed().join(',')],
+      ['StarStartLocation', 'Top Ctr-CW'],
+      ['starRatio', '2.618034'],
+      ...boxedAttrs(centre, [scale, scale, scale]),
+    ],
+    nodes,
+    channels: nodes * 3,
+  };
+}
+
+// A Cube of w x h x d nodes, spacing units apart, wired from the front bottom
+// left in vertical strands front to back.
+export function cubeShape(w: number, h: number, d: number, centre: number[], spacing: number): Shape {
+  return {
+    displayAs: 'Cube',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['CubeWidth', String(w)],
+      ['CubeHeight', String(h)],
+      ['CubeDepth', String(d)],
+      ['Start', 'Front Bottom Left'],
+      ['Style', 'Vertical Front/Back'],
+      ['StrandPerLine', 'Zig Zag'],
+      ['StrandPerLayer', 'FALSE'],
+      ['Strings', '1'],
+      ...boxedAttrs(centre, [spacing, spacing, spacing]),
+    ],
+    nodes: w * h * d,
+    channels: w * h * d * 3,
   };
 }
 
@@ -409,6 +639,54 @@ export function modelXml(m: ModelXml): string[] {
   return [`    <model ${text}>`, ...m.children.map((c) => `      ${c}`), '    </model>'];
 }
 
+export interface RgbeffectsXml {
+  models: string[]; // the <model> lines, from modelXml
+  viewObjects?: string[]; // <view_object> elements, one per line, unindented
+  camera?: string; // one <Camera> element for <Viewpoints>, unindented
+}
+
+// xlights_rgbeffects.xml for a show on one controller, without groups: the
+// demo show's and the browser tests' gallery shows (e2e/shows.ts).
+// tools/fake-show.ts writes its own, for many controllers and model groups.
+export function rgbeffectsXml(o: RgbeffectsXml): string {
+  const views = o.viewObjects && o.viewObjects.length > 0 ? ['  <view_objects>', ...o.viewObjects.map((v) => `    ${v}`), '  </view_objects>'] : ['  <view_objects/>'];
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<xrgb>',
+    '  <models type="rgb_effects">',
+    ...o.models,
+    '  </models>',
+    ...views,
+    '  <effects version="0007"/>',
+    '  <palettes/>',
+    '  <modelGroups/>',
+    '  <layoutGroups/>',
+    '  <perspectives/>',
+    '  <settings>',
+    '    <LayoutMode3D value="1"/>',
+    '  </settings>',
+    '  <colors/>',
+    ...(o.camera !== undefined ? ['  <Viewpoints>', `    ${o.camera}`, '  </Viewpoints>'] : ['  <Viewpoints/>']),
+    '</xrgb>',
+    '',
+  ].join('\n');
+}
+
+// xlights_networks.xml with one DDP controller of `channels` channels, as
+// the demo show and the gallery shows have. tools/fake-show.ts writes its
+// own, for E1.31 and DDP controllers with brightness and gamma.
+export function ddpNetworksXml(computer: string, name: string, ip: string, channels: number): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<Networks computer="${xmlEsc(computer)}">`,
+    `\t<Controller Id="1" Name="${xmlEsc(name)}" Type="Ethernet" Vendor="" Model="" Protocol="DDP" IP="${ip}" ActiveState="Active" AutoLayout="1" AutoSize="1" FullxLightsControl="1">`,
+    `\t\t<network NetworkType="DDP" ComPort="${ip}" BaudRate="1" MaxChannels="${channels}" KeepChannelNumbers="1" ChannelsPerPacket="1440"/>`,
+    '\t</Controller>',
+    '</Networks>',
+    '',
+  ].join('\n');
+}
+
 // ------------------------------------------------------------------ the .xsq
 
 export interface TimingMark {
@@ -553,7 +831,7 @@ export function nodeGeometry(layout: Layout): NodeGeometry {
     const midZ = (Math.min(...cz) + Math.max(...cz)) / 2;
     const round = m.displayAs.startsWith('Tree');
     for (let k = 0; k < nodes.length; k++, i++) {
-      g.chan[i] = m.startChannel + nodes[k].offset;
+      g.chan[i] = nodeChannel(m.startChannel, nodes[k]);
       g.ncc[i] = m.channelsPerNode;
       g.fu[i] = maxX > minX ? (cx[k] - minX) / (maxX - minX) : 0.5;
       g.fv[i] = maxY > minY ? (cy[k] - minY) / (maxY - minY) : 0.5;

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The xlights_networks.xml for layouts/start-channels.xml. Ctrl One holds
+     channels 1-1020 (universes 1 and 2), Ctrl Two 1021-1530 (universe 3). -->
+<Networks>
+  <Controller Name="Ctrl One" Type="Ethernet" IP="192.0.2.10" Protocol="E131">
+    <network NetworkType="E131" ComPort="192.0.2.10" BaudRate="1" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.10" BaudRate="2" MaxChannels="510"/>
+  </Controller>
+  <Controller Name="Ctrl Two" Type="Ethernet" IP="192.0.2.11" Protocol="E131">
+    <network NetworkType="E131" ComPort="192.0.2.11" BaudRate="3" MaxChannels="510"/>
+  </Controller>
+</Networks>

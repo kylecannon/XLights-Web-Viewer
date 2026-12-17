@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A 2D layout (LayoutMode3D 0): every type with depth or rotation out of the
+     screen plane, the tree perspective and the deep custom model's and the
+     cube's tilt, which the 2D preview applies and the 3D one does not. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="0"/>
+  </settings>
+  <models>
+    <model name="Flat Arch" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" NumArches="2" NodesPerArch="5" Angle="20" RotateX="30" WorldPosX="10" WorldPosY="20" WorldPosZ="40" X2="80" Y2="10" Z2="35" Height="1"/>
+    <model name="Flat Custom Deep" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" CustomWidth="3" CustomHeight="2" Depth="2" CustomModel="1,2,3;4,,5|6,,7;8,9," WorldPosX="0" WorldPosY="0" WorldPosZ="30" ScaleX="4" ScaleY="4" ScaleZ="4" RotateY="30"/>
+    <model name="Flat Custom" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="201" CustomWidth="3" CustomHeight="2" CustomModel="1,2,3;4,,5" WorldPosX="0" WorldPosY="0" WorldPosZ="30" RotateX="40"/>
+    <model name="Flat Matrix" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" NumStrings="1" NodesPerString="12" StrandsPerString="3" WorldPosX="50" WorldPosY="50" WorldPosZ="-20" ScaleX="3" ScaleY="2" ScaleZ="1" RotateY="35" RotateZ="10"/>
+    <model name="Flat Poly" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="401" NodesPerString="8" NumPoints="3" PointData="0,0,0,30,10,25,60,0,50" WorldPosX="0" WorldPosY="0" WorldPosZ="15"/>
+    <model name="Flat Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="501" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="0" WorldPosZ="20" X2="50" Y2="30" Z2="40"/>
+    <model name="Flat Tree" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" NumStrings="4" NodesPerString="5" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="4" ScaleZ="3"/>
+    <model name="Flat Tree Perspective" DisplayAs="Tree 270" TreePerspective="0.5" TreeSpiralRotations="0.5" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="701" NumStrings="4" NodesPerString="5" StrandsPerString="1" WorldPosX="40" WorldPosY="0" WorldPosZ="10" ScaleX="3" ScaleY="4" ScaleZ="3" RotateY="20"/>
+    <model name="Flat Tree No Perspective" DisplayAs="Tree 360" TreePerspective="0" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="801" NumStrings="4" NodesPerString="5" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Flat Frame" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="901" TopNodes="4" SideNodes="3" BottomNodes="4" WorldPosX="0" WorldPosY="0" WorldPosZ="25" ScaleX="5" ScaleY="3" ScaleZ="1" RotateX="35"/>
+    <model name="Flat Cube" DisplayAs="Cube" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1101" CubeWidth="4" CubeHeight="3" CubeDepth="3" Start="Front Bottom Left" Style="Horizontal Front/Back" WorldPosX="20" WorldPosY="10" WorldPosZ="30" ScaleX="5" ScaleY="5" ScaleZ="5" RotateY="25"/>
+    <model name="Flat Arch Reversed" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1001" NumArches="1" NodesPerArch="6" RotateX="20" Height="0.9" WorldPosX="90" WorldPosY="5" WorldPosZ="20" X2="-70" Y2="15" Z2="10"/>
+    <model name="Flat Sphere" DisplayAs="Sphere" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1101" versionNumber="8" NumStrings="6" NodesPerString="8" WorldPosX="20" WorldPosY="10" WorldPosZ="30" ScaleX="4" ScaleY="4" ScaleZ="4" RotateY="20"/>
+    <model name="Flat Icicles" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1301" NumStrings="1" NodesPerString="12" Height="-0.5" Shear="0.2" RotateX="25" WorldPosX="0" WorldPosY="40" WorldPosZ="20" X2="80" Y2="5" Z2="30"/>
+    <model name="Flat Wreath" DisplayAs="Wreath" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1401" NumStrings="1" NodesPerString="10" WorldPosX="-20" WorldPosY="0" WorldPosZ="25" ScaleX="3" ScaleY="3" ScaleZ="1" RotateX="30"/>
+    <model name="Flat Canes" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1101" NumCanes="2" NodesPerCane="9" Angle="15" RotateX="35" WorldPosX="10" WorldPosY="5" WorldPosZ="30" X2="60" Y2="10" Z2="25" Height="1"/>
+    <model name="Flat Spinner" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" NumStrings="1" NodesPerArm="5" ArmsPerString="4" WorldPosX="30" WorldPosY="40" WorldPosZ="-15" ScaleX="3" ScaleY="3" ScaleZ="3" RotateY="40" RotateX="-20"/>
+    <model name="Flat Points" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1301" NumPoints="4" PointData="0,0,0,20,15,30,45,5,10,70,20,55" WorldPosX="-10" WorldPosY="0" WorldPosZ="12"/>
+  </models>
+</xrgb>

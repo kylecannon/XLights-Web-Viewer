@@ -21,6 +21,7 @@
 
 import type { XmlElement } from './xml.ts';
 import { nodeChannelCount } from './strings.ts';
+import { NAMED_COLOURS, NAME_MAP } from './color-names.ts';
 
 const f32 = Math.fround;
 
@@ -157,10 +158,28 @@ interface Rgb {
   b: number;
 }
 
+function rgbOf(v: number): Rgb {
+  return { r: (v >>> 16) & 0xff, g: (v >>> 8) & 0xff, b: v & 0xff };
+}
+
+// port of src-core/utils/Color.cpp:481 CaseInsensitiveEqual (std::tolower in
+// the C locale lowers ASCII letters only)
+function asciiCaseEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    let x = a.charCodeAt(i);
+    let y = b.charCodeAt(i);
+    if (x >= 65 && x <= 90) x += 32;
+    if (y >= 65 && y <= 90) y += 32;
+    if (x !== y) return false;
+  }
+  return true;
+}
+
 // port of src-core/utils/Color.cpp:115 xlColor::SetFromString
-// Colour names (NAME_MAP and the case-insensitive namedColours table) are not
-// ported: they give black here. xLights writes colours as "#rrggbb"
-// (xlColor::operator std::string), so saved files do not carry names.
+// xLights writes colours as "#rrggbb" (xlColor::operator std::string); a name
+// is looked up exactly in NAME_MAP, then ignoring case in namedColours
+// (FindColourByName, Color.cpp:490), and anything else is black.
 export function parseXlColor(str: string): Rgb {
   if (str.length === 0) return { r: 0, g: 0, b: 0 };
   if (str[0] === '#' && (str.length === 7 || str.length === 9)) {
@@ -187,6 +206,11 @@ export function parseXlColor(str: string): Rgb {
     const g = next();
     const b = next();
     return { r, g, b };
+  }
+  const exact = NAME_MAP.get(str);
+  if (exact !== undefined) return rgbOf(exact);
+  for (const [name, v] of NAMED_COLOURS) {
+    if (asciiCaseEqual(str, name)) return rgbOf(v);
   }
   return { r: 0, g: 0, b: 0 };
 }

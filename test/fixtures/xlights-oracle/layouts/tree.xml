@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tree: every shape (360, 270, 180, 90, flat, ribbon, by the legacy
+     DisplayAs and by TreeType/TreeDegrees), rotation, spiral, bottom/top
+     ratio, horizontal strands, start corners, alternate nodes, no zig-zag,
+     and the boxed transform. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Tree 360 Base" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" NumStrings="4" NodesPerString="6" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree 270 Legacy" DisplayAs="Tree 270" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" NumStrings="4" NodesPerString="6" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree 180 Legacy" DisplayAs="Tree 180" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="201" NumStrings="4" NodesPerString="6" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree 90 Legacy" DisplayAs="Tree 90" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" NumStrings="3" NodesPerString="6" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree Flat Legacy" DisplayAs="Tree Flat" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="401" NumStrings="4" NodesPerString="6" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree Ribbon Legacy" DisplayAs="Tree Ribbon" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="501" NumStrings="4" NodesPerString="6" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree Typed 270" DisplayAs="Tree" TreeType="0" TreeDegrees="270" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" NumStrings="4" NodesPerString="6" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree Typed Flat" DisplayAs="Tree" TreeType="1" TreeDegrees="0" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="701" NumStrings="4" NodesPerString="6" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree Typed Ribbon" DisplayAs="Tree" TreeType="2" TreeDegrees="-1" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="801" NumStrings="4" NodesPerString="6" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree Rotation" DisplayAs="Tree 360" TreeRotation="47" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="901" NumStrings="5" NodesPerString="5" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree Spiral" DisplayAs="Tree 360" TreeSpiralRotations="1.5" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1001" NumStrings="4" NodesPerString="8" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree Spiral Back" DisplayAs="Tree 270" TreeSpiralRotations="-0.75" TreeRotation="10" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1101" NumStrings="4" NodesPerString="8" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree Ratio" DisplayAs="Tree 360" TreeBottomTopRatio="2.5" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" NumStrings="4" NodesPerString="6" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree Ratio 90" DisplayAs="Tree 90" TreeBottomTopRatio="3" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1301" NumStrings="4" NodesPerString="6" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree Strands" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1401" NumStrings="2" NodesPerString="12" StrandsPerString="3" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree Horizontal" DisplayAs="Tree 360" StrandDir="Horizontal" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1501" NumStrings="2" NodesPerString="10" StrandsPerString="2" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree Top Right" DisplayAs="Tree 360" StartSide="T" Dir="R" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1601" NumStrings="3" NodesPerString="10" StrandsPerString="2" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree Bottom Right" DisplayAs="Tree 180" StartSide="B" Dir="R" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1701" NumStrings="3" NodesPerString="6" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree NoZig" DisplayAs="Tree 360" NoZig="true" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1801" NumStrings="2" NodesPerString="10" StrandsPerString="2" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree Alternate" DisplayAs="Tree 360" AlternateNodes="true" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1901" NumStrings="3" NodesPerString="7" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Tree Placed" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="2001" NumStrings="4" NodesPerString="6" StrandsPerString="1" WorldPosX="210" WorldPosY="-15" WorldPosZ="60" ScaleX="3" ScaleY="5" ScaleZ="3"/>
+    <model name="Tree Rotated" DisplayAs="Tree 270" TreeSpiralRotations="0.5" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="2101" NumStrings="4" NodesPerString="6" StrandsPerString="1" WorldPosX="-30" WorldPosY="20" WorldPosZ="-10" ScaleX="2" ScaleY="4" ScaleZ="2.5" RotateX="10" RotateY="-60" RotateZ="25"/>
+  </models>
+</xrgb>

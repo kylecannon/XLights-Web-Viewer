@@ -28,7 +28,7 @@
 import type { XmlElement } from './xml.ts';
 import { child, children } from './xml.ts';
 import type { BuiltModel, ModelBuilder, BuildContext } from './geometry/types.ts';
-import { UnsupportedModelError } from './geometry/types.ts';
+import { UnsupportedModelError, nodeChannel } from './geometry/types.ts';
 import { nodeChannelCount } from './strings.ts';
 import { resolveWiredOutputs } from './controller-output.ts';
 import type { ControllerDefaults, ControllerOutput, ModelConnection, WiredModel } from './controller-output.ts';
@@ -44,6 +44,9 @@ export interface LayoutModel {
   stringType: string;
   rgbwHandling: string;
   customColor: string;
+  // Per node, the custom colour each node draws in, in place of customColor;
+  // only for a model whose builder forces its string type (Channel Block).
+  nodeColours?: string[];
   superStringColours: string[];
   startChannel: number; // 0-based absolute
   channelsPerNode: number;
@@ -454,7 +457,9 @@ function controllerOutputs(recs: readonly ModelRec[], controllers: ControllerInf
         defaults.set(ctrl, d);
       }
     }
-    wired.push({ connection: m.connection, start1: m.start1, end1: lastChannel0(m) + 1, controller: d });
+    // port of src-core/controllers/ControllerUploadData.cpp:77 (the whole-model
+    // UDControllerPortModel): _startChannel + GetChanCount() - 1
+    wired.push({ connection: m.connection, start1: m.start1, end1: m.start1 + chanCount(m) - 1, controller: d });
     order.push(m);
   }
   const resolved = resolveWiredOutputs(wired);
@@ -609,22 +614,63 @@ function readDimming(el: XmlElement): { dimmingCurve?: XmlElement; modelBrightne
   return {};
 }
 
+// A node's 0-based channel is m.start1 - 1 + offset (xLights ActChan). A
+// MultiPoint with Dir="R" counts down from its start, so near channel 1 some
+// nodes fall below 0. xLights keeps ActChan as uint32_t (Node.h:176): those
+// nodes wrap to just under 0x100000000, and the three functions below follow
+// what that does to each of them.
+
 // port of src-core/models/Model.cpp:1650 Model::GetFirstChannel, as an int:
-// no nodes gives 0xFFFFFFFF, which is -1 where GetNumberFromChannelString reads it.
+// the minimum is unsigned, so a wrapped node never wins; no nodes gives
+// 0xFFFFFFFF, which is -1 where GetNumberFromChannelString reads it.
 function firstChannel0(m: ModelRec): number {
-  const nodes = m.built?.nodes ?? [];
-  if (nodes.length === 0) return -1;
-  let min = Infinity;
-  for (const n of nodes) min = Math.min(min, n.offset);
-  return m.start1 - 1 + min;
+  let first = 0xffffffff;
+  for (const n of m.built?.nodes ?? []) first = Math.min(first, nodeChannel(m.start1 - 1, n) >>> 0);
+  return first | 0;
 }
 
-// port of src-core/models/Model.cpp:1633 Model::GetLastChannel, from the
-// builder's channelCount: no nodes gives 0.
+// port of src-core/models/Model.cpp:1633 Model::GetLastChannel, as uint32_t:
+// no nodes gives 0. With every node at or above channel 0 it is the builder's
+// channelCount past the start. Otherwise the nodes are walked in order with
+// xLights' unsigned arithmetic, including its early return for a node at
+// 0xFFFFFFFF. Every node of a model has the same channel count, so it is
+// channelCount less the highest offset. An absolute node (a Circle node no
+// layer reaches) sits at its own channel, never below 0 and never past the
+// model's relative nodes, so it is left out of the offsets.
 function lastChannel0(m: ModelRec): number {
   const built = m.built;
   if (built === undefined || built.nodes.length === 0) return 0;
-  return m.start1 - 1 + built.channelCount - 1;
+  const base = m.start1 - 1;
+  let minOffset = Infinity;
+  let maxOffset = -Infinity;
+  for (const n of built.nodes) {
+    if (n.absolute === true) continue;
+    minOffset = Math.min(minOffset, n.offset);
+    maxOffset = Math.max(maxOffset, n.offset);
+  }
+  if (minOffset === Infinity || base + minOffset >= 0) return base + built.channelCount - 1;
+  const chanCount = built.channelCount - maxOffset;
+  let last = 0;
+  for (const n of built.nodes) {
+    const actChan = nodeChannel(base, n) >>> 0;
+    if (actChan === 0xffffffff) return (built.nodes.length * chanCount - 1) >>> 0;
+    last = Math.max(last, (actChan + chanCount - 1) >>> 0);
+  }
+  return last;
+}
+
+// port of src-core/models/Model.cpp:2576 Model::GetChanCount: the span of the
+// nodes' channels in signed ints, so no node wraps; no nodes gives 0. An
+// absolute node counts at its own channel, as its ActChan does in xLights.
+function chanCount(m: ModelRec): number {
+  const built = m.built;
+  if (built === undefined || built.nodes.length === 0) return 0;
+  const base = m.start1 - 1;
+  let min = 999999999;
+  for (const n of built.nodes) min = Math.min(min, nodeChannel(base, n));
+  // the highest ActChan + GetChanCount() is the builder's channelCount past the start
+  const max = Math.max(0, base + built.channelCount);
+  return max - min;
 }
 
 type Lookup = { kind: 'model'; rec: ModelRec } | { kind: 'submodel'; parent: ModelRec } | undefined;
@@ -691,7 +737,8 @@ function getNumberFromChannelString(r: Resolver, self: ModelRec, str: string): {
             }
             return { value: res, valid };
           }
-          let res = lastChannel0(m) + returnChannel + 1;
+          // unsigned GetLastChannel() plus an int, stored in an int
+          let res = (lastChannel0(m) + returnChannel + 1) | 0;
           if (res < 1) {
             valid = false;
             res = 1;
@@ -1206,12 +1253,24 @@ export function loadLayout(
       continue;
     }
     const info = extra.get(m) as ModelProps;
+    // A model that forces its string type (Channel Block) draws with that
+    // type and its own colour per node, not what the file's StringType says.
+    const forced = m.built.forcedString;
+    const strings =
+      forced === undefined
+        ? {}
+        : {
+            stringType: forced.stringType,
+            channelsPerNode: nodeChannelCount(forced.stringType, 0),
+            nodeColours: forced.nodeColours,
+          };
     layoutModels.push({
       name: m.name,
       xlId: pugiStr(m.el, 'xlId', '').trim(),
       displayAs: m.displayAs,
       layoutGroup: m.layoutGroup,
       ...info,
+      ...strings,
       output: outputs.get(m) as ControllerOutput,
       startChannel: m.start1 - 1,
       built: m.built,

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Start channels: each form a StartChannel attribute takes, resolved against
+     networks/start-channels.xml (made-up controllers on 192.0.2.0/24, a
+     documentation range): a number, !controller:channel, #universe:channel,
+     #ip:universe:channel, >model:channel (after another model ends) and
+     @model:channel (from where another model starts). -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Start Number" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="31" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Start Controller" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="!Ctrl Two:4" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="10" WorldPosZ="0" X2="40" Y2="10" Z2="0"/>
+    <model name="Start Universe" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="#2:10" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="20" WorldPosZ="0" X2="50" Y2="20" Z2="0"/>
+    <model name="Start Universe IP" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="#192.0.2.11:3:7" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="30" WorldPosZ="0" X2="60" Y2="30" Z2="0"/>
+    <model name="Start After" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">Start Controller:1" NumStrings="1" NodesPerString="7" WorldPosX="0" WorldPosY="40" WorldPosZ="0" X2="70" Y2="40" Z2="0"/>
+    <model name="Start From" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="@Start Universe:13" NumStrings="1" NodesPerString="8" WorldPosX="0" WorldPosY="50" WorldPosZ="0" X2="80" Y2="50" Z2="0"/>
+  </models>
+</xrgb>

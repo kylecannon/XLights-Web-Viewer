@@ -12,6 +12,7 @@ import type { BuildContext, BuiltModel, BuiltNode, ModelBuilder } from './types.
 import { UnsupportedModelError } from './types.ts';
 import {
   prepareTwoPoint,
+  readAttrWithParmFallback,
   readLightsPerNodeAttr,
   readPositiveAttrWithParmFallback,
   readSmartTs,
@@ -64,17 +65,31 @@ export function hasSingleNode(strType: string): boolean {
 // reads them, then the SingleNode/SingleChannel flags Model::Setup derives.
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:354 DeserializeCommonModelAttributes (StartSide, Dir, StringType, Advanced)
 // port of src-core/models/Model.cpp:1148 Model::Setup (SingleNode, SingleChannel)
-export function readModelCommon(el: XmlElement, ctx: BuildContext): ModelCommon {
+//
+// Individual start channels (Advanced="1") are absolute channel strings
+// ("!Controller:N", ">Model:N", ...). Resolving them needs the whole show,
+// which a builder does not see, so they are refused rather than silently
+// ignored. The one exception: a builder that passes indivStartChannels, the
+// number of String<n> values xLights reads for the model, accepts exactly one
+// whose String1 is the same text as StartChannel. SetStringStartChannels then
+// resolves string 0 to the model's start, as without Advanced.
+export function readModelCommon(el: XmlElement, ctx: BuildContext, indivStartChannels?: number): ModelCommon {
   const startSide = attrStr(el, 'StartSide');
   const isBtoT = startSide === undefined ? true : startSide === 'B';
   const isLtoR = (attrStr(el, 'Dir') ?? 'L') !== 'R';
   const stringType = attrStr(el, 'StringType') ?? 'RGB Nodes';
 
-  // Individual start channels are absolute channel strings ("!Controller:N",
-  // ">Model:N", ...). Resolving them needs the whole show, which a builder does
-  // not see, so they are refused rather than silently ignored.
   if (xmlAsInt(el, 'Advanced', 0) !== 0) {
-    throw new UnsupportedModelError(`Advanced="${attrStr(el, 'Advanced')}" (individual start channels) is not supported`);
+    const start = attrStr(el, 'StartChannel') ?? '1';
+    const s1 = attrStr(el, 'String1') ?? '';
+    if (indivStartChannels === undefined) {
+      throw new UnsupportedModelError(`Advanced="${attrStr(el, 'Advanced')}" (individual start channels) is not supported`);
+    }
+    if (indivStartChannels !== 1 || s1 !== start) {
+      throw new UnsupportedModelError(
+        `Advanced="1" (individual start channels) with ${indivStartChannels} string(s), String1="${s1}", StartChannel="${start}" is not supported`,
+      );
+    }
   }
 
   const ncc = ctx.channelsPerNode;
@@ -87,6 +102,22 @@ export function readModelCommon(el: XmlElement, ctx: BuildContext): ModelCommon 
     smartTs: readSmartTs(el),
     nodeChannelCount: ncc,
   };
+}
+
+// The number of String<n> values DeserializeCommonModelAttributes reads for a
+// model with Advanced="1", for a model type that does not read them again.
+// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:397
+export function commonIndivStartChannelCount(el: XmlElement): number {
+  let numStrings = readAttrWithParmFallback(el, 'NumStrings', 'parm1', '1');
+  if (attrStr(el, 'NumStrings') === undefined && attrStr(el, 'parm1') === undefined) {
+    for (const name of ['NumArches', 'NumCanes', 'NumChannels', 'DmxChannelCount']) {
+      if (attrStr(el, name) !== undefined) {
+        numStrings = xmlAsInt(el, name, 1);
+        break;
+      }
+    }
+  }
+  return numStrings;
 }
 
 function newCoord(): WorkCoord {
@@ -184,8 +215,9 @@ export function calcChannelsPerString(common: ModelCommon, nodesPerStringAll: nu
 }
 
 // port of src-core/models/Model.cpp:1375 Model::SetStringStartChannels
-// With StartChannel = 1 and no individual start channels (refused in
-// readModelCommon) or start nodes, so the result is relative to the model.
+// With StartChannel = 1 and no start nodes, so the result is relative to the
+// model. Individual start channels reach here only as one string at
+// StartChannel (readModelCommon), which gives the same 0.
 export function setStringStartChannels(numberOfStrings: number, channelsPerString: number): number[] {
   const startChannel = 1;
   const stringStartChan: number[] = [];

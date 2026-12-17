@@ -1,0 +1,45 @@
+# What GitHub checks on every pull request and every push to main: types, the
+# unit tests, the production build and a Chromium smoke test. Not here: the
+# exact-colour gate (e2e/dev.spec.ts) and the gallery screenshots
+# (e2e/gallery.spec.ts). Both need a GPU's WebGL, and GitHub's runners draw it
+# in software, so they run on the Mac with `pnpm e2e`.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # pnpm's version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      # --ignore-scripts as in the README: no dependency needs a build script.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm typecheck
+      - run: pnpm test
+      # `pnpm build`, not `build:prod`: build:prod refuses a dirty tree and
+      # runs the unit tests again, and the tests ran on the line above.
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      # The @smoke tests (home, demo plays, show opening, keyboard) in
+      # Chromium. The gate and the gallery carry no @smoke tag, so they do not
+      # run. This starts the preview server too, which builds once more.
+      - run: pnpm e2e --project chromium --grep @smoke
