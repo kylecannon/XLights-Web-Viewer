@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sphere: a vertical matrix wrapped round a sphere. versionNumber below 8
+     (or missing) rescales the saved scale (XmlDeserializingModelFactory.cpp:947);
+     latitudes and degrees; strands per string, StartSide and Dir, NoZig,
+     AlternateNodes; dumb strings; the parm fallback; a boxed location. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Sphere Base" DisplayAs="Sphere" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" versionNumber="8" NumStrings="8" NodesPerString="10" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="5" ScaleY="5" ScaleZ="5"/>
+    <model name="Sphere Legacy" DisplayAs="Sphere" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" NumStrings="8" NodesPerString="10" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="5" ScaleY="5" ScaleZ="5"/>
+    <model name="Sphere Legacy Wide" DisplayAs="Sphere" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" versionNumber="7" NumStrings="20" NodesPerString="6" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="4" ScaleY="3" ScaleZ="2"/>
+    <model name="Sphere Latitudes" DisplayAs="Sphere" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1001" versionNumber="8" NumStrings="6" NodesPerString="9" StartLatitude="-60" EndLatitude="70" Degrees="270" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="5" ScaleY="5" ScaleZ="5"/>
+    <model name="Sphere Zig" DisplayAs="Sphere" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" versionNumber="8" NumStrings="4" NodesPerString="20" StrandsPerString="2" StartSide="T" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="5" ScaleY="5" ScaleZ="5"/>
+    <model name="Sphere No Zig" DisplayAs="Sphere" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1501" versionNumber="8" NumStrings="3" NodesPerString="16" StrandsPerString="2" NoZig="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="5" ScaleY="5" ScaleZ="5"/>
+    <model name="Sphere Alternate" DisplayAs="Sphere" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1801" versionNumber="8" NumStrings="6" NodesPerString="11" AlternateNodes="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="5" ScaleY="5" ScaleZ="5"/>
+    <model name="Sphere Dumb" DisplayAs="Sphere" LayoutGroup="Default" StringType="Single Color Blue" StartChannel="2101" versionNumber="8" NumStrings="4" NodesPerString="8" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="5" ScaleY="5" ScaleZ="5"/>
+    <model name="Sphere Placed" DisplayAs="Sphere" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="2201" versionNumber="8" parm1="5" parm2="7" WorldPosX="40" WorldPosY="10" WorldPosZ="-15" ScaleX="3" ScaleY="4" ScaleZ="2" RotateX="20" RotateY="35" RotateZ="-10"/>
+  </models>
+</xrgb>

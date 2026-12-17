@@ -24,12 +24,13 @@ plays.
 
 ## Model types
 
-Drawn: Arches, Custom, Matrix (also Horiz Matrix and Vert Matrix), Poly Line,
-Single Line, Tree (Tree, 360, 270, 180, 90, Flat, Ribbon) and Window Frame.
+Drawn: Arches, Channel Block, Circle, Custom, Icicles, Matrix (also Horiz
+Matrix and Vert Matrix), Poly Line, Single Line, Sphere, Tree (Tree, 360, 270,
+180, 90, Flat, Ribbon), Window Frame and Wreath. A Channel Block colour given
+by name rather than as `#rrggbb` is drawn white unless the name is white.
 
-Not supported yet: Candy Canes, Circle, Cube, Icicles, Matrix in low
-definition, MultiPoint, Sphere, Spinner, Star, Wreath, DMX and others, and the
-Gridlines view object. They are skipped, and the Status drawer lists each one
+Not supported yet: Candy Canes, Cube, MultiPoint, Spinner, Star, DMX and
+others, and the Gridlines view object. They are skipped, and the Status drawer lists each one
 with the reason. In 2D layouts xLights' background image is not drawn.
 
 ## Checked on a real show

@@ -15,13 +15,18 @@
 
 import {
   archesShape,
+  channelBlockShape,
+  circleShape,
   customShape,
+  iciclesShape,
   matrixShape,
   polyLineShape,
   singleLineShape,
+  sphereShape,
   starPath,
   treeShape,
   windowFrameShape,
+  wreathShape,
 } from '../src/core/show-writer.ts';
 import type { Shape } from '../src/core/show-writer.ts';
 
@@ -32,12 +37,21 @@ export interface GalleryEntry {
 
 export const GALLERY: readonly GalleryEntry[] = [
   { type: 'Arches', shape: () => archesShape(3, 25, [-300, 0, 0], [300, 0, 0], 2) },
+  {
+    type: 'Channel Block',
+    shape: () =>
+      channelBlockShape(['#ff0000', '#ff8000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff', '#ffffff'], [-300, 200, 0], [300, 200, 0]),
+  },
+  { type: 'Circle', shape: () => circleShape([8, 16, 24], 30, [0, 200, 0], 380) },
   { type: 'Custom', shape: () => customShape(24, starPath(5), 60, [0, 200, 0], 420) },
+  { type: 'Icicles', shape: () => iciclesShape(64, '3,4,5,4', [-300, 380, 0], [300, 380, 0], -2) },
   { type: 'Matrix', shape: () => matrixShape(24, 16, true, 24, [0, 200, 0]) },
   { type: 'Poly Line', shape: () => polyLineShape(50, [[-300, 0, 0], [-150, 400, 0], [0, 100, 0], [150, 400, 0], [300, 0, 0]]) },
   { type: 'Single Line', shape: () => singleLineShape(40, [-300, 40, 0], [300, 360, 0]) },
+  { type: 'Sphere', shape: () => sphereShape(24, 20, [0, 200, 0], 380) },
   { type: 'Tree', shape: () => treeShape(16, 25, 420, [0, 0, 0]) },
   { type: 'Window Frame', shape: () => windowFrameShape(20, 14, [0, 200, 0], 560, 380) },
+  { type: 'Wreath', shape: () => wreathShape(40, [0, 200, 0], 380) },
 ];
 
 // The saved camera every gallery show opens on: straight at the frame's

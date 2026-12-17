@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Icicles: a ThreePoint location with shear. "Icicles Base" has no Height
+     attribute (IciclesModel's constructor sets -0.5, the ThreePoint reader
+     sets its own default). Drop patterns: the default 3,4,5,4, a 0 drop (a
+     gap), unparsable and negative pieces, one icicle (width 0); strings,
+     Dir, AlternateNodes, shear, a reversed line, dumb strings, the parm
+     fallback. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Icicles Base" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" NumStrings="1" NodesPerString="24" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Icicles Height" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" NumStrings="1" NodesPerString="24" Height="-1.2" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Icicles Strings" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="201" NumStrings="3" NodesPerString="10" DropPattern="2,3" Height="-0.6" WorldPosX="-20" WorldPosY="30" WorldPosZ="5" X2="120" Y2="0" Z2="0"/>
+    <model name="Icicles Right" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" Dir="R" NumStrings="2" NodesPerString="12" DropPattern="3,5" Height="-0.5" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Icicles Alternate" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="401" NumStrings="1" NodesPerString="30" DropPattern="4,6,5" AlternateNodes="true" Height="-0.5" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Icicles Zero Drop" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="501" NumStrings="1" NodesPerString="20" DropPattern="3,0,4" Height="-0.5" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Icicles Odd Pattern" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" NumStrings="1" NodesPerString="15" DropPattern="-2,x,3, 4" Height="-0.5" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Icicles Single" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="701" NumStrings="1" NodesPerString="4" DropPattern="6" Height="-0.5" WorldPosX="10" WorldPosY="0" WorldPosZ="0" X2="40" Y2="0" Z2="0"/>
+    <model name="Icicles Shear" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="801" NumStrings="1" NodesPerString="20" Shear="0.3" Height="-0.8" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Icicles Reversed" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="901" NumStrings="1" NodesPerString="18" RotateX="30" Height="-0.7" WorldPosX="100" WorldPosY="10" WorldPosZ="0" X2="-100" Y2="10" Z2="5"/>
+    <model name="Icicles Tilted" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1001" NumStrings="1" NodesPerString="16" Angle="30" RotateX="40" Height="-0.5" WorldPosX="25" WorldPosY="-10" WorldPosZ="15" X2="60" Y2="35" Z2="-20"/>
+    <model name="Icicles Dumb" DisplayAs="Icicles" LayoutGroup="Default" StringType="Single Color White" StartChannel="1101" NumStrings="2" NodesPerString="9" Height="-0.5" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Icicles Parm" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" parm1="2" parm2="8" DropPattern="4" Height="-0.5" WorldPosX="0" WorldPosY="-20" WorldPosZ="0" X2="80" Y2="0" Z2="0"/>
+  </models>
+</xrgb>

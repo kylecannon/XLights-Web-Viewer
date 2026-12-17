@@ -128,9 +128,13 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const slowStart: number[] = [];
   let maxSpan = 1;
 
+  // One colour pipeline per run of nodes that decode alike: a model is one
+  // run, and a model with its own colour per node (Channel Block) is one run
+  // per change of colour. runNodeStart[r] is run r's first node, and the
+  // last entry is the node count.
   const pipelines: NodeColourPipeline[] = [];
   const spans: number[] = [];
-  const modelNodeStart = new Uint32Array(drawn.length + 1);
+  const runNodeStart: number[] = [];
   const models: ShowModel[] = [];
   const warnings: string[] = [];
 
@@ -153,39 +157,61 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     const curveWarnings: string[] = [];
     const curve = buildReverseCurve(m.dimmingCurve, m.modelBrightness, undefined, curveWarnings);
     for (const w of curveWarnings) warnings.push(`${m.name}: ${w}`);
-    const spec = {
-      stringType: m.stringType,
-      rgbwHandling: m.rgbwHandling,
-      customColor: m.customColor,
-      superStringColours: m.superStringColours,
-    };
-    const decoder = makeNodeDecoder(spec);
-    const span = decoder.readSpan;
-    const bulb = decoder.bulbColour;
-    if (span > maxSpan) maxSpan = span;
-    pipelines.push(makeNodeColourPipeline(spec, curve, m.transparency, m.blackTransparency));
-    spans.push(span);
-    modelNodeStart[mi] = node;
     modelStart[mi] = light;
-
     const o = m.output;
     const curveKey = curve === null ? '' : `${curve.forward.r.join(',')}|${curve.forward.g.join(',')}|${curve.forward.b.join(',')}`;
-    const bulbKey = bulb === null ? '' : bulb.join(',');
-    const key = `${o.brightness}|${o.gamma}|${bulbKey}|${curveKey}`;
-    let row = rowKeys.get(key);
-    if (row === undefined) {
-      row = rowFill.length;
-      rowKeys.set(key, row);
-      const r = row;
-      rowFill.push((out) => outputTableRow(out, r, o, curve, bulb));
+
+    // The pipeline, read span and output row for nodes of one custom colour.
+    interface NodeKind {
+      pipeline: NodeColourPipeline;
+      span: number;
+      row: number;
     }
+    const kinds = new Map<string, NodeKind>();
+    const kindFor = (customColor: string): NodeKind => {
+      const known = kinds.get(customColor);
+      if (known !== undefined) return known;
+      const spec = {
+        stringType: m.stringType,
+        rgbwHandling: m.rgbwHandling,
+        customColor,
+        superStringColours: m.superStringColours,
+      };
+      const decoder = makeNodeDecoder(spec);
+      const span = decoder.readSpan;
+      const bulb = decoder.bulbColour;
+      if (span > maxSpan) maxSpan = span;
+      const bulbKey = bulb === null ? '' : bulb.join(',');
+      const key = `${o.brightness}|${o.gamma}|${bulbKey}|${curveKey}`;
+      let row = rowKeys.get(key);
+      if (row === undefined) {
+        row = rowFill.length;
+        rowKeys.set(key, row);
+        const r = row;
+        rowFill.push((out) => outputTableRow(out, r, o, curve, bulb));
+      }
+      const kind = { pipeline: makeNodeColourPipeline(spec, curve, m.transparency, m.blackTransparency), span, row };
+      kinds.set(customColor, kind);
+      return kind;
+    };
 
     const covered = new Set<number>();
     const firstNode = node;
     const firstLight = light;
     const ps = m.pixelSize;
     const st = clampStyle(m.pixelStyle);
-    for (const n of m.built.nodes) {
+    let runKind: NodeKind | undefined;
+    for (let ni = 0; ni < m.built.nodes.length; ni++) {
+      const n = m.built.nodes[ni];
+      const kind = kindFor(m.nodeColours?.[ni] ?? m.customColor);
+      if (kind !== runKind) {
+        runKind = kind;
+        pipelines.push(kind.pipeline);
+        spans.push(kind.span);
+        runNodeStart.push(node);
+      }
+      const span = kind.span;
+      const row = kind.row;
       const abs = m.startChannel + n.offset;
       for (let k = 0; k < m.channelsPerNode; k++) covered.add(abs + k);
 
@@ -230,7 +256,8 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
       output: o,
     });
   }
-  modelNodeStart[drawn.length] = node;
+  runNodeStart.push(node);
+  const runStart = Uint32Array.from(runNodeStart);
   const outputTable = new Float32Array(Math.max(1, rowFill.length) * 256 * 4);
   for (const fill of rowFill) fill(outputTable);
 
@@ -239,11 +266,11 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const scratch = new Uint8Array(maxSpan);
 
   function fillColours(frame: Uint8Array, frameIndex: number, out: Uint8Array): void {
-    for (let mi = 0; mi < pipelines.length; mi++) {
-      const p = pipelines[mi];
-      const span = spans[mi];
-      const end = modelNodeStart[mi + 1];
-      for (let n = modelNodeStart[mi]; n < end; n++) {
+    for (let r = 0; r < pipelines.length; r++) {
+      const p = pipelines[r];
+      const span = spans[r];
+      const end = runStart[r + 1];
+      for (let n = runStart[r]; n < end; n++) {
         const lit = p.strobe ? strobeLitStandIn(frameIndex, n) : true;
         const src = srcOffset[n];
         if (src >= 0) {

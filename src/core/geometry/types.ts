@@ -18,6 +18,10 @@ export interface BuiltModel {
   nodes: BuiltNode[];
   channelCount: number;
   warnings: string[];
+  // Set by a model whose InitModel replaces the StringType the file gives
+  // (Channel Block): the string type its nodes have, and the custom colour
+  // of each node in node order, in a form src/core/color.ts parseXlColor reads.
+  forcedString?: { stringType: string; nodeColours: string[] };
 }
 
 export interface BuildContext {

@@ -241,6 +241,108 @@ export function windowFrameShape(top: number, side: number, centre: number[], w:
   };
 }
 
+// A Wreath of nodes lights, diameter units across.
+export function wreathShape(nodes: number, centre: number[], diameter: number): Shape {
+  // WreathModel::InitWreath: the lights sit on a circle nodes units across.
+  const s = diameter / nodes;
+  return {
+    displayAs: 'Wreath',
+    stringType: 'RGB Nodes',
+    attrs: [['NumStrings', '1'], ['NodesPerString', String(nodes)], ...boxedAttrs(centre, [s, s, 1])],
+    nodes,
+    channels: nodes * 3,
+  };
+}
+
+// A Circle of rings, layers listed inside to outside, diameter units across.
+export function circleShape(layers: number[], centerPercent: number, centre: number[], diameter: number): Shape {
+  // CircleModel::SetCircleCoord: the outer ring is as many units across as it has lights.
+  const nodes = layers.reduce((a, b) => a + b, 0);
+  const s = diameter / Math.max(...layers);
+  return {
+    displayAs: 'Circle',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumStrings', '1'],
+      ['NodesPerString', String(nodes)],
+      ['LayerSizes', layers.join(',')],
+      ['centerPercent', String(centerPercent)],
+      ['InsideOut', '0'],
+      ...boxedAttrs(centre, [s, s, 1]),
+    ],
+    nodes,
+    channels: nodes * 3,
+  };
+}
+
+// A Channel Block: one single-colour channel per colour, in a row from from to to.
+export function channelBlockShape(colours: string[], from: number[], to: number[]): Shape {
+  return {
+    displayAs: 'Channel Block',
+    stringType: 'Single Color Custom',
+    attrs: [
+      ['NumChannels', String(colours.length)],
+      ...colours.map((c, i) => [`ChannelProperties.ChannelColor${i + 1}`, c] as [string, string]),
+      ['WorldPosX', num(from[0])],
+      ['WorldPosY', num(from[1])],
+      ['WorldPosZ', num(from[2])],
+      ['X2', num(to[0] - from[0])],
+      ['Y2', num(to[1] - from[1])],
+      ['Z2', num(to[2] - from[2])],
+    ],
+    nodes: colours.length,
+    channels: colours.length,
+  };
+}
+
+// A Sphere of strings pole-to-pole strands, diameter units across.
+export function sphereShape(strings: number, perString: number, centre: number[], diameter: number): Shape {
+  // SphereModel::SetSphereCoord: the sphere is max(strands, nodes per strand) / 1.8 units across.
+  const s = diameter / (Math.max(strings, perString) / 1.8);
+  return {
+    displayAs: 'Sphere',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['versionNumber', '8'],
+      ['NumStrings', String(strings)],
+      ['NodesPerString', String(perString)],
+      ['StrandsPerString', '1'],
+      ['StartLatitude', '-86'],
+      ['EndLatitude', '86'],
+      ['Degrees', '360'],
+      ...boxedAttrs(centre, [s, s, s]),
+    ],
+    nodes: strings * perString,
+    channels: strings * perString * 3,
+  };
+}
+
+// Icicles hanging from the line from from to to; height is the drop length
+// as a ratio of the spacing between drops, negative to hang down.
+export function iciclesShape(nodes: number, dropPattern: string, from: number[], to: number[], height: number): Shape {
+  return {
+    displayAs: 'Icicles',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumStrings', '1'],
+      ['NodesPerString', String(nodes)],
+      ['DropPattern', dropPattern],
+      ['AlternateNodes', 'false'],
+      ['WorldPosX', num(from[0])],
+      ['WorldPosY', num(from[1])],
+      ['WorldPosZ', num(from[2])],
+      ['X2', num(to[0] - from[0])],
+      ['Y2', num(to[1] - from[1])],
+      ['Z2', num(to[2] - from[2])],
+      ['Height', num(height)],
+      ['Angle', '0'],
+      ['Shear', '0'],
+    ],
+    nodes,
+    channels: nodes * 3,
+  };
+}
+
 // A Custom model from a path in a unit square: the path is sampled into at
 // most `nodes` grid cells numbered in order, so a chase runs along the shape.
 // The shape's nodes is how many cells it took.

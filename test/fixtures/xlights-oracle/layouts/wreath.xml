@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Wreath: strings and nodes per string (NodesPerString defaults to 50), the
+     four StartSide and Dir combinations that pick the first light and the
+     direction round, dumb strings, the parm fallback, and a boxed location
+     with scale and rotation. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Wreath Base" DisplayAs="Wreath" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" NumStrings="1" NodesPerString="20" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Wreath Default Nodes" DisplayAs="Wreath" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="201" NumStrings="1" WorldPosX="10" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Wreath Strings" DisplayAs="Wreath" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="401" NumStrings="3" NodesPerString="7" WorldPosX="40" WorldPosY="10" WorldPosZ="-5" ScaleX="2" ScaleY="2.5" ScaleZ="1" RotateY="30" RotateZ="15"/>
+    <model name="Wreath Top" DisplayAs="Wreath" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" StartSide="T" NumStrings="1" NodesPerString="12" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Wreath Right" DisplayAs="Wreath" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="801" Dir="R" NumStrings="1" NodesPerString="12" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Wreath Top Right" DisplayAs="Wreath" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1001" StartSide="T" Dir="R" NumStrings="1" NodesPerString="12" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Wreath Bottom Left" DisplayAs="Wreath" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" StartSide="B" Dir="L" NumStrings="1" NodesPerString="9" WorldPosX="-30" WorldPosY="20" WorldPosZ="0" ScaleX="4" ScaleY="2" ScaleZ="1"/>
+    <model name="Wreath Dumb" DisplayAs="Wreath" LayoutGroup="Default" StringType="Single Color Red" StartChannel="1401" NumStrings="2" NodesPerString="6" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Wreath Parm" DisplayAs="Wreath" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1601" parm1="2" parm2="5" WorldPosX="0" WorldPosY="-20" WorldPosZ="10" ScaleX="2" ScaleY="2" ScaleZ="2" RotateX="40"/>
+  </models>
+</xrgb>

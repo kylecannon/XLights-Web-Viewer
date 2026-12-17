@@ -89,15 +89,24 @@ export interface BoxedLocation {
 // are no longer read by xLights, so a model with only those sits at the origin
 // there too.
 export function readBoxedLocation(el: XmlElement): BoxedLocation {
-  let wx = pugiFloat(el, 'WorldPosX', 0);
-  let wy = pugiFloat(el, 'WorldPosY', 0);
-  let wz = pugiFloat(el, 'WorldPosZ', 0);
-  let sx = pugiFloat(el, 'ScaleX', 1);
-  let sy = pugiFloat(el, 'ScaleY', 1);
-  let sz = pugiFloat(el, 'ScaleZ', 1);
-  let rx = pugiFloat(el, 'RotateX', 0);
-  let ry = pugiFloat(el, 'RotateY', 0);
-  let rz = pugiFloat(el, 'RotateZ', 0);
+  return initBoxedLocation(readBoxedLocationAttrs(el));
+}
+
+// The location as the deserializer stores it, before Init; a model's
+// deserializer may change it in between (Sphere rescales it).
+export function readBoxedLocationAttrs(el: XmlElement): BoxedLocation {
+  return {
+    worldPos: [pugiFloat(el, 'WorldPosX', 0), pugiFloat(el, 'WorldPosY', 0), pugiFloat(el, 'WorldPosZ', 0)],
+    scale: [pugiFloat(el, 'ScaleX', 1), pugiFloat(el, 'ScaleY', 1), pugiFloat(el, 'ScaleZ', 1)],
+    rotate: [pugiFloat(el, 'RotateX', 0), pugiFloat(el, 'RotateY', 0), pugiFloat(el, 'RotateZ', 0)],
+  };
+}
+
+// port of src-core/models/BoxedScreenLocation.cpp:61 BoxedScreenLocation::Init
+export function initBoxedLocation(raw: BoxedLocation): BoxedLocation {
+  let [wx, wy, wz] = raw.worldPos;
+  let [sx, sy, sz] = raw.scale;
+  let [rx, ry, rz] = raw.rotate;
 
   if (!Number.isFinite(wx)) wx = 0;
   if (!Number.isFinite(wy)) wy = 0;
@@ -259,7 +268,18 @@ export function finishBoxedModel(
   perspective: number,
   warnings: string[],
 ): BuiltModel {
-  const m = boxedWorldMatrix(el, ctx.is3d, perspective);
+  return finishBoxedModelAt(readBoxedLocation(el), ctx, nodes, perspective, warnings);
+}
+
+// finishBoxedModel with the location given rather than read from the element.
+export function finishBoxedModelAt(
+  loc: BoxedLocation,
+  ctx: BuildContext,
+  nodes: LocalNode[],
+  perspective: number,
+  warnings: string[],
+): BuiltModel {
+  const m = boxedMatrix(loc, ctx.is3d, perspective);
   const built: BuiltNode[] = [];
   let channelCount = 0;
   for (const n of nodes) {

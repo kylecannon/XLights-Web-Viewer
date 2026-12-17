@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Channel Block: NumChannels nodes in a row on a TwoPoint location, one
+     channel each whatever StringType says (ChannelBlockModel::InitModel
+     forces Single Color Custom). "Block After" chains on "Block RGB Type", so
+     its start channel checks that model's span. Channel colours move no
+     light. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Block Base" DisplayAs="Channel Block" LayoutGroup="Default" StringType="Single Color White" StartChannel="1" NumChannels="8" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Block RGB Type" DisplayAs="Channel Block" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" NumChannels="5" WorldPosX="0" WorldPosY="20" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Block After" DisplayAs="Channel Block" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Block RGB Type:1" NumChannels="3" WorldPosX="0" WorldPosY="40" WorldPosZ="0" X2="60" Y2="0" Z2="0"/>
+    <model name="Block Colours" DisplayAs="Channel Block" LayoutGroup="Default" StringType="Single Color Custom" StartChannel="201" NumChannels="4" ChannelProperties.ChannelColor1="#ff0000" ChannelProperties.ChannelColor2="#00ff00" ChannelProperties.ChannelColor3="#0000ff" WorldPosX="-20" WorldPosY="35" WorldPosZ="10" X2="60" Y2="80" Z2="-45"/>
+    <model name="Block Backwards" DisplayAs="Channel Block" LayoutGroup="Default" StringType="Single Color White" StartChannel="301" NumChannels="6" WorldPosX="100" WorldPosY="10" WorldPosZ="0" X2="-100" Y2="-10" Z2="0"/>
+    <model name="Block One" DisplayAs="Channel Block" LayoutGroup="Default" StringType="Single Color White" StartChannel="401" NumChannels="1" WorldPosX="10" WorldPosY="60" WorldPosZ="0" X2="20" Y2="0" Z2="0"/>
+    <model name="Block Parm" DisplayAs="Channel Block" LayoutGroup="Default" StringType="Single Color White" StartChannel="501" parm1="6" WorldPosX="0" WorldPosY="-30" WorldPosZ="5" X2="0" Y2="90" Z2="0"/>
+  </models>
+</xrgb>
