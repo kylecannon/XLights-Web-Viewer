@@ -187,7 +187,8 @@ int main(int argc, char** argv) {
         };
 
         // One draw into the recording context; an inactive model is drawn
-        // as the house preview draws it (IsNoCurrentModel), which is not at all.
+        // as the house preview draws it (IsNoCurrentModel): none of its
+        // lights, but a Custom model's background image.
         fakegfx::FakePreview fp(1000, 1000, is3d);
         fp.noCurrentModel = true;
         BkgContext ctx;
