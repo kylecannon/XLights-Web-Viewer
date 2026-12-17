@@ -11,8 +11,8 @@ about 60,000 lights round it, to Kevin MacLeod's "Jingle Bells". Web workers
 build its sequence, a zlib-compressed `.fseq` of about 33 MB in 25 ms frames,
 while the page fetches the song (a 2 MB MP3 the site serves, asked for only
 on that click) and the open screen counts the percent; from the click to the
-first frame took 3.9 s in Chromium on an M1 Max. The same button stops the
-build. The lights follow a timing map measured from the song
+first frame took 4.5 to 5.0 s in Chromium on an M1 Max that was busy with
+other work. The same button stops the build. The lights follow a timing map measured from the song
 (`src/web/demo/song.ts`): 120 bpm with its first beat at 10 ms, and its
 sections (Intro, Verse, Chorus, Verse 2, Chorus 2, Verse 3, Final chorus,
 Ending), which the timeline shows. Its camera fits the whole yard to the
