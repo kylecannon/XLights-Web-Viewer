@@ -372,7 +372,7 @@ test('a servo whose pictures are not loaded draws the red cross in their place',
   assert.ok(kinds.length > 0 && kinds.every((k) => k === DMX_LINES), `drawn: ${kinds}`);
 });
 
-test('a legacy DMX model becomes the type its DmxStyle names; DmxMovingHead3D and the DMX types not drawn yet are skipped', () => {
+test('a legacy DMX model becomes the type its DmxStyle names, a DmxMovingHead3D a Moving Head Adv; the DMX types not drawn yet are skipped', () => {
   const model = (name: string, displayAs: string, start: number, extra = ''): string =>
     `    <model name="${name}" DisplayAs="${displayAs}"${extra} StringType="Single Color White" StartChannel="${start}" DmxChannelCount="4" LayoutGroup="Default"/>`;
   const xml = rgbeffectsXml({
@@ -391,8 +391,7 @@ test('a legacy DMX model becomes the type its DmxStyle names; DmxMovingHead3D an
   });
   const layout = loadShowLayout(xml, undefined);
   const reasons = Object.fromEntries(layout.skipped.map((s) => [s.name, `${s.displayAs}: ${s.reason}`]));
-  assert.match(reasons['Old Head 3D'], /legacy DisplayAs "DmxMovingHead3D"/);
-  for (const name of ['Head Adv', 'Servo 3D', 'Skull']) assert.match(reasons[name], /no builder/, name);
+  for (const name of ['Servo 3D', 'Skull']) assert.match(reasons[name], /no builder/, name);
   // XmlDeserializingModelFactory MigrateLegacyDmx: the skull is a DmxSkull, not drawn yet.
   assert.match(reasons['Old Skull'], /^DmxSkull: no builder/);
   assert.deepEqual(
@@ -400,8 +399,10 @@ test('a legacy DMX model becomes the type its DmxStyle names; DmxMovingHead3D an
     [
       ['Flood', 'DmxFloodlight'],
       ['Head', 'DmxMovingHead'],
+      ['Head Adv', 'DmxMovingHeadAdv'],
       ['Old Flood', 'DmxFloodlight'],
       ['Old Head', 'DmxMovingHead'],
+      ['Old Head 3D', 'DmxMovingHeadAdv'],
       ['Old Side', 'DmxMovingHead'],
     ],
   );

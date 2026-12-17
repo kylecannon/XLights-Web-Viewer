@@ -66,6 +66,8 @@ export interface DmxColorAbility {
   readonly typeName: string;
   // IsValidModelSettings: every channel it names is on the model.
   isValid(nodeCount: number): boolean;
+  // GetNumChannels: how many of its channels are set (not 0).
+  numChannels(): number;
   // GetColor with no override colour and allowSelected false (the house
   // preview's call): the beam colour with the model's transparency applied.
   getColor(nodes: Uint8Array, rgb: Uint8Array, transparency: number, blackTransparency: number): Rgba;
@@ -132,6 +134,11 @@ export class DmxColorAbilityRGB implements DmxColorAbility {
   // port of src-core/models/DMX/DmxColorAbilityRGB.cpp:95 DmxColorAbilityRGB::IsValidModelSettings
   isValid(nodeCount: number): boolean {
     return this.red < nodeCount + 1 && this.green < nodeCount + 1 && this.blue < nodeCount + 1 && this.white < nodeCount + 1;
+  }
+
+  // port of src-core/models/DMX/DmxColorAbilityRGB.cpp:34 GetNumChannels
+  numChannels(): number {
+    return [this.red, this.green, this.blue, this.white].filter((c) => c > 0).length;
   }
 
   // port of src-core/models/DMX/DmxColorAbilityRGB.cpp:162 DmxColorAbilityRGB::GetColor
@@ -227,6 +234,11 @@ export class DmxColorAbilityCMY implements DmxColorAbility {
   // port of src-core/models/DMX/DmxColorAbilityCMY.cpp:131 IsValidModelSettings
   isValid(nodeCount: number): boolean {
     return this.cyan < nodeCount + 1 && this.magenta < nodeCount + 1 && this.yellow < nodeCount + 1 && this.white < nodeCount + 1;
+  }
+
+  // port of src-core/models/DMX/DmxColorAbilityCMY.cpp:35 GetNumChannels
+  numChannels(): number {
+    return [this.cyan, this.magenta, this.yellow, this.white].filter((c) => c > 0).length;
   }
 
   // port of src-core/models/DMX/DmxColorAbilityCMY.cpp:141 GetRGB
@@ -330,6 +342,11 @@ export class DmxColorAbilityWheel implements DmxColorAbility {
   // port of src-core/models/DMX/DmxColorAbilityWheel.cpp:113 IsValidModelSettings
   isValid(nodeCount: number): boolean {
     return this.wheel < nodeCount + 1 && this.dimmer < nodeCount + 1;
+  }
+
+  // port of src-core/models/DMX/DmxColorAbilityWheel.cpp:66 GetNumChannels
+  numChannels(): number {
+    return [this.wheel, this.dimmer].filter((c) => c > 0).length;
   }
 
   // port of src-core/models/DMX/DmxColorAbilityWheel.cpp:233 GetWheelColorFromDMXValue

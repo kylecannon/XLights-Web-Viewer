@@ -5,6 +5,7 @@
 //
 // Browser-safe: no node: imports.
 
+import type { Vec3 } from '../math.ts';
 import type { BoxedLocation } from '../geometry/boxed.ts';
 import type { DmxColorAbility, DmxShutter } from './abilities.ts';
 import type { DmxImage, Servo } from './servo.ts';
@@ -71,12 +72,57 @@ export interface DmxMovingHeadSpec extends DmxCommon, MovingHeadAbilities {
   hideBody: boolean;
 }
 
-export type DmxSpec = DmxFloodSpec | DmxGeneralSpec | DmxServoSpec | DmxMovingHeadSpec;
+// port of src-core/models/DMX/Mesh.h: one of a Moving Head Adv's meshes, as
+// Mesh::Init leaves it (src/core/geometry/dmx.ts readDmxMesh).
+export interface DmxMesh {
+  file: string; // ObjFile as written, '' for none (HasObjFile false: never loaded)
+  brightness: number; // percent, 0..100
+  meshOnly: boolean; // drawn as a wireframe in the solid program, nothing in the transparent one
+  scale: Vec3;
+  rotate: Vec3; // degrees
+  offset: Vec3;
+  // controls_size (DmxMovingHeadAdv.cpp:173-175): once loaded, the mesh's
+  // size times its scale becomes the model's render size, which the beam's
+  // length is a multiple of.
+  controlsSize: boolean;
+}
+
+// port of src-core/models/DMX/DmxMovingHeadComm.h PositionZone: while the pan
+// and tilt channels are both in range, channel is drawn at value.
+export interface PositionZone {
+  panMin: number;
+  panMax: number;
+  tiltMin: number;
+  tiltMax: number;
+  channel: number; // 1-based
+  value: number; // 0..255
+}
+
+// DmxMovingHeadAdv (and a legacy DmxMovingHead3D migrated to one): a base, a
+// yoke the pan turns and a head the pan and tilt turn, each a mesh, with a
+// four-sided beam.
+export interface DmxMovingHeadAdvSpec extends DmxCommon, MovingHeadAbilities {
+  kind: 'movingHeadAdv';
+  base: DmxMesh;
+  yoke: DmxMesh;
+  head: DmxMesh;
+  zones: PositionZone[];
+}
+
+export type DmxSpec = DmxFloodSpec | DmxGeneralSpec | DmxServoSpec | DmxMovingHeadSpec | DmxMovingHeadAdvSpec;
 
 // The image files a spec draws, as written in the layout, without repeats.
 export function dmxImageFiles(spec: DmxSpec): string[] {
   if (spec.kind !== 'servo') return [];
   const out = new Set<string>();
   for (const img of [...spec.statics, ...spec.motions]) if (img.file !== '') out.add(img.file);
+  return [...out];
+}
+
+// The mesh files a spec draws, as written in the layout, without repeats.
+export function dmxMeshFiles(spec: DmxSpec): string[] {
+  if (spec.kind !== 'movingHeadAdv') return [];
+  const out = new Set<string>();
+  for (const m of [spec.base, spec.yoke, spec.head]) if (m.file !== '') out.add(m.file);
   return [...out];
 }

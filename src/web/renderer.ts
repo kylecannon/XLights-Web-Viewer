@@ -54,6 +54,7 @@ import type { SurfaceItem } from './render/surfaces.ts';
 import { ViewObjectsGpu } from './render/viewobjects.ts';
 import type { SceneSteps, SceneTextureStep } from './render/viewobjects.ts';
 import { DmxGpu } from './render/dmxgpu.ts';
+import type { DmxMeshDraw } from './render/dmxgpu.ts';
 import type { DmxGeometry } from '../core/dmx/draw.ts';
 import { LIGHT_SHAPE } from '../core/show.ts';
 
@@ -380,6 +381,8 @@ export class Renderer implements LookRenderer {
   // The DMX models' shapes for the frame shown and their pictures (setDmx).
   private dmxGeometry: DmxGeometry | null = null;
   private dmxImages: ReadonlyMap<string, MeshTexture> = new Map();
+  // Their meshes, by file as the layout names it (setDmxMeshes).
+  private dmxMeshes: ReadonlyMap<string, MeshBatch> = new Map();
   private maxTextureSize = 0; // MAX_TEXTURE_SIZE, read in initGl
   // The batch models the geometry draws for, in its order: each gets a
   // PART_SHAPES in both programs (rebuildParts).
@@ -552,6 +555,7 @@ export class Renderer implements LookRenderer {
     this.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
     this.dmxGpu = new DmxGpu(gl);
     this.dmxGpu.setImages(gl, this.dmxImages);
+    this.dmxGpu.setMeshes(gl, this.dmxMeshes);
     if (this.dmxGeometry) this.dmxGpu.upload(gl, this.dmxGeometry);
     if (this.pixels) this.uploadPixels();
     this.uploadMeshes();
@@ -1054,6 +1058,19 @@ export class Renderer implements LookRenderer {
     if (!this.lost && !this.gl.isContextLost() && this.dmxGpu) this.dmxGpu.setImages(this.gl, images);
   }
 
+  // The DMX models' meshes, by file as the layout names it: each file's
+  // triangles and materials, drawn at the matrix and brightness each frame's
+  // calls give (render/dmxgpu.ts). A new show's replace the last show's.
+  setDmxMeshes(meshes: ReadonlyMap<string, MeshBatch>): void {
+    this.dmxMeshes = meshes;
+    if (!this.lost && !this.gl.isContextLost() && this.dmxGpu) this.dmxGpu.setMeshes(this.gl, meshes);
+  }
+
+  // Warnings from the DMX meshes' uploads: a material texture too large for the GPU.
+  get dmxMeshWarnings(): readonly string[] {
+    return this.dmxGpu ? this.dmxGpu.meshWarnings : [];
+  }
+
   // Whether a DMX picture of setDmxImages is on the GPU: false for one too
   // large for it, which the model then draws as xLights draws a servo
   // without that picture.
@@ -1290,19 +1307,28 @@ export class Renderer implements LookRenderer {
   // The cinematic look's DMX shapes of one program, into its linear HDR
   // target, in the preview's model order as the xLights look draws them;
   // depth LESS_EQUAL with writes and the frame's blending, as the lights.
-  private drawDmxCinematic(view: Float64Array, proj: Float64Array, transparent: boolean): void {
+  // A mesh goes through the night look's lit mesh program, which sets its
+  // own blending and depth state; the shapes' state is set again after it.
+  private drawDmxCinematic(view: Float64Array, proj: Float64Array, transparent: boolean, drawMesh: DmxMeshDraw): void {
     const gl = this.gl;
     const dmx = this.dmxGpu;
     if (!dmx || dmx.empty) return;
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
-    gl.depthMask(true);
-    gl.enable(gl.BLEND);
-    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    const state = (): void => {
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    };
+    const mesh: DmxMeshDraw = (m, pass) => {
+      drawMesh(m, pass);
+      state();
+    };
+    state();
     dmx.begin(view, proj, true);
     for (const slot of this.modelOrder) {
       for (const part of this.slotParts[transparent ? 1 : 0][slot] ?? []) {
-        if (part.kind === PART_SHAPES) dmx.drawModel(gl, part.index, transparent);
+        if (part.kind === PART_SHAPES) dmx.drawModel(gl, part.index, transparent, mesh);
       }
     }
   }
@@ -1478,7 +1504,7 @@ export class Renderer implements LookRenderer {
         }
         gl.depthFunc(gl.LEQUAL);
         gl.depthMask(true);
-        dmx.drawModel(gl, s.index, transparent);
+        dmx.drawModel(gl, s.index, transparent, this.faithfulDmxMesh(view, proj));
         bound = null;
         continue;
       }
@@ -1652,9 +1678,21 @@ export class Renderer implements LookRenderer {
     }
   };
 
-  private readonly cinematicShapes = (transparent: boolean): void => {
+  // A DMX mesh in the xLights look: the view objects' xLights mesh program,
+  // in the model's own program, which leaves the depth test LESS_EQUAL and
+  // the frame's blending as they were.
+  private readonly dmxMeshOne: MeshGpu[] = [];
+  private faithfulDmxMesh(view: Float64Array, proj: Float64Array): DmxMeshDraw {
+    return (m, pass) => {
+      if (!this.faithfulMesh) return;
+      this.dmxMeshOne[0] = m;
+      this.faithfulMesh.draw(this.gl, this.dmxMeshOne, view, proj, pass, this.faithfulSampler);
+    };
+  }
+
+  private readonly cinematicShapes = (transparent: boolean, drawMesh: DmxMeshDraw): void => {
     const f = this.cinematicFrame;
-    this.drawDmxCinematic(f.view, f.proj, transparent);
+    this.drawDmxCinematic(f.view, f.proj, transparent, drawMesh);
   };
 
   private renderCinematic(view: Float64Array, proj: Float64Array): void {

@@ -87,6 +87,17 @@
 // draw before and holds them on a draw at the same time. These "draws" are a
 // list of frames, each {"solid": [...], "transparent": [...]}; an Image's or
 // Label's are a list of calls.
+//
+// A DMX model that draws meshes (the Moving Head Adv's Mesh::Draw) loads them
+// through the context it draws with, as xLights does (Mesh::loadObject), so
+// every context here hands out real xlMesh objects read from the file. Its
+// mesh calls ("meshSolids", "meshWireframe" in the solid program,
+// "meshTransparents" in the transparent one) have no vertices of their own:
+// each gives the file the mesh was loaded from ("image"), the brightness
+// passed ("bright"), the matrix in force as 16 floats column by column, as
+// the vertices' matrix is, z not flattened ("matrix"), the vertex count of
+// the file's triangles ("corners") and xlMesh's bounds of its v records as
+// min x, y, z then max x, y, z ("bounds").
 
 #include <array>
 #include <cstdio>
@@ -126,11 +137,28 @@ struct KeptTVA : xlVertexTextureAccumulator {
     uint32_t getCount() override { return (uint32_t)(v.size() / 5); }
 };
 
+// An xlMesh as xLights loads it, which also tells the file it was read from
+// and how many vertices its triangles have (tinyobj triangulates the faces).
+struct CountedMesh : xlMesh {
+    CountedMesh(xlGraphicsContext* ctx, const std::string& file) : xlMesh(ctx, file) {}
+    const std::string& File() const { return filename; }
+    size_t Corners() const {
+        size_t n = 0;
+        if (objectsLoaded) {
+            for (const auto& s : objects.GetShapes()) n += s.mesh.indices.size();
+        }
+        return n;
+    }
+};
+
 // The recording context, also keeping the last textured quad drawn, with its
 // brightness and alpha and how many light draws came before it.
 struct BkgContext : fakegfx::FakeContext {
     std::vector<float> quad;
     int brightness = -1, alpha = -1, drawsBefore = -1;
+    // A model's meshes load on its first draw, which is this context's: the
+    // Mesh keeps the xlMesh for every draw after.
+    std::unique_ptr<xlMesh> loadMeshFromObjFile(const std::string& file) override { return std::make_unique<CountedMesh>(this, file); }
     xlVertexTextureAccumulator* createVertexTextureAccumulator() override { return new KeptTVA(); }
     // Named, as MatrixContext names them: DmxImage keeps the texture its
     // first draw made, keyed by preview name (the same for every
@@ -399,10 +427,14 @@ std::string DrawsJson(const std::vector<Draw>& all, const std::string& program) 
 
 // One recorded draw call of a DMX model.
 struct Call {
-    const char* kind; // "lines", "triangles" or "texture"
+    const char* kind; // "lines", "triangles", "texture", "meshSolids", "meshWireframe" or "meshTransparents"
     std::vector<std::vector<float>> v;
-    std::string image;
+    std::string image; // a texture's name; a mesh's file
     int bright = 0, alpha = 0;
+    bool mesh = false;
+    std::vector<float> matrix; // a mesh's: 16, column by column
+    size_t corners = 0;        // a mesh's
+    std::array<float, 6> bounds{}; // a mesh's: min x, y, z, max x, y, z
 };
 
 // fakegfx::FakeContext with the matrix stack kept: every matrix operation
@@ -471,6 +503,24 @@ struct MatrixContext : fakegfx::FakeContext {
         t->SetName(name);
         return t;
     }
+    std::unique_ptr<xlMesh> loadMeshFromObjFile(const std::string& file) override { return std::make_unique<CountedMesh>(this, file); }
+    void Meshed(const char* kind, xlMesh* mesh, int brightness) {
+        Call call{ kind };
+        call.mesh = true;
+        call.bright = brightness;
+        if (auto* cm = dynamic_cast<CountedMesh*>(mesh)) {
+            call.image = cm->File();
+            call.corners = cm->Corners();
+            call.bounds = { cm->GetXMin(), cm->GetYMin(), cm->GetZMin(), cm->GetXMax(), cm->GetYMax(), cm->GetZMax() };
+        }
+        for (int c = 0; c < 4; ++c) {
+            for (int r = 0; r < 4; ++r) call.matrix.push_back(m[c][r]);
+        }
+        if (out != nullptr) out->push_back(call);
+    }
+    xlGraphicsContext* drawMeshSolids(xlMesh* mesh, int brightness, bool) override { Meshed("meshSolids", mesh, brightness); return this; }
+    xlGraphicsContext* drawMeshTransparents(xlMesh* mesh, int brightness) override { Meshed("meshTransparents", mesh, brightness); return this; }
+    xlGraphicsContext* drawMeshWireframe(xlMesh* mesh, int brightness) override { Meshed("meshWireframe", mesh, brightness); return this; }
 };
 
 // fakegfx::FakePreview drawing through a MatrixContext at a frame time.
@@ -489,6 +539,13 @@ std::string CallsJson(const std::vector<Call>& calls) {
         out += std::string(i == 0 ? "" : ", ") + "{\"kind\": \"" + c.kind + "\"";
         if (std::string(c.kind) == "texture") {
             out += ", \"image\": " + Json(c.image) + ", \"bright\": " + std::to_string(c.bright) + ", \"alpha\": " + std::to_string(c.alpha);
+        }
+        if (c.mesh) {
+            out += ", \"image\": " + Json(c.image) + ", \"bright\": " + std::to_string(c.bright) + ", \"corners\": " + std::to_string(c.corners) + ", \"matrix\": [";
+            for (size_t j = 0; j < c.matrix.size(); ++j) out += (j == 0 ? "" : ", ") + Num(c.matrix[j]);
+            out += "], \"bounds\": [";
+            for (size_t j = 0; j < c.bounds.size(); ++j) out += (j == 0 ? "" : ", ") + Num(c.bounds[j]);
+            out += "]";
         }
         out += ", \"v\": [";
         for (size_t k = 0; k < c.v.size(); ++k) {

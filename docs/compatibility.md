@@ -25,7 +25,7 @@ plays.
 ## Model types
 
 Drawn: Arches, Candy Canes, Channel Block, Circle, Cube (also the cylinder
-shape), Custom, DMX Floodlight, DMX Flood Area, DMX General, DMX Moving Head, DMX Servo,
+shape), Custom, DMX Floodlight, DMX Flood Area, DMX General, DMX Moving Head, DMX Moving Head Adv, DMX Servo,
 Icicles, Image, Label, Matrix (also Horiz Matrix and Vert Matrix),
 MultiPoint, Poly Line, Single Line, Sphere, Spinner, Star, Tree (Tree, 360,
 270, 180, 90, Flat, Ribbon), Window Frame and Wreath. A Sphere with
@@ -61,21 +61,20 @@ lights:
 - In the Cinematic look both are drawn unlit: the sun and flood lamps do not
   shade them, and their bright parts bloom as the lights do.
 
-Not supported yet: the DMX Moving Head Adv, Servo 3D and Skull,
-and the legacy `DmxMovingHead3D` type, which xLights converts to a Moving
-Head Adv as it loads it. They are skipped, and the Status drawer lists each one with the
-reason. In 2D layouts the layout's own background image, which xLights' 2D
+Not supported yet: the DMX Servo 3D and Skull. They are skipped, and the
+Status drawer lists each one with the reason. In 2D layouts the layout's own background image, which xLights' 2D
 preview draws behind everything, is not drawn.
 
 ### DMX models
 
-The five DMX models draw what xLights' house preview draws from their
+The six DMX models draw what xLights' house preview draws from their
 channels, in place of lights: a Floodlight a disc (a cone in a 3D layout), a
 Flood Area a rectangle (a pyramid in 3D), a General a white frame with a bar
-per channel, a Servo its pictures, moved by each servo's channel, and a
+per channel, a Servo its pictures, moved by each servo's channel, a
 Moving Head its `DmxStyle`: a head seen from above (Top) or the side (Side)
 with a flat beam, a frame of channel bars (Bars), a head beside its bars
-(TopBars, SideBars), or a small head on a yoke with a four-sided beam (3D). A
+(TopBars, SideBars), or a small head on a yoke with a four-sided beam (3D),
+and a Moving Head Adv its base, yoke and head meshes with a four-sided beam. A
 channel setting that names a channel the model does not have draws xLights'
 red cross. A pre-2020 model saved as `DisplayAs="DMX"` is drawn as the type
 its `DmxStyle` names, as xLights converts it: `Flood Light` a Floodlight,
@@ -108,6 +107,35 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
   orientation and reversed when set. The motors' limits, home orientation and
   upside-down settings, and the beam's orientation and Y offset, are read but
   move nothing: the plain Moving Head's preview does not use them.
+- A Moving Head Adv draws the `.obj` files its base, yoke and head name,
+  found as xLights finds them: a path that holds `/meshobjects/` names one of
+  xLights' own meshes, and any other file is looked for in the show folder
+  and then among xLights' own by its name. The viewer ships the two sets of
+  moving head meshes xLights has (SimpleMovingHead and MovingHead3D) and
+  fetches them only for a show that draws them. A head with no mesh settings
+  gets the SimpleMovingHead meshes, as a new one does in xLights. A file the
+  viewer cannot find draws nothing, as in xLights, and the Status drawer
+  names it. Each mesh's scale, offsets, rotations, brightness and MeshOnly
+  (a wireframe) apply; its Width, Height and Depth do nothing, as xLights
+  overwrites them when it loads the file.
+- The Adv's beam is `DmxBeamLength` times the largest side of the mesh that
+  sets the model's size, `DmxBeamWidth` degrees wide, turned by
+  `DmxBeamOrient` and raised by `DmxBeamYOffset`. Until that mesh has
+  loaded the beam has no length, as in xLights. Its colour, dimmer, shutter
+  and motors read as a Moving Head's, and its position zones set a channel
+  to a value while the head points inside a pan and tilt range, as the house
+  preview does. The position indicator ring, which xLights draws only while
+  the model is being edited, is not drawn.
+- The edges of an Adv mesh (`l` records in the `.obj`), which xLights draws
+  as thin black lines, are not drawn: the viewer's mesh reader leaves them
+  out. SimpleMovingHead's meshes have them.
+- In the Cinematic look an Adv's meshes are lit as a house mesh is but cast
+  no shadow. In a 2D layout their Cinematic shading only approximates the
+  xLights look's, which lights them by the model's turn alone.
+- A legacy `DmxMovingHead3D` is drawn as a Moving Head Adv, as xLights
+  converts it when it loads it: its base mesh becomes the yoke, its head
+  takes xLights' MovingHead3D head mesh, and its beam is 1.275 times as long
+  and starts from the head's middle.
 - A Moving Head with `DmxColorType` 3 (no colour) in a bars style crashes
   xLights; the viewer draws its bars in the pan, tilt and white colours.
 - A DMX model whose `StringType` is a multi-channel type such as `RGB Nodes`

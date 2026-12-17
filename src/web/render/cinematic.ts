@@ -105,8 +105,10 @@ export interface CinematicScene {
   // after the house and before the bulbs (render/surfaces.ts).
   surfaces?: (gl: WebGL2RenderingContext) => void;
   // Draws the DMX models' shapes of the solid or the transparent program
-  // into the HDR target, colours linear (render/dmxgpu.ts).
-  shapes?: (transparent: boolean) => void;
+  // into the HDR target, colours linear (render/dmxgpu.ts); their meshes
+  // through drawMesh, lit as the house is (they cast no shadow of their own).
+  // drawMesh leaves the blending and depth writes as its pass wants them.
+  shapes?: (transparent: boolean, drawMesh: (mesh: MeshGpu, pass: 'solid' | 'transparent') => void) => void;
 }
 
 // The flood lamps (floods.ts). shading.floods holds the uniforms of the ones
@@ -436,10 +438,16 @@ export class Cinematic {
       this.lamps.update(gl, fl.version, fl.lamps, fl.rows, fl.headHalfWidth);
       this.lamps.draw(gl, s.colourTex, s.texWidth, s.outputTex, view, proj, eye, w, h, o, s.shading);
     }
-    // The DMX models' shapes, at their own brightness (render/dmxgpu.ts)
-    s.shapes?.(false);
+    // The DMX models' shapes, at their own brightness, and their meshes lit
+    // as the house is (render/dmxgpu.ts)
+    const one: MeshGpu[] = [];
+    const dmxMesh = (mesh: MeshGpu, pass: 'solid' | 'transparent'): void => {
+      one[0] = mesh;
+      this.mesh.draw(gl, one, view, proj, pass, this.sampler, s.shading, sun, this.floodBinding);
+    };
+    s.shapes?.(false, dmxMesh);
     if (drawn.some((m) => m.hasTransparent)) this.mesh.draw(gl, drawn, view, proj, 'transparent', this.sampler, s.shading, sun, this.floodBinding);
-    s.shapes?.(true);
+    s.shapes?.(true, dmxMesh);
     // Their beams in the haze
     if (eye) this.haze.draw(gl, fl.lamps, s.shading.floods, mulInto(this.viewProj, proj, view), eye, o.haze);
 

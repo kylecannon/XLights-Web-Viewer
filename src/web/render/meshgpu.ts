@@ -69,6 +69,10 @@ export interface MeshGpu {
   wireframe: boolean;
   lineColours?: boolean;
   model: Mat4;
+  // The faithful look's normal matrix when it is not view * model: a DMX
+  // mesh in a 2D layout, which xLights draws with useViewMatrix false
+  // (src/core/dmx/pen.ts Pen.mesh).
+  normalModel?: Mat4 | null;
   brightness: number;
   groups: MeshGroup[];
   materials: GpuMaterial[];
@@ -298,7 +302,7 @@ export class FaithfulMeshProgram {
       if (pass === 'transparent' && (m.wireframe || !m.hasTransparent)) continue;
       this.f1.set(mulInto(this.scratchM, pv, m.model));
       gl.uniformMatrix4fv(u.u_mvp, false, this.f1);
-      this.f2.set(mulInto(this.scratchM, view, m.model));
+      this.f2.set(m.normalModel ?? mulInto(this.scratchM, view, m.model));
       gl.uniformMatrix4fv(u.u_normalMatrix, false, this.f2);
       gl.uniform1f(u.u_brightness, m.brightness / 100);
       gl.bindVertexArray(m.vao);

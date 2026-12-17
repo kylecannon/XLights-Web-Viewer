@@ -140,6 +140,27 @@ test('the checks pin the Label fonts: each file of src/web/label-fonts once, byt
   assert.match(copy((dir) => fs.copyFileSync(path.join(dir, atlas), path.join(dir, 'assets/label-font-99-abcdefgh.png'))), /the Label fonts: shipped/);
 });
 
+test('the checks pin the moving head meshes: each file of src/web/meshobjects once, byte for byte, none inlined in a script', () => {
+  const src = path.join(ROOT, 'src', 'web', 'meshobjects');
+  const want = fs.readdirSync(src).flatMap((d) => fs.readdirSync(path.join(src, d))).sort();
+  const meshes = dist.files.filter((f) => /^assets\/[A-Za-z0-9_]+-[A-Za-z0-9_-]{8}\.(obj|mtl)$/.test(f));
+  assert.deepEqual(meshes.map((f) => f.replace(/^assets\/([A-Za-z0-9_]+)-[A-Za-z0-9_-]{8}(\.obj|\.mtl)$/, '$1$2')).sort(), want);
+  // Fetched, never inlined: no data: URL of theirs in the bundle (Vite gives
+  // .obj and .mtl the model/ types, or none).
+  assert.ok(!/data:(model\/|application\/octet-stream)/.test(dist.bundle()), 'a mesh file is inlined in the bundle');
+  const copy = (change: (dir: string) => void): string => {
+    const bad = fs.mkdtempSync(path.join(TMP, 'xlwv-meshes-'));
+    temps.push(bad);
+    fs.cpSync(dist.dir, bad, { recursive: true });
+    change(bad);
+    return checkDist(bad, opts).join('\n');
+  };
+  const obj = meshes.find((f) => f.endsWith('.obj')) as string;
+  assert.match(copy((dir) => fs.appendFileSync(path.join(dir, obj), 'x')), /is not src\/web\/meshobjects\/\w+\/\w+\.obj/);
+  assert.match(copy((dir) => fs.rmSync(path.join(dir, obj))), /the moving head meshes: shipped/);
+  assert.match(copy((dir) => fs.copyFileSync(path.join(dir, obj), path.join(dir, 'assets/Other-abcdefgh.obj'))), /the moving head meshes: shipped/);
+});
+
 // A copy of the good build with one change, and the source check's problems
 // for it.
 function sourceProblems(change: (dir: string) => void, o: DistOptions = opts): string[] {

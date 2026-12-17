@@ -1,0 +1,33 @@
+// xLights' own moving head meshes (src/web/meshobjects, copied byte for byte
+// from xLights' resources/meshobjects; src/core/dmx/mesh-files.ts lists
+// them): each a file of its own in the build, fetched only when a show's
+// Moving Head Adv draws it. The home page and the demo never ask for one
+// (e2e/preview.spec.ts checks).
+
+import { BUILTIN_MESH_FILES } from '../core/dmx/mesh-files.ts';
+
+// Written out one by one so the build emits each file as its own asset.
+const URLS: Readonly<Record<string, URL>> = {
+  'SimpleMovingHead/MovingHeadBase.obj': new URL('./meshobjects/SimpleMovingHead/MovingHeadBase.obj', import.meta.url),
+  'SimpleMovingHead/MovingHeadBase.mtl': new URL('./meshobjects/SimpleMovingHead/MovingHeadBase.mtl', import.meta.url),
+  'SimpleMovingHead/MovingHeadYoke.obj': new URL('./meshobjects/SimpleMovingHead/MovingHeadYoke.obj', import.meta.url),
+  'SimpleMovingHead/MovingHeadYoke.mtl': new URL('./meshobjects/SimpleMovingHead/MovingHeadYoke.mtl', import.meta.url),
+  'SimpleMovingHead/MovingHead.obj': new URL('./meshobjects/SimpleMovingHead/MovingHead.obj', import.meta.url),
+  'SimpleMovingHead/MovingHead.mtl': new URL('./meshobjects/SimpleMovingHead/MovingHead.mtl', import.meta.url),
+  'MovingHead3D/MovingHead3D_Base.obj': new URL('./meshobjects/MovingHead3D/MovingHead3D_Base.obj', import.meta.url),
+  'MovingHead3D/MovingHead3D_Base.mtl': new URL('./meshobjects/MovingHead3D/MovingHead3D_Base.mtl', import.meta.url),
+  'MovingHead3D/MovingHead3DX_Head.obj': new URL('./meshobjects/MovingHead3D/MovingHead3DX_Head.obj', import.meta.url),
+  'MovingHead3D/MovingHead3D_Head.mtl': new URL('./meshobjects/MovingHead3D/MovingHead3D_Head.mtl', import.meta.url),
+};
+
+// Every file the core lists has its URL here (test/dmx-adv.test.ts checks).
+export const BUILTIN_MESH_URL_KEYS: readonly string[] = Object.keys(URLS);
+
+// The bytes of a built-in mesh file, by its path under meshobjects/.
+export async function fetchBuiltinMesh(rel: string, fetcher: typeof fetch = fetch): Promise<Uint8Array> {
+  const url = BUILTIN_MESH_FILES.includes(rel) ? URLS[rel] : undefined;
+  if (url === undefined) throw new Error(`${rel}: not a mesh the viewer ships`);
+  const r = await fetcher(url);
+  if (!r.ok) throw new Error(`${rel}: HTTP ${r.status}`);
+  return new Uint8Array(await r.arrayBuffer());
+}

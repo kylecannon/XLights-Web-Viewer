@@ -46,7 +46,11 @@ import { surfaceItems } from './image-label.ts';
 import { loadLabelFonts } from './label-fonts.ts';
 import type { SurfaceItem } from './render/surfaces.ts';
 import { DmxGeometry } from '../core/dmx/draw.ts';
-import { dmxImageFiles } from '../core/dmx/model.ts';
+import type { DmxMeshBounds, DmxMeshLookup } from '../core/dmx/draw.ts';
+import { dmxImageFiles, dmxMeshFiles } from '../core/dmx/model.ts';
+import { BUILTIN_MESH_FILES, builtinMeshByName, builtinMeshByPath } from '../core/dmx/mesh-files.ts';
+import { fetchBuiltinMesh } from './builtin-meshes.ts';
+import { mat4Identity } from '../core/math.ts';
 import type { ObjMaterials } from './mesh.ts';
 import { Picker } from './pick.ts';
 import type { PickViewport } from './pick.ts';
@@ -205,6 +209,13 @@ async function resolveFirst(resolve: FileResolver | undefined, p: string): Promi
   return undefined;
 }
 
+// The DMX models' meshes that loaded, by file as the layout names it: what
+// the renderer draws, and each file's size (src/core/dmx/draw.ts DmxMeshLookup).
+interface DmxMeshFiles {
+  batches: Map<string, MeshBatch>;
+  bounds: Map<string, DmxMeshBounds>;
+}
+
 interface NamedMesh {
   name: string; // the Mesh view object's
   batch: MeshBatch;
@@ -359,6 +370,9 @@ export class Player {
   // and is on the GPU (one too large for it is not).
   private readonly dmxGeometry = new DmxGeometry();
   private readonly dmxReady = (file: string): boolean => this.rendererImpl.dmxImageReady(file);
+  // The size of each DMX mesh file that loaded, by file as the layout names it.
+  private dmxMeshBounds: ReadonlyMap<string, DmxMeshBounds> = new Map();
+  private readonly dmxMeshLookup: DmxMeshLookup = (file) => this.dmxMeshBounds.get(file) ?? null;
   private liveWant = 0;
   private seekedAt = -Infinity; // performance.now() of the last seek
   private renders = 0;
@@ -591,6 +605,8 @@ export class Player {
       if (stale()) return false;
       const dmxImages = await this.dmxImages(s, inputs.resolve, notes);
       if (stale()) return false;
+      const dmxMeshes = await this.dmxMeshFiles(s, inputs.resolve, notes);
+      if (stale()) return false;
       const tracks = await this.timingTracks(f, inputs.xsq, notes);
       if (stale()) return false;
 
@@ -618,7 +634,7 @@ export class Player {
         if (song) song.dispose();
         return false;
       }
-      this.start(inputs.label, f, s, scene, pictures, backgrounds, dmxImages, tracks, clock, song, notes, point, keep);
+      this.start(inputs.label, f, s, scene, pictures, backgrounds, dmxImages, dmxMeshes, tracks, clock, song, notes, point, keep);
       return true;
     } catch (err) {
       if (song) song.dispose();
@@ -769,6 +785,61 @@ export class Player {
     return out;
   }
 
+  // The DMX moving heads' meshes (a Moving Head Adv's), by file as the layout
+  // names it, found as xLights' FixFile finds them
+  // (src-core/utils/FileUtils.cpp:308 FixFileImpl): a path with
+  // "/meshobjects/" in it is that file of xLights' resources, which the
+  // viewer ships for the moving heads' own meshes (src/web/builtin-meshes.ts);
+  // any other is looked up in the show folder, and an .obj found nowhere
+  // there is the built-in of that name, if there is one. The .mtl files an
+  // .obj names are looked up beside it in the same place. A mesh not found
+  // draws nothing, as in xLights (Mesh::Draw before the file has loaded),
+  // and Status says so; a head whose size mesh is not found has no beam.
+  private async dmxMeshFiles(s: Show, resolve: FileResolver | undefined, notes: string[]): Promise<DmxMeshFiles> {
+    const out: DmxMeshFiles = { batches: new Map(), bounds: new Map() };
+    if (s.dmxMeshes.length === 0) return out;
+    const users = new Map<string, string[]>();
+    for (const m of s.layout.models) {
+      if (m.built.dmx === undefined) continue;
+      for (const file of dmxMeshFiles(m.built.dmx)) users.set(file, [...(users.get(file) ?? []), m.name]);
+    }
+    const builtin: FileResolver = async (p) => (BUILTIN_MESH_FILES.includes(p) ? new Blob([(await fetchBuiltinMesh(p)).slice()]) : undefined);
+    const inShow: FileResolver = (p) => resolveFirst(resolve, p);
+    for (const file of s.dmxMeshes) {
+      const who = (users.get(file) ?? []).map((n) => `"${n}"`).join(', ');
+      try {
+        let found: { blob: Blob; path: string; resolve: FileResolver } | null = null;
+        const rel = builtinMeshByPath(file);
+        if (rel !== null) {
+          found = { blob: (await builtin(rel)) as Blob, path: rel, resolve: builtin };
+        } else {
+          const blob = await inShow(file);
+          if (blob) found = { blob, path: file, resolve: inShow };
+          else {
+            const named = builtinMeshByName(file);
+            if (named !== null) found = { blob: (await builtin(named)) as Blob, path: named, resolve: builtin };
+          }
+        }
+        if (found === null) {
+          notes.push(`DMX moving head ${who} needs ${baseName(file) || 'its mesh'}; that mesh is not drawn.`);
+          continue;
+        }
+        const obj = parseObj(await found.blob.text());
+        for (const w of obj.warnings) notes.push(`DMX moving head ${who}, ${baseName(file)}: ${w}`);
+        let materials: ObjMaterials | undefined;
+        if (obj.mtllibs.length > 0) {
+          materials = await loadObjMaterials(obj, found.path, found.resolve);
+          for (const w of materials.warnings) notes.push(`DMX moving head ${who}, ${baseName(file)}: ${w}`);
+        }
+        out.batches.set(file, meshBatch(obj, mat4Identity(), 100, false, materials));
+        out.bounds.set(file, obj.bounds);
+      } catch (err) {
+        notes.push(`DMX moving head ${who}: ${baseName(file)} could not be read (${errorText(err)}); that mesh is not drawn.`);
+      }
+    }
+    return out;
+  }
+
   private start(
     label: string,
     f: FseqFile,
@@ -777,6 +848,7 @@ export class Player {
     pictures: SurfaceItem[],
     backgrounds: BackgroundQuad[],
     dmxImages: Map<string, MeshTexture>,
+    dmxMeshes: DmxMeshFiles,
     tracks: TimingTrack[],
     clock: Clock,
     song: AudioClock | null,
@@ -855,6 +927,8 @@ export class Player {
     this.rendererImpl.setColours(this.colours);
     this.rendererImpl.setDmxImages(dmxImages);
     for (const w of this.rendererImpl.dmxImageWarnings) notes.push(`DMX servo picture ${w}; a red cross where a servo has neither picture.`);
+    this.rendererImpl.setDmxMeshes(dmxMeshes.batches);
+    this.dmxMeshBounds = dmxMeshes.bounds;
     this.dmxGeometry.reset();
     this.rendererImpl.setDmx(this.dmxGeometry);
     this.lookNotesRead = false;
@@ -1549,7 +1623,7 @@ export class Player {
         this.rendererImpl.setColours(this.colours);
         if (show.dmxModels.length > 0) {
           // the frame's time, as xLights' house preview draws it (ModelPreview::Render)
-          show.fillDmx(data, this.dmxGeometry, this.dmxReady, shown * fseq.info.stepMs);
+          show.fillDmx(data, this.dmxGeometry, this.dmxReady, shown * fseq.info.stepMs, this.dmxMeshLookup);
           this.rendererImpl.setDmx(this.dmxGeometry);
         }
         this.liveFrame = shown;

@@ -645,8 +645,13 @@ function builderFor(builders: Record<string, ModelBuilder>, displayAs: string, k
 // the type: before the 2020 DMX split every DMX fixture was DisplayAs "DMX"
 // with the real type in DmxStyle. The model is that type from then on. Its
 // flat motor attributes, migrated by MigrateFlatDmxMotors there, are read by
-// buildDmxMovingHead (src/core/dmx/movinghead.ts readMotors).
+// buildDmxMovingHead (src/core/dmx/movinghead.ts readMotors). A
+// DmxMovingHead3D (:158 MigrateDmxMovingHead3D, folded into the Moving Head
+// Adv after 2024.05) is a DmxMovingHeadAdv; buildDmxMovingHeadAdv
+// (src/core/geometry/dmx.ts) reads the element's own DisplayAs to make the
+// rest of that migration's changes.
 function migrateLegacyDisplayAs(el: XmlElement, displayAs: string): string {
+  if (displayAs === 'DmxMovingHead3D') return 'DmxMovingHeadAdv';
   if (displayAs !== 'DMX') return displayAs;
   const style = pugiStr(el, 'DmxStyle', '');
   if (style === 'Flood Light') return 'DmxFloodlight';
@@ -1361,10 +1366,6 @@ export function loadLayout(
     const info = extra.get(m) as ModelProps;
     if (m.displayAs === '') {
       m.failure = 'Model has an empty DisplayAs attribute';
-      continue;
-    }
-    if (m.displayAs === 'DmxMovingHead3D') {
-      m.failure = `legacy DisplayAs "${m.displayAs}" needs XmlDeserializingModelFactory::MigrateDmxMovingHead3D to a Moving Head Adv, which is not drawn yet`;
       continue;
     }
     // Model chains (>, @, <) need no controller; every other form with a colon

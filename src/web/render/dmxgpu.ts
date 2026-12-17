@@ -15,16 +15,30 @@
 // port of src-core/graphics/metal/xlMetalGraphicsContext.mm:1669 drawTexture
 // and xLights-macOS src-apple-core/Shaders/MetalShaders.metal:89 textureFragmentShader
 //
+// A mesh (a Moving Head Adv's) goes through the caller's mesh program, as
+// xLights' Mesh::Draw puts drawMeshSolids and drawMeshTransparents in the
+// model's own programs: the faithful look's is the view objects' xLights
+// mesh program (render/meshgpu.ts FaithfulMeshProgram), the cinematic
+// look's is its lit one (CinematicMeshProgram), which shades a moving head
+// as it shades the house. Each mesh file is uploaded once per way it is
+// drawn (solids, or MeshOnly's wireframe) and drawn at each call's matrix
+// and brightness.
+//
 // Cinematic look: the same shapes in the scene's HDR pass, their colours
 // taken to linear light and unlit by the scene: they show at the brightness
 // they have, and the bloom spreads what is bright. They light nothing.
 
 import type { DmxGeometry, DmxModelDraw } from '../../core/dmx/draw.ts';
-import { DMX_LINES, DMX_TEXTURE } from '../../core/dmx/draw.ts';
+import { DMX_LINES, DMX_MESH, DMX_TEXTURE } from '../../core/dmx/draw.ts';
 import { GLSL_SRGB, program } from './gl.ts';
 import type { Program } from './gl.ts';
-import { mulInto, uploadTexture } from './meshgpu.ts';
-import type { MeshTexture } from './meshgpu.ts';
+import { mulInto, releaseMesh, uploadMesh, uploadTexture } from './meshgpu.ts';
+import type { MeshBatch, MeshGpu, MeshTexture } from './meshgpu.ts';
+
+// Draws one mesh of a DMX model in the solid or the transparent program.
+// The caller's program leaves the depth test LESS_EQUAL, blending as it found
+// it (or as drawModel's caller sets it again) and texture unit 0 active.
+export type DmxMeshDraw = (mesh: MeshGpu, pass: 'solid' | 'transparent') => void;
 import { TEXTURED_A_POS, TEXTURED_A_UV, TEXTURED_PICTURE, texturedProgram } from './textured.ts';
 
 const COLOUR_VS = `#version 300 es
@@ -55,8 +69,14 @@ export class DmxGpu {
   private vao: WebGLVertexArrayObject;
   private bufs: WebGLBuffer[];
   private textures = new Map<string, WebGLTexture>();
-  // From the last setImages: a picture too large for the GPU.
+  // The mesh files, by file as the layout names it (setMeshes), and those
+  // uploaded, by file and whether as a wireframe.
+  private meshBatches: ReadonlyMap<string, MeshBatch> = new Map();
+  private meshGpu = new Map<string, MeshGpu>();
+  // From the last setImages: a picture too large for the GPU; and from the
+  // meshes' uploads: a material texture too large for it.
   readonly warnings: string[] = [];
+  readonly meshWarnings: string[] = [];
   private models: DmxModelDraw[] = [];
   // models by DmxModelDraw.model
   private byModel = new Map<number, DmxModelDraw>();
@@ -116,6 +136,33 @@ export class DmxGpu {
     }
   }
 
+  // The meshes, by file as the layout names it: each file's triangles and
+  // materials (its model matrix and brightness come from each call). The
+  // ones uploaded before are released.
+  setMeshes(gl: WebGL2RenderingContext, batches: ReadonlyMap<string, MeshBatch>): void {
+    this.releaseMeshes(gl);
+    this.meshBatches = batches;
+  }
+
+  private releaseMeshes(gl: WebGL2RenderingContext): void {
+    for (const m of this.meshGpu.values()) releaseMesh(gl, m);
+    this.meshGpu.clear();
+    this.meshWarnings.length = 0;
+  }
+
+  private meshFor(gl: WebGL2RenderingContext, file: string, wire: boolean): MeshGpu | null {
+    const key = `${wire ? 'w' : 's'}${file}`;
+    const have = this.meshGpu.get(key);
+    if (have !== undefined) return have;
+    const batch = this.meshBatches.get(file);
+    if (batch === undefined) return null;
+    const warnings: string[] = [];
+    const m = uploadMesh(gl, { ...batch, meshOnly: wire }, warnings);
+    for (const w of warnings) this.meshWarnings.push(`${file}: ${w}`);
+    this.meshGpu.set(key, m);
+    return m;
+  }
+
   // One frame's shapes.
   upload(gl: WebGL2RenderingContext, g: DmxGeometry): void {
     this.models = g.models.slice();
@@ -149,10 +196,11 @@ export class DmxGpu {
   }
 
   // Draws one model's calls of the solid or the transparent program, with
-  // the camera begin set. The caller sets the depth test, blending and the
-  // target. Leaves the VAO unbound, its own program bound and, after a
-  // picture, texture unit 0 holding it.
-  drawModel(gl: WebGL2RenderingContext, model: number, transparent: boolean): void {
+  // the camera begin set; its meshes through drawMesh (none without one).
+  // The caller sets the depth test, blending and the target. Leaves the VAO
+  // unbound, a program of its own or drawMesh's bound and, after a picture,
+  // texture unit 0 holding it.
+  drawModel(gl: WebGL2RenderingContext, model: number, transparent: boolean, drawMesh: DmxMeshDraw | null = null): void {
     const m = this.byModel.get(model);
     if (m === undefined) return;
     const calls = transparent ? m.transparent : m.solid;
@@ -160,6 +208,18 @@ export class DmxGpu {
     gl.bindVertexArray(this.vao);
     let current: Program | null = null;
     for (const call of calls) {
+      if (call.kind === DMX_MESH) {
+        const mesh = drawMesh === null || call.matrix === undefined ? null : this.meshFor(gl, call.image, call.wire === true);
+        if (mesh === null || drawMesh === null || call.matrix === undefined) continue;
+        mesh.model = call.matrix;
+        mesh.normalModel = call.normal ?? null;
+        mesh.brightness = call.bright;
+        drawMesh(mesh, transparent ? 'transparent' : 'solid');
+        // The mesh program is bound now, and its VAO.
+        current = null;
+        gl.bindVertexArray(this.vao);
+        continue;
+      }
       const p = call.kind === DMX_TEXTURE ? this.texture : this.colour;
       if (p !== current) {
         current = p;
@@ -191,6 +251,7 @@ export class DmxGpu {
   }
 
   dispose(gl: WebGL2RenderingContext): void {
+    this.releaseMeshes(gl);
     for (const t of this.textures.values()) gl.deleteTexture(t);
     this.textures.clear();
     for (const b of this.bufs) gl.deleteBuffer(b);

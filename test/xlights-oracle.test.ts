@@ -45,8 +45,11 @@ import type { SurfaceItem } from '../src/web/render/surfaces.ts';
 import { sceneObjects } from '../src/core/view-objects.ts';
 import type { ImageState, ViewDraw } from '../src/core/view-objects.ts';
 import { LIGHT_SHAPE } from '../src/core/show.ts';
-import { DMX_LINES, DMX_TEXTURE, DMX_TRIANGLES, DmxGeometry } from '../src/core/dmx/draw.ts';
-import type { DmxCall } from '../src/core/dmx/draw.ts';
+import { DMX_LINES, DMX_MESH, DMX_TEXTURE, DMX_TRIANGLES, DmxGeometry } from '../src/core/dmx/draw.ts';
+import type { DmxCall, DmxMeshLookup } from '../src/core/dmx/draw.ts';
+import { builtinMeshByName, builtinMeshByPath } from '../src/core/dmx/mesh-files.ts';
+import { parseObj } from '../src/web/mesh.ts';
+import type { ParsedObj } from '../src/web/mesh.ts';
 import { child, children, parseXml } from '../src/core/xml.ts';
 
 const DIR = join(import.meta.dirname, 'fixtures', 'xlights-oracle');
@@ -58,11 +61,16 @@ const REL_TOLERANCE = 1e-4;
 type OracleCoord = [number, number, number, number, number];
 
 interface OracleCall {
-  kind: 'lines' | 'triangles' | 'texture';
-  v: number[][]; // [x, y, z, r, g, b, a], or [x, y, z, u, v] for a texture
-  image?: string;
+  kind: 'lines' | 'triangles' | 'texture' | 'meshSolids' | 'meshWireframe' | 'meshTransparents';
+  v: number[][]; // [x, y, z, r, g, b, a], or [x, y, z, u, v] for a texture; none for a mesh
+  image?: string; // a texture's name; a mesh's file
   bright?: number;
   alpha?: number;
+  // A mesh's: the matrix in force (16 floats, column by column), the vertex
+  // count of its triangles and its bounds (min x, y, z, max x, y, z).
+  matrix?: number[];
+  corners?: number;
+  bounds?: number[];
 }
 
 // A DMX model's draw calls for one <oracleFrames> frame.
@@ -503,15 +511,104 @@ function imageReady(file: string): boolean {
 
 const KIND: Record<string, number> = { triangles: DMX_TRIANGLES, lines: DMX_LINES, texture: DMX_TEXTURE };
 
-function compareCalls(where: string, want: OracleCall[], got: DmxCall[], g: DmxGeometry): void {
+// A mesh file as the viewer finds it, in the dump's terms: a built-in as its
+// path from meshobjects/ (the dump's is under the container's resources),
+// the dump's /images as itself; null when there is none.
+const BUILTIN_MESHES = join(import.meta.dirname, '..', 'src', 'web', 'meshobjects');
+function meshKey(file: string): string | null {
+  const builtin = builtinMeshByPath(file);
+  if (builtin !== null) return `meshobjects/${builtin}`;
+  if (imageReady(file)) return file;
+  const named = builtinMeshByName(file);
+  return named === null ? null : `meshobjects/${named}`;
+}
+const parsedMeshes = new Map<string, ParsedObj | null>();
+function meshObj(file: string): ParsedObj | null {
+  const key = meshKey(file);
+  if (key === null) return null;
+  let obj = parsedMeshes.get(key);
+  if (obj === undefined) {
+    const path = key.startsWith('meshobjects/') ? join(BUILTIN_MESHES, key.slice('meshobjects/'.length)) : join(IMAGES, key.slice('/images/'.length));
+    obj = parseObj(readFileSync(path, 'utf8'));
+    parsedMeshes.set(key, obj);
+  }
+  return obj;
+}
+const meshLookup: DmxMeshLookup = (file) => meshObj(file)?.bounds ?? null;
+
+function dumpMeshKey(file: string): string {
+  const at = file.indexOf('/meshobjects/');
+  return at < 0 ? file : file.slice(at + 1);
+}
+
+// The eight corners of a box through a column-major matrix.
+function corners(m: ArrayLike<number>, b: number[]): Vec3[] {
+  const out: Vec3[] = [];
+  for (let i = 0; i < 8; i++) {
+    const p: Vec3 = [i & 1 ? b[3] : b[0], i & 2 ? b[4] : b[1], i & 4 ? b[5] : b[2]];
+    out.push([0, 1, 2].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]) as Vec3);
+  }
+  return out;
+}
+
+// A mesh call: the file, brightness, the file's triangles and bounds as
+// xLights loads them, and its bounding box's corners through the matrix.
+// In 2D the viewer's matrix leaves out the 0.5 the flattening adds to z, and
+// its normal matrix is xLights' without the flattening (z times 1000 back).
+function compareMesh(where: string, w: OracleCall, c: DmxCall, is3d: boolean): void {
+  assert.deepEqual([meshKey(c.image), c.bright], [dumpMeshKey(w.image ?? ''), w.bright], `${where}: mesh file and brightness`);
+  const obj = meshObj(c.image);
+  assert.ok(obj !== null && c.matrix !== undefined, `${where}: no mesh`);
+  assert.equal(obj.positions.length / 3, w.corners, `${where}: vertices of the file's triangles`);
+  const b = w.bounds as number[];
+  // The dump writes each float to 9 significant digits, which reads back as that float.
+  assert.deepEqual([...obj.bounds.min, ...obj.bounds.max].map(Math.fround), b.map(Math.fround), `${where}: the file's bounds`);
+  const want = corners(w.matrix as number[], b);
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const p of want) for (const x of p) {
+    lo = Math.min(lo, x);
+    hi = Math.max(hi, x);
+  }
+  const tol = REL_TOLERANCE * Math.max(1, hi - lo);
+  const close = (got: Vec3[], exp: Vec3[], what: string): void => {
+    for (let i = 0; i < 8; i++) {
+      const off = Math.max(...[0, 1, 2].map((a) => Math.abs(got[i][a] - exp[i][a])));
+      assert.ok(off <= tol * (what === 'normal' ? 1000 : 1), `${where}: ${what} corner ${i} at [${got[i].map((x) => x.toFixed(5))}], xLights [${exp[i]}]`);
+    }
+  };
+  if (is3d) {
+    assert.equal(c.normal ?? null, null, `${where}: normals turn with the view`);
+    close(corners(c.matrix, b), want, 'matrix');
+  } else {
+    close(
+      corners(c.matrix, b),
+      want.map((p) => [p[0], p[1], p[2] - 0.5]),
+      'matrix',
+    );
+    assert.ok(c.normal, `${where}: a 2D mesh's normal matrix`);
+    close(
+      corners(c.normal, b),
+      want.map((p) => [p[0], p[1], (p[2] - 0.5) * 1000]),
+      'normal',
+    );
+  }
+}
+
+function compareCalls(where: string, want: OracleCall[], got: DmxCall[], g: DmxGeometry, is3d: boolean): void {
+  const label = (kind: string, n: number): string => (kind === 'meshWireframe' ? 'wire' : kind.startsWith('mesh') ? 'mesh' : `${KIND[kind]}x${n}`);
   assert.deepEqual(
-    got.map((c) => `${c.kind}x${c.count}`),
-    want.map((c) => `${KIND[c.kind]}x${c.v.length}`),
-    `${where}: draw calls (kind x vertices; 0 triangles, 1 lines, 2 texture)`,
+    got.map((c) => (c.kind === DMX_MESH ? (c.wire === true ? 'wire' : 'mesh') : `${c.kind}x${c.count}`)),
+    want.map((c) => label(c.kind, c.v.length)),
+    `${where}: draw calls (kind x vertices; 0 triangles, 1 lines, 2 texture; mesh, wire)`,
   );
   for (let k = 0; k < want.length; k++) {
     const w = want[k];
     const c = got[k];
+    if (c.kind === DMX_MESH) {
+      compareMesh(`${where} call ${k}`, w, c, is3d);
+      continue;
+    }
     let lo = Infinity;
     let hi = -Infinity;
     for (const v of w.v) for (let a = 0; a < 3; a++) {
@@ -622,9 +719,9 @@ for (const file of layouts) {
       assert.ok(dmxOracle.length > 0, 'the dump has no draws: regenerate it');
       // Each model is drawn once with every channel 0 first, at time 0, as the dump does.
       const g = new DmxGeometry();
-      show.fillDmx(new Uint8Array(1 << 16), g, imageReady, 0);
+      show.fillDmx(new Uint8Array(1 << 16), g, imageReady, 0, meshLookup);
       for (let f = 0; f < frames.length; f++) {
-        show.fillDmx(frames[f].data, g, imageReady, frames[f].ms);
+        show.fillDmx(frames[f].data, g, imageReady, frames[f].ms, meshLookup);
         for (const om of dmxOracle) {
           const want = (om.draws as OracleDmxFrame[])[f];
           const d = g.models.find((m) => m.name === om.name);
@@ -633,8 +730,8 @@ for (const file of layouts) {
             assert.deepEqual(want, { solid: [], transparent: [] }, `${where}: not drawn, xLights draws it`);
             continue;
           }
-          compareCalls(`${where} solid`, want.solid, d.solid, g);
-          compareCalls(`${where} transparent`, want.transparent, d.transparent, g);
+          compareCalls(`${where} solid`, want.solid, d.solid, g, layout.is3d);
+          compareCalls(`${where} transparent`, want.transparent, d.transparent, g, layout.is3d);
         }
       }
     });

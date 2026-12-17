@@ -525,6 +525,37 @@ export function dmxMovingHeadShape(style: string, centre: number[], size: number
   };
 }
 
+// A DMX Moving Head Adv of 10 channels, its channels as dmxMovingHeadShape's,
+// drawn with xLights' own SimpleMovingHead meshes (the model names none),
+// about 30 x 36 units at scale 1 with its base's foot 7.3 below its centre.
+// No slew limit. The beam is beamLength times the head mesh's largest side
+// long, beamWidth degrees wide.
+export function dmxMovingHeadAdvShape(centre: number[], scale: number, beamLength = 4, beamWidth = 4): Shape {
+  return {
+    displayAs: 'DmxMovingHeadAdv',
+    stringType: 'Single Color White',
+    attrs: [
+      ['DmxBeamLength', num(beamLength)],
+      ['DmxBeamWidth', num(beamWidth)],
+      ['DmxChannelCount', '10'],
+      ['MhDimmerChannel', '5'],
+      ['DmxShutterChannel', '6'],
+      ['DmxShutterOpen', '128'],
+      ['DmxRedChannel', '7'],
+      ['DmxGreenChannel', '8'],
+      ['DmxBlueChannel', '9'],
+      ['DmxWhiteChannel', '10'],
+      ...dmxBox(centre, [scale, scale, scale]),
+    ],
+    nodes: 10,
+    channels: 10,
+    children: [
+      '<PanMotor ChannelCoarse="1" ChannelFine="2" RangeOfMotion="540" SlewLimit="0"/>',
+      '<TiltMotor ChannelCoarse="3" ChannelFine="4" RangeOfMotion="180" SlewLimit="0"/>',
+    ],
+  };
+}
+
 // A Sphere of strings pole-to-pole strands, diameter units across.
 export function sphereShape(strings: number, perString: number, centre: number[], diameter: number): Shape {
   // SphereModel::SetSphereCoord: the sphere is max(strands, nodes per strand) / 1.8 units across.

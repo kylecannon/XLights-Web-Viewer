@@ -13,7 +13,7 @@ The built-in demo show, one frame in each look.
 
 It is a viewer. It does not edit layouts, sequences or effects, and it does
 not render: it plays what xLights has already rendered. Some model types are
-not drawn yet, among them the DMX Moving Head Adv and Skull; the Status drawer names each
+not drawn yet, among them the DMX Servo 3D and Skull; the Status drawer names each
 model it skipped, and
 [docs/compatibility.md](docs/compatibility.md#model-types) has the full list.
 

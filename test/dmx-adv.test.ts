@@ -1,0 +1,253 @@
+// The DMX Moving Head Adv (src/core/dmx/movinghead-adv-draw.ts,
+// src/core/geometry/dmx.ts buildDmxMovingHeadAdv): what it reads from its
+// element, the legacy DmxMovingHead3D migration, the built-in meshes the
+// viewer ships, and draws that stay bounded on absurd layout values. What it
+// draws, frame by frame, is checked against xLights in
+// test/xlights-oracle.test.ts (layouts/dmx-moving-head-adv*.xml).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildShow, loadShowLayout } from '../src/core/show.ts';
+import { modelXml, rgbeffectsXml, dmxMovingHeadAdvShape } from '../src/core/show-writer.ts';
+import type { Shape } from '../src/core/show-writer.ts';
+import { DMX_LINES, DMX_MESH, DMX_TRIANGLES, DmxGeometry } from '../src/core/dmx/draw.ts';
+import type { DmxMeshLookup } from '../src/core/dmx/draw.ts';
+import type { DmxMovingHeadAdvSpec } from '../src/core/dmx/model.ts';
+import { DmxColorAbilityRGB } from '../src/core/dmx/abilities.ts';
+import { advMinChannels, wrap360 } from '../src/core/dmx/movinghead.ts';
+import { BUILTIN_MESH_FILES, builtinMeshByName, builtinMeshByPath } from '../src/core/dmx/mesh-files.ts';
+import { fixed4 } from '../src/core/geometry/dmx.ts';
+import { BUILTIN_MESH_URL_KEYS, fetchBuiltinMesh } from '../src/web/builtin-meshes.ts';
+import { loadObjMaterials, parseObj } from '../src/web/mesh.ts';
+
+const ROOT = path.join(import.meta.dirname, '..');
+const MESHES = path.join(ROOT, 'src', 'web', 'meshobjects');
+
+function layoutWith(shape: Shape, is3d = true) {
+  let xml = rgbeffectsXml({ models: modelXml({ shape, name: 'Head', xlId: 'h', pixelSize: 2, startChannel: '1' }) });
+  xml = xml.replace('<xrgb>', `<xrgb><settings><LayoutMode3D value="${is3d ? 1 : 0}"/></settings>`);
+  return loadShowLayout(xml, undefined);
+}
+
+function adv(attrs: [string, string][] = [], children: string[] = [], displayAs = 'DmxMovingHeadAdv'): Shape {
+  const s = dmxMovingHeadAdvShape([0, 0, 0], 1);
+  const keep = s.attrs.filter(([k]) => !attrs.some(([a]) => a === k));
+  return { ...s, displayAs, attrs: [...keep, ...attrs], children: children.length > 0 ? children : s.children };
+}
+
+function specOf(shape: Shape): DmxMovingHeadAdvSpec {
+  const layout = layoutWith(shape);
+  assert.deepEqual(layout.skipped, []);
+  const spec = layout.models[0].built.dmx;
+  assert.ok(spec && spec.kind === 'movingHeadAdv');
+  return spec;
+}
+
+// Every built-in mesh's bounds, read from the shipped file.
+const bounds = new Map<string, ReturnType<typeof parseObj>['bounds']>();
+const builtinLookup: DmxMeshLookup = (file) => {
+  const rel = builtinMeshByPath(file) ?? builtinMeshByName(file);
+  if (rel === null) return null;
+  let b = bounds.get(rel);
+  if (b === undefined) {
+    b = parseObj(fs.readFileSync(path.join(MESHES, rel), 'utf8')).bounds;
+    bounds.set(rel, b);
+  }
+  return b;
+};
+
+test('the viewer ships each built-in mesh the core names, with a URL for each, and the files parse cleanly', async () => {
+  const shipped = fs.readdirSync(MESHES).flatMap((d) => fs.readdirSync(path.join(MESHES, d)).map((f) => `${d}/${f}`)).sort();
+  assert.deepEqual([...BUILTIN_MESH_FILES].sort(), shipped);
+  assert.deepEqual([...BUILTIN_MESH_URL_KEYS].sort(), shipped);
+  // Byte for byte as xLights ships them.
+  const xl = path.join(ROOT, '..', '..', 'xLights', 'resources', 'meshobjects');
+  if (fs.existsSync(xl)) for (const f of shipped) assert.ok(fs.readFileSync(path.join(MESHES, f)).equals(fs.readFileSync(path.join(xl, f))), f);
+  const fetcher = (async (url: URL) => new Response(fs.readFileSync(url))) as unknown as typeof fetch;
+  for (const rel of BUILTIN_MESH_FILES.filter((f) => f.endsWith('.obj'))) {
+    const obj = parseObj(new TextDecoder().decode(await fetchBuiltinMesh(rel, fetcher)));
+    // Their edges are l records, which xLights draws as black lines and the
+    // viewer's OBJ reader leaves out (src/web/mesh.ts parseObj), saying so.
+    assert.ok(obj.warnings.every((w) => /^\d+ line \(l\) record\(s\) ignored$/.test(w)), `${rel}: ${obj.warnings.join('; ')}`);
+    assert.ok(obj.positions.length > 0, rel);
+    const resolve = async (p: string) => (BUILTIN_MESH_FILES.includes(p) ? new Blob([(await fetchBuiltinMesh(p, fetcher)).slice()]) : undefined);
+    const m = await loadObjMaterials(obj, rel, resolve);
+    assert.deepEqual(m.warnings, [], `${rel}: its materials`);
+  }
+  await assert.rejects(fetchBuiltinMesh('SimpleMovingHead/Other.obj', fetcher), /not a mesh the viewer ships/);
+});
+
+test('a mesh path names a built-in by its "/meshobjects/" part, else by file name (.obj and .mtl only)', () => {
+  assert.equal(builtinMeshByPath('/opt/x/resources/meshobjects/SimpleMovingHead/MovingHead.obj'), 'SimpleMovingHead/MovingHead.obj');
+  assert.equal(builtinMeshByPath('/meshobjects/MovingHead3D/MovingHead3DX_Head.obj'), 'MovingHead3D/MovingHead3DX_Head.obj');
+  // FixFile looks for "/meshobjects/" with forward slashes only.
+  assert.equal(builtinMeshByPath('C:\\xLights\\resources\\meshobjects\\SimpleMovingHead\\MovingHead.obj'), null);
+  assert.equal(builtinMeshByPath('/x/meshobjects/Other/Thing.obj'), null);
+  assert.equal(builtinMeshByName('C:\\Shows\\meshobjects\\SimpleMovingHead\\MovingHeadYoke.obj'), 'SimpleMovingHead/MovingHeadYoke.obj');
+  assert.equal(builtinMeshByName('MovingHead3D_Head.mtl'), 'MovingHead3D/MovingHead3D_Head.mtl');
+  assert.equal(builtinMeshByName('MovingHead.png'), null);
+  assert.equal(builtinMeshByName('missing.obj'), null);
+});
+
+test('an Adv head with no mesh elements gets xLights\' SimpleMovingHead meshes, the head setting the size; red on 5 when it would share the pan\'s 1', () => {
+  const spec = specOf(adv([], ['<PanMotor ChannelCoarse="1"/>'].concat(['<TiltMotor ChannelCoarse="3"/>'])));
+  assert.deepEqual(
+    [spec.base, spec.yoke, spec.head].map((m) => [m.file, m.brightness, m.rotate, m.offset, m.controlsSize]),
+    [
+      ['/meshobjects/SimpleMovingHead/MovingHeadBase.obj', 40, [0, 0, 0], [0, 0, 0], false],
+      ['/meshobjects/SimpleMovingHead/MovingHeadYoke.obj', 50, [0, 90, 0], [0, 0, 0], false],
+      ['/meshobjects/SimpleMovingHead/MovingHead.obj', 80, [90, 90, 0], [0, 17, 0], true],
+    ],
+  );
+  assert.deepEqual([spec.beam.width, spec.beam.yOffset], [4, 17]);
+  // The shape names red on 7; with none named, red is on 1 (the deserializer's) and moves to 5.
+  const plain = specOf(adv([], [], 'DmxMovingHeadAdv'));
+  assert.ok(plain.color instanceof DmxColorAbilityRGB && plain.color.red === 7);
+  const bare = specOf({ ...adv(), attrs: adv().attrs.filter(([k]) => !/^Dmx(Red|Green|Blue|White)Channel$/.test(k)) });
+  assert.ok(bare.color instanceof DmxColorAbilityRGB);
+  assert.deepEqual([bare.color.red, bare.color.green, bare.color.blue, bare.color.white], [5, 6, 7, 0]);
+});
+
+test('which mesh sets the size, as DmxMovingHeadAdv::InitModel decides it', () => {
+  const sized = (els: string[]): boolean[] => {
+    const s = specOf(adv([], ['<PanMotor ChannelCoarse="1"/>', '<TiltMotor ChannelCoarse="3"/>', ...els]));
+    return [s.base, s.yoke, s.head].map((m) => m.controlsSize);
+  };
+  const none = (name: string): string => `<${name} ObjFile=""/>`;
+  // A mesh with no file never loads, so it never sets the size, whatever its flag.
+  assert.deepEqual(sized([]), [false, false, true]);
+  assert.deepEqual(sized([none('HeadMesh')]), [false, true, true]);
+  assert.deepEqual(sized([none('HeadMesh'), none('YokeMesh')]), [true, false, false]);
+  assert.deepEqual(sized([none('HeadMesh'), none('YokeMesh'), none('BaseMesh')]), [true, true, false]);
+  assert.deepEqual(sized([none('HeadMesh'), none('BaseMesh')]), [false, true, true]);
+});
+
+test('a mesh element\'s values as Mesh::Init leaves them, the last element of a name winning', () => {
+  const s = specOf(
+    adv([], [
+      '<HeadMesh ObjFile="first.obj"/>',
+      '<HeadMesh ObjFile="b.obj" Brightness="250" ScaleX="-3" ScaleY="2" RotateX="181" RotateY="-180" RotateZ="-500" OffsetZ="4" MeshOnly="1"/>',
+      '<BaseMesh ObjFile="c.obj" Brightness="-7"/>',
+    ]),
+  );
+  assert.deepEqual([s.head.file, s.head.brightness, s.head.scale, s.head.rotate, s.head.offset, s.head.meshOnly], ['b.obj', 100, [1, 2, 1], [0, -180, 0], [0, 0, 4], true]);
+  assert.deepEqual([s.base.brightness, s.base.meshOnly, s.base.rotate], [0, false, [0, 0, 0]]);
+});
+
+test('a legacy DmxMovingHead3D: its base becomes the yoke, the head xLights\' MovingHead3DX head, the beam 1.275 times as long from the centre, the flat motors migrated', () => {
+  const s = specOf(
+    adv(
+      [['DmxBeamLength', '3'], ['DmxPanChannel', '2'], ['DmxPanOrient', '90'], ['DmxTiltChannel', '4'], ['DmxStyle', 'Moving Head 3D']],
+      ['<BaseMesh ObjFile="D:/xl/resources/meshobjects/MovingHead3D/MovingHead3D_Base.obj" Brightness="60"/>', '<HeadMesh ObjFile="old.obj" RotateX="10"/>'],
+      'DmxMovingHead3D',
+    ),
+  );
+  assert.equal(s.beam.length, Math.fround(3.825));
+  assert.equal(s.beam.yOffset, 0);
+  assert.deepEqual([s.base.file, s.yoke.file, s.yoke.brightness, s.head.file, s.head.rotate], [
+    '',
+    'D:/xl/resources/meshobjects/MovingHead3D/MovingHead3D_Base.obj',
+    60,
+    '/meshobjects/MovingHead3D/MovingHead3DX_Head.obj',
+    [10, 90, 0],
+  ]);
+  assert.deepEqual([s.pan.channelCoarse, s.pan.orientZero, s.tilt.channelCoarse], [2, 270, 4]);
+  // No mesh elements: the SimpleMovingHead ones, as a new Adv head gets.
+  const bare = specOf(adv([], [], 'DmxMovingHead3D'));
+  assert.equal(bare.head.file, '/meshobjects/SimpleMovingHead/MovingHead.obj');
+  // 4 * 1.275f is 5.0999999 as a float, written "5.1000".
+  assert.equal(bare.beam.length, Math.fround(5.1));
+});
+
+test('fmt {:6.4f}: four decimals, a tie to even on the float\'s exact value', () => {
+  assert.equal(fixed4(Math.fround(5.1)), 5.1);
+  assert.equal(fixed4(0.03125), 0.0312); // exactly half way: to even
+  assert.equal(fixed4(0.03135), 0.0314); // not a tie in binary
+  assert.equal(fixed4(-0.03125), -0.0312);
+  assert.equal(fixed4(Infinity), Infinity);
+});
+
+test('GetMinChannels: one or two per motor, the colour\'s set channels, the shutter; more than the model has draws the red cross', () => {
+  const s = specOf(adv());
+  assert.equal(advMinChannels(s), 2 + 2 + 4 + 1);
+  const layout = layoutWith(adv([['DmxChannelCount', '8']]));
+  const show = buildShow(layout, { storedOffset: (c) => c });
+  const g = new DmxGeometry();
+  show.fillDmx(new Uint8Array(16), g, () => true, 0, builtinLookup);
+  assert.deepEqual(g.models[0].solid.map((c) => c.kind), [DMX_LINES]);
+});
+
+test('a head draws its meshes once they have loaded, then its beam; with none loaded, no meshes and a beam of no length', () => {
+  const show = buildShow(layoutWith(adv()), { storedOffset: (c) => c });
+  assert.deepEqual(show.dmxMeshes, [
+    '/meshobjects/SimpleMovingHead/MovingHeadBase.obj',
+    '/meshobjects/SimpleMovingHead/MovingHeadYoke.obj',
+    '/meshobjects/SimpleMovingHead/MovingHead.obj',
+  ]);
+  const g = new DmxGeometry();
+  const frame = Uint8Array.of(40, 0, 70, 0, 255, 255, 255, 140, 0, 0);
+  show.fillDmx(frame, g, () => true, 0, builtinLookup);
+  const d = g.models[0];
+  assert.deepEqual(d.solid.map((c) => [c.kind, c.image, c.bright]), [
+    [DMX_MESH, '/meshobjects/SimpleMovingHead/MovingHeadBase.obj', 40],
+    [DMX_MESH, '/meshobjects/SimpleMovingHead/MovingHeadYoke.obj', 50],
+    [DMX_MESH, '/meshobjects/SimpleMovingHead/MovingHead.obj', 80],
+  ]);
+  assert.deepEqual(d.transparent.map((c) => c.kind), [DMX_MESH, DMX_MESH, DMX_MESH, DMX_TRIANGLES]);
+  const beam = d.transparent[3];
+  const spread = (): number => {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let v = beam.first; v < beam.first + beam.count; v++) {
+      lo = Math.min(lo, g.pos[v * 3]);
+      hi = Math.max(hi, g.pos[v * 3]);
+    }
+    return hi - lo;
+  };
+  assert.ok(spread() > 10);
+  show.fillDmx(frame, g, () => true, 25, null);
+  assert.deepEqual(g.models[0].solid, []);
+  assert.equal(g.models[0].transparent.length, 1);
+  assert.ok(spread() < 1e-3, 'the beam has no length without its size mesh');
+});
+
+test('a 2D head\'s meshes draw at z about 0 with the 0.001 depth, their normals by the model\'s matrix alone', () => {
+  const show = buildShow(layoutWith(adv(), false), { storedOffset: (c) => c });
+  const g = new DmxGeometry();
+  show.fillDmx(new Uint8Array(10), g, () => true, 0, builtinLookup);
+  const c = g.models[0].solid[0];
+  assert.ok(c.matrix && c.normal);
+  assert.ok(Math.abs(c.matrix[14]) < 1e-9 && Math.abs(c.matrix[10] - 0.001) < 1e-9, `z row ${c.matrix[10]} ${c.matrix[14]}`);
+  assert.ok(Math.abs(c.normal[10] - 1) < 1e-6);
+});
+
+test('absurd layout values draw in bounded time: huge, infinite and negative ranges, orientations, beams and mesh values', () => {
+  assert.equal(wrap360(Infinity), 0);
+  assert.equal(wrap360(NaN), 0);
+  assert.equal(wrap360(1e30), Math.fround(1e30 % 360 || 360));
+  assert.equal(wrap360(720), 360);
+  assert.equal(wrap360(-5000), -5000);
+  const shape = adv(
+    [['DmxBeamLength', '1e39'], ['DmxBeamWidth', '-1e30'], ['DmxBeamOrient', '2147483647'], ['DmxBeamYOffset', 'Infinity'], ['ScaleX', '1e38'], ['DmxChannelCount', '12']],
+    [
+      '<PanMotor ChannelCoarse="1" ChannelFine="2" RangeOfMotion="3e38" OrientZero="2147483647" SlewLimit="1e39" SpeedChannel="11"/>',
+      '<TiltMotor ChannelCoarse="3" RangeOfMotion="-1e39" OrientZero="-2147483648" SlewLimit="-5"/>',
+      '<HeadMesh ObjFile="/meshobjects/SimpleMovingHead/MovingHead.obj" ScaleX="1e39" ScaleY="0" ScaleZ="-1" OffsetX="-1e39" Brightness="1e39"/>',
+      '<YokeMesh ObjFile="MovingHeadYoke.obj" RotateY="1e39"/>',
+      ...Array.from({ length: 200 }, (_, i) => `<PositionZone PanMin="-2147483648" PanMax="2147483647" TiltMin="0" TiltMax="1e10" Channel="${i % 2 === 0 ? 2147483647 : 7}" Value="-1"/>`),
+    ],
+  );
+  const show = buildShow(layoutWith(shape), { storedOffset: (c) => c });
+  const g = new DmxGeometry();
+  const started = Date.now();
+  for (let f = 0; f < 50; f++) {
+    const frame = new Uint8Array(12).map((_, i) => (f * 37 + i * 91) & 255);
+    show.fillDmx(frame, g, () => true, f * 20, builtinLookup);
+  }
+  assert.ok(Date.now() - started < 2000, 'drawing took too long');
+  assert.equal(g.models.length, 1);
+  // A mesh with a NaN or infinite matrix is drawn as xLights hands it on; the
+  // beam's vertices are whatever the float sums give, and nothing loops.
+  assert.ok(g.models[0].solid.every((c) => c.kind === DMX_MESH));
+});

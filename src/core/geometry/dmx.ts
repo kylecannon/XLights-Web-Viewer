@@ -14,23 +14,31 @@
 // (BuiltModel.box). The nodes are never drawn as lights: DisplayModelOnWindow
 // is overridden by each type.
 //
-// The Moving Head Adv, Servo 3D and Skull are not built here.
+// The Moving Head Adv draws its meshes and never sets a render size of its
+// own: the mesh that controls the size sets it when it loads, which only
+// the beam's length reads (src/core/dmx/movinghead-adv-draw.ts). Its
+// selection box is the same -0.5..0.5 box, however large its meshes draw.
+//
+// The Servo 3D and Skull are not built here.
 
 import type { XmlElement } from '../xml.ts';
 import { attrStr, children } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import { UnsupportedModelError } from './types.ts';
 import type { BoxedLocation, LocalNode } from './boxed.ts';
-import { boxedMatrix, commonWarnings, finishBoxedModelAt, newCoord, pugiInt, pugiStr, readBoxedLocation } from './boxed.ts';
+import { boxedMatrix, commonWarnings, finishBoxedModelAt, newCoord, pugiFloat, pugiInt, pugiStr, readBoxedLocation } from './boxed.ts';
 import type { Vec3 } from '../math.ts';
 import { transformPoint } from '../math.ts';
 import { dmxNodeChannelCount } from '../color.ts';
 import { DmxColorAbilityRGB, readBeamLength, readDmxChannelCount, readDynamicColorAbility, readPresetChannels, readShutter } from '../dmx/abilities.ts';
-import type { DmxSpec } from '../dmx/model.ts';
+import type { DmxMesh, DmxSpec, PositionZone } from '../dmx/model.ts';
+import { RESOURCES_DIR } from '../dmx/mesh-files.ts';
 import { movingHeadStyle } from '../dmx/model.ts';
 import { DmxMotor, readBeam, readMotors } from '../dmx/movinghead.ts';
 import { Servo, initDmxImage, newDmxImage, readDmxImage } from '../dmx/servo.ts';
 import type { DmxImage } from '../dmx/servo.ts';
+
+const f32 = Math.fround;
 
 // DmxModel::InitModel sets this whatever the file says, and it is what
 // DeserializeDmxModel sets for a file that names none.
@@ -176,6 +184,135 @@ export const buildDmxMovingHead: ModelBuilder = (el: XmlElement, ctx: BuildConte
     shutter: readShutter(el),
     dimmerChannel: pugiInt(el, 'MhDimmerChannel', 0),
     beam: readBeam(el, { length: 4, width: 30, yOffset: 0 }),
+  };
+  return dmxModel(ctx, channels, spec, warnings);
+};
+
+// fmt::format("{:6.4f}", v) of a float, as strtod reads it back: v rounded to
+// 4 decimals, half to even on its exact value (v * 10000 is exact in double:
+// a float has 24 significant bits and 10000 has 14).
+export function fixed4(v: number): number {
+  if (!Number.isFinite(v)) return v;
+  const t = v * 10000;
+  const lo = Math.floor(t);
+  const frac = t - lo;
+  const n = frac > 0.5 ? lo + 1 : frac < 0.5 ? lo : lo % 2 === 0 ? lo : lo + 1;
+  return n / 10000;
+}
+
+// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:158
+// MigrateDmxMovingHead3D, on a copy of the element's children (the element
+// itself is the layout's): the beam is lengthened by 1.275 and starts at the
+// head's centre, the first BaseMesh becomes the yoke with an empty base
+// after the rest, and the first HeadMesh draws xLights' MovingHead3DX head.
+// The type change is migrateLegacyDisplayAs (src/core/layout.ts); the flat
+// motors migrate in readMotors.
+function migrate3D(el: XmlElement): XmlElement {
+  const attrs = { ...el.attrs };
+  const kids = el.children.map((k) => ({ ...k, attrs: { ...k.attrs } }));
+  const length = f32(f32(pugiFloat(el, 'DmxBeamLength', 4)) * f32(1.275));
+  attrs.DmxBeamLength = String(fixed4(length));
+  attrs.DmxBeamYOffset = '0';
+  const base = kids.find((k) => k.name === 'BaseMesh');
+  if (base !== undefined) {
+    base.name = 'YokeMesh';
+    kids.push({ name: 'BaseMesh', attrs: { ObjFile: '' }, children: [], text: '' });
+  }
+  const head = kids.find((k) => k.name === 'HeadMesh');
+  if (head !== undefined) {
+    head.attrs.ObjFile = `${RESOURCES_DIR}/meshobjects/MovingHead3D/MovingHead3DX_Head.obj`;
+    head.attrs.RotateY = '90';
+  }
+  return { ...el, attrs, children: kids };
+}
+
+// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:1302
+// DeserializeMesh then src-core/models/DMX/Mesh.cpp:42 Mesh::Init; with no
+// element, the mesh DmxMovingHeadAdv::InitModel (:155-180) makes. Width,
+// Height and Depth are not read: Init copies them over the mesh's size,
+// which loading the file then replaces before anything draws with it.
+function readDmxMesh(n: XmlElement | undefined, made: Partial<DmxMesh>, controlsSize: boolean): DmxMesh {
+  const v = (name: string, def: number): number => (n === undefined ? def : pugiFloat(n, name, def));
+  let brightness = n === undefined ? (made.brightness ?? 100) : pugiFloat(n, 'Brightness', 100);
+  if (brightness > 100) brightness = 100;
+  else if (brightness < 0) brightness = 0;
+  const scale = [v('ScaleX', 1), v('ScaleY', 1), v('ScaleZ', 1)].map((s) => (s < 0 ? 1 : s)) as Vec3;
+  const md = (n === undefined ? made.rotate : undefined) ?? [0, 0, 0];
+  const rotate = [v('RotateX', md[0]), v('RotateY', md[1]), v('RotateZ', md[2])].map((r) => (r < -180 || r > 180 ? 0 : r)) as Vec3;
+  const mo = (n === undefined ? made.offset : undefined) ?? [0, 0, 0];
+  return {
+    file: n === undefined ? (made.file ?? '') : pugiStr(n, 'ObjFile', ''),
+    brightness,
+    meshOnly: n !== undefined && pugiStr(n, 'MeshOnly', '0') === '1',
+    scale,
+    rotate,
+    offset: [v('OffsetX', mo[0]), v('OffsetY', mo[1]), v('OffsetZ', mo[2])],
+    controlsSize,
+  };
+}
+
+// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:1592
+// DeserializeDmxMovingHeadAdv, src-core/models/DMX/DmxMovingHeadAdv.cpp:72
+// (what the file does not set) and :152 InitModel: the colour ability its
+// DmxColorType names (red, green and blue on 5, 6 and 7 when red would share
+// the pan's channel 1), the shutter, MhDimmerChannel, a beam 4 long, 4
+// degrees wide and 17 up, the motors (no flat ones migrated), the base, yoke
+// and head meshes (the last element of each name; xLights' SimpleMovingHead
+// ones for any missing) and the position zones. A legacy DmxMovingHead3D is
+// migrated first.
+export const buildDmxMovingHeadAdv: ModelBuilder = (src: XmlElement, ctx: BuildContext): BuiltModel => {
+  const legacy = pugiStr(src, 'DisplayAs', '') === 'DmxMovingHead3D';
+  const el = legacy ? migrate3D(src) : src;
+  const { warnings, channels } = start(el);
+  const { pan, tilt } = readMotors(el, {
+    pan: () => Object.assign(new DmxMotor(), { channelCoarse: 1, rangeOfMotion: 540, orientHome: 90, slewLimit: 180 }),
+    tilt: () => Object.assign(new DmxMotor(), { channelCoarse: 3, orientHome: 90, slewLimit: 180 }),
+  }, legacy);
+  let color = readDynamicColorAbility(el);
+  // port of src-core/models/DMX/DmxMovingHeadAdv.cpp:256 CorrectDefaultColorChannels
+  if (color instanceof DmxColorAbilityRGB && pan.channelCoarse === color.red && color.red === 1) {
+    color = new DmxColorAbilityRGB(5, 6, 7, color.white);
+  }
+  let baseEl: XmlElement | undefined;
+  let yokeEl: XmlElement | undefined;
+  let headEl: XmlElement | undefined;
+  const zones: PositionZone[] = [];
+  for (const n of children(el)) {
+    if (n.name === 'BaseMesh') baseEl = n;
+    else if (n.name === 'YokeMesh') yokeEl = n;
+    else if (n.name === 'HeadMesh') headEl = n;
+    else if (n.name === 'PositionZone') {
+      zones.push({
+        panMin: pugiInt(n, 'PanMin', 0),
+        panMax: pugiInt(n, 'PanMax', 255),
+        tiltMin: pugiInt(n, 'TiltMin', 0),
+        tiltMax: pugiInt(n, 'TiltMax', 255),
+        channel: Math.max(1, pugiInt(n, 'Channel', 1)),
+        value: pugiInt(n, 'Value', 0) & 255,
+      });
+    }
+  }
+  const dir = `${RESOURCES_DIR}/meshobjects/SimpleMovingHead/`;
+  // HasObjFile: a mesh xLights makes always has its file.
+  const defined = (n: XmlElement | undefined): boolean => n === undefined || pugiStr(n, 'ObjFile', '') !== '';
+  const baseDefined = defined(baseEl);
+  const yokeDefined = defined(yokeEl);
+  const headDefined = defined(headEl);
+  const spec: DmxSpec = {
+    kind: 'movingHeadAdv',
+    loc: readBoxedLocation(el),
+    presets: readPresetChannels(el),
+    stringType: fileStringType(el),
+    pan,
+    tilt,
+    color,
+    shutter: readShutter(el),
+    dimmerChannel: pugiInt(el, 'MhDimmerChannel', 0),
+    beam: readBeam(el, { length: 4, width: 4, yOffset: 17 }),
+    base: readDmxMesh(baseEl, { file: `${dir}MovingHeadBase.obj`, brightness: 40 }, headDefined ? false : !yokeDefined),
+    yoke: readDmxMesh(yokeEl, { file: `${dir}MovingHeadYoke.obj`, brightness: 50, rotate: [0, 90, 0] }, headDefined ? false : baseDefined ? yokeDefined : true),
+    head: readDmxMesh(headEl, { file: `${dir}MovingHead.obj`, brightness: 80, rotate: [90, 90, 0], offset: [0, 17, 0] }, headDefined ? true : yokeDefined),
+    zones,
   };
   return dmxModel(ctx, channels, spec, warnings);
 };
