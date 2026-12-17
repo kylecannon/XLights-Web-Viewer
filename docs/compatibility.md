@@ -233,7 +233,8 @@ neither does the viewer. An inactive object is not drawn.
   and scaled as the object is. If the mesh cannot be loaded, xLights' plain
   shaded box is drawn instead, with a note. In 2D it is the box's flat
   footprint with a lighter outline, drawn over the lights it covers, as in
-  xLights. In both, a small lamp sits at the top right of the front. With
+  xLights, except a model with the blended circle pixel style, Transparency
+  or Black Transparency, which xLights draws after it. In both, a small lamp sits at the top right of the front. With
   Show Label on, the controller's name is written across the front in white
   in xLights' size 20 bitmap font (a character outside ASCII is question
   marks, as on a Label), fitted to the face and then sized by Label Size (25
@@ -248,7 +249,11 @@ own alpha blends as in the xLights look, so a soft or cut-out edge stays soft
 at transparency 0 too. The
 grid and ruler lines are lit and dimmed as a MeshOnly mesh's wireframe is, so
 at night they all but disappear. A controller's enclosure is lit and casts a
-shadow as a house mesh does, and its label is lit as a picture is. The ground
+shadow as a house mesh does, and its label is lit as a picture is. In a 2D
+layout its flat body, lamp and label are lit the same way, and the lights
+draw over the body, since the Cinematic look draws every light after the
+house. A view object drawn in the plane of one drawn before it covers it, as
+in the xLights look: a Terrain's grid shows on its picture. The ground
 sits under the lights, meshes, enclosures and pictures, so a grid or ruler
 below all of them is hidden under it.
 

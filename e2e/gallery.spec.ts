@@ -69,7 +69,8 @@ for (const { type, more, cinematic, seconds } of GALLERY) {
 // The Controller view objects (e2e/gallery.ts CONTROLLER_OBJECTS): in 3D
 // xLights' enclosure mesh with its status LED and the label, in both looks;
 // in 2D the flat footprint, drawn after the lights' solid program so a box
-// covers the lights under it. The one shown only in xLights' layout tab is
+// covers the lights under it, and in Cinematic with its lamp and label on
+// it (drawn in its plane, depth LEQUAL). The one shown only in xLights' layout tab is
 // not drawn, and nothing is noted.
 for (const [slug, is3d] of [
   [CONTROLLER_SLUG, true],
@@ -93,7 +94,6 @@ for (const [slug, is3d] of [
     await page.getByRole('button', { name: 'xLights', exact: true }).click();
     await expect.poll(async () => (await playerState(page)).look).toBe('faithful');
     await expect(page).toHaveScreenshot(`gallery-${slug}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
-    if (!is3d) return;
     await page.getByRole('button', { name: 'Cinematic', exact: true }).click();
     await expect.poll(async () => (await playerState(page)).look).toBe('cinematic');
     await page.evaluate(() => (window as unknown as { __xlwv: { player: { setScene(c: { timeOfDay: number }): void } } }).__xlwv.player.setScene({ timeOfDay: 1 }));

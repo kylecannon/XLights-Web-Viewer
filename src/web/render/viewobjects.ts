@@ -245,7 +245,7 @@ export class ViewObjectsGpu {
         gl.vertexAttrib2f(A_UV, 0, 0);
         const lines = s.kind === 'lines';
         const { groups, materials } = colourRuns(s.colours, count, lines ? 2 : 3);
-        cinematic = { vao, buffers: [], count, wireframe: lines, lineColours: lines, model: IDENTITY, brightness: 100, groups, materials, textures: [], hasTransparent: false };
+        cinematic = { vao, buffers: [], count, wireframe: lines, lineColours: lines, model: IDENTITY, brightness: 100, groups, materials, textures: [], hasTransparent: false, depthEqual: true };
       } else {
         attr(A_UV, 2, s.uvs);
         attr(A_NORMAL, 3, faceNormals(s.positions));
@@ -272,6 +272,7 @@ export class ViewObjectsGpu {
           materials: [material],
           textures: [],
           hasTransparent: texture !== null && !opaque,
+          depthEqual: true,
         };
       }
       gl.bindVertexArray(null);

@@ -280,8 +280,8 @@ Controller view objects, one labelled, in a 3D and a 2D layout, with a third
 object that the house preview does not show. Each checks that two objects are
 drawn and nothing about them is noted, then compares
 `gallery-controller-objects.png` and `gallery-controller-objects-2d.png` in
-the xLights look, and the 3D one also `gallery-controller-objects-cinematic.png`
-in the Cinematic look by day.
+the xLights look, then `gallery-controller-objects-cinematic.png` and
+`gallery-controller-objects-2d-cinematic.png` in the Cinematic look by day.
 
 A missing baseline fails the test and writes nothing. Only
 `pnpm e2e:update` writes baselines. To add a type, add its line to `GALLERY`

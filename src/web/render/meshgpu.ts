@@ -78,6 +78,11 @@ export interface MeshGpu {
   // (render/viewobjects.ts), which colour their groups by material.
   wireframe: boolean;
   lineColours?: boolean;
+  // Drawn with depth LESS_EQUAL rather than LESS in the cinematic look: a
+  // view object's lines, triangles and text (render/viewobjects.ts), so the
+  // later of two draws in one plane covers the earlier, as in the xLights
+  // look (a 2D controller object's outline, lamp and label on its body).
+  depthEqual?: boolean;
   // MeshBatch.lines, after the triangles in the same buffers: the first
   // vertex and the vertex count (0 for none).
   edgeFirst?: number;
@@ -716,6 +721,7 @@ export class CinematicMeshProgram {
     }
     for (const m of meshes) {
       if (pass === 'transparent' && (m.wireframe || !m.hasTransparent)) continue;
+      gl.depthFunc(m.depthEqual === true ? gl.LEQUAL : gl.LESS);
       this.f1.set(mulInto(this.scratchM, pv, m.model));
       gl.uniformMatrix4fv(u.u_mvp, false, this.f1);
       this.f2.set(m.model);
