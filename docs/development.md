@@ -117,6 +117,71 @@ one. Two kinds read it:
 Tests that save the settings file (`test/prop-settings.test.ts`,
 `test/show-route.test.ts`) write only to temporary folders.
 
+### Browser tests
+
+`pnpm e2e` runs the Playwright tests in `e2e/` (`playwright.config.ts`).
+`pnpm test` stays Node only. A run starts two servers itself and stops them
+when it ends, on the port `E2E_PORT` names (5370 unless set; 5370 to 5378)
+and the next one, which must be free. Two checkouts run at once with
+different ports, for example `E2E_PORT=5372 pnpm e2e`.
+
+- `pnpm dev` on `E2E_PORT`, with `XLWV_SHOW` set to a made-up show that
+  `e2e/shows.ts` writes under `local/e2e/` first (`tools/fake-show.ts`, 2,000
+  nodes), and Send to lights pointed at ports on 127.0.0.1 where nothing
+  listens. The tests never press Lights.
+- `vite build` into `local/e2e/dist`, then `vite preview` of it on the next
+  port, with every production header. `dist/` is left alone, and the build
+  skips `tsc -p .`, so a type error stops `pnpm typecheck`, not the browser
+  tests. A build that fails stops the whole run, dev tests included.
+
+| project | runs | what it checks |
+| --- | --- | --- |
+| `chromium` | `e2e/dev.spec.ts` | the render gate reads `PASS exact 252/252`; the demo show plays, its clock moves, its sections show, the volume slider and `M` work and Status carries the song's credit; the server's show opens from Choose files and from its button, with every model listed and none skipped; `Space`, `L`, `M` and the arrows |
+| `chromium` | `e2e/gallery.spec.ts` | one screenshot per drawn model type, below |
+| `chromium-preview` | `e2e/preview.spec.ts` | the open screen's buttons, the Source code and licence links, the demo show under the production policy at 1x and at 2x (the song as a `blob:` URL), and a show opened from Choose files |
+| `firefox`, `webkit` | the `@smoke` tests of `e2e/dev.spec.ts` | the same, in that browser |
+
+Every test also fails on a console error, an uncaught exception or a
+Content-Security-Policy violation (`e2e/helpers.ts`), in the page or in a
+dedicated worker. A worker's listener is added when Playwright sees the
+worker start, so a violation in its first moments can be missed.
+
+Nothing is downloaded. Playwright drives only the browser builds of its own
+release. Chromium is Playwright's own build when it is installed, else the
+installed Google Chrome. The `firefox` and `webkit` projects run only when
+Playwright's own builds of them are installed; otherwise the run prints one
+line saying they were left out. `pnpm exec playwright install firefox webkit`
+fetches them. A bare `pnpm exec playwright install` fetches Playwright's
+Chromium too, which then draws the gallery in place of Chrome.
+
+Results, the HTML report (`local/e2e/report`), the shows and the preview's
+build go under `local/e2e/`. The one output kept in git is the gallery's
+baselines.
+
+#### The model-type gallery
+
+`e2e/gallery.ts` lists one entry per model type the viewer draws, and
+`test/e2e-gallery.test.ts` fails while a builder in
+`src/core/geometry/index.ts` has none. Each entry becomes a show holding that
+one model, with each node in its own colour in every frame (golden-ratio hue
+steps, so neighbours along a string differ strongly) and a saved camera. The
+test opens it through Choose files and switches to the xLights look with the
+interface hidden. It then compares the view with
+`e2e/__screenshots__/<platform>/<renderer>/gallery-<type>.png`, where the
+renderer is `chrome` or `chromium` (`e2e/browsers.ts`). The tolerance is 10
+pixels. Between runs the baselines differed by 0 pixels; two neighbouring
+lights swapped differed by 41, and one Matrix strand drawn in reverse by 296.
+
+A missing baseline fails the test and writes nothing. Only
+`pnpm e2e:update` writes baselines. To add a type, add its line to `GALLERY`
+in `e2e/gallery.ts`, then run `pnpm e2e:update --grep "gallery <Type>"`. Look
+at the new PNG before committing it. A change that redraws an existing type on
+purpose updates that type's baseline the same way. Baselines exist for
+`darwin` with Google Chrome (`chrome`), drawn by Chrome 159; a Chrome update
+puts another build behind the same baselines. On another platform or
+renderer the gallery fails until that one's baselines are written with
+`pnpm e2e:update --grep gallery` and each is looked at before committing.
+
 `local/` holds show data and screenshots and is gitignored, as are `.fseq`,
 `.xsq`, audio and mesh files, all but `src/web/demo/jingle-bells.mp3`, the
 demo show's song. Real show data never enters git. The song's MP3 was
