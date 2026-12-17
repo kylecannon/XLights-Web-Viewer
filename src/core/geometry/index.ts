@@ -12,21 +12,25 @@
 
 import type { ModelBuilder } from './types.ts';
 import { buildArches } from './arches.ts';
+import { buildCube } from './cube.ts';
 import { buildCustom } from './custom.ts';
 import { buildMatrix } from './matrix.ts';
 import { buildPolyLine } from './polyline.ts';
 import { buildSingleLine } from './singleline.ts';
+import { buildStar } from './star.ts';
 import { buildTree } from './tree.ts';
 import { buildWindowFrame } from './windowframe.ts';
 
 export const BUILDERS: Record<string, ModelBuilder> = Object.freeze({
   Arches: buildArches,
+  Cube: buildCube,
   Custom: buildCustom,
   Matrix: buildMatrix,
   'Horiz Matrix': buildMatrix,
   'Vert Matrix': buildMatrix,
   'Poly Line': buildPolyLine,
   'Single Line': buildSingleLine,
+  Star: buildStar,
   Tree: buildTree,
   'Tree 360': buildTree,
   'Tree 270': buildTree,

@@ -235,7 +235,7 @@ export class FakePlayer implements PlayerLike {
       selectedModel: undefined,
       skipped: [
         { name: 'Demo spinner', reason: 'Spinner: no builder for this type yet' },
-        { name: 'Demo star', reason: 'Star: no builder for this type yet' },
+        { name: 'Demo wreath', reason: 'Wreath: no builder for this type yet' },
       ],
       notStored: ['Demo model 07'],
       hasAudio: true,

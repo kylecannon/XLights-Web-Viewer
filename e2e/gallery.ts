@@ -15,11 +15,13 @@
 
 import {
   archesShape,
+  cubeShape,
   customShape,
   matrixShape,
   polyLineShape,
   singleLineShape,
   starPath,
+  starShape,
   treeShape,
   windowFrameShape,
 } from '../src/core/show-writer.ts';
@@ -32,10 +34,12 @@ export interface GalleryEntry {
 
 export const GALLERY: readonly GalleryEntry[] = [
   { type: 'Arches', shape: () => archesShape(3, 25, [-300, 0, 0], [300, 0, 0], 2) },
+  { type: 'Cube', shape: () => cubeShape(10, 8, 6, [25, 200, 25], 50) },
   { type: 'Custom', shape: () => customShape(24, starPath(5), 60, [0, 200, 0], 420) },
   { type: 'Matrix', shape: () => matrixShape(24, 16, true, 24, [0, 200, 0]) },
   { type: 'Poly Line', shape: () => polyLineShape(50, [[-300, 0, 0], [-150, 400, 0], [0, 100, 0], [150, 400, 0], [300, 0, 0]]) },
   { type: 'Single Line', shape: () => singleLineShape(40, [-300, 40, 0], [300, 360, 0]) },
+  { type: 'Star', shape: () => starShape([60, 40], 5, [0, 180, 0], 7.2) },
   { type: 'Tree', shape: () => treeShape(16, 25, 420, [0, 0, 0]) },
   { type: 'Window Frame', shape: () => windowFrameShape(20, 14, [0, 200, 0], 560, 380) },
 ];

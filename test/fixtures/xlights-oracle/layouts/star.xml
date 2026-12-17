@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Star: every StarStartLocation, the ones derived from Dir and StartSide
+     when it is missing (StarModel.cpp:31), point counts (odd ones move the
+     left and right starts, fewer than 2 is 2), starRatio (below 1 is 1),
+     layers with the default and a set starCenterPercent (3 layers, so the
+     default 100 / 3 truncates), Inside, layer sizes that cover fewer or more
+     nodes than the strings have, legacy starSizes and parm attributes,
+     several strings, smart remote ts, single-node strings, and the boxed
+     transform. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Star Base" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" NumStrings="1" NodesPerString="50" StarPoints="5" StarStartLocation="Bottom Ctr-CW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Bottom CCW" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1001" NumStrings="1" NodesPerString="50" StarPoints="5" StarStartLocation="Bottom Ctr-CCW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Top CW" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="2001" NumStrings="1" NodesPerString="50" StarPoints="5" StarStartLocation="Top Ctr-CW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Top CCW" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="3001" NumStrings="1" NodesPerString="50" StarPoints="5" StarStartLocation="Top Ctr-CCW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Left CW" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="4001" NumStrings="1" NodesPerString="50" StarPoints="5" StarStartLocation="Left Bottom-CW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Left CCW" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="5001" NumStrings="1" NodesPerString="50" StarPoints="5" StarStartLocation="Left Bottom-CCW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Right CW" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="6001" NumStrings="1" NodesPerString="50" StarPoints="5" StarStartLocation="Right Bottom-CW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Right CCW" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="7001" NumStrings="1" NodesPerString="50" StarPoints="5" StarStartLocation="Right Bottom-CCW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Six Left" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="8001" NumStrings="1" NodesPerString="48" StarPoints="6" StarStartLocation="Left Bottom-CW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Seven" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="9001" NumStrings="1" NodesPerString="60" StarPoints="7" StarStartLocation="Top Ctr-CW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Three" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="10001" NumStrings="1" NodesPerString="25" StarPoints="3" StarStartLocation="Right Bottom-CCW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star One Point" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="11001" NumStrings="1" NodesPerString="20" StarPoints="1" StarStartLocation="Top Ctr-CW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Ratio" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="12001" NumStrings="1" NodesPerString="50" StarPoints="5" StarStartLocation="Bottom Ctr-CW" starRatio="1.8" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Ratio Below One" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="13001" NumStrings="1" NodesPerString="50" StarPoints="5" StarStartLocation="Bottom Ctr-CW" starRatio="0.5" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Layers" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="14001" NumStrings="1" NodesPerString="60" StarPoints="5" LayerSizes="30,20,10" StarStartLocation="Top Ctr-CW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Layers Top CCW Inside" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="15001" NumStrings="1" NodesPerString="60" StarPoints="5" LayerSizes="30,20,10" StarStartLocation="Top Ctr-CCW Inside" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Layers Top CW Inside" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="16001" NumStrings="1" NodesPerString="60" StarPoints="5" LayerSizes="30,20,10" StarStartLocation="Top Ctr-CW Inside" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Layers Bottom CW Inside" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="17001" NumStrings="1" NodesPerString="60" StarPoints="5" LayerSizes="30,20,10" StarStartLocation="Bottom Ctr-CW Inside" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Layers Bottom CCW Inside" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="18001" NumStrings="1" NodesPerString="60" StarPoints="5" LayerSizes="30,20,10" StarStartLocation="Bottom Ctr-CCW Inside" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Layers Center" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="19001" NumStrings="1" NodesPerString="60" StarPoints="5" LayerSizes="30,20,10" StarStartLocation="Top Ctr-CW" starCenterPercent="45" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Layers Short" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="20001" NumStrings="1" NodesPerString="40" StarPoints="5" LayerSizes="20,10" StarStartLocation="Bottom Ctr-CW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Layers Long" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="21001" NumStrings="1" NodesPerString="25" StarPoints="5" LayerSizes="20,20" StarStartLocation="Bottom Ctr-CW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Layers Zero" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="22001" NumStrings="1" NodesPerString="35" StarPoints="5" LayerSizes="20,0,15" StarStartLocation="Top Ctr-CW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star One Layer Size" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="23001" NumStrings="1" NodesPerString="30" StarPoints="5" LayerSizes="12" StarStartLocation="Top Ctr-CW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Legacy Sizes" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="24001" NumStrings="1" NodesPerString="36" StarPoints="5" starSizes="24,12" LayerSizes="10,10,16" StarStartLocation="Top Ctr-CW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Legacy Parm" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="25001" parm1="2" parm2="18" parm3="6" StarStartLocation="Top Ctr-CCW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Dir L" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="26001" NumStrings="1" NodesPerString="31" StarPoints="5" Dir="L" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Dir L Top" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="27001" NumStrings="1" NodesPerString="32" StarPoints="5" Dir="L" StartSide="T" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Dir R Bottom" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="28001" NumStrings="1" NodesPerString="33" StarPoints="5" Dir="R" StartSide="B" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Dir R Top" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="29001" NumStrings="1" NodesPerString="34" StarPoints="5" Dir="R" StartSide="T" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Strings" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="30001" NumStrings="3" NodesPerString="14" StarPoints="5" LayerSizes="20,14,8" StarStartLocation="Top Ctr-CW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Smart Ts" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="31001" NumStrings="2" NodesPerString="15" StarPoints="5" StarStartLocation="Top Ctr-CW" WorldPosX="0" WorldPosY="0" WorldPosZ="0">
+      <ControllerConnection ts="2"/>
+    </model>
+    <model name="Star Single Color" DisplayAs="Star" LayoutGroup="Default" StringType="Single Color White" StartChannel="32001" NumStrings="1" NodesPerString="30" StarPoints="5" StarStartLocation="Bottom Ctr-CW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Single Color Layers" DisplayAs="Star" LayoutGroup="Default" StringType="Single Color Red" StartChannel="33001" NumStrings="2" NodesPerString="20" StarPoints="5" LayerSizes="25,15" StarStartLocation="Top Ctr-CCW" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Single Color Inside" DisplayAs="Star" LayoutGroup="Default" StringType="Single Color Green" StartChannel="34001" NumStrings="3" NodesPerString="12" StarPoints="5" LayerSizes="9,12,16" StarStartLocation="Left Bottom-CW Inside" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Placed" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="35001" NumStrings="1" NodesPerString="40" StarPoints="5" StarStartLocation="Top Ctr-CW" WorldPosX="120" WorldPosY="80" WorldPosZ="-30" ScaleX="4" ScaleY="3" ScaleZ="2" RotateX="20" RotateY="-35" RotateZ="15"/>
+  </models>
+</xrgb>
