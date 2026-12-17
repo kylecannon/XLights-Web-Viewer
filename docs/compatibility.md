@@ -32,6 +32,12 @@ Not supported yet: Circle, Cube, Icicles, Matrix in low definition, Sphere,
 Star, Wreath, DMX and others, and the Gridlines view object. They are
 skipped, and the Status drawer lists each one with the reason. In 2D layouts xLights' background image is not drawn.
 
+Individual start channels (`Advanced="1"`) are drawn only for a model with one
+string whose `String1` is written the same as its `StartChannel`. Poly Line
+also draws one string that starts elsewhere. Arches and Single Line skip any
+model that has them. Every other model with them is skipped and listed in the
+Status drawer.
+
 ## Checked on a real show
 
 In Chromium on an Apple M1 Max:

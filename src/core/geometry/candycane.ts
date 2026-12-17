@@ -13,7 +13,14 @@ import type { ThreePointLocation, ThreePointOptions } from './threepoint.ts';
 import { prepareThreePoint, readThreePointLocation } from './threepoint.ts';
 import { readLightsPerNodeAttr, readPositiveAttrWithParmFallback, xmlAsFloat, xmlAsInt } from './twopoint.ts';
 import type { ModelCommon, WorkNode } from './singleline.ts';
-import { finishModel, readModelCommon, resizeCoords, setNodeCount, setStringStartChannels } from './singleline.ts';
+import {
+  commonIndivStartChannelCount,
+  finishModel,
+  readModelCommon,
+  resizeCoords,
+  setNodeCount,
+  setStringStartChannels,
+} from './singleline.ts';
 import { rotatePoint, toRadians } from './arches.ts';
 
 const f32 = Math.fround;
@@ -278,7 +285,8 @@ export function initCandyCaneModel(
 // TranslatePoint on every light.
 // port of src-core/models/Model.cpp:1085 Model::UpdateChannels
 export const buildCandyCanes: ModelBuilder = (model: XmlElement, ctx: BuildContext): BuiltModel => {
-  const common = readModelCommon(model, ctx);
+  // DeserializeCandyCane does not read the String<n> values again.
+  const common = readModelCommon(model, ctx, commonIndivStartChannelCount(model));
   const { state, loc } = readCandyCaneState(model);
 
   let layout: CandyCaneLayout | undefined;

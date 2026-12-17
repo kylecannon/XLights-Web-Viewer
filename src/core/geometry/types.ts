@@ -14,7 +14,9 @@ export interface BuiltNode {
 }
 
 // nodes: in xLights node index order.
-// channelCount: channels the model occupies (used for '>Model' chaining).
+// channelCount: the highest offset plus the channels of one node, the same for
+// every node of a model. layout.ts reads '>Model' chaining and the controller
+// port's end channel from it.
 export interface BuiltModel {
   nodes: BuiltNode[];
   channelCount: number;

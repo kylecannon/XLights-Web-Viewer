@@ -44,8 +44,9 @@ export function readMultiPointParams(el: XmlElement): MultiPointParams {
 }
 
 // port of src-core/models/Model.cpp:1375 Model::SetStringStartChannels
-// With StartChannel taken as 1 and individual start channels refused by
-// readModelCommon; individual start nodes move a string's start.
+// With StartChannel taken as 1. readModelCommon lets individual start channels
+// through only for one string that starts at StartChannel, where this gives the
+// same 0; individual start nodes move a string's start.
 function multiPointStringStartChannels(common: ModelCommon, p: MultiPointParams, channelsPerString: number): number[] {
   const out: number[] = [];
   for (let i = 0; i < p.strings; ++i) {
@@ -188,8 +189,10 @@ export function initMultiPointModel(
 // port of src-core/models/Model.cpp:1085 Model::UpdateChannels
 export const buildMultiPoint: ModelBuilder = (model: XmlElement, ctx: BuildContext): BuiltModel => {
   const warnings: string[] = [];
-  const common = readModelCommon(model, ctx);
   const p = readMultiPointParams(model);
+  // DeserializeMultiPoint reads MultiStrings String<n> values; InitLine uses
+  // only the first string's start, but every one decides CouldComputeStartChannel.
+  const common = readModelCommon(model, ctx, p.strings);
   // DeserializePolyPointScreenLocationAttributes with the default minPoints of 1.
   const loc = readPolyPointScreenLocation(model, 1);
 

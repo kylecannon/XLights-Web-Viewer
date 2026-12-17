@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { parseXml } from '../src/core/xml.ts';
 import type { XmlElement } from '../src/core/xml.ts';
 import type { BuildContext, ModelBuilder } from '../src/core/geometry/types.ts';
+import { buildMultiPoint } from '../src/core/geometry/multipoint.ts';
 import { loadLayout } from '../src/core/layout.ts';
 import type { Layout } from '../src/core/layout.ts';
 import { buildShow } from '../src/core/show.ts';
@@ -277,6 +278,29 @@ test('Falcon: a model that sets nothing and directly follows another on its port
     outputSummary(show.models.map((m) => m.output)),
     "Controller brightness: its own on 2 models, its port's on 1 model, the controller's default on 4 models",
   );
+});
+
+test('Falcon: a reversed MultiPoint ends where xLights GetChanCount puts it, past its lowest node', () => {
+  // 3 RGB points at StartChannel 7, Dir="R": nodes at 0-based 6, 3 and 0.
+  // ControllerUploadData.cpp:77 ends it at 7 + GetChanCount() - 1 = 7 + 9 - 1 = 15,
+  // so a model starting at 16 continues its string and runs at its brightness.
+  const points =
+    '<model name="Points" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="7" Dir="R" ' +
+    'NumPoints="3" PointData="0,0,0,10,5,0,20,0,0"><ControllerConnection Port="1" Protocol="ws2811" Brightness="30"/></model>';
+  const next = (start: string) => model('Next', start, '<ControllerConnection Port="1" Protocol="ws2811"/>');
+  const load = (models: string) =>
+    loadLayout(parseXml(`<xrgb><models type="rgb_effects">${models}</models></xrgb>`), parseXml(VENDORS), {
+      ...builders,
+      MultiPoint: buildMultiPoint,
+    });
+  assert.deepEqual(outputOf(load(points + next('16')), 'Next'), {
+    brightness: 30,
+    gamma: 1,
+    brightnessFrom: 'port',
+    gammaFrom: 'controller',
+    controller: 'Ctrl-F',
+  });
+  assert.equal(outputOf(load(points + next('10')), 'Next').brightnessFrom, 'controller');
 });
 
 test("HinksPix and PixLite: the whole port takes its first model's brightness", () => {

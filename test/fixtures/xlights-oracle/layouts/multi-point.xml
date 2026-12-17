@@ -3,9 +3,12 @@
      scaled to the model's 0..1 box and placed by WorldPos and Scale. The box
      starts at min 100000 and max 0 (MultiPointModel.cpp:41), so points all
      below zero on an axis keep 0 as their maximum. Dir="R" counts channels
-     down from the start (InitLine, with the base NodesPerString). Start
-     channels sit high enough that no channel falls below 1. A single-colour
-     string is one node with every light at the first point. -->
+     down from the start (InitLine, with the base NodesPerString). A
+     single-colour string is one node with every light at the first point.
+     The "Points Reversed Low" models count below channel 1: xLights keeps
+     ActChan unsigned, so those nodes wrap, which moves the Single Lines
+     chained after them (>) or from their start (@). Advanced="1" draws when
+     its one string starts at StartChannel. -->
 <xrgb>
   <settings>
     <LayoutMode3D value="1"/>
@@ -22,5 +25,18 @@
     <model name="Points Start Nodes" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1101" NumPoints="6" PointData="0,0,0,10,30,0,20,0,0,30,30,0,40,0,0,50,30,0" MultiStrings="2" MultiNode1="3" MultiNode2="5" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
     <model name="Points Start Nodes Reversed" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" NumPoints="6" PointData="0,10,0,15,40,0,30,10,0,45,40,0,60,10,0,75,40,0" MultiStrings="2" MultiNode1="2" MultiNode2="5" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
     <model name="Points Single Color" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="Single Color White" StartChannel="1301" NumPoints="4" PointData="0,0,0,30,20,0,60,0,0,90,20,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Points Single Color Strings Reversed" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="Single Color White" StartChannel="1401" NumPoints="4" PointData="0,0,0,30,20,0,60,0,0,90,20,0" MultiStrings="2" Dir="R" WorldPosX="0" WorldPosY="-10" WorldPosZ="0"/>
+    <model name="Points Smart Remote Reversed" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1501" NumPoints="6" PointData="0,0,0,10,30,0,20,0,0,30,30,0,40,0,0,50,30,0" MultiStrings="4" Dir="R" WorldPosX="0" WorldPosY="-20" WorldPosZ="0"><ControllerConnection ts="2"/></model>
+    <model name="Points Individual Start" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1601" Advanced="1" String1="1601" MultiStrings="1" NumPoints="3" PointData="0,0,0,30,20,0,60,0,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Points Reversed After" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Points Reversed:1" parm1="1" parm2="3" WorldPosX="0" WorldPosY="60" WorldPosZ="0" X2="50" Y2="0" Z2="0"/>
+    <model name="Points Reversed From" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="@Points Reversed:4" parm1="1" parm2="3" WorldPosX="0" WorldPosY="70" WorldPosZ="0" X2="50" Y2="0" Z2="0"/>
+    <model name="Points Reversed Low" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="7" NumPoints="5" PointData="0,0,0,20,35,0,45,10,5,70,40,-5,90,5,10" Dir="R" WorldPosX="-20" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Points Reversed Low After" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Points Reversed Low:4" parm1="1" parm2="3" WorldPosX="0" WorldPosY="80" WorldPosZ="0" X2="50" Y2="0" Z2="0"/>
+    <model name="Points Reversed Low From" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="@Points Reversed Low:4" parm1="1" parm2="3" WorldPosX="0" WorldPosY="90" WorldPosZ="0" X2="50" Y2="0" Z2="0"/>
+    <model name="Points Reversed Low Two" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="2" NumPoints="3" PointData="0,0,0,25,15,0,50,5,0" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Points Reversed Low Two After" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Points Reversed Low Two:5" parm1="1" parm2="3" WorldPosX="0" WorldPosY="100" WorldPosZ="0" X2="50" Y2="0" Z2="0"/>
+    <model name="Points Reversed Low Two Clamped" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Points Reversed Low Two:1" parm1="1" parm2="3" WorldPosX="0" WorldPosY="110" WorldPosZ="0" X2="50" Y2="0" Z2="0"/>
+    <model name="Points Reversed Minus One" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="3" NumPoints="3" PointData="0,0,0,25,15,0,50,5,0" Dir="R" WorldPosX="0" WorldPosY="-30" WorldPosZ="0"/>
+    <model name="Points Reversed Minus One After" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Points Reversed Minus One:1" parm1="1" parm2="3" WorldPosX="0" WorldPosY="120" WorldPosZ="0" X2="50" Y2="0" Z2="0"/>
   </models>
 </xrgb>

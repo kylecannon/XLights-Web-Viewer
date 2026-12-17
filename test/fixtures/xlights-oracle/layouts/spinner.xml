@@ -4,7 +4,8 @@
      StartSide="T" starts at the centre. Dir="R" turns the arms clockwise.
      Alternate overrides ZigZag on pixel strings; a single-colour string
      ignores Alternate and honours ZigZag. An Arc under 360 spreads the arms
-     over arms - 1 steps (SpinnerModel.cpp:257). -->
+     over arms - 1 steps (SpinnerModel.cpp:257). Advanced="1" draws when its
+     one string starts at StartChannel. -->
 <xrgb>
   <settings>
     <LayoutMode3D value="1"/>
@@ -26,5 +27,7 @@
     <model name="Spinner Rotated" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="2801" NumStrings="2" NodesPerArm="6" ArmsPerString="4" RotateX="30" RotateY="-50" RotateZ="15" WorldPosX="-30" WorldPosY="60" WorldPosZ="20" ScaleX="4" ScaleY="2" ScaleZ="3"/>
     <model name="Spinner Single Color" DisplayAs="Spinner" LayoutGroup="Default" StringType="Single Color Red" StartChannel="3001" NumStrings="2" NodesPerArm="5" ArmsPerString="3" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
     <model name="Spinner Single Color ZigZag" DisplayAs="Spinner" LayoutGroup="Default" StringType="Single Color White" StartChannel="3101" NumStrings="3" NodesPerArm="5" ArmsPerString="2" ZigZag="true" Alternate="true" StartSide="T" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner Single Color ZigZag Bottom" DisplayAs="Spinner" LayoutGroup="Default" StringType="Single Color Red" StartChannel="3201" NumStrings="2" NodesPerArm="5" ArmsPerString="3" ZigZag="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Spinner Individual Start" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="3301" Advanced="1" String1="3301" NumStrings="1" NodesPerArm="6" ArmsPerString="5" WorldPosX="10" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
   </models>
 </xrgb>
