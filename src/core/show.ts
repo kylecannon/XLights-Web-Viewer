@@ -27,6 +27,7 @@ import type { NodeColourPipeline } from './color.ts';
 import { buildReverseCurve, makeNodeColourPipeline, makeNodeDecoder, strobeLitStandIn } from './color.ts';
 import type { FseqFile } from './fseq.ts';
 import { msOf } from './timing.ts';
+import { discAxes, drawsTransparent } from './draw-order.ts';
 import { outputTableRow } from './controller-output.ts';
 import type { ControllerOutput } from './controller-output.ts';
 
@@ -44,6 +45,12 @@ export interface ShowPixels {
   // bulb colour and dimming curve.
   outputRow: Uint32Array;
   outputTable: Float32Array; // 256 * 4 floats per row
+  // Per drawn model (src/core/draw-order.ts): its centre, xyz, which orders
+  // the models (before a 2D layout's z is dropped); 1 when the transparent
+  // program draws it; and its circle-style lights' disc axes, u then v.
+  modelCentre: Float32Array;
+  modelTransparent: Uint8Array;
+  modelDisc: Float32Array;
 }
 
 // The part of an FseqFile a show needs to map channels to stored bytes.
@@ -118,6 +125,9 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const sizePx = new Float32Array(lightCount);
   const style = new Uint8Array(lightCount);
   const modelStart = new Uint32Array(drawn.length);
+  const modelCentre = new Float32Array(drawn.length * 3);
+  const modelTransparent = new Uint8Array(drawn.length);
+  const modelDisc = new Float32Array(drawn.length * 6);
   const outputRow = new Uint32Array(lightCount);
   const rowKeys = new Map<string, number>();
   const rowFill: ((out: Float32Array) => void)[] = [];
@@ -159,6 +169,10 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     const curve = buildReverseCurve(m.dimmingCurve, m.modelBrightness, undefined, curveWarnings);
     for (const w of curveWarnings) warnings.push(`${m.name}: ${w}`);
     modelStart[mi] = light;
+    const place = m.built.placement;
+    modelCentre.set(place.centre, mi * 3);
+    modelTransparent[mi] = drawsTransparent(m) ? 1 : 0;
+    discAxes(place.matrix, place.span, flat, modelDisc, mi * 6);
     const o = m.output;
     const curveKey = curve === null ? '' : `${curve.forward.r.join(',')}|${curve.forward.g.join(',')}|${curve.forward.b.join(',')}`;
 
@@ -290,7 +304,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
 
   return {
     layout,
-    pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart, outputRow, outputTable },
+    pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart, outputRow, outputTable, modelCentre, modelTransparent, modelDisc },
     nodeCount,
     models,
     inactive,

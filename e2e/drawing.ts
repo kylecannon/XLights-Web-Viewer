@@ -1,0 +1,69 @@
+// The drawing scenes (e2e/drawing.spec.ts): made-up shows of a few models
+// each, set up so that one thing the house preview does shows on screen: the
+// transparent program, the order models are drawn in, and circle lights
+// lying in their model's plane. Drawn in the
+// xLights look from the gallery's camera, with one screenshot baseline per
+// scene.
+//
+// Imported by e2e/shows.ts (which writes the folders) and by the spec (which
+// lists the tests), so it holds the models only.
+
+import { matrixShape } from '../src/core/show-writer.ts';
+import type { Shape } from '../src/core/show-writer.ts';
+
+export interface SceneModel {
+  name: string;
+  shape: Shape;
+  pixelSize: number;
+  pixelStyle?: number;
+  transparency?: number;
+}
+
+export interface Scene {
+  name: string; // the test's name and the baseline's file name
+  models: () => SceneModel[];
+}
+
+// The shape turned by Euler angles in degrees (RotateX, RotateY, RotateZ).
+function turned(shape: Shape, rotate: [number, number, number]): Shape {
+  const by: Record<string, number> = { RotateX: rotate[0], RotateY: rotate[1], RotateZ: rotate[2] };
+  return { ...shape, attrs: shape.attrs.map(([k, v]) => [k, k in by ? String(by[k]) : v]) };
+}
+
+export const SCENES: readonly Scene[] = [
+  {
+    // Two grids of squares half a light apart in one plane, so their centres
+    // tie and they draw in name order. The faded one goes to the transparent
+    // program, after the solid one, and the solid one shows through it.
+    name: 'Transparency',
+    models: () => [
+      { name: 'A Faded', shape: matrixShape(12, 8, true, 40, [0, 200, 0]), pixelSize: 24, pixelStyle: 0, transparency: 50 },
+      { name: 'B Solid', shape: matrixShape(12, 8, true, 40, [20, 220, 0]), pixelSize: 24, pixelStyle: 0 },
+    ],
+  },
+  {
+    // Two faded grids, the near one first by name. The preview draws the far
+    // one first, so it shows through the near one; in name order the near
+    // one's depth would hide it.
+    name: 'Model Order',
+    models: () => [
+      { name: 'A Near', shape: matrixShape(12, 8, true, 40, [0, 200, 150]), pixelSize: 24, pixelStyle: 0, transparency: 40 },
+      { name: 'B Far', shape: matrixShape(12, 8, true, 40, [20, 220, -150]), pixelSize: 24, pixelStyle: 0, transparency: 40 },
+    ],
+  },
+  {
+    // Solid circles on a grid turned 60 degrees about Y, and blended circles
+    // on one tilted 50 degrees about X: each disc lies in its grid's plane,
+    // so both draw as ellipses from the front.
+    name: 'Circle Orientation',
+    models: () => [
+      { name: 'Discs Turned', shape: turned(matrixShape(8, 6, true, 50, [-160, 200, 0]), [0, 60, 0]), pixelSize: 40, pixelStyle: 2 },
+      { name: 'Glows Tilted', shape: turned(matrixShape(8, 6, true, 50, [170, 200, 0]), [50, 0, 0]), pixelSize: 40, pixelStyle: 3 },
+    ],
+  },
+];
+
+// The folder name for a scene: lowercase, words joined by dashes.
+export function sceneSlug(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+}

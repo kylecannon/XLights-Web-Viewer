@@ -134,7 +134,9 @@ styles, every triangle vertex of every node. It also records the xLights
 commit and the sha256 of the layout and networks files it was made from. The
 test loads the same files with `loadShowLayout`, builds the light batch with
 `buildShow`, and compares every node's channel, every drawn light's position
-and the model's centre within 1e-4 of the model's size. It fails when a dump is missing, when a layout or networks file
+and the model's centre within 1e-4 of the model's size, which program
+draws the model, and, for the circle styles, every disc triangle the
+renderer's circle shader draws (`src/core/draw-order.ts` circleTriangles). It fails when a dump is missing, when a layout or networks file
 changed since its dump, or when a dump is from another commit than the pin. It
 reads only the committed JSON, so `pnpm test` needs neither Docker nor
 xLights.
@@ -194,6 +196,7 @@ different ports, for example `E2E_PORT=5372 pnpm e2e`.
 | --- | --- | --- |
 | `chromium` | `e2e/dev.spec.ts` | the render gate reads `PASS exact 252/252`; the demo show plays, its clock moves, its sections show, the volume slider and `M` work and Status carries the song's credit; the server's show opens from Choose files and from its button, with every model listed and none skipped; `Space`, `L`, `M` and the arrows |
 | `chromium` | `e2e/gallery.spec.ts` | one screenshot per drawn model type, below |
+| `chromium` | `e2e/drawing.spec.ts` | one screenshot per drawing scene, below |
 | `chromium-preview` | `e2e/preview.spec.ts` | the open screen's buttons, the Source code and licence links, the demo show under the production policy at 1x and at 2x (the song as a `blob:` URL), and a show opened from Choose files |
 | `firefox`, `webkit` | the `@smoke` tests of `e2e/dev.spec.ts` | the same, in that browser |
 
@@ -212,7 +215,7 @@ Chromium too, which then draws the gallery in place of Chrome.
 
 Results, the HTML report (`local/e2e/report`), the shows and the preview's
 build go under `local/e2e/`. The one output kept in git is the gallery's
-baselines.
+and the drawing scenes' baselines.
 
 #### The model-type gallery
 
@@ -237,6 +240,16 @@ purpose updates that type's baseline the same way. Baselines exist for
 puts another build behind the same baselines. On another platform or
 renderer the gallery fails until that one's baselines are written with
 `pnpm e2e:update --grep gallery` and each is looked at before committing.
+
+#### The drawing scenes
+
+`e2e/drawing.ts` lists made-up shows of a few models each, set up so that one
+thing the house preview does shows on screen: the transparent program, the
+order models are drawn in, and circle lights in their model's plane. They
+are written, opened and compared like the
+gallery, against `e2e/__screenshots__/<platform>/<renderer>/drawing-<scene>.png`
+with the same tolerance; `pnpm e2e:update --grep "drawing <Scene>"` writes a
+scene's baseline.
 
 `local/` holds show data and screenshots and is gitignored, as are `.fseq`,
 `.xsq`, audio and mesh files, all but `src/web/demo/jingle-bells.mp3`, the

@@ -11,6 +11,8 @@
 //                         with that one model and the saved camera, a
 //                         networks file, and a .fseq whose every frame
 //                         lights each node in its own fixed colour
+// local/e2e/drawing/<s>/  one show per scene of e2e/drawing.ts, made the
+//                         same way with the scene's models
 //
 // Nothing comes from a real show. Each gallery layout goes through the
 // viewer's own loader first, and the run fails if its model is skipped,
@@ -22,7 +24,9 @@ import { generateShow, writeFseq } from '../tools/fake-show.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import { ddpNetworksXml, hueTo, modelXml, nodeGeometry, rgbeffectsXml } from '../src/core/show-writer.ts';
 import { GALLERY, GALLERY_CAMERA_XML, gallerySlug } from './gallery.ts';
-import { E2E_DIR, GALLERY_DIR, SERVER_SHOW } from './paths.ts';
+import { SCENES, sceneSlug } from './drawing.ts';
+import type { SceneModel } from './drawing.ts';
+import { DRAWING_DIR, E2E_DIR, GALLERY_DIR, SERVER_SHOW } from './paths.ts';
 
 const STEP_MS = 25;
 const GALLERY_FRAMES = 40; // 1 s, every frame the same
@@ -33,13 +37,38 @@ const GOLDEN = (Math.sqrt(5) - 1) / 2; // 0.618..., the hue step between nodes
 export function writeGalleryShow(type: string, dir: string): { nodes: number } {
   const entry = GALLERY.find((g) => g.type === type);
   if (!entry) throw new Error(`no gallery entry ${type}`);
-  const shape = entry.shape();
-  const name = `E2E ${type}`;
-  const channelCount = Math.ceil(shape.channels / 4) * 4;
-  const rgbeffects = rgbeffectsXml({
-    models: modelXml({ shape, name, xlId: `e2e-${gallerySlug(type)}`, pixelSize: 8, startChannel: '1' }),
-    camera: GALLERY_CAMERA_XML,
+  return writeShow(type, [{ name: `E2E ${type}`, shape: entry.shape(), pixelSize: 8 }], `e2e-${gallerySlug(type)}`, dir);
+}
+
+// Writes one drawing scene's show into dir, which this run owns.
+export function writeSceneShow(scene: string, dir: string): { nodes: number } {
+  const entry = SCENES.find((s) => s.name === scene);
+  if (!entry) throw new Error(`no drawing scene ${scene}`);
+  return writeShow(scene, entry.models(), `e2e-${sceneSlug(scene)}`, dir);
+}
+
+// A show of these models, wired one after another from channel 1, with the
+// gallery's camera; its sequence is named after the first model.
+function writeShow(type: string, models: SceneModel[], xlId: string, dir: string): { nodes: number } {
+  const name = models[0].name;
+  let next = 1;
+  const lines: string[] = [];
+  models.forEach((m, i) => {
+    lines.push(
+      ...modelXml({
+        shape: m.shape,
+        name: m.name,
+        xlId: models.length === 1 ? xlId : `${xlId}-${i + 1}`,
+        pixelSize: m.pixelSize,
+        pixelStyle: m.pixelStyle,
+        transparency: m.transparency,
+        startChannel: String(next),
+      }),
+    );
+    next += m.shape.channels;
   });
+  const channelCount = Math.ceil((next - 1) / 4) * 4;
+  const rgbeffects = rgbeffectsXml({ models: lines, camera: GALLERY_CAMERA_XML });
   const networks = ddpNetworksXml('e2e-gallery', 'E2E Controller', CONTROLLER_IP, channelCount);
 
   const layout = loadShowLayout(rgbeffects, networks);
@@ -78,6 +107,11 @@ if (import.meta.main) {
       const dir = path.join(GALLERY_DIR, gallerySlug(g.type));
       const { nodes } = writeGalleryShow(g.type, dir);
       console.log(`${dir}: ${g.type}, ${nodes} nodes`);
+    }
+    for (const s of SCENES) {
+      const dir = path.join(DRAWING_DIR, sceneSlug(s.name));
+      const { nodes } = writeSceneShow(s.name, dir);
+      console.log(`${dir}: ${s.name}, ${nodes} nodes`);
     }
   } catch (err) {
     console.error(`e2e/shows.ts failed: ${err instanceof Error ? err.message : String(err)}`);

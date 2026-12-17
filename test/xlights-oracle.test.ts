@@ -24,6 +24,7 @@ import type { LayoutModel } from '../src/core/layout.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import type { Show, ShowModel } from '../src/core/show.ts';
 import { nodeChannel } from '../src/core/geometry/types.ts';
+import { circleTriangles } from '../src/core/draw-order.ts';
 
 const DIR = join(import.meta.dirname, 'fixtures', 'xlights-oracle');
 const PIN_FILE = join(import.meta.dirname, '..', 'tools', 'xlights-oracle', 'XLIGHTS_COMMIT');
@@ -149,6 +150,36 @@ function compareModel(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Sho
   const centre = vm.built.placement.centre;
   const centreOff = Math.max(...centre.map((v, k) => Math.abs(v - om.centre[k])));
   assert.ok(centreOff <= tol, `${where}: centre [${centre.join(', ')}], xLights [${om.centre.join(', ')}]`);
+
+  const mi = show.models.indexOf(sm);
+  const px = show.pixels;
+  if (om.program !== 'none') {
+    const transparent = px.modelTransparent[mi] === 1;
+    assert.equal(transparent ? 'transparent' : 'solid', om.program, `${where}: drawn by the wrong program`);
+  }
+  const style = sm.lightCount > 0 ? px.style[sm.firstLight] : -1;
+  assert.equal(om.circles !== undefined, style === 2 || style === 3, `${where}: circle style ${style}, xLights drew ${om.circles ? 'circles' : 'none'}`);
+  if (om.circles === undefined) return;
+  assert.equal(om.rimColour !== 0, style === 3, `${where}: the rim is ${style === 3 ? 'see-through' : 'solid'}, xLights rim colour ${om.rimColour}`);
+  const u: [number, number, number] = [px.modelDisc[mi * 6], px.modelDisc[mi * 6 + 1], px.modelDisc[mi * 6 + 2]];
+  const v: [number, number, number] = [px.modelDisc[mi * 6 + 3], px.modelDisc[mi * 6 + 4], px.modelDisc[mi * 6 + 5]];
+  light = sm.firstLight;
+  for (let i = 0; i < om.nodes.length; i++) {
+    const got: number[] = [];
+    for (let c = 0; c < om.nodes[i].coords.length; c++, light++) {
+      const pos: [number, number, number] = [px.positions[light * 3], px.positions[light * 3 + 1], px.positions[light * 3 + 2]];
+      got.push(...circleTriangles(pos, px.sizePx[light], u, v));
+    }
+    const want = om.circles[i];
+    assert.equal(got.length, want.length, `${where} node ${i}: ${got.length / 9} circle triangles, xLights ${want.length / 9}`);
+    for (let k = 0; k < want.length; k++) {
+      const off = Math.abs(got[k] - want[k]);
+      assert.ok(
+        off <= tol,
+        `${where} node ${i}: circle vertex ${Math.floor(k / 3)} ${'xyz'[k % 3]} is ${got[k]}, xLights ${want[k]} (off by ${off.toExponential(2)})`,
+      );
+    }
+  }
 }
 
 const pin = readFileSync(PIN_FILE, 'utf8').trim();

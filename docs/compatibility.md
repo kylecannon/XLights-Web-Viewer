@@ -52,6 +52,16 @@ fallback channel, with a warning, as in xLights. A model chained to a
 subbuffer submodel is skipped and listed: that submodel's nodes come from the
 parent's buffer coordinates, which the viewer does not keep.
 
+The xLights look draws models in the house preview's order: back to front by
+their centres through the camera, or in 2D by their z alone, with ties in name
+order. A model with the blended circle pixel style, or any Transparency or
+Black Transparency, is drawn after the others and after the meshes' solid
+parts, as xLights' transparent program draws it. Lights of the two circle
+styles are discs of triangles lying in their model's plane, so a turned
+model's discs are ellipses. The oracle test checks each model's program and
+every disc triangle against xLights. The order is checked against a port of
+the preview's sort, not against xLights itself.
+
 `ShadowModelFor` changes nothing that is drawn. xLights reads it only in its
 layout panel and controller tree, and the viewer ignores it.
 

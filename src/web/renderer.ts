@@ -38,6 +38,7 @@ import type { FloodLamp } from './render/floods.ts';
 import type { CinematicFloods } from './render/cinematic.ts';
 import { DEFAULT_OUTPUT_BRIGHTNESS, DEFAULT_OUTPUT_GAMMA, outputTableRow } from '../core/controller-output.ts';
 import { MAX_SHADING_LIGHTS } from './render/meshgpu.ts';
+import { circleSegments, modelDrawOrder, modelSortKeys } from '../core/draw-order.ts';
 import type { CinematicShading } from './render/meshgpu.ts';
 
 export type { MeshBatch, MeshGroup, MeshMaterial, MeshTexture } from './render/meshgpu.ts';
@@ -65,6 +66,15 @@ export interface PixelBatch {
   // brightness 100% and gamma 1.0.
   outputRow?: Uint32Array;
   outputTable?: Float32Array; // 256 * 4 floats per row
+  // Optional, per model (src/core/draw-order.ts, src/core/show.ts): its
+  // centre (xyz), which orders the models as ModelPreview::Render does; 1
+  // when the transparent program draws it; its circle-style lights' disc
+  // axes (u then v, 6 floats). Without a centre models draw in batch order;
+  // without the flag a light is transparent when it is a blended circle;
+  // without axes a disc lies in the world's XY plane, PixelSize across.
+  modelCentre?: Float32Array;
+  modelTransparent?: Uint8Array;
+  modelDisc?: Float32Array;
 }
 
 export interface RendererOptions {
@@ -110,15 +120,7 @@ void main() {
   v_smooth = vec2(0.0, 1.0);
   // calcPixelSize: max(PixelSize, 1) (ModelPreview draws 3D at logical scale 1).
   float size = max(a_size, 1.0);
-  vec4 eye = u_view * vec4(a_pos, 1.0);
-  if (v_style >= 2) {
-    // Circle styles: a disc of diameter calcPixelSize(PixelSize) world units.
-    // xLights lays the disc in the model's local XY plane; it faces the camera here.
-    eye.xy += a_corner * size;
-    gl_Position = u_proj * eye;
-    return;
-  }
-  vec4 clip = u_proj * eye;
+  vec4 clip = u_proj * (u_view * vec4(a_pos, 1.0));
   if (clip.w <= 0.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
@@ -133,7 +135,7 @@ void main() {
 }`;
 
 // port of src-apple-core/Shaders/MetalShaders.metal:67 pointSmoothFragmentShader
-// (style 1) and :63 colorFragmentShader (styles 0, 2, 3).
+// (style 1) and :63 colorFragmentShader (style 0).
 const PIXEL_FS = `#version 300 es
 precision highp float;
 in vec4 v_color;
@@ -148,14 +150,63 @@ void main() {
     float dist = length(v_uv - vec2(0.5));
     c.a *= 1.0 - smoothstep(v_smooth.x, v_smooth.y, dist);
     if (c.a == 0.0) discard;
-  } else if (v_style >= 2) {
-    float r = length(v_uv - vec2(0.5)) * 2.0;
-    if (r > 1.0) discard;
-    // Blended circle: centre vertex carries the node colour, rim vertices the
-    // same colour with alpha 0 (Model.cpp SetColor(n + NodeCount, alpha 0)).
-    if (v_style == 3) c.a *= 1.0 - r;
   }
   o_color = c;
+}`;
+
+// The circle styles (2 solid, 3 blended): each light is a fan of triangles in
+// its model's local XY plane, drawn with gl_VertexID as (rim k, rim k + 1,
+// centre) for k below its segment count; the draw covers the most segments
+// of any of its lights and the rest of a light's triangles collapse to a
+// point off screen. The rim of a blended circle has the node colour at alpha
+// 0, so the colour fades out from the centre.
+// port of src-core/models/Model.cpp:3137 Model::DisplayModelOnWindow (circles, at :3369)
+// with src-core/graphics/xlGraphicsAccumulators.cpp:213 xlVertexIndexedColorAccumulator::AddCircleAsTriangles
+// and src-apple-core/Shaders/MetalShaders.metal:51 indexedColorVertexShader
+// (see src/core/draw-order.ts circleTriangles, which the oracle test checks).
+const CIRCLE_VS = `#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 1) in vec3 a_pos;
+layout(location = 2) in float a_size;
+layout(location = 3) in uint a_node;
+layout(location = 4) in uint a_style;
+uniform mat4 u_view;
+uniform mat4 u_proj;
+uniform sampler2D u_colors;
+uniform int u_texWidth;
+uniform vec3 u_axisU;                    // model X over its span, world units
+uniform vec3 u_axisV;                    // model Y over its span
+out vec4 v_color;
+void main() {
+  int idx = int(a_node);
+  vec4 c = texelFetch(u_colors, ivec2(idx % u_texWidth, idx / u_texWidth), 0);
+  int segments = max(16, int(a_size));
+  int tri = gl_VertexID / 3;
+  int corner = gl_VertexID - tri * 3;
+  if (tri >= segments) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    v_color = vec4(0.0);
+    return;
+  }
+  vec3 p = a_pos;
+  if (corner < 2) {
+    float theta = 2.0 * 3.1415926 / float(segments);
+    float a = float(tri + corner) * theta;
+    p += (cos(a) * u_axisU + sin(a) * u_axisV) * max(a_size, 1.0);
+    if (a_style == 3u) c.a = 0.0;
+  }
+  v_color = c;
+  gl_Position = u_proj * (u_view * vec4(p, 1.0));
+}`;
+
+// port of src-apple-core/Shaders/MetalShaders.metal:63 colorFragmentShader
+const CIRCLE_FS = `#version 300 es
+precision highp float;
+in vec4 v_color;
+out vec4 o_color;
+void main() {
+  o_color = v_color;
 }`;
 
 // ------------------------------------------------------------------ helpers
@@ -178,6 +229,15 @@ function sameLamps(a: readonly FloodLamp[], b: readonly FloodLamp[]): boolean {
     const keys = Object.keys(f) as (keyof FloodLamp)[];
     return keys.length === Object.keys(g).length && keys.every((k) => same(f[k], g[k]));
   });
+}
+
+interface Segment {
+  from: number;
+  to: number;
+  sort: boolean;
+  model: number;
+  circle: boolean;
+  segments: number; // circles: the most any of its lights has
 }
 
 interface PixelRange {
@@ -217,7 +277,15 @@ export class Renderer implements LookRenderer {
   private pixels: PixelBatch | null = null;
   private order: Uint32Array = new Uint32Array(0); // instance -> light, opaque styles first
   private baseOrder: Uint32Array = new Uint32Array(0); // order before depth sorting
-  private segments: { from: number; to: number; sort: boolean }[] = [];
+  // Runs of order that draw alike: one model's lights in one program, points
+  // or circles. Depth sorting reorders lights only inside a segment.
+  private segments: Segment[] = [];
+  // Per program (solid, transparent), per model: its segments.
+  private modelSegments: [number[][], number[][]] = [[], []];
+  // The models in drawing order (ModelPreview::Render), and their sort keys.
+  private modelOrder: Uint32Array = new Uint32Array(0);
+  private modelKeys: Int32Array = new Int32Array(0);
+  private readonly projView = new Float64Array(16);
   private sortAxis: [number, number, number] | null = null;
   private opaqueCount = 0;
   private meshes: MeshBatch[] = [];
@@ -277,6 +345,11 @@ export class Renderer implements LookRenderer {
 
   // GPU resources.
   private pixelProg: WebGLProgram | null = null;
+  private circleProg: WebGLProgram | null = null;
+  // The faithful look's VAO, pointed at each run of instances as it is drawn
+  // (WebGL2 has no base instance).
+  private stepVao: WebGLVertexArrayObject | null = null;
+  private uCircle: Record<string, WebGLUniformLocation | null> = {};
   private faithfulMesh: FaithfulMeshProgram | null = null;
   private faithfulSampler: WebGLSampler | null = null;
   private cinematic: Cinematic | null = null;
@@ -334,6 +407,10 @@ export class Renderer implements LookRenderer {
     for (const n of ['u_view', 'u_proj', 'u_viewport', 'u_colors', 'u_texWidth']) {
       this.uPix[n] = gl.getUniformLocation(this.pixelProg, n);
     }
+    this.circleProg = link(gl, CIRCLE_VS, CIRCLE_FS);
+    for (const n of ['u_view', 'u_proj', 'u_colors', 'u_texWidth', 'u_axisU', 'u_axisV']) {
+      this.uCircle[n] = gl.getUniformLocation(this.circleProg, n);
+    }
     // The faithful mesh texture sampler: linear, repeat, no mipmaps (an
     // xlMetalTexture has none; MetalShaders.metal:203 defaultSampler).
     this.faithfulSampler = gl.createSampler();
@@ -350,6 +427,7 @@ export class Renderer implements LookRenderer {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5]), gl.STATIC_DRAW);
     this.instBufs = [];
     this.ranges = [];
+    this.stepVao = null;
     this.colourTex = null;
     this.outputTex = null;
     this.meshGpu = [];
@@ -419,6 +497,8 @@ export class Renderer implements LookRenderer {
   private releasePixels(): void {
     const gl = this.gl;
     for (const r of this.ranges) gl.deleteVertexArray(r.vao);
+    if (this.stepVao) gl.deleteVertexArray(this.stepVao);
+    this.stepVao = null;
     for (const b of this.instBufs) gl.deleteBuffer(b);
     if (this.colourTex) gl.deleteTexture(this.colourTex);
     if (this.outputTex) gl.deleteTexture(this.outputTex);
@@ -440,36 +520,48 @@ export class Renderer implements LookRenderer {
       throw new Error('PixelBatch arrays disagree on the light count');
     }
     this.pixels = b;
-    // Draw order: xLights runs the solid program (square, smooth, solid circle)
-    // before the transparent one (blended circle); models keep batch order within
-    // each, and each non-square model is a segment that gets depth sorted.
-    const starts: number[] = [];
-    if (b.modelStart && b.modelStart.length) {
-      for (const s of b.modelStart) if (s < n && (starts.length === 0 || s > starts[starts.length - 1])) starts.push(s);
-      if (starts[0] !== 0) starts.unshift(0);
-    } else {
-      starts.push(0);
-    }
+    // The instances: the solid program's lights (models in batch order), then
+    // the transparent program's; drawing goes model by model in the order of
+    // their centres (render). Each model's points and circles are separate
+    // segments, and a segment with any non-square light gets depth sorted.
+    const models = b.modelStart && b.modelStart.length ? b.modelStart.length : 1;
+    const startOf = (m: number): number => (m === 0 || !b.modelStart ? 0 : Math.min(n, Math.max(b.modelStart[m], b.modelStart[m - 1])));
+    const endOf = (m: number): number => (m + 1 < models && b.modelStart ? Math.min(n, Math.max(b.modelStart[m + 1], startOf(m))) : n);
+    const transparentFlag = b.modelTransparent && b.modelTransparent.length >= models ? b.modelTransparent : null;
     const order = new Uint32Array(n);
-    const segments: { from: number; to: number; sort: boolean }[] = [];
+    const segments: Segment[] = [];
+    const modelSegments: [number[][], number[][]] = [[], []];
     let k = 0;
     for (const transparent of [false, true]) {
-      for (let m = 0; m < starts.length; m++) {
-        const from = k;
-        const end = m + 1 < starts.length ? starts[m + 1] : n;
-        let sortable = false;
-        for (let i = starts[m]; i < end; i++) {
-          if ((b.style[i] === 3) !== transparent) continue;
-          order[k++] = i;
-          if (b.style[i] !== 0) sortable = true;
+      const pass = modelSegments[transparent ? 1 : 0];
+      for (let m = 0; m < models; m++) {
+        const mine: number[] = [];
+        for (const circle of [false, true]) {
+          const from = k;
+          let sortable = false;
+          let most = 0;
+          for (let i = startOf(m); i < endOf(m); i++) {
+            const t = transparentFlag ? transparentFlag[m] === 1 : b.style[i] === 3;
+            if (t !== transparent || (b.style[i] >= 2) !== circle) continue;
+            order[k++] = i;
+            if (b.style[i] !== 0) sortable = true;
+            if (circle) most = Math.max(most, circleSegments(b.sizePx[i]));
+          }
+          if (k > from) {
+            mine.push(segments.length);
+            segments.push({ from, to: k, sort: sortable, model: m, circle, segments: most });
+          }
         }
-        if (k > from) segments.push({ from, to: k, sort: sortable });
+        pass.push(mine);
       }
       if (!transparent) this.opaqueCount = k;
     }
     this.order = order;
     this.baseOrder = order.slice();
     this.segments = segments;
+    this.modelSegments = modelSegments;
+    this.modelOrder = Uint32Array.from({ length: models }, (_, i) => i);
+    this.modelKeys = new Int32Array(models);
     this.hasSortable = segments.some((s) => s.sort);
     this.sortAxis = null;
     // Cinematic: bulb sizes, light clusters and the extent of the lights. A
@@ -606,6 +698,7 @@ export class Renderer implements LookRenderer {
     };
     if (this.opaqueCount > 0) this.ranges.push(makeRange(0, this.opaqueCount));
     if (n - this.opaqueCount > 0) this.ranges.push(makeRange(this.opaqueCount, n - this.opaqueCount));
+    if (n > 0) this.stepVao = makeRange(0, n).vao;
 
     // Colour texture: one texel per node, rows of up to texWidth.
     const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
@@ -839,6 +932,7 @@ export class Renderer implements LookRenderer {
     const lights = this.pixelProg && this.colourTex && this.ranges.length;
     if (lights) {
       if (this.depthSort(view)) this.writeInstances();
+      this.sortModels(view, proj);
       this.drawFaithfulLights(view, proj, w, h, false);
     }
     // 3. The mesh's translucent submeshes (drawMeshTransparents).
@@ -848,27 +942,113 @@ export class Renderer implements LookRenderer {
     if (lights) this.drawFaithfulLights(view, proj, w, h, true);
   }
 
+  // Orders the models as ModelPreview::Render does before it draws them:
+  // back to front by their centres through this camera, or in 2D by minus
+  // their z (src/core/draw-order.ts).
+  private sortModels(view: Float64Array, proj: Float64Array): void {
+    const b = this.pixels;
+    const keys = this.modelKeys;
+    if (!b || keys.length < 2 || !b.modelCentre || b.modelCentre.length < keys.length * 3) return;
+    let pv: Float64Array | null = null;
+    if (!this.flat) {
+      // Only the z row of projection * view is read.
+      pv = this.projView;
+      for (let c = 0; c < 4; c++) {
+        let z = 0;
+        for (let k = 0; k < 4; k++) z += proj[k * 4 + 2] * view[c * 4 + k];
+        pv[c * 4 + 2] = z;
+      }
+    }
+    modelSortKeys(b.modelCentre, pv, keys);
+    modelDrawOrder(keys, this.modelOrder);
+  }
+
+  // One program's lights (ModelPreview's solidProgram or transparentProgram),
+  // model by model in drawing order: points through the point program, runs
+  // of them that follow on in the instance buffers drawn at once, and each
+  // model's circles through the circle program with the model's disc axes.
   private drawFaithfulLights(view: Float64Array, proj: Float64Array, w: number, h: number, transparent: boolean): void {
     const gl = this.gl;
-    if (!this.pixelProg || !this.colourTex) return;
-    let any = false;
-    for (const r of this.ranges) if (r.first >= this.opaqueCount === transparent) any = true;
-    if (!any) return;
+    const b = this.pixels;
+    if (!b || !this.pixelProg || !this.circleProg || !this.colourTex || !this.stepVao) return;
+    const pass = this.modelSegments[transparent ? 1 : 0];
+    if (!pass.some((m) => m.length > 0)) return;
     gl.depthFunc(gl.LEQUAL);
-    gl.useProgram(this.pixelProg);
-    gl.uniformMatrix4fv(this.uPix.u_view, false, f32Into(this.scratchF1, view));
-    gl.uniformMatrix4fv(this.uPix.u_proj, false, f32Into(this.scratchF2, proj));
-    gl.uniform2f(this.uPix.u_viewport, w, h);
-    gl.uniform1i(this.uPix.u_texWidth, this.texWidth);
+    const viewF = f32Into(this.scratchF1, view);
+    const projF = f32Into(this.scratchF2, proj);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.colourTex);
+    gl.useProgram(this.circleProg);
+    gl.uniformMatrix4fv(this.uCircle.u_view, false, viewF);
+    gl.uniformMatrix4fv(this.uCircle.u_proj, false, projF);
+    gl.uniform1i(this.uCircle.u_texWidth, this.texWidth);
+    gl.uniform1i(this.uCircle.u_colors, 0);
+    gl.useProgram(this.pixelProg);
+    gl.uniformMatrix4fv(this.uPix.u_view, false, viewF);
+    gl.uniformMatrix4fv(this.uPix.u_proj, false, projF);
+    gl.uniform2f(this.uPix.u_viewport, w, h);
+    gl.uniform1i(this.uPix.u_texWidth, this.texWidth);
     gl.uniform1i(this.uPix.u_colors, 0);
-    for (const r of this.ranges) {
-      if (r.first >= this.opaqueCount !== transparent) continue;
-      gl.bindVertexArray(r.vao);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, r.count);
+    let program: 'points' | 'circles' = 'points';
+    gl.bindVertexArray(this.stepVao);
+    const disc = b.modelDisc && b.modelDisc.length >= pass.length * 6 ? b.modelDisc : null;
+    let runFrom = 0;
+    let runTo = 0;
+    const flushPoints = (): void => {
+      if (runTo <= runFrom) return;
+      if (program !== 'points') {
+        gl.useProgram(this.pixelProg);
+        program = 'points';
+      }
+      this.pointInstancesAt(runFrom);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, runTo - runFrom);
+      runFrom = runTo = 0;
+    };
+    for (const m of this.modelOrder) {
+      for (const si of pass[m] ?? []) {
+        const seg = this.segments[si];
+        if (!seg.circle) {
+          if (runTo > runFrom && runTo === seg.from) runTo = seg.to;
+          else {
+            flushPoints();
+            runFrom = seg.from;
+            runTo = seg.to;
+          }
+          continue;
+        }
+        flushPoints();
+        if (program !== 'circles') {
+          gl.useProgram(this.circleProg);
+          program = 'circles';
+        }
+        if (disc) {
+          gl.uniform3f(this.uCircle.u_axisU, disc[m * 6], disc[m * 6 + 1], disc[m * 6 + 2]);
+          gl.uniform3f(this.uCircle.u_axisV, disc[m * 6 + 3], disc[m * 6 + 4], disc[m * 6 + 5]);
+        } else {
+          gl.uniform3f(this.uCircle.u_axisU, 0.5, 0, 0);
+          gl.uniform3f(this.uCircle.u_axisV, 0, 0.5, 0);
+        }
+        this.pointInstancesAt(seg.from);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, seg.segments * 3, seg.to - seg.from);
+      }
     }
+    flushPoints();
     gl.bindVertexArray(null);
+  }
+
+  // Points the step VAO's instance attributes (position, size, node, style)
+  // at instance first.
+  private pointInstancesAt(first: number): void {
+    const gl = this.gl;
+    const [posBuf, sizeBuf, nodeBuf, styleBuf] = this.instBufs;
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, first * 12);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sizeBuf);
+    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, first * 4);
+    gl.bindBuffer(gl.ARRAY_BUFFER, nodeBuf);
+    gl.vertexAttribIPointer(3, 1, gl.UNSIGNED_INT, 0, first * 4);
+    gl.bindBuffer(gl.ARRAY_BUFFER, styleBuf);
+    gl.vertexAttribIPointer(4, 1, gl.UNSIGNED_BYTE, 0, first);
   }
 
   // ---------------------------------------------------------------- cinematic
@@ -1030,6 +1210,7 @@ export class Renderer implements LookRenderer {
       this.releaseMeshes();
       if (this.cornerBuf) gl.deleteBuffer(this.cornerBuf);
       if (this.pixelProg) gl.deleteProgram(this.pixelProg);
+      if (this.circleProg) gl.deleteProgram(this.circleProg);
       if (this.faithfulMesh) this.faithfulMesh.dispose(gl);
       if (this.faithfulSampler) gl.deleteSampler(this.faithfulSampler);
       if (this.cinematic) this.cinematic.dispose(gl);
@@ -1037,6 +1218,7 @@ export class Renderer implements LookRenderer {
     }
     this.cornerBuf = null;
     this.pixelProg = null;
+    this.circleProg = null;
     this.faithfulMesh = null;
     this.faithfulSampler = null;
     this.cinematic = null;
