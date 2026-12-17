@@ -17,7 +17,7 @@ const readFixture = (name: string): XmlElement => parseXml(fs.readFileSync(path.
 function fakeModel(n: number, ctx: BuildContext): BuiltModel {
   const nodes = [];
   for (let i = 0; i < n; i++) nodes.push({ offset: i * ctx.channelsPerNode, coords: [[i, 0, 0] as [number, number, number]] });
-  return { nodes, channelCount: n * ctx.channelsPerNode, warnings: [] };
+  return { nodes, channelCount: n * ctx.channelsPerNode, warnings: [], centre: [0, 0, 0] };
 }
 
 const fake: ModelBuilder = (el, ctx) => fakeModel(Number(el.attrs.TestNodes ?? '1'), ctx);

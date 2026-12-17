@@ -4,7 +4,7 @@
   "networksSha256": "",
   "is3d": true,
   "models": [
-    {"name": "Tree 180 Legacy", "displayAs": "Tree 180", "type": "Tree", "active": true, "startChannel": 200, "nodes": [
+    {"name": "Tree 180 Legacy", "displayAs": "Tree 180", "type": "Tree", "active": true, "startChannel": 200, "centre": [0, 0, 0], "nodes": [
       {"ch": 200, "coords": [[-4.99314785, -9, 0.261679769, 0, 0]]},
       {"ch": 203, "coords": [[-4.16095638, -5.4000001, 0.218066484, 0, 1]]},
       {"ch": 206, "coords": [[-3.32876515, -1.79999995, 0.174453184, 0, 2]]},
@@ -30,7 +30,7 @@
       {"ch": 266, "coords": [[1.66438258, 5.4000001, -0.087226592, 3, 4]]},
       {"ch": 269, "coords": [[0.832191288, 9, -0.043613296, 3, 5]]}
     ]},
-    {"name": "Tree 270 Legacy", "displayAs": "Tree 270", "type": "Tree", "active": true, "startChannel": 100, "nodes": [
+    {"name": "Tree 270 Legacy", "displayAs": "Tree 270", "type": "Tree", "active": true, "startChannel": 100, "centre": [0, 0, 0], "nodes": [
       {"ch": 100, "coords": [[-3.71572423, -9, -3.34565306, 0, 0]]},
       {"ch": 103, "coords": [[-3.09643674, -5.4000001, -2.78804421, 0, 1]]},
       {"ch": 106, "coords": [[-2.47714949, -1.79999995, -2.23043537, 0, 2]]},
@@ -56,7 +56,7 @@
       {"ch": 166, "coords": [[1.11521769, 5.4000001, -1.23857474, 3, 4]]},
       {"ch": 169, "coords": [[0.557608843, 9, -0.619287372, 3, 5]]}
     ]},
-    {"name": "Tree 360 Base", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 0, "nodes": [
+    {"name": "Tree 360 Base", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 0, "centre": [0, 0, 0], "nodes": [
       {"ch": 0, "coords": [[-0.261679769, -9, -4.99314785, 0, 0]]},
       {"ch": 3, "coords": [[-0.218066484, -5.4000001, -4.16095638, 0, 1]]},
       {"ch": 6, "coords": [[-0.174453184, -1.79999995, -3.32876515, 0, 2]]},
@@ -82,7 +82,7 @@
       {"ch": 66, "coords": [[1.66438258, 5.4000001, -0.087226592, 3, 4]]},
       {"ch": 69, "coords": [[0.832191288, 9, -0.043613296, 3, 5]]}
     ]},
-    {"name": "Tree 90 Legacy", "displayAs": "Tree 90", "type": "Tree", "active": true, "startChannel": 300, "nodes": [
+    {"name": "Tree 90 Legacy", "displayAs": "Tree 90", "type": "Tree", "active": true, "startChannel": 300, "centre": [0, 0, 0], "nodes": [
       {"ch": 300, "coords": [[-3.34565306, -9, 3.71572423, 0, 0]]},
       {"ch": 303, "coords": [[-2.78804421, -5.4000001, 3.09643674, 0, 1]]},
       {"ch": 306, "coords": [[-2.23043537, -1.79999995, 2.47714949, 0, 2]]},
@@ -102,7 +102,7 @@
       {"ch": 348, "coords": [[1.23857474, 5.4000001, 1.11521769, 2, 4]]},
       {"ch": 351, "coords": [[0.619287372, 9, 0.557608843, 2, 5]]}
     ]},
-    {"name": "Tree Alternate", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 1900, "nodes": [
+    {"name": "Tree Alternate", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 1900, "centre": [0, 0, 0], "nodes": [
       {"ch": 1900, "coords": [[-0.305293083, -10.5, -5.82533884, 0, 0]]},
       {"ch": 1903, "coords": [[-0.220489442, -3.5, -4.20718908, 0, 2]]},
       {"ch": 1906, "coords": [[-0.135685816, 3.5, -2.58903956, 0, 4]]},
@@ -125,7 +125,7 @@
       {"ch": 1957, "coords": [[3.03189731, 0, 1.54482877, 2, 3]]},
       {"ch": 1960, "coords": [[4.47565794, -7, 2.28046155, 2, 1]]}
     ]},
-    {"name": "Tree Bottom Right", "displayAs": "Tree 180", "type": "Tree", "active": true, "startChannel": 1700, "nodes": [
+    {"name": "Tree Bottom Right", "displayAs": "Tree 180", "type": "Tree", "active": true, "startChannel": 1700, "centre": [0, 0, 0], "nodes": [
       {"ch": 1700, "coords": [[4.99314785, -9, -0.261679769, 2, 0]]},
       {"ch": 1703, "coords": [[4.16095638, -5.4000001, -0.218066484, 2, 1]]},
       {"ch": 1706, "coords": [[3.32876515, -1.79999995, -0.174453184, 2, 2]]},
@@ -145,7 +145,7 @@
       {"ch": 1748, "coords": [[-1.66438258, 5.4000001, 0.087226592, 0, 4]]},
       {"ch": 1751, "coords": [[-0.832191288, 9, 0.043613296, 0, 5]]}
     ]},
-    {"name": "Tree Flat Legacy", "displayAs": "Tree Flat", "type": "Tree", "active": true, "startChannel": 400, "nodes": [
+    {"name": "Tree Flat Legacy", "displayAs": "Tree Flat", "type": "Tree", "active": true, "startChannel": 400, "centre": [0, 0, 0], "nodes": [
       {"ch": 400, "coords": [[-6, -6, 0, 0, 0]]},
       {"ch": 403, "coords": [[-5.07000017, -3.5999999, 0, 0, 1]]},
       {"ch": 406, "coords": [[-4.13999987, -1.20000005, 0, 0, 2]]},
@@ -171,7 +171,7 @@
       {"ch": 466, "coords": [[2.27999997, 3.5999999, 0, 3, 4]]},
       {"ch": 469, "coords": [[1.35000002, 6, 0, 3, 5]]}
     ]},
-    {"name": "Tree Horizontal", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 1500, "nodes": [
+    {"name": "Tree Horizontal", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 1500, "centre": [0, 0, 0], "nodes": [
       {"ch": 1500, "coords": [[-0.174453184, -6, -3.32876515, 0, 0]]},
       {"ch": 1503, "coords": [[-3.21975279, -6, -0.862730145, 1, 0]]},
       {"ch": 1506, "coords": [[-1.81546342, -6, 2.79556847, 2, 0]]},
@@ -193,7 +193,7 @@
       {"ch": 1554, "coords": [[-0.536625445, 6, -0.143788353, 1, 3]]},
       {"ch": 1557, "coords": [[-0.0290755313, 6, -0.554794192, 0, 3]]}
     ]},
-    {"name": "Tree NoZig", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 1800, "nodes": [
+    {"name": "Tree NoZig", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 1800, "centre": [0, 0, 0], "nodes": [
       {"ch": 1800, "coords": [[-0.218066484, -7.5, -4.16095638, 0, 0]]},
       {"ch": 1803, "coords": [[-0.172635972, -3.75, -3.29409051, 0, 1]]},
       {"ch": 1806, "coords": [[-0.127205446, 0, -2.42722464, 0, 2]]},
@@ -215,7 +215,7 @@
       {"ch": 1854, "coords": [[1.56035864, 3.75, -0.0817749351, 3, 3]]},
       {"ch": 1857, "coords": [[0.693492711, 7.5, -0.0363444127, 3, 4]]}
     ]},
-    {"name": "Tree Placed", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 2000, "nodes": [
+    {"name": "Tree Placed", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 2000, "centre": [210, -15, 60], "nodes": [
       {"ch": 2000, "coords": [[209.214966, -60, 45.0205574, 0, 0]]},
       {"ch": 2003, "coords": [[209.345795, -42, 47.5171318, 0, 1]]},
       {"ch": 2006, "coords": [[209.476639, -24, 50.0137062, 0, 2]]},
@@ -241,7 +241,7 @@
       {"ch": 2066, "coords": [[214.993149, 12, 59.7383194, 3, 4]]},
       {"ch": 2069, "coords": [[212.496567, 30, 59.8691597, 3, 5]]}
     ]},
-    {"name": "Tree Ratio", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 1200, "nodes": [
+    {"name": "Tree Ratio", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 1200, "centre": [0, 0, 0], "nodes": [
       {"ch": 1200, "coords": [[-0.261679769, -9, -4.99314785, 0, 0]]},
       {"ch": 1203, "coords": [[-0.230278209, -5.4000001, -4.39397001, 0, 1]]},
       {"ch": 1206, "coords": [[-0.198876634, -1.79999995, -3.79479218, 0, 2]]},
@@ -267,7 +267,7 @@
       {"ch": 1266, "coords": [[2.59643674, 5.4000001, -0.136073485, 3, 4]]},
       {"ch": 1269, "coords": [[1.99725902, 9, -0.10467191, 3, 5]]}
     ]},
-    {"name": "Tree Ratio 90", "displayAs": "Tree 90", "type": "Tree", "active": true, "startChannel": 1300, "nodes": [
+    {"name": "Tree Ratio 90", "displayAs": "Tree 90", "type": "Tree", "active": true, "startChannel": 1300, "centre": [0, 0, 0], "nodes": [
       {"ch": 1300, "coords": [[-3.34565306, -9, 3.71572423, 0, 0]]},
       {"ch": 1303, "coords": [[-2.89956594, -5.4000001, 3.22029424, 0, 1]]},
       {"ch": 1306, "coords": [[-2.45347881, -1.79999995, 2.72486424, 0, 2]]},
@@ -293,7 +293,7 @@
       {"ch": 1366, "coords": [[1.73400462, 5.4000001, 1.56130481, 3, 4]]},
       {"ch": 1369, "coords": [[1.23857474, 9, 1.11521769, 3, 5]]}
     ]},
-    {"name": "Tree Ribbon Legacy", "displayAs": "Tree Ribbon", "type": "Tree", "active": true, "startChannel": 500, "nodes": [
+    {"name": "Tree Ribbon Legacy", "displayAs": "Tree Ribbon", "type": "Tree", "active": true, "startChannel": 500, "centre": [0, 0, 0], "nodes": [
       {"ch": 500, "coords": [[-7.5, -6, 0, 0, 0], [-7.9059, -6.70482731, 0, 0, 0], [-7.0941, -5.29517269, 0, 0, 0]]},
       {"ch": 503, "coords": [[-6.26999998, -3.8641603, 0, 0, 1], [-6.67589998, -4.56898737, 0, 0, 1], [-5.86409998, -3.15933299, 0, 0, 1]]},
       {"ch": 506, "coords": [[-5.03999996, -1.72832036, 0, 0, 2], [-5.44589996, -2.43314743, 0, 0, 2], [-4.63409996, -1.02349329, 0, 0, 2]]},
@@ -319,7 +319,7 @@
       {"ch": 566, "coords": [[2.57999992, 2.54335928, 0, 3, 4], [2.98589993, 1.83853209, 0, 3, 4], [2.17409992, 3.24818635, 0, 3, 4]]},
       {"ch": 569, "coords": [[1.35000002, 4.67919922, 0, 3, 5], [1.75590003, 3.97437191, 0, 3, 5], [0.944100022, 5.38402605, 0, 3, 5]]}
     ]},
-    {"name": "Tree Rotated", "displayAs": "Tree 270", "type": "Tree", "active": true, "startChannel": 2100, "nodes": [
+    {"name": "Tree Rotated", "displayAs": "Tree 270", "type": "Tree", "active": true, "startChannel": 2100, "centre": [-30, 20, -10], "nodes": [
       {"ch": 2100, "coords": [[-7.62655449, -7.0826683, -23.6800213, 0, 0]]},
       {"ch": 2103, "coords": [[-15.4085131, -2.04894638, -21.7490234, 0, 1]]},
       {"ch": 2106, "coords": [[-22.5314713, 3.34147453, -19.0303001, 0, 2]]},
@@ -345,7 +345,7 @@
       {"ch": 2166, "coords": [[-26.0200043, 21.5356541, -15.9213591, 3, 4]]},
       {"ch": 2169, "coords": [[-32.7360687, 27.3490601, -14.6520433, 3, 5]]}
     ]},
-    {"name": "Tree Rotation", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 900, "nodes": [
+    {"name": "Tree Rotation", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 900, "centre": [0, 0, 0], "nodes": [
       {"ch": 900, "coords": [[-3.04730701, -7.5, -2.84165978, 0, 0]]},
       {"ch": 903, "coords": [[-2.41245151, -3.75, -2.24964738, 0, 1]]},
       {"ch": 906, "coords": [[-1.77759576, 0, -1.65763485, 0, 2]]},
@@ -372,7 +372,7 @@
       {"ch": 969, "coords": [[0.660341024, 3.75, -1.41610587, 4, 3]]},
       {"ch": 972, "coords": [[0.293484896, 7.5, -0.629380405, 4, 4]]}
     ]},
-    {"name": "Tree Spiral", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 1000, "nodes": [
+    {"name": "Tree Spiral", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 1000, "centre": [0, 0, 0], "nodes": [
       {"ch": 1000, "coords": [[-0.348906368, -12, -6.65753031, 0, 0]]},
       {"ch": 1003, "coords": [[-5.05864811, -9.25714302, -3.2851243, 0, 1]]},
       {"ch": 1006, "coords": [[-5.03837061, -6.51428556, 1.93404949, 0, 2]]},
@@ -406,7 +406,7 @@
       {"ch": 1090, "coords": [[2.39620137, 4.45714331, 1.55611169, 3, 6]]},
       {"ch": 1093, "coords": [[2.07462311, 7.20000124, -0.796372771, 3, 7]]}
     ]},
-    {"name": "Tree Spiral Back", "displayAs": "Tree 270", "type": "Tree", "active": true, "startChannel": 1100, "nodes": [
+    {"name": "Tree Spiral Back", "displayAs": "Tree 270", "type": "Tree", "active": true, "startChannel": 1100, "centre": [0, 0, 0], "nodes": [
       {"ch": 1100, "coords": [[-5.46101379, -12, -3.823843, 0, 0]]},
       {"ch": 1103, "coords": [[-2.83173323, -9.25714302, -5.32571554, 0, 1]]},
       {"ch": 1106, "coords": [[-0.0941874459, -6.51428556, -5.39600325, 0, 2]]},
@@ -440,7 +440,7 @@
       {"ch": 1190, "coords": [[-0.835347593, 4.45714331, 2.73229909, 3, 6]]},
       {"ch": 1193, "coords": [[-1.54368496, 7.20000124, 1.5985328, 3, 7]]}
     ]},
-    {"name": "Tree Strands", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 1400, "nodes": [
+    {"name": "Tree Strands", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 1400, "centre": [0, 0, 0], "nodes": [
       {"ch": 1400, "coords": [[-0.174453184, -6, -3.32876515, 0, 0]]},
       {"ch": 1403, "coords": [[-0.125993967, -2, -2.40410805, 0, 1]]},
       {"ch": 1406, "coords": [[-0.0775347501, 2, -1.47945118, 0, 2]]},
@@ -466,7 +466,7 @@
       {"ch": 1466, "coords": [[1.24247491, 2, -0.806872666, 5, 2]]},
       {"ch": 1469, "coords": [[0.465928108, 6, -0.302577227, 5, 3]]}
     ]},
-    {"name": "Tree Top Right", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 1600, "nodes": [
+    {"name": "Tree Top Right", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 1600, "centre": [0, 0, 0], "nodes": [
       {"ch": 1600, "coords": [[0.582410097, 7.5, -0.378221542, 5, 4]]},
       {"ch": 1603, "coords": [[1.31042278, 3.75, -0.850998521, 5, 3]]},
       {"ch": 1606, "coords": [[2.03843546, 0, -1.32377541, 5, 2]]},
@@ -498,7 +498,7 @@
       {"ch": 1684, "coords": [[-0.0817749351, 3.75, -1.56035864, 0, 3]]},
       {"ch": 1687, "coords": [[-0.0363444127, 7.5, -0.693492711, 0, 4]]}
     ]},
-    {"name": "Tree Typed 270", "displayAs": "Tree", "type": "Tree", "active": true, "startChannel": 600, "nodes": [
+    {"name": "Tree Typed 270", "displayAs": "Tree", "type": "Tree", "active": true, "startChannel": 600, "centre": [0, 0, 0], "nodes": [
       {"ch": 600, "coords": [[-3.71572423, -9, -3.34565306, 0, 0]]},
       {"ch": 603, "coords": [[-3.09643674, -5.4000001, -2.78804421, 0, 1]]},
       {"ch": 606, "coords": [[-2.47714949, -1.79999995, -2.23043537, 0, 2]]},
@@ -524,7 +524,7 @@
       {"ch": 666, "coords": [[1.11521769, 5.4000001, -1.23857474, 3, 4]]},
       {"ch": 669, "coords": [[0.557608843, 9, -0.619287372, 3, 5]]}
     ]},
-    {"name": "Tree Typed Flat", "displayAs": "Tree", "type": "Tree", "active": true, "startChannel": 700, "nodes": [
+    {"name": "Tree Typed Flat", "displayAs": "Tree", "type": "Tree", "active": true, "startChannel": 700, "centre": [0, 0, 0], "nodes": [
       {"ch": 700, "coords": [[-6, -6, 0, 0, 0]]},
       {"ch": 703, "coords": [[-5.07000017, -3.5999999, 0, 0, 1]]},
       {"ch": 706, "coords": [[-4.13999987, -1.20000005, 0, 0, 2]]},
@@ -550,7 +550,7 @@
       {"ch": 766, "coords": [[2.27999997, 3.5999999, 0, 3, 4]]},
       {"ch": 769, "coords": [[1.35000002, 6, 0, 3, 5]]}
     ]},
-    {"name": "Tree Typed Ribbon", "displayAs": "Tree", "type": "Tree", "active": true, "startChannel": 800, "nodes": [
+    {"name": "Tree Typed Ribbon", "displayAs": "Tree", "type": "Tree", "active": true, "startChannel": 800, "centre": [0, 0, 0], "nodes": [
       {"ch": 800, "coords": [[-7.5, -6, 0, 0, 0], [-7.9059, -6.70482731, 0, 0, 0], [-7.0941, -5.29517269, 0, 0, 0]]},
       {"ch": 803, "coords": [[-6.26999998, -3.8641603, 0, 0, 1], [-6.67589998, -4.56898737, 0, 0, 1], [-5.86409998, -3.15933299, 0, 0, 1]]},
       {"ch": 806, "coords": [[-5.03999996, -1.72832036, 0, 0, 2], [-5.44589996, -2.43314743, 0, 0, 2], [-4.63409996, -1.02349329, 0, 0, 2]]},

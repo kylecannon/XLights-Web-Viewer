@@ -4,13 +4,13 @@
   "networksSha256": "",
   "is3d": true,
   "models": [
-    {"name": "Mx Dumb Strings", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 1300, "nodes": [
+    {"name": "Mx Dumb Strings", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 1300, "centre": [0, 0, 0], "nodes": [
       {"ch": 1300, "coords": [[-2.5, -1.5, 0, 0, 0], [-1.5, -1.5, 0, 0, 0], [-0.5, -1.5, 0, 0, 0], [0.5, -1.5, 0, 0, 0], [1.5, -1.5, 0, 0, 0]]},
       {"ch": 1301, "coords": [[-2.5, -0.5, 0, 0, 1], [-1.5, -0.5, 0, 0, 1], [-0.5, -0.5, 0, 0, 1], [0.5, -0.5, 0, 0, 1], [1.5, -0.5, 0, 0, 1]]},
       {"ch": 1302, "coords": [[-2.5, 0.5, 0, 0, 2], [-1.5, 0.5, 0, 0, 2], [-0.5, 0.5, 0, 0, 2], [0.5, 0.5, 0, 0, 2], [1.5, 0.5, 0, 0, 2]]},
       {"ch": 1303, "coords": [[-2.5, 1.5, 0, 0, 3], [-1.5, 1.5, 0, 0, 3], [-0.5, 1.5, 0, 0, 3], [0.5, 1.5, 0, 0, 3], [1.5, 1.5, 0, 0, 3]]}
     ]},
-    {"name": "Mx Horiz", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 0, "nodes": [
+    {"name": "Mx Horiz", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 0, "centre": [0, 0, 0], "nodes": [
       {"ch": 0, "coords": [[-2, -1, 0, 0, 0]]},
       {"ch": 3, "coords": [[-1, -1, 0, 1, 0]]},
       {"ch": 6, "coords": [[0, -1, 0, 2, 0]]},
@@ -24,7 +24,7 @@
       {"ch": 30, "coords": [[0, 1, 0, 2, 2]]},
       {"ch": 33, "coords": [[1, 1, 0, 3, 2]]}
     ]},
-    {"name": "Mx Horiz Alternate", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 600, "nodes": [
+    {"name": "Mx Horiz Alternate", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 600, "centre": [0, 0, 0], "nodes": [
       {"ch": 600, "coords": [[-4, -1, 0, 0, 0]]},
       {"ch": 603, "coords": [[-2, -1, 0, 2, 0]]},
       {"ch": 606, "coords": [[0, -1, 0, 4, 0]]},
@@ -42,7 +42,7 @@
       {"ch": 642, "coords": [[-1, 0, 0, 3, 1]]},
       {"ch": 645, "coords": [[-3, 0, 0, 1, 1]]}
     ]},
-    {"name": "Mx Horiz Alternate Top", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 700, "nodes": [
+    {"name": "Mx Horiz Alternate Top", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 700, "centre": [0, 0, 0], "nodes": [
       {"ch": 700, "coords": [[3, 0, 0, 6, 1]]},
       {"ch": 703, "coords": [[1, 0, 0, 4, 1]]},
       {"ch": 706, "coords": [[-1, 0, 0, 2, 1]]},
@@ -58,7 +58,7 @@
       {"ch": 736, "coords": [[0, -1, 0, 3, 0]]},
       {"ch": 739, "coords": [[2, -1, 0, 5, 0]]}
     ]},
-    {"name": "Mx Horiz Bottom Right", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 400, "nodes": [
+    {"name": "Mx Horiz Bottom Right", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 400, "centre": [0, 0, 0], "nodes": [
       {"ch": 400, "coords": [[1, -1, 0, 3, 0]]},
       {"ch": 403, "coords": [[0, -1, 0, 2, 0]]},
       {"ch": 406, "coords": [[-1, -1, 0, 1, 0]]},
@@ -72,7 +72,7 @@
       {"ch": 430, "coords": [[-1, 1, 0, 1, 2]]},
       {"ch": 433, "coords": [[-2, 1, 0, 0, 2]]}
     ]},
-    {"name": "Mx Horiz NoZig", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 500, "nodes": [
+    {"name": "Mx Horiz NoZig", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 500, "centre": [0, 0, 0], "nodes": [
       {"ch": 500, "coords": [[-2, -1, 0, 0, 0]]},
       {"ch": 503, "coords": [[-1, -1, 0, 1, 0]]},
       {"ch": 506, "coords": [[0, -1, 0, 2, 0]]},
@@ -86,7 +86,7 @@
       {"ch": 530, "coords": [[0, 1, 0, 2, 2]]},
       {"ch": 533, "coords": [[1, 1, 0, 3, 2]]}
     ]},
-    {"name": "Mx Horiz Strings", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 100, "nodes": [
+    {"name": "Mx Horiz Strings", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 100, "centre": [0, 0, 0], "nodes": [
       {"ch": 100, "coords": [[-2, -2, 0, 0, 0]]},
       {"ch": 103, "coords": [[-1, -2, 0, 1, 0]]},
       {"ch": 106, "coords": [[0, -2, 0, 2, 0]]},
@@ -108,7 +108,7 @@
       {"ch": 154, "coords": [[-1, 1, 0, 1, 3]]},
       {"ch": 157, "coords": [[-2, 1, 0, 0, 3]]}
     ]},
-    {"name": "Mx Horiz Top Left", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 200, "nodes": [
+    {"name": "Mx Horiz Top Left", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 200, "centre": [0, 0, 0], "nodes": [
       {"ch": 200, "coords": [[-2, 1, 0, 0, 2]]},
       {"ch": 203, "coords": [[-1, 1, 0, 1, 2]]},
       {"ch": 206, "coords": [[0, 1, 0, 2, 2]]},
@@ -122,7 +122,7 @@
       {"ch": 230, "coords": [[0, -1, 0, 2, 0]]},
       {"ch": 233, "coords": [[1, -1, 0, 3, 0]]}
     ]},
-    {"name": "Mx Horiz Top Right", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 300, "nodes": [
+    {"name": "Mx Horiz Top Right", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 300, "centre": [0, 0, 0], "nodes": [
       {"ch": 300, "coords": [[1, 1, 0, 3, 2]]},
       {"ch": 303, "coords": [[0, 1, 0, 2, 2]]},
       {"ch": 306, "coords": [[-1, 1, 0, 1, 2]]},
@@ -136,7 +136,7 @@
       {"ch": 330, "coords": [[-1, -1, 0, 1, 0]]},
       {"ch": 333, "coords": [[-2, -1, 0, 0, 0]]}
     ]},
-    {"name": "Mx Legacy Horiz", "displayAs": "Horiz Matrix", "type": "Matrix", "active": true, "startChannel": 1200, "nodes": [
+    {"name": "Mx Legacy Horiz", "displayAs": "Horiz Matrix", "type": "Matrix", "active": true, "startChannel": 1200, "centre": [0, 0, 0], "nodes": [
       {"ch": 1200, "coords": [[-1, 1, 0, 0, 3]]},
       {"ch": 1203, "coords": [[0, 1, 0, 1, 3]]},
       {"ch": 1206, "coords": [[1, 1, 0, 2, 3]]},
@@ -150,7 +150,7 @@
       {"ch": 1230, "coords": [[0, -2, 0, 1, 0]]},
       {"ch": 1233, "coords": [[-1, -2, 0, 0, 0]]}
     ]},
-    {"name": "Mx Legacy Vert", "displayAs": "Vert Matrix", "type": "Matrix", "active": true, "startChannel": 1100, "nodes": [
+    {"name": "Mx Legacy Vert", "displayAs": "Vert Matrix", "type": "Matrix", "active": true, "startChannel": 1100, "centre": [0, 0, 0], "nodes": [
       {"ch": 1100, "coords": [[-2, -1, 0, 0, 0]]},
       {"ch": 1103, "coords": [[-2, 0, 0, 0, 1]]},
       {"ch": 1106, "coords": [[-2, 1, 0, 0, 2]]},
@@ -164,7 +164,7 @@
       {"ch": 1130, "coords": [[1, 0, 0, 3, 1]]},
       {"ch": 1133, "coords": [[1, -1, 0, 3, 0]]}
     ]},
-    {"name": "Mx Placed", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 1400, "nodes": [
+    {"name": "Mx Placed", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 1400, "centre": [300, 150, -40], "nodes": [
       {"ch": 1400, "coords": [[296, 145, -40, 0, 0]]},
       {"ch": 1403, "coords": [[300, 145, -40, 1, 0]]},
       {"ch": 1406, "coords": [[304, 145, -40, 2, 0]]},
@@ -178,7 +178,7 @@
       {"ch": 1430, "coords": [[300, 152.5, -40, 1, 3]]},
       {"ch": 1433, "coords": [[296, 152.5, -40, 0, 3]]}
     ]},
-    {"name": "Mx Rotated", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 1500, "nodes": [
+    {"name": "Mx Rotated", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 1500, "centre": [-80, 40, 25], "nodes": [
       {"ch": 1500, "coords": [[-82.9829254, 37.3909492, 29.928997, 0, 0]]},
       {"ch": 1503, "coords": [[-83.7724457, 39.198143, 29.5962677, 0, 1]]},
       {"ch": 1506, "coords": [[-84.5619736, 41.0053329, 29.2635345, 0, 2]]},
@@ -192,7 +192,7 @@
       {"ch": 1530, "coords": [[-78.1137772, 40.4009285, 22.7018661, 3, 1]]},
       {"ch": 1533, "coords": [[-77.3242569, 38.5937386, 23.0345974, 3, 0]]}
     ]},
-    {"name": "Mx Vert", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 800, "nodes": [
+    {"name": "Mx Vert", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 800, "centre": [0, 0, 0], "nodes": [
       {"ch": 800, "coords": [[-1, -2, 0, 0, 0]]},
       {"ch": 803, "coords": [[-1, -1, 0, 0, 1]]},
       {"ch": 806, "coords": [[-1, 0, 0, 0, 2]]},
@@ -206,12 +206,12 @@
       {"ch": 830, "coords": [[1, 0, 0, 2, 2]]},
       {"ch": 833, "coords": [[1, 1, 0, 2, 3]]}
     ]},
-    {"name": "Mx Vert Dumb Strings", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 1700, "nodes": [
+    {"name": "Mx Vert Dumb Strings", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 1700, "centre": [0, 0, 0], "nodes": [
       {"ch": 1700, "coords": [[-1, -2.5, 0, 0, 0], [-1, -1.5, 0, 0, 0], [-1, -0.5, 0, 0, 0], [-1, 0.5, 0, 0, 0], [-1, 1.5, 0, 0, 0]]},
       {"ch": 1701, "coords": [[0, -2.5, 0, 1, 0], [0, -1.5, 0, 1, 0], [0, -0.5, 0, 1, 0], [0, 0.5, 0, 1, 0], [0, 1.5, 0, 1, 0]]},
       {"ch": 1702, "coords": [[1, -2.5, 0, 2, 0], [1, -1.5, 0, 2, 0], [1, -0.5, 0, 2, 0], [1, 0.5, 0, 2, 0], [1, 1.5, 0, 2, 0]]}
     ]},
-    {"name": "Mx Vert NoZig", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 1600, "nodes": [
+    {"name": "Mx Vert NoZig", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 1600, "centre": [0, 0, 0], "nodes": [
       {"ch": 1600, "coords": [[-1, -2, 0, 0, 0]]},
       {"ch": 1603, "coords": [[-1, -1, 0, 0, 1]]},
       {"ch": 1606, "coords": [[-1, 0, 0, 0, 2]]},
@@ -225,7 +225,7 @@
       {"ch": 1630, "coords": [[1, 0, 0, 2, 2]]},
       {"ch": 1633, "coords": [[1, 1, 0, 2, 3]]}
     ]},
-    {"name": "Mx Vert NoZig Alternate", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 1000, "nodes": [
+    {"name": "Mx Vert NoZig Alternate", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 1000, "centre": [0, 0, 0], "nodes": [
       {"ch": 1000, "coords": [[-1, -3, 0, 0, 0]]},
       {"ch": 1003, "coords": [[-1, -1, 0, 0, 2]]},
       {"ch": 1006, "coords": [[-1, 1, 0, 0, 4]]},
@@ -245,7 +245,7 @@
       {"ch": 1048, "coords": [[1, 0, 0, 2, 3]]},
       {"ch": 1051, "coords": [[1, -2, 0, 2, 1]]}
     ]},
-    {"name": "Mx Vert Top Right", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 900, "nodes": [
+    {"name": "Mx Vert Top Right", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 900, "centre": [0, 0, 0], "nodes": [
       {"ch": 900, "coords": [[1, 1, 0, 3, 3]]},
       {"ch": 903, "coords": [[1, 0, 0, 3, 2]]},
       {"ch": 906, "coords": [[1, -1, 0, 3, 1]]},

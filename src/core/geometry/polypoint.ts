@@ -341,6 +341,8 @@ export function readPolyPointScreenLocation(model: XmlElement, minPoints: number
 export interface PreparedPolyPoint {
   mainMatrix: Mat4;
   minMax: MinMax;
+  // port of src-core/models/PolyPointScreenLocation.cpp:1119 GetHcenterPos (and :1123, :1127)
+  centre: Vec3;
 }
 
 // port of src-core/models/PolyPointScreenLocation.cpp:139 PolyPointScreenLocation::PrepareToDraw
@@ -395,7 +397,12 @@ export function prepareToDraw(loc: PolyPointScreenLocation, _is3d: boolean, rend
     f(f(mm.minY * scaley) + wy),
     f(f(mm.minZ * scalez) + wz),
   ]);
-  return { mainMatrix: mat4Multiply(translateMatrix, scalingMatrix), minMax: mm };
+  const centre: Vec3 = [
+    f(f(f(mm.maxX + mm.minX) * scalex) / 2 + wx),
+    f(f(f(mm.maxY + mm.minY) * scaley) / 2 + wy),
+    f(f(f(mm.maxZ + mm.minZ) * scalez) / 2 + wz),
+  ];
+  return { mainMatrix: mat4Multiply(translateMatrix, scalingMatrix), minMax: mm, centre };
 }
 
 // port of src-core/models/PolyPointScreenLocation.cpp:234 PolyPointScreenLocation::TranslatePoint

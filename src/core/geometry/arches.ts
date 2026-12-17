@@ -12,6 +12,7 @@ import {
   readLightsPerNodeAttr,
   readPositiveAttrWithParmFallback,
   strtol10,
+  twoPointCentre,
   xmlAsInt,
 } from './twopoint.ts';
 import type { ModelCommon, WorkNode } from './singleline.ts';
@@ -343,5 +344,5 @@ export const buildArches: ModelBuilder = (model: XmlElement, ctx: BuildContext):
   }
 
   const prepared = prepareThreePoint(loc, layout.renderWi, ARCHES_LOCATION_OPTIONS);
-  return finishModel(nodes, prepared.matrix, common.nodeChannelCount, warnings);
+  return finishModel(nodes, prepared.matrix, common.nodeChannelCount, warnings, twoPointCentre(loc));
 };

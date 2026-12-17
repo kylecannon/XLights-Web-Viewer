@@ -111,6 +111,13 @@ export function readTwoPointLocation(el: XmlElement): TwoPointLocation {
   };
 }
 
+// port of src-core/models/TwoPointScreenLocation.cpp:632 GetHcenterPos (and
+// :636, :640); ThreePointScreenLocation inherits them.
+export function twoPointCentre(loc: TwoPointLocation): Vec3 {
+  const [wx, wy, wz] = loc.worldPos;
+  return [f32(wx + f32(loc.x2 / 2)), f32(wy + f32(loc.y2 / 2)), f32(wz + f32(loc.z2 / 2))];
+}
+
 export interface PreparedTwoPoint {
   matrix: Mat4; // model space (screenX/Y/Z) -> world space
   origin: Vec3;

@@ -20,7 +20,7 @@ import { decodeGreyPng } from '../src/core/grey-png.ts';
 import { encodePng } from '../tools/png.ts';
 import { decodeXpmRed, parseFontsH, xpmRed } from '../tools/label-fonts.ts';
 import { loadLabelFonts } from '../src/web/label-fonts.ts';
-import { surfaceItems, xlightsReadsPicture } from '../src/web/image-label.ts';
+import { pictureXlightsCannotRead, surfaceItems } from '../src/web/image-label.ts';
 import type { SurfaceSources } from '../src/web/image-label.ts';
 
 const FONTS_DIR = path.join(import.meta.dirname, '..', 'src', 'web', 'label-fonts');
@@ -162,11 +162,15 @@ test('Image processing: White As Alpha, the colour mode grey and overlay, bright
   assert.equal(imageTextures(px(), 3, 1, false, false).overlay, null);
   assert.deepEqual([...imageTextures(px(), 3, 1, true, false).base], [200, 200, 200, 200, 255, 0, 0, 255, 0, 0, 255, 100]);
 
-  const t = imageTextures(px(), 3, 1, false, true);
-  // int c = (r * .2126 + g * .7152 + b * .0722) / 3: 66, 18, 6
-  assert.deepEqual([...t.base], [66, 66, 66, 255, 18, 18, 18, 255, 6, 6, 6, 100]);
-  // alpha min(a, l * 255 / 66)
-  assert.deepEqual([...(t.overlay ?? [])], [66, 66, 66, 255, 18, 18, 18, 69, 6, 6, 6, 23]);
+  // Two more: a clear grey (90, 90, 90, 0) and a faint one (150, 150, 150, 40),
+  // whose overlay alpha is the picture's alpha, not the scaled grey.
+  const more = (): Uint8Array => Uint8Array.from([...px(), 90, 90, 90, 0, 150, 150, 150, 40]);
+  const t = imageTextures(more(), 5, 1, false, true);
+  // int c = (r * .2126 + g * .7152 + b * .0722) / 3: 66, 18, 6, 30, 50
+  assert.deepEqual([...t.base], [66, 66, 66, 255, 18, 18, 18, 255, 6, 6, 6, 100, 30, 30, 30, 0, 50, 50, 50, 40]);
+  // alpha min(a, l * 255 / 66) (ImageModel.cpp:313): 255, 69, 23, then
+  // min(0, 115) and min(40, 193)
+  assert.deepEqual([...(t.overlay ?? [])], [66, 66, 66, 255, 18, 18, 18, 69, 6, 6, 6, 23, 30, 30, 30, 0, 50, 50, 50, 40]);
 
   assert.equal(imageChannelValue(10, 200, 30), 200);
   assert.equal(imageBrightness(80, 0), 80);
@@ -288,6 +292,7 @@ test('the renderer items: pictures read and processed, a missing or broken one a
       IMAGE('Image="pictures/broken.png"').replace('"Pic"', '"Broken"') +
       IMAGE('Image=""').replace('"Pic"', '"Unset"') +
       IMAGE('Image="pictures/sky.png"').replace('"Pic"', '"Webp"') +
+      IMAGE('Image="pictures/logo.tga"').replace('"Pic"', '"Targa"') +
       LABEL('LabelText="Hi" LabelFontSize="13"'),
   );
   const s = buildShow(loadShowLayout(xml), { storedOffset: (c) => c });
@@ -295,19 +300,31 @@ test('the renderer items: pictures read and processed, a missing or broken one a
   const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   // RIFF....WEBP: a picture the browser decodes and xLights does not, whatever its name.
   const WEBP = Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
+  // A 1x1 uncompressed true-colour TGA header: xLights reads it, browsers do not.
+  const TGA = Uint8Array.from([0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 24, 0, 30, 60, 90]);
   const src: SurfaceSources = {
-    resolve: async (p) => (p.endsWith('found.png') || p.endsWith('broken.png') ? new Blob([PNG, p]) : p.endsWith('sky.png') ? new Blob([WEBP]) : undefined),
+    resolve: async (p) =>
+      p.endsWith('found.png') || p.endsWith('broken.png')
+        ? new Blob([PNG, p])
+        : p.endsWith('sky.png')
+          ? new Blob([WEBP])
+          : p.endsWith('logo.tga')
+            ? new Blob([TGA])
+            : undefined,
     pixels: async (b) => {
-      if ((await b.text()).endsWith('broken.png')) throw new Error('bad PNG');
+      const text = await b.text();
+      if (text.endsWith('broken.png')) throw new Error('bad PNG');
+      if (b.size === TGA.length) throw new Error('The source image could not be decoded.');
       return { width: 1, height: 1, rgba: picture.slice() };
     },
     fonts: async (sizes) => loadLabelFonts(sizes, fileFetcher([])),
   };
   const notes: string[] = [];
   const items = await surfaceItems(s, src, notes);
-  const by = (n: string) => items.find((it) => s.models.find((m) => m.firstLight === it.firstLight && m.firstNode === it.node)?.name === n);
-  assert.equal(items.length, 6);
+  const by = (n: string) => items.find((it) => s.models[it.model]?.name === n && s.models[it.model].firstNode === it.node);
+  assert.equal(items.length, 7);
   assert.equal(by('Webp')?.image?.pixels, null);
+  assert.equal(by('Targa')?.image?.pixels, null);
   const found = by('Pic');
   assert.ok(found?.image?.pixels);
   assert.equal(found.transparent, false, 'a picture goes in the solid program');
@@ -323,16 +340,38 @@ test('the renderer items: pictures read and processed, a missing or broken one a
   assert.equal(label?.label?.atlas.width, font(12).atlasWidth, 'size 13 draws with the 12 font');
   assert.equal(label?.label?.quads.length, 2 * 6 * 4);
   // In the show's model order (by name).
+  const browser = 'it is drawn as a red box with a cross. xLights draws the picture if it is a TGA, PSD, HDR, PIC or PNM file it can read.';
   assert.deepEqual(notes, [
-    'Image "Broken": broken.png could not be read (bad PNG); it is drawn as a red box with a cross, as xLights draws it.',
+    `Image "Broken": this browser cannot decode broken.png (bad PNG); ${browser}`,
     'Image "Gone" needs gone.png, which is not in the show: it is drawn as a red box with a cross, as xLights draws it.',
+    `Image "Targa": this browser cannot decode logo.tga (The source image could not be decoded.); ${browser}`,
     'Image "Unset" needs a picture, and names none: it is drawn as a red box with a cross, as xLights draws it.',
-    'Image "Webp": sky.png is a kind of picture xLights cannot read; it is drawn as a red box with a cross, as xLights draws it.',
+    'Image "Webp": sky.png is a WebP picture, which xLights cannot read; it is drawn as a red box with a cross, as xLights draws it.',
   ]);
-  assert.ok(xlightsReadsPicture(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0])), 'JPEG');
-  assert.ok(xlightsReadsPicture(new TextEncoder().encode('GIF89a')), 'GIF');
-  assert.ok(xlightsReadsPicture(new TextEncoder().encode('BM')), 'BMP');
-  assert.ok(!xlightsReadsPicture(new TextEncoder().encode('<svg')), 'SVG');
+  const enc = (s: string): Uint8Array => Uint8Array.from([...s].map((c) => c.charCodeAt(0)));
+  // stb_image reads these (or tries to): the browser decides.
+  for (const [kind, head] of [
+    ['PNG', PNG],
+    ['JPEG', Uint8Array.from([0xff, 0xd8, 0xff, 0xe0])],
+    ['GIF', enc('GIF89a')],
+    ['BMP', enc('BM')],
+    ['TGA', TGA],
+    ['PSD', enc('8BPS')],
+    ['HDR', enc('#?RADIANCE\n')],
+    ['PNM', enc('P6\n')],
+    ['PIC', Uint8Array.from([0x53, 0x80, 0xf6, 0x34])],
+  ] as const) {
+    assert.equal(pictureXlightsCannotRead(head), null, kind);
+  }
+  // A browser reads these; stb_image has no reader for them.
+  assert.equal(pictureXlightsCannotRead(WEBP), 'WebP');
+  assert.equal(pictureXlightsCannotRead(enc('\0\0\0\x1cftypavif')), 'AVIF');
+  assert.equal(pictureXlightsCannotRead(enc('\0\0\0\x18ftypheic')), 'HEIF');
+  assert.equal(pictureXlightsCannotRead(Uint8Array.from([0, 0, 1, 0, 1, 0])), 'ICO');
+  assert.equal(pictureXlightsCannotRead(Uint8Array.from([0xff, 0x0a, 0xfa])), 'JPEG XL');
+  assert.equal(pictureXlightsCannotRead(enc('\0\0\0\x0cJXL \r\n\x87\n')), 'JPEG XL');
+  assert.equal(pictureXlightsCannotRead(enc('<svg xmlns')), 'SVG');
+  assert.equal(pictureXlightsCannotRead(enc('\n <?xml version')), 'SVG');
 
   const failed: string[] = [];
   const noFonts = await surfaceItems(s, { ...src, fonts: async () => Promise.reject(new Error('offline')) }, failed);

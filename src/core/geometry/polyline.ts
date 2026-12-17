@@ -866,12 +866,12 @@ export const buildPolyLine: ModelBuilder = (model: XmlElement, ctx: BuildContext
   updateChannels(s);
 
   const warnings = s.warnings.filter((w, i, a) => a.indexOf(w) === i);
+  const { mainMatrix, centre } = prepareToDraw(s.loc, ctx.is3d, s.renderHt);
   if (s.nodes.length === 0 || s.totalLightCount === 0) {
     warnings.push(`Poly Line "${s.name}": no lights`);
-    return { nodes: [], channelCount: 0, warnings };
+    return { nodes: [], channelCount: 0, warnings, centre };
   }
 
-  const { mainMatrix } = prepareToDraw(s.loc, ctx.is3d, s.renderHt);
   let first = Infinity;
   let last = -Infinity;
   for (const n of s.nodes) {
@@ -882,5 +882,5 @@ export const buildPolyLine: ModelBuilder = (model: XmlElement, ctx: BuildContext
     offset: n.actChan - first,
     coords: n.coords.map((c) => translatePoint(mainMatrix, [c.screenX, c.screenY, c.screenZ])),
   }));
-  return { nodes, channelCount: last - first + 1, warnings };
+  return { nodes, channelCount: last - first + 1, warnings, centre };
 };

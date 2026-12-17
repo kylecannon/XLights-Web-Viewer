@@ -4,7 +4,7 @@
   "networksSha256": "",
   "is3d": true,
   "models": [
-    {"name": "Cube Alternate", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5300, "nodes": [
+    {"name": "Cube Alternate", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5300, "centre": [0, 0, 0], "nodes": [
       {"ch": 5300, "coords": [[2, 1, -1, 14, 2]]},
       {"ch": 5303, "coords": [[2, -1, -1, 14, 0]]},
       {"ch": 5306, "coords": [[2, 0, -1, 14, 1]]},
@@ -51,7 +51,7 @@
       {"ch": 5429, "coords": [[-2, -1, 1, 0, 0]]},
       {"ch": 5432, "coords": [[-2, 0, 1, 0, 1]]}
     ]},
-    {"name": "Cube Alternate Even", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5400, "nodes": [
+    {"name": "Cube Alternate Even", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5400, "centre": [0, 0, 0], "nodes": [
       {"ch": 5400, "coords": [[-2, -1, 1, 0, 0]]},
       {"ch": 5403, "coords": [[0, -1, 1, 2, 0]]},
       {"ch": 5406, "coords": [[1, -1, 1, 3, 0]]},
@@ -89,7 +89,7 @@
       {"ch": 5502, "coords": [[1, 1, -1, 11, 2]]},
       {"ch": 5505, "coords": [[-1, 1, -1, 9, 2]]}
     ]},
-    {"name": "Cube BBL H FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2600, "nodes": [
+    {"name": "Cube BBL H FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2600, "centre": [0, 0, 0], "nodes": [
       {"ch": 2600, "coords": [[-2, -1, -1, 4, 0]]},
       {"ch": 2603, "coords": [[-2, -1, 0, 0, 0]]},
       {"ch": 2606, "coords": [[-2, 0, 0, 0, 1]]},
@@ -115,7 +115,7 @@
       {"ch": 2666, "coords": [[1, -1, 0, 3, 0]]},
       {"ch": 2669, "coords": [[1, -1, -1, 7, 0]]}
     ]},
-    {"name": "Cube BBL H LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2700, "nodes": [
+    {"name": "Cube BBL H LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2700, "centre": [0, 0, 0], "nodes": [
       {"ch": 2700, "coords": [[-2, -1, -1, 4, 0]]},
       {"ch": 2703, "coords": [[-1, -1, -1, 5, 0]]},
       {"ch": 2706, "coords": [[0, -1, -1, 6, 0]]},
@@ -141,7 +141,7 @@
       {"ch": 2766, "coords": [[-1, -1, 0, 1, 0]]},
       {"ch": 2769, "coords": [[-2, -1, 0, 0, 0]]}
     ]},
-    {"name": "Cube BBL S FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2800, "nodes": [
+    {"name": "Cube BBL S FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2800, "centre": [0, 0, 0], "nodes": [
       {"ch": 2800, "coords": [[-2, -1, -1, 4, 0]]},
       {"ch": 2803, "coords": [[-1, -1, -1, 5, 0]]},
       {"ch": 2806, "coords": [[0, -1, -1, 6, 0]]},
@@ -167,7 +167,7 @@
       {"ch": 2866, "coords": [[-1, 1, 0, 1, 2]]},
       {"ch": 2869, "coords": [[-2, 1, 0, 0, 2]]}
     ]},
-    {"name": "Cube BBL S LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2900, "nodes": [
+    {"name": "Cube BBL S LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2900, "centre": [0, 0, 0], "nodes": [
       {"ch": 2900, "coords": [[-2, -1, -1, 4, 0]]},
       {"ch": 2903, "coords": [[-2, -1, 0, 0, 0]]},
       {"ch": 2906, "coords": [[-1, -1, 0, 1, 0]]},
@@ -193,7 +193,7 @@
       {"ch": 2966, "coords": [[1, 1, 0, 3, 2]]},
       {"ch": 2969, "coords": [[1, 1, -1, 7, 2]]}
     ]},
-    {"name": "Cube BBL V FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2400, "nodes": [
+    {"name": "Cube BBL V FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2400, "centre": [0, 0, 0], "nodes": [
       {"ch": 2400, "coords": [[-2, -1, -1, 4, 0]]},
       {"ch": 2403, "coords": [[-2, 0, -1, 4, 1]]},
       {"ch": 2406, "coords": [[-2, 1, -1, 4, 2]]},
@@ -219,7 +219,7 @@
       {"ch": 2466, "coords": [[1, 0, -1, 7, 1]]},
       {"ch": 2469, "coords": [[1, -1, -1, 7, 0]]}
     ]},
-    {"name": "Cube BBL V LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2500, "nodes": [
+    {"name": "Cube BBL V LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2500, "centre": [0, 0, 0], "nodes": [
       {"ch": 2500, "coords": [[-2, -1, -1, 4, 0]]},
       {"ch": 2503, "coords": [[-2, 0, -1, 4, 1]]},
       {"ch": 2506, "coords": [[-2, 1, -1, 4, 2]]},
@@ -245,7 +245,7 @@
       {"ch": 2566, "coords": [[-2, 0, 0, 0, 1]]},
       {"ch": 2569, "coords": [[-2, -1, 0, 0, 0]]}
     ]},
-    {"name": "Cube BBR H FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3200, "nodes": [
+    {"name": "Cube BBR H FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3200, "centre": [0, 0, 0], "nodes": [
       {"ch": 3200, "coords": [[1, -1, -1, 7, 0]]},
       {"ch": 3203, "coords": [[1, -1, 0, 3, 0]]},
       {"ch": 3206, "coords": [[1, 0, 0, 3, 1]]},
@@ -271,7 +271,7 @@
       {"ch": 3266, "coords": [[-2, -1, 0, 0, 0]]},
       {"ch": 3269, "coords": [[-2, -1, -1, 4, 0]]}
     ]},
-    {"name": "Cube BBR H LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3300, "nodes": [
+    {"name": "Cube BBR H LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3300, "centre": [0, 0, 0], "nodes": [
       {"ch": 3300, "coords": [[1, -1, -1, 7, 0]]},
       {"ch": 3303, "coords": [[0, -1, -1, 6, 0]]},
       {"ch": 3306, "coords": [[-1, -1, -1, 5, 0]]},
@@ -297,7 +297,7 @@
       {"ch": 3366, "coords": [[0, -1, 0, 2, 0]]},
       {"ch": 3369, "coords": [[1, -1, 0, 3, 0]]}
     ]},
-    {"name": "Cube BBR S FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3400, "nodes": [
+    {"name": "Cube BBR S FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3400, "centre": [0, 0, 0], "nodes": [
       {"ch": 3400, "coords": [[1, -1, -1, 7, 0]]},
       {"ch": 3403, "coords": [[0, -1, -1, 6, 0]]},
       {"ch": 3406, "coords": [[-1, -1, -1, 5, 0]]},
@@ -323,7 +323,7 @@
       {"ch": 3466, "coords": [[0, 1, 0, 2, 2]]},
       {"ch": 3469, "coords": [[1, 1, 0, 3, 2]]}
     ]},
-    {"name": "Cube BBR S LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3500, "nodes": [
+    {"name": "Cube BBR S LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3500, "centre": [0, 0, 0], "nodes": [
       {"ch": 3500, "coords": [[1, -1, -1, 7, 0]]},
       {"ch": 3503, "coords": [[1, -1, 0, 3, 0]]},
       {"ch": 3506, "coords": [[0, -1, 0, 2, 0]]},
@@ -349,7 +349,7 @@
       {"ch": 3566, "coords": [[-2, 1, 0, 0, 2]]},
       {"ch": 3569, "coords": [[-2, 1, -1, 4, 2]]}
     ]},
-    {"name": "Cube BBR V FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3000, "nodes": [
+    {"name": "Cube BBR V FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3000, "centre": [0, 0, 0], "nodes": [
       {"ch": 3000, "coords": [[1, -1, -1, 7, 0]]},
       {"ch": 3003, "coords": [[1, 0, -1, 7, 1]]},
       {"ch": 3006, "coords": [[1, 1, -1, 7, 2]]},
@@ -375,7 +375,7 @@
       {"ch": 3066, "coords": [[-2, 0, -1, 4, 1]]},
       {"ch": 3069, "coords": [[-2, -1, -1, 4, 0]]}
     ]},
-    {"name": "Cube BBR V LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3100, "nodes": [
+    {"name": "Cube BBR V LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3100, "centre": [0, 0, 0], "nodes": [
       {"ch": 3100, "coords": [[1, -1, -1, 7, 0]]},
       {"ch": 3103, "coords": [[1, 0, -1, 7, 1]]},
       {"ch": 3106, "coords": [[1, 1, -1, 7, 2]]},
@@ -401,7 +401,7 @@
       {"ch": 3166, "coords": [[1, 0, 0, 3, 1]]},
       {"ch": 3169, "coords": [[1, -1, 0, 3, 0]]}
     ]},
-    {"name": "Cube BTL H FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3800, "nodes": [
+    {"name": "Cube BTL H FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3800, "centre": [0, 0, 0], "nodes": [
       {"ch": 3800, "coords": [[-2, 1, 0, 0, 2]]},
       {"ch": 3803, "coords": [[-2, 1, -1, 4, 2]]},
       {"ch": 3806, "coords": [[-2, 0, -1, 4, 1]]},
@@ -427,7 +427,7 @@
       {"ch": 3866, "coords": [[1, 1, -1, 7, 2]]},
       {"ch": 3869, "coords": [[1, 1, 0, 3, 2]]}
     ]},
-    {"name": "Cube BTL H LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3900, "nodes": [
+    {"name": "Cube BTL H LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3900, "centre": [0, 0, 0], "nodes": [
       {"ch": 3900, "coords": [[-2, 1, -1, 4, 2]]},
       {"ch": 3903, "coords": [[-1, 1, -1, 5, 2]]},
       {"ch": 3906, "coords": [[0, 1, -1, 6, 2]]},
@@ -453,7 +453,7 @@
       {"ch": 3966, "coords": [[-1, 1, 0, 1, 2]]},
       {"ch": 3969, "coords": [[-2, 1, 0, 0, 2]]}
     ]},
-    {"name": "Cube BTL S FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4000, "nodes": [
+    {"name": "Cube BTL S FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4000, "centre": [0, 0, 0], "nodes": [
       {"ch": 4000, "coords": [[-2, 1, 0, 0, 2]]},
       {"ch": 4003, "coords": [[-1, 1, 0, 1, 2]]},
       {"ch": 4006, "coords": [[0, 1, 0, 2, 2]]},
@@ -479,7 +479,7 @@
       {"ch": 4066, "coords": [[-1, -1, -1, 5, 0]]},
       {"ch": 4069, "coords": [[-2, -1, -1, 4, 0]]}
     ]},
-    {"name": "Cube BTL S LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4100, "nodes": [
+    {"name": "Cube BTL S LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4100, "centre": [0, 0, 0], "nodes": [
       {"ch": 4100, "coords": [[1, 1, 0, 3, 2]]},
       {"ch": 4103, "coords": [[1, 1, -1, 7, 2]]},
       {"ch": 4106, "coords": [[0, 1, -1, 6, 2]]},
@@ -505,7 +505,7 @@
       {"ch": 4166, "coords": [[-2, -1, -1, 4, 0]]},
       {"ch": 4169, "coords": [[-2, -1, 0, 0, 0]]}
     ]},
-    {"name": "Cube BTL V FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3600, "nodes": [
+    {"name": "Cube BTL V FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3600, "centre": [0, 0, 0], "nodes": [
       {"ch": 3600, "coords": [[-2, 1, -1, 4, 2]]},
       {"ch": 3603, "coords": [[-2, 0, -1, 4, 1]]},
       {"ch": 3606, "coords": [[-2, -1, -1, 4, 0]]},
@@ -531,7 +531,7 @@
       {"ch": 3666, "coords": [[1, 0, -1, 7, 1]]},
       {"ch": 3669, "coords": [[1, 1, -1, 7, 2]]}
     ]},
-    {"name": "Cube BTL V LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3700, "nodes": [
+    {"name": "Cube BTL V LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 3700, "centre": [0, 0, 0], "nodes": [
       {"ch": 3700, "coords": [[-2, 1, -1, 4, 2]]},
       {"ch": 3703, "coords": [[-2, 0, -1, 4, 1]]},
       {"ch": 3706, "coords": [[-2, -1, -1, 4, 0]]},
@@ -557,7 +557,7 @@
       {"ch": 3766, "coords": [[-2, 0, 0, 0, 1]]},
       {"ch": 3769, "coords": [[-2, 1, 0, 0, 2]]}
     ]},
-    {"name": "Cube BTR H FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4400, "nodes": [
+    {"name": "Cube BTR H FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4400, "centre": [0, 0, 0], "nodes": [
       {"ch": 4400, "coords": [[1, 1, 0, 3, 2]]},
       {"ch": 4403, "coords": [[1, 1, -1, 7, 2]]},
       {"ch": 4406, "coords": [[1, 0, -1, 7, 1]]},
@@ -583,7 +583,7 @@
       {"ch": 4466, "coords": [[-2, 1, -1, 4, 2]]},
       {"ch": 4469, "coords": [[-2, 1, 0, 0, 2]]}
     ]},
-    {"name": "Cube BTR H LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4500, "nodes": [
+    {"name": "Cube BTR H LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4500, "centre": [0, 0, 0], "nodes": [
       {"ch": 4500, "coords": [[1, 1, -1, 7, 2]]},
       {"ch": 4503, "coords": [[0, 1, -1, 6, 2]]},
       {"ch": 4506, "coords": [[-1, 1, -1, 5, 2]]},
@@ -609,7 +609,7 @@
       {"ch": 4566, "coords": [[0, 1, 0, 2, 2]]},
       {"ch": 4569, "coords": [[1, 1, 0, 3, 2]]}
     ]},
-    {"name": "Cube BTR S FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4600, "nodes": [
+    {"name": "Cube BTR S FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4600, "centre": [0, 0, 0], "nodes": [
       {"ch": 4600, "coords": [[1, 1, 0, 3, 2]]},
       {"ch": 4603, "coords": [[0, 1, 0, 2, 2]]},
       {"ch": 4606, "coords": [[-1, 1, 0, 1, 2]]},
@@ -635,7 +635,7 @@
       {"ch": 4666, "coords": [[0, -1, -1, 6, 0]]},
       {"ch": 4669, "coords": [[1, -1, -1, 7, 0]]}
     ]},
-    {"name": "Cube BTR S LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4700, "nodes": [
+    {"name": "Cube BTR S LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4700, "centre": [0, 0, 0], "nodes": [
       {"ch": 4700, "coords": [[-2, 1, 0, 0, 2]]},
       {"ch": 4703, "coords": [[-2, 1, -1, 4, 2]]},
       {"ch": 4706, "coords": [[-1, 1, -1, 5, 2]]},
@@ -661,7 +661,7 @@
       {"ch": 4766, "coords": [[1, -1, -1, 7, 0]]},
       {"ch": 4769, "coords": [[1, -1, 0, 3, 0]]}
     ]},
-    {"name": "Cube BTR V FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4200, "nodes": [
+    {"name": "Cube BTR V FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4200, "centre": [0, 0, 0], "nodes": [
       {"ch": 4200, "coords": [[1, 1, -1, 7, 2]]},
       {"ch": 4203, "coords": [[1, 0, -1, 7, 1]]},
       {"ch": 4206, "coords": [[1, -1, -1, 7, 0]]},
@@ -687,7 +687,7 @@
       {"ch": 4266, "coords": [[-2, 0, -1, 4, 1]]},
       {"ch": 4269, "coords": [[-2, 1, -1, 4, 2]]}
     ]},
-    {"name": "Cube BTR V LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4300, "nodes": [
+    {"name": "Cube BTR V LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4300, "centre": [0, 0, 0], "nodes": [
       {"ch": 4300, "coords": [[1, 1, -1, 7, 2]]},
       {"ch": 4303, "coords": [[1, 0, -1, 7, 1]]},
       {"ch": 4306, "coords": [[1, -1, -1, 7, 0]]},
@@ -713,7 +713,7 @@
       {"ch": 4366, "coords": [[1, 0, 0, 3, 1]]},
       {"ch": 4369, "coords": [[1, 1, 0, 3, 2]]}
     ]},
-    {"name": "Cube Cylinder", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5700, "nodes": [
+    {"name": "Cube Cylinder", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5700, "centre": [0, 0, 0], "nodes": [
       {"ch": 5700, "coords": [[1.27323949, -1, 0, 0, 0]]},
       {"ch": 5703, "coords": [[1.27323949, 0, 0, 0, 1]]},
       {"ch": 5706, "coords": [[1.27323949, 1, 0, 0, 2]]},
@@ -787,7 +787,7 @@
       {"ch": 5910, "coords": [[0.900316596, 0, -0.90031594, 7, 1]]},
       {"ch": 5913, "coords": [[0.900316596, -1, -0.90031594, 7, 0]]}
     ]},
-    {"name": "Cube Cylinder Hollow", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5800, "nodes": [
+    {"name": "Cube Cylinder Hollow", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5800, "centre": [0, 0, 0], "nodes": [
       {"ch": 5800, "coords": [[1.27323949, 1, 0, 0, 2]]},
       {"ch": 5803, "coords": [[0.891267657, 1, 0, 8, 2]]},
       {"ch": 5806, "coords": [[0.509295762, 1, 0, 16, 2]]},
@@ -861,7 +861,7 @@
       {"ch": 6010, "coords": [[0.630221605, -1, -0.630221188, 15, 0]]},
       {"ch": 6013, "coords": [[0.900316596, -1, -0.90031594, 7, 0]]}
     ]},
-    {"name": "Cube Cylinder Hollow Clamp", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5900, "nodes": [
+    {"name": "Cube Cylinder Hollow Clamp", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5900, "centre": [0, 0, 0], "nodes": [
       {"ch": 5900, "coords": [[1.27323949, -1, 0, 0, 0]]},
       {"ch": 5903, "coords": [[1.27323949, 0, 0, 0, 1]]},
       {"ch": 5906, "coords": [[1.27323949, 1, 0, 0, 2]]},
@@ -935,7 +935,7 @@
       {"ch": 6110, "coords": [[0.900316596, 0, -0.90031594, 7, 1]]},
       {"ch": 6113, "coords": [[0.900316596, -1, -0.90031594, 7, 0]]}
     ]},
-    {"name": "Cube Cylinder One Ring", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 6010, "nodes": [
+    {"name": "Cube Cylinder One Ring", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 6010, "centre": [0, 0, 0], "nodes": [
       {"ch": 6010, "coords": [[1.5915494, -2, 0, 0, 0]]},
       {"ch": 6013, "coords": [[1.5915494, -1, 0, 0, 1]]},
       {"ch": 6016, "coords": [[1.5915494, 0, 0, 0, 2]]},
@@ -977,7 +977,7 @@
       {"ch": 6124, "coords": [[1.28759038, -1, -0.935489357, 9, 1]]},
       {"ch": 6127, "coords": [[1.28759038, -2, -0.935489357, 9, 0]]}
     ]},
-    {"name": "Cube Defaults", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4900, "nodes": [
+    {"name": "Cube Defaults", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4900, "centre": [0, 0, 0], "nodes": [
       {"ch": 4900, "coords": [[-1, -2, 2, 0, 0]]},
       {"ch": 4903, "coords": [[-1, -1, 2, 0, 1]]},
       {"ch": 4906, "coords": [[-1, 0, 2, 0, 2]]},
@@ -1039,7 +1039,7 @@
       {"ch": 5074, "coords": [[1, 0, -2, 14, 2]]},
       {"ch": 5077, "coords": [[1, 1, -2, 14, 3]]}
     ]},
-    {"name": "Cube Even Height", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5100, "nodes": [
+    {"name": "Cube Even Height", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5100, "centre": [0, 0, 0], "nodes": [
       {"ch": 5100, "coords": [[1, 1, 1, 2, 3]]},
       {"ch": 5103, "coords": [[0, 1, 1, 1, 3]]},
       {"ch": 5106, "coords": [[-1, 1, 1, 0, 3]]},
@@ -1077,7 +1077,7 @@
       {"ch": 5202, "coords": [[0, -2, -1, 7, 0]]},
       {"ch": 5205, "coords": [[1, -2, -1, 8, 0]]}
     ]},
-    {"name": "Cube FBL H FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 200, "nodes": [
+    {"name": "Cube FBL H FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 200, "centre": [0, 0, 0], "nodes": [
       {"ch": 200, "coords": [[-2, -1, 0, 0, 0]]},
       {"ch": 203, "coords": [[-2, -1, -1, 4, 0]]},
       {"ch": 206, "coords": [[-2, 0, -1, 4, 1]]},
@@ -1103,7 +1103,7 @@
       {"ch": 266, "coords": [[1, -1, -1, 7, 0]]},
       {"ch": 269, "coords": [[1, -1, 0, 3, 0]]}
     ]},
-    {"name": "Cube FBL H LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 300, "nodes": [
+    {"name": "Cube FBL H LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 300, "centre": [0, 0, 0], "nodes": [
       {"ch": 300, "coords": [[-2, -1, 0, 0, 0]]},
       {"ch": 303, "coords": [[-1, -1, 0, 1, 0]]},
       {"ch": 306, "coords": [[0, -1, 0, 2, 0]]},
@@ -1129,7 +1129,7 @@
       {"ch": 366, "coords": [[-1, -1, -1, 5, 0]]},
       {"ch": 369, "coords": [[-2, -1, -1, 4, 0]]}
     ]},
-    {"name": "Cube FBL S FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 400, "nodes": [
+    {"name": "Cube FBL S FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 400, "centre": [0, 0, 0], "nodes": [
       {"ch": 400, "coords": [[-2, -1, 0, 0, 0]]},
       {"ch": 403, "coords": [[-1, -1, 0, 1, 0]]},
       {"ch": 406, "coords": [[0, -1, 0, 2, 0]]},
@@ -1155,7 +1155,7 @@
       {"ch": 466, "coords": [[-1, 1, -1, 5, 2]]},
       {"ch": 469, "coords": [[-2, 1, -1, 4, 2]]}
     ]},
-    {"name": "Cube FBL S LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 500, "nodes": [
+    {"name": "Cube FBL S LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 500, "centre": [0, 0, 0], "nodes": [
       {"ch": 500, "coords": [[-2, -1, 0, 0, 0]]},
       {"ch": 503, "coords": [[-2, -1, -1, 4, 0]]},
       {"ch": 506, "coords": [[-1, -1, -1, 5, 0]]},
@@ -1181,7 +1181,7 @@
       {"ch": 566, "coords": [[1, 1, -1, 7, 2]]},
       {"ch": 569, "coords": [[1, 1, 0, 3, 2]]}
     ]},
-    {"name": "Cube FBL V FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 0, "nodes": [
+    {"name": "Cube FBL V FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 0, "centre": [0, 0, 0], "nodes": [
       {"ch": 0, "coords": [[-2, -1, 0, 0, 0]]},
       {"ch": 3, "coords": [[-2, 0, 0, 0, 1]]},
       {"ch": 6, "coords": [[-2, 1, 0, 0, 2]]},
@@ -1207,7 +1207,7 @@
       {"ch": 66, "coords": [[1, 0, 0, 3, 1]]},
       {"ch": 69, "coords": [[1, -1, 0, 3, 0]]}
     ]},
-    {"name": "Cube FBL V LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 100, "nodes": [
+    {"name": "Cube FBL V LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 100, "centre": [0, 0, 0], "nodes": [
       {"ch": 100, "coords": [[-2, -1, 0, 0, 0]]},
       {"ch": 103, "coords": [[-2, 0, 0, 0, 1]]},
       {"ch": 106, "coords": [[-2, 1, 0, 0, 2]]},
@@ -1233,7 +1233,7 @@
       {"ch": 166, "coords": [[-2, 0, -1, 4, 1]]},
       {"ch": 169, "coords": [[-2, -1, -1, 4, 0]]}
     ]},
-    {"name": "Cube FBR H FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 800, "nodes": [
+    {"name": "Cube FBR H FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 800, "centre": [0, 0, 0], "nodes": [
       {"ch": 800, "coords": [[1, -1, 0, 3, 0]]},
       {"ch": 803, "coords": [[1, -1, -1, 7, 0]]},
       {"ch": 806, "coords": [[1, 0, -1, 7, 1]]},
@@ -1259,7 +1259,7 @@
       {"ch": 866, "coords": [[-2, -1, -1, 4, 0]]},
       {"ch": 869, "coords": [[-2, -1, 0, 0, 0]]}
     ]},
-    {"name": "Cube FBR H LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 900, "nodes": [
+    {"name": "Cube FBR H LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 900, "centre": [0, 0, 0], "nodes": [
       {"ch": 900, "coords": [[1, -1, 0, 3, 0]]},
       {"ch": 903, "coords": [[0, -1, 0, 2, 0]]},
       {"ch": 906, "coords": [[-1, -1, 0, 1, 0]]},
@@ -1285,7 +1285,7 @@
       {"ch": 966, "coords": [[0, -1, -1, 6, 0]]},
       {"ch": 969, "coords": [[1, -1, -1, 7, 0]]}
     ]},
-    {"name": "Cube FBR S FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1000, "nodes": [
+    {"name": "Cube FBR S FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1000, "centre": [0, 0, 0], "nodes": [
       {"ch": 1000, "coords": [[1, -1, 0, 3, 0]]},
       {"ch": 1003, "coords": [[0, -1, 0, 2, 0]]},
       {"ch": 1006, "coords": [[-1, -1, 0, 1, 0]]},
@@ -1311,7 +1311,7 @@
       {"ch": 1066, "coords": [[0, 1, -1, 6, 2]]},
       {"ch": 1069, "coords": [[1, 1, -1, 7, 2]]}
     ]},
-    {"name": "Cube FBR S LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1100, "nodes": [
+    {"name": "Cube FBR S LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1100, "centre": [0, 0, 0], "nodes": [
       {"ch": 1100, "coords": [[1, -1, 0, 3, 0]]},
       {"ch": 1103, "coords": [[1, -1, -1, 7, 0]]},
       {"ch": 1106, "coords": [[0, -1, -1, 6, 0]]},
@@ -1337,7 +1337,7 @@
       {"ch": 1166, "coords": [[-2, 1, -1, 4, 2]]},
       {"ch": 1169, "coords": [[-2, 1, 0, 0, 2]]}
     ]},
-    {"name": "Cube FBR V FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 600, "nodes": [
+    {"name": "Cube FBR V FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 600, "centre": [0, 0, 0], "nodes": [
       {"ch": 600, "coords": [[1, -1, 0, 3, 0]]},
       {"ch": 603, "coords": [[1, 0, 0, 3, 1]]},
       {"ch": 606, "coords": [[1, 1, 0, 3, 2]]},
@@ -1363,7 +1363,7 @@
       {"ch": 666, "coords": [[-2, 0, 0, 0, 1]]},
       {"ch": 669, "coords": [[-2, -1, 0, 0, 0]]}
     ]},
-    {"name": "Cube FBR V LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 700, "nodes": [
+    {"name": "Cube FBR V LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 700, "centre": [0, 0, 0], "nodes": [
       {"ch": 700, "coords": [[1, -1, 0, 3, 0]]},
       {"ch": 703, "coords": [[1, 0, 0, 3, 1]]},
       {"ch": 706, "coords": [[1, 1, 0, 3, 2]]},
@@ -1389,7 +1389,7 @@
       {"ch": 766, "coords": [[1, 0, -1, 7, 1]]},
       {"ch": 769, "coords": [[1, -1, -1, 7, 0]]}
     ]},
-    {"name": "Cube FTL H FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1400, "nodes": [
+    {"name": "Cube FTL H FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1400, "centre": [0, 0, 0], "nodes": [
       {"ch": 1400, "coords": [[-2, 1, 0, 0, 2]]},
       {"ch": 1403, "coords": [[-2, 1, -1, 4, 2]]},
       {"ch": 1406, "coords": [[-2, 0, -1, 4, 1]]},
@@ -1415,7 +1415,7 @@
       {"ch": 1466, "coords": [[1, 1, -1, 7, 2]]},
       {"ch": 1469, "coords": [[1, 1, 0, 3, 2]]}
     ]},
-    {"name": "Cube FTL H LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1500, "nodes": [
+    {"name": "Cube FTL H LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1500, "centre": [0, 0, 0], "nodes": [
       {"ch": 1500, "coords": [[-2, 1, 0, 0, 2]]},
       {"ch": 1503, "coords": [[-1, 1, 0, 1, 2]]},
       {"ch": 1506, "coords": [[0, 1, 0, 2, 2]]},
@@ -1441,7 +1441,7 @@
       {"ch": 1566, "coords": [[-1, 1, -1, 5, 2]]},
       {"ch": 1569, "coords": [[-2, 1, -1, 4, 2]]}
     ]},
-    {"name": "Cube FTL S FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1600, "nodes": [
+    {"name": "Cube FTL S FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1600, "centre": [0, 0, 0], "nodes": [
       {"ch": 1600, "coords": [[-2, 1, 0, 0, 2]]},
       {"ch": 1603, "coords": [[-1, 1, 0, 1, 2]]},
       {"ch": 1606, "coords": [[0, 1, 0, 2, 2]]},
@@ -1467,7 +1467,7 @@
       {"ch": 1666, "coords": [[-1, -1, -1, 5, 0]]},
       {"ch": 1669, "coords": [[-2, -1, -1, 4, 0]]}
     ]},
-    {"name": "Cube FTL S LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1700, "nodes": [
+    {"name": "Cube FTL S LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1700, "centre": [0, 0, 0], "nodes": [
       {"ch": 1700, "coords": [[-2, 1, 0, 0, 2]]},
       {"ch": 1703, "coords": [[-2, 1, -1, 4, 2]]},
       {"ch": 1706, "coords": [[-1, 1, -1, 5, 2]]},
@@ -1493,7 +1493,7 @@
       {"ch": 1766, "coords": [[1, -1, -1, 7, 0]]},
       {"ch": 1769, "coords": [[1, -1, 0, 3, 0]]}
     ]},
-    {"name": "Cube FTL V FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1200, "nodes": [
+    {"name": "Cube FTL V FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1200, "centre": [0, 0, 0], "nodes": [
       {"ch": 1200, "coords": [[-2, 1, 0, 0, 2]]},
       {"ch": 1203, "coords": [[-2, 0, 0, 0, 1]]},
       {"ch": 1206, "coords": [[-2, -1, 0, 0, 0]]},
@@ -1519,7 +1519,7 @@
       {"ch": 1266, "coords": [[1, 0, 0, 3, 1]]},
       {"ch": 1269, "coords": [[1, 1, 0, 3, 2]]}
     ]},
-    {"name": "Cube FTL V LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1300, "nodes": [
+    {"name": "Cube FTL V LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1300, "centre": [0, 0, 0], "nodes": [
       {"ch": 1300, "coords": [[-2, 1, 0, 0, 2]]},
       {"ch": 1303, "coords": [[-2, 0, 0, 0, 1]]},
       {"ch": 1306, "coords": [[-2, -1, 0, 0, 0]]},
@@ -1545,7 +1545,7 @@
       {"ch": 1366, "coords": [[-2, 0, -1, 4, 1]]},
       {"ch": 1369, "coords": [[-2, 1, -1, 4, 2]]}
     ]},
-    {"name": "Cube FTR H FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2000, "nodes": [
+    {"name": "Cube FTR H FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2000, "centre": [0, 0, 0], "nodes": [
       {"ch": 2000, "coords": [[1, 1, 0, 3, 2]]},
       {"ch": 2003, "coords": [[1, 1, -1, 7, 2]]},
       {"ch": 2006, "coords": [[1, 0, -1, 7, 1]]},
@@ -1571,7 +1571,7 @@
       {"ch": 2066, "coords": [[-2, 1, -1, 4, 2]]},
       {"ch": 2069, "coords": [[-2, 1, 0, 0, 2]]}
     ]},
-    {"name": "Cube FTR H LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2100, "nodes": [
+    {"name": "Cube FTR H LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2100, "centre": [0, 0, 0], "nodes": [
       {"ch": 2100, "coords": [[1, 1, 0, 3, 2]]},
       {"ch": 2103, "coords": [[0, 1, 0, 2, 2]]},
       {"ch": 2106, "coords": [[-1, 1, 0, 1, 2]]},
@@ -1597,7 +1597,7 @@
       {"ch": 2166, "coords": [[0, 1, -1, 6, 2]]},
       {"ch": 2169, "coords": [[1, 1, -1, 7, 2]]}
     ]},
-    {"name": "Cube FTR S FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2200, "nodes": [
+    {"name": "Cube FTR S FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2200, "centre": [0, 0, 0], "nodes": [
       {"ch": 2200, "coords": [[1, 1, 0, 3, 2]]},
       {"ch": 2203, "coords": [[0, 1, 0, 2, 2]]},
       {"ch": 2206, "coords": [[-1, 1, 0, 1, 2]]},
@@ -1623,7 +1623,7 @@
       {"ch": 2266, "coords": [[0, -1, -1, 6, 0]]},
       {"ch": 2269, "coords": [[1, -1, -1, 7, 0]]}
     ]},
-    {"name": "Cube FTR S LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2300, "nodes": [
+    {"name": "Cube FTR S LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 2300, "centre": [0, 0, 0], "nodes": [
       {"ch": 2300, "coords": [[1, 1, 0, 3, 2]]},
       {"ch": 2303, "coords": [[1, 1, -1, 7, 2]]},
       {"ch": 2306, "coords": [[0, 1, -1, 6, 2]]},
@@ -1649,7 +1649,7 @@
       {"ch": 2366, "coords": [[-2, -1, -1, 4, 0]]},
       {"ch": 2369, "coords": [[-2, -1, 0, 0, 0]]}
     ]},
-    {"name": "Cube FTR V FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1800, "nodes": [
+    {"name": "Cube FTR V FB", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1800, "centre": [0, 0, 0], "nodes": [
       {"ch": 1800, "coords": [[1, 1, 0, 3, 2]]},
       {"ch": 1803, "coords": [[1, 0, 0, 3, 1]]},
       {"ch": 1806, "coords": [[1, -1, 0, 3, 0]]},
@@ -1675,7 +1675,7 @@
       {"ch": 1866, "coords": [[-2, 0, 0, 0, 1]]},
       {"ch": 1869, "coords": [[-2, 1, 0, 0, 2]]}
     ]},
-    {"name": "Cube FTR V LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1900, "nodes": [
+    {"name": "Cube FTR V LR", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1900, "centre": [0, 0, 0], "nodes": [
       {"ch": 1900, "coords": [[1, 1, 0, 3, 2]]},
       {"ch": 1903, "coords": [[1, 0, 0, 3, 1]]},
       {"ch": 1906, "coords": [[1, -1, 0, 3, 0]]},
@@ -1701,7 +1701,7 @@
       {"ch": 1966, "coords": [[1, 0, -1, 7, 1]]},
       {"ch": 1969, "coords": [[1, 1, -1, 7, 2]]}
     ]},
-    {"name": "Cube Legacy Parm", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 6300, "nodes": [
+    {"name": "Cube Legacy Parm", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 6300, "centre": [0, 0, 0], "nodes": [
       {"ch": 6300, "coords": [[0, -2, 1, 1, 0]]},
       {"ch": 6303, "coords": [[0, -1, 1, 1, 1]]},
       {"ch": 6306, "coords": [[0, 0, 1, 1, 2]]},
@@ -1733,7 +1733,7 @@
       {"ch": 6384, "coords": [[-1, -1, -1, 4, 1]]},
       {"ch": 6387, "coords": [[-1, -2, -1, 4, 0]]}
     ]},
-    {"name": "Cube No Zig Zag", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5200, "nodes": [
+    {"name": "Cube No Zig Zag", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5200, "centre": [0, 0, 0], "nodes": [
       {"ch": 5200, "coords": [[-2, -1, 1, 0, 0]]},
       {"ch": 5203, "coords": [[-2, -1, 0, 5, 0]]},
       {"ch": 5206, "coords": [[-2, -1, -1, 10, 0]]},
@@ -1780,7 +1780,7 @@
       {"ch": 5329, "coords": [[2, 1, 0, 9, 2]]},
       {"ch": 5332, "coords": [[2, 1, -1, 14, 2]]}
     ]},
-    {"name": "Cube Per Layer", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5500, "nodes": [
+    {"name": "Cube Per Layer", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5500, "centre": [0, 0, 0], "nodes": [
       {"ch": 5500, "coords": [[-2, -1, 1, 0, 0]]},
       {"ch": 5503, "coords": [[-2, -1, 0, 5, 0]]},
       {"ch": 5506, "coords": [[-2, -1, -1, 10, 0]]},
@@ -1827,7 +1827,7 @@
       {"ch": 5629, "coords": [[2, 1, 0, 9, 2]]},
       {"ch": 5632, "coords": [[2, 1, -1, 14, 2]]}
     ]},
-    {"name": "Cube Per Layer No Zig Zag", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5600, "nodes": [
+    {"name": "Cube Per Layer No Zig Zag", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 5600, "centre": [0, 0, 0], "nodes": [
       {"ch": 5600, "coords": [[2, -1, -1, 14, 0]]},
       {"ch": 5603, "coords": [[2, -1, 0, 9, 0]]},
       {"ch": 5606, "coords": [[2, -1, 1, 4, 0]]},
@@ -1874,7 +1874,7 @@
       {"ch": 5729, "coords": [[-2, 1, 0, 5, 2]]},
       {"ch": 5732, "coords": [[-2, 1, 1, 0, 2]]}
     ]},
-    {"name": "Cube Placed", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 6500, "nodes": [
+    {"name": "Cube Placed", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 6500, "centre": [-90, 40, 25], "nodes": [
       {"ch": 6500, "coords": [[-101.710297, 42.8392944, 29.8792801, 0, 2]]},
       {"ch": 6503, "coords": [[-96.5930862, 43.7415962, 26.8792801, 1, 2]]},
       {"ch": 6506, "coords": [[-91.4758759, 44.643898, 23.8792801, 2, 2]]},
@@ -1900,7 +1900,7 @@
       {"ch": 6566, "coords": [[-94.9333801, 33.437542, 26.6111717, 5, 0]]},
       {"ch": 6569, "coords": [[-100.050591, 32.5352402, 29.6111717, 4, 0]]}
     ]},
-    {"name": "Cube Row Offset Negative", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 6200, "nodes": [
+    {"name": "Cube Row Offset Negative", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 6200, "centre": [0, 0, 0], "nodes": [
       {"ch": 6200, "coords": [[-2.5, 1, -2, 12, 2]]},
       {"ch": 6203, "coords": [[-1.5, 1, -2, 13, 2]]},
       {"ch": 6206, "coords": [[-0.5, 1, -2, 14, 2]]},
@@ -1950,7 +1950,7 @@
       {"ch": 6338, "coords": [[-1, 1, 1, 1, 2]]},
       {"ch": 6341, "coords": [[-2, 1, 1, 0, 2]]}
     ]},
-    {"name": "Cube Row Offset Positive", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 6100, "nodes": [
+    {"name": "Cube Row Offset Positive", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 6100, "centre": [0, 0, 0], "nodes": [
       {"ch": 6100, "coords": [[-2, -1, 1, 0, 0]]},
       {"ch": 6103, "coords": [[-2, 0, 1, 0, 1]]},
       {"ch": 6106, "coords": [[-2, 1, 1, 0, 2]]},
@@ -2000,10 +2000,10 @@
       {"ch": 6238, "coords": [[1, 0, 1, 3, 1]]},
       {"ch": 6241, "coords": [[1, -1, 1, 3, 0]]}
     ]},
-    {"name": "Cube Single Color", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 6400, "nodes": [
+    {"name": "Cube Single Color", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 6400, "centre": [0, 0, 0], "nodes": [
       {"ch": 6400, "coords": [[-1, -1, -2, 0, 0], [-1, -1, -1, 0, 0], [-1, -1, 0, 0, 0], [-1, -1, 1, 0, 0], [-1, 0, 1, 0, 0], [-1, 0, 0, 0, 0], [-1, 0, -1, 0, 0], [-1, 0, -2, 0, 0], [0, 0, -2, 0, 0], [0, 0, -1, 0, 0], [0, 0, 0, 0, 0], [0, 0, 1, 0, 0], [0, -1, 1, 0, 0], [0, -1, 0, 0, 0], [0, -1, -1, 0, 0], [0, -1, -2, 0, 0], [1, -1, -2, 0, 0], [1, -1, -1, 0, 0], [1, -1, 0, 0, 0], [1, -1, 1, 0, 0], [1, 0, 1, 0, 0], [1, 0, 0, 0, 0], [1, 0, -1, 0, 0], [1, 0, -2, 0, 0]]}
     ]},
-    {"name": "Cube Strings", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4800, "nodes": [
+    {"name": "Cube Strings", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 4800, "centre": [0, 0, 0], "nodes": [
       {"ch": 4800, "coords": [[-2, -1, 0, 0, 0]]},
       {"ch": 4803, "coords": [[-2, 0, 0, 0, 1]]},
       {"ch": 4806, "coords": [[-2, 1, 0, 0, 2]]},

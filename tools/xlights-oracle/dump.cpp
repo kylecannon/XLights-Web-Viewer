@@ -12,7 +12,9 @@
 //
 // Per model (sorted by name, as ModelManager keeps them): name, DisplayAs as
 // written in the file, the type xLights resolved it to, the 0-based start
-// channel and, per node in node order, the node's 0-based start channel and
+// channel, its centre (GetHcenterPos, GetVcenterPos, GetDcenterPos after
+// PrepareToDraw, never flattened: what ModelPreview::Render sorts the models
+// on every frame) and, per node in node order, the node's 0-based start channel and
 // each coord as [x, y, z, bufX, bufY]. x, y, z are world positions as
 // Model::DisplayModelOnWindow draws them (Model.cpp:3459): the node's
 // screenX/Y/Z through the model's screen-location matrix after
@@ -30,8 +32,9 @@
 // the call ("texture" with the colour it passed, or "lines"), and each vertex
 // as [x, y, z, u, v], x, y, z through the matrices the call was made under
 // as xlMetalGraphicsContext applies them (rotations by angle * 3.14159 /
-// 180) with no camera, so world positions, u and v as given. No picture file
-// is in the container, so an Image draws its red box and cross.
+// 180) with no camera, so world positions, u and v as given. An Image whose
+// picture is in the container (an absolute path under /layouts, the
+// mounted fixture folder) draws it; any other draws its red box and cross.
 
 #include <array>
 #include <cstdio>
@@ -255,7 +258,9 @@ int main(int argc, char** argv) {
         out += "    {\"name\": " + Json(name) + ", \"displayAs\": " + Json(displayAs[name]) +
                ", \"type\": " + Json(m->GetDisplayAsString()) +
                ", \"active\": " + (m->IsActive() ? "true" : "false") +
-               ", \"startChannel\": " + std::to_string(m->GetFirstChannel()) + ", \"nodes\": [";
+               ", \"startChannel\": " + std::to_string(m->GetFirstChannel()) +
+               ", \"centre\": [" + Num(m->GetHcenterPos()) + ", " + Num(m->GetVcenterPos()) + ", " + Num(m->GetDcenterPos()) + "]" +
+               ", \"nodes\": [";
         for (uint32_t n = 0; n < m->GetNodeCount(); ++n) {
             const auto* node = m->GetNode(n);
             out += n == 0 ? "\n" : ",\n";

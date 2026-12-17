@@ -99,6 +99,62 @@ test('an Image whose picture is missing is named in Status', async ({ page }) =>
   await expect(page.getByRole('complementary', { name: 'Status' })).toContainText(`Image "E2E Image" needs ${GALLERY_PICTURE.file}, which is not in the show`);
 });
 
+// xLights' stb_image ignores EXIF; the browser turns a picture by it, JPEG and
+// PNG both. A 4 x 2 picture marked Orientation 6 (turn 90 degrees) decodes 2 x 4
+// as given and 4 x 2 through pictureAsStored, which the player decodes with
+// (src/core/exif-orientation.ts).
+test('a picture with an EXIF orientation decodes as stored', async ({ page }) => {
+  await page.goto('/');
+  // The module through the dev server, from outside its root (src/web).
+  const moduleUrl = `/@fs${path.resolve(import.meta.dirname, '../src/core/exif-orientation.ts')}`;
+  const sizes = await page.evaluate(async (url) => {
+    const { pictureAsStored } = (await import(url)) as typeof import('../src/core/exif-orientation.ts');
+    const canvas = new OffscreenCanvas(4, 2);
+    const g = canvas.getContext('2d');
+    if (!g) throw new Error('no 2D context');
+    g.fillStyle = '#c04020';
+    g.fillRect(0, 0, 4, 2);
+    // Big-endian TIFF, one IFD entry: Orientation (0x0112), SHORT, 1, value 6.
+    const tiff = [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
+    const bytes = async (type: string): Promise<Uint8Array<ArrayBuffer>> => new Uint8Array(await (await canvas.convertToBlob({ type })).arrayBuffer());
+    const jpeg = await bytes('image/jpeg');
+    const app1 = [0xff, 0xe1, 0, 2 + 6 + tiff.length, 0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
+    const turnedJpeg = Uint8Array.from([...jpeg.subarray(0, 2), ...app1, ...jpeg.subarray(2)]);
+    const png = await bytes('image/png');
+    const table = Array.from({ length: 256 }, (_, n) => {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      return c >>> 0;
+    });
+    const body = [0x65, 0x58, 0x49, 0x66, ...tiff]; // "eXIf" and its data
+    let crc = 0xffffffff;
+    for (const v of body) crc = table[(crc ^ v) & 255] ^ (crc >>> 8);
+    crc = (crc ^ 0xffffffff) >>> 0;
+    const chunk = [0, 0, 0, tiff.length, ...body, crc >>> 24, (crc >>> 16) & 255, (crc >>> 8) & 255, crc & 255];
+    const turnedPng = Uint8Array.from([...png.subarray(0, 33), ...chunk, ...png.subarray(33)]); // after IHDR
+    const size = async (b: Uint8Array<ArrayBuffer>): Promise<[number, number]> => {
+      const bmp = await createImageBitmap(new Blob([b]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      const s: [number, number] = [bmp.width, bmp.height];
+      bmp.close();
+      return s;
+    };
+    return {
+      jpeg: [await size(turnedJpeg), await size(pictureAsStored(turnedJpeg))],
+      png: [await size(turnedPng), await size(pictureAsStored(turnedPng))],
+    };
+  }, moduleUrl);
+  expect(sizes).toEqual({
+    jpeg: [
+      [2, 4],
+      [4, 2],
+    ],
+    png: [
+      [2, 4],
+      [4, 2],
+    ],
+  });
+});
+
 // The gallery's Image and Label shows (e2e/gallery.ts): each model, which has
 // no lights, is picked by its square, and a double-click selects it. Points
 // are in the 1280 x 720 page, on the square's middle in each baseline.

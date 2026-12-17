@@ -106,11 +106,14 @@ export const GALLERY: readonly GalleryEntry[] = [
     picture: GALLERY_PICTURE,
   },
   // xLights draws the picture in its solid program and the text in its
-  // transparent one, each after the lights of the models before it: here a
-  // line of smooth lights in front of the picture (solid program), the
-  // picture, a line of blended circles just in front of it (transparent),
-  // the text, and a line of blended circles behind the picture, drawn after
-  // the text.
+  // transparent one, and draws the models far to near, whatever their order
+  // in the layout. In layout order: a line of smooth lights in front of the
+  // picture (solid program: drawn after it, so their soft edges blend over
+  // it), the picture, a line of blended circles just in front of it
+  // (transparent), the text, a line of blended circles behind the picture
+  // (drawn before the text), and a line of smooth lights behind the
+  // picture's half see-through left rim (solid: drawn before the picture,
+  // so they show through the rim at half strength).
   {
     type: 'Image Label Lights',
     shape: () => singleLineShape(30, [-300, 60, 60], [300, 340, 60]),
@@ -120,6 +123,7 @@ export const GALLERY: readonly GalleryEntry[] = [
       { ...singleLineShape(20, [-300, 260, 10], [300, 260, 10]), pixelStyle: 3 },
       labelShape('Happy Holidays!', 40, '#FFFFFF', [0, 120, 20], 60, 60),
       { ...singleLineShape(30, [-300, 340, -60], [300, 60, -60]), pixelStyle: 3 },
+      singleLineShape(24, [-262, -20, -30], [-262, 420, -30]),
     ],
   },
   { type: 'Label', shape: () => labelShape('Happy Holidays!', 40, '#FFD040', [0, 200, 0], 76, 76) },

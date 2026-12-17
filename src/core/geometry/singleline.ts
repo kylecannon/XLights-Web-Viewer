@@ -7,7 +7,7 @@
 
 import type { XmlElement } from '../xml.ts';
 import { attrStr } from '../xml.ts';
-import type { Mat4 } from '../math.ts';
+import type { Mat4, Vec3 } from '../math.ts';
 import type { BuildContext, BuiltModel, BuiltNode, ModelBuilder } from './types.ts';
 import { UnsupportedModelError } from './types.ts';
 import {
@@ -18,6 +18,7 @@ import {
   readSmartTs,
   readTwoPointLocation,
   translatePoint,
+  twoPointCentre,
   xmlAsInt,
 } from './twopoint.ts';
 
@@ -233,7 +234,8 @@ export function setStringStartChannels(numberOfStrings: number, channelsPerStrin
 // channelCount ports src-core/models/Model.cpp:1633 Model::GetLastChannel: the
 // next chained model starts at GetLastChannel() + 1, so the span is
 // max(ActChan + chanCount) relative to the model start.
-export function finishModel(nodes: WorkNode[], matrix: Mat4, chanPerNode: number, warnings: string[]): BuiltModel {
+// centre is the location's (BuiltModel.centre).
+export function finishModel(nodes: WorkNode[], matrix: Mat4, chanPerNode: number, warnings: string[], centre: Vec3): BuiltModel {
   const built: BuiltNode[] = [];
   let channelCount = 0;
   for (const n of nodes) {
@@ -243,7 +245,7 @@ export function finishModel(nodes: WorkNode[], matrix: Mat4, chanPerNode: number
     });
     channelCount = Math.max(channelCount, n.actChan + chanPerNode);
   }
-  return { nodes: built, channelCount, warnings };
+  return { nodes: built, channelCount, warnings, centre };
 }
 
 // ---------------------------------------------------------------- Single Line
@@ -360,5 +362,5 @@ export const buildSingleLine: ModelBuilder = (model: XmlElement, ctx: BuildConte
   const { nodes, renderWi } = initSingleLineModel(common, p, stringStartChan);
 
   const prepared = prepareTwoPoint(loc, renderWi);
-  return finishModel(nodes, prepared.matrix, common.nodeChannelCount, warnings);
+  return finishModel(nodes, prepared.matrix, common.nodeChannelCount, warnings, twoPointCentre(loc));
 };

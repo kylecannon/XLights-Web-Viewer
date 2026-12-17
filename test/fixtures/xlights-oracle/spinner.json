@@ -4,7 +4,7 @@
   "networksSha256": "",
   "is3d": true,
   "models": [
-    {"name": "Spinner Alternate", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 2400, "nodes": [
+    {"name": "Spinner Alternate", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 2400, "centre": [0, 0, 0], "nodes": [
       {"ch": 2400, "coords": [[1.4667603e-07, -12.2999992, 0, 0, 8]]},
       {"ch": 2403, "coords": [[2.1822531e-07, -18.2999992, 0, 0, 6]]},
       {"ch": 2406, "coords": [[2.89774619e-07, -24.3000011, 0, 0, 4]]},
@@ -60,7 +60,7 @@
       {"ch": 2556, "coords": [[-18.446352, -10.6499815, 0, 5, 5]]},
       {"ch": 2559, "coords": [[-13.2501965, -7.64998627, 0, 5, 7]]}
     ]},
-    {"name": "Spinner Alternate Clockwise", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 2600, "nodes": [
+    {"name": "Spinner Alternate Clockwise", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 2600, "centre": [0, 0, 0], "nodes": [
       {"ch": 2600, "coords": [[1.60985891e-07, -13.5, 0, 5, 9]]},
       {"ch": 2603, "coords": [[2.32535172e-07, -19.5, 0, 5, 7]]},
       {"ch": 2606, "coords": [[3.04084466e-07, -25.5, 0, 5, 5]]},
@@ -122,7 +122,7 @@
       {"ch": 2774, "coords": [[19.4855709, -11.2500029, 0, 0, 6]]},
       {"ch": 2777, "coords": [[14.2894173, -8.25000191, 0, 0, 8]]}
     ]},
-    {"name": "Spinner Arc", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 1600, "nodes": [
+    {"name": "Spinner Arc", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 1600, "centre": [0, 0, 0], "nodes": [
       {"ch": 1600, "coords": [[-36.3000031, -3.17344711e-06, 0, 0, 0]]},
       {"ch": 1603, "coords": [[-33.3000031, -2.91117863e-06, 0, 0, 1]]},
       {"ch": 1606, "coords": [[-30.3000011, -2.64891014e-06, 0, 0, 2]]},
@@ -178,7 +178,7 @@
       {"ch": 1756, "coords": [[15.2999992, 9.97074585e-06, 0, 5, 7]]},
       {"ch": 1759, "coords": [[12.2999992, 8.01569786e-06, 0, 5, 8]]}
     ]},
-    {"name": "Spinner Arc One Arm", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 1800, "nodes": [
+    {"name": "Spinner Arc One Arm", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 1800, "centre": [0, 0, 0], "nodes": [
       {"ch": 1800, "coords": [[18.150013, -31.4367142, 0, 0, 0]]},
       {"ch": 1803, "coords": [[16.6500111, -28.8386383, 0, 0, 1]]},
       {"ch": 1806, "coords": [[15.1500111, -26.2405643, 0, 0, 2]]},
@@ -189,7 +189,7 @@
       {"ch": 1821, "coords": [[7.65000486, -13.250185, 0, 0, 7]]},
       {"ch": 1824, "coords": [[6.15000439, -10.6521101, 0, 0, 8]]}
     ]},
-    {"name": "Spinner Base", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 0, "nodes": [
+    {"name": "Spinner Base", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 0, "centre": [0, 0, 0], "nodes": [
       {"ch": 0, "coords": [[4.8295766e-07, -40.5, 0, 0, 0]]},
       {"ch": 3, "coords": [[4.47183027e-07, -37.5, 0, 0, 1]]},
       {"ch": 6, "coords": [[4.11408394e-07, -34.5, 0, 0, 2]]},
@@ -251,7 +251,7 @@
       {"ch": 174, "coords": [[-14.2894278, -8.24998474, 0, 5, 8]]},
       {"ch": 177, "coords": [[-11.69135, -6.7499876, 0, 5, 9]]}
     ]},
-    {"name": "Spinner Centre Out", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 600, "nodes": [
+    {"name": "Spinner Centre Out", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 600, "centre": [0, 0, 0], "nodes": [
       {"ch": 600, "coords": [[1.60985891e-07, -13.5, 0, 0, 9]]},
       {"ch": 603, "coords": [[1.9676051e-07, -16.5, 0, 0, 8]]},
       {"ch": 606, "coords": [[2.32535172e-07, -19.5, 0, 0, 7]]},
@@ -313,7 +313,7 @@
       {"ch": 774, "coords": [[-32.4759712, -18.7499676, 0, 5, 1]]},
       {"ch": 777, "coords": [[-35.0740509, -20.2499638, 0, 5, 0]]}
     ]},
-    {"name": "Spinner Clockwise", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 800, "nodes": [
+    {"name": "Spinner Clockwise", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 800, "centre": [0, 0, 0], "nodes": [
       {"ch": 800, "coords": [[4.8295766e-07, -40.5, 0, 5, 0]]},
       {"ch": 803, "coords": [[4.47183027e-07, -37.5, 0, 5, 1]]},
       {"ch": 806, "coords": [[4.11408394e-07, -34.5, 0, 5, 2]]},
@@ -375,7 +375,7 @@
       {"ch": 974, "coords": [[14.2894173, -8.25000191, 0, 0, 8]]},
       {"ch": 977, "coords": [[11.6913424, -6.75000143, 0, 0, 9]]}
     ]},
-    {"name": "Spinner Hollow", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 1000, "nodes": [
+    {"name": "Spinner Hollow", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 1000, "centre": [0, 0, 0], "nodes": [
       {"ch": 1000, "coords": [[7.33380148e-07, -61.5, 0, 0, 0]]},
       {"ch": 1003, "coords": [[6.97605515e-07, -58.5, 0, 0, 1]]},
       {"ch": 1006, "coords": [[6.61830882e-07, -55.5, 0, 0, 2]]},
@@ -437,7 +437,7 @@
       {"ch": 1174, "coords": [[-32.4759712, -18.7499676, 0, 5, 8]]},
       {"ch": 1177, "coords": [[-29.8778954, -17.2499695, 0, 5, 9]]}
     ]},
-    {"name": "Spinner Individual Start", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 3300, "nodes": [
+    {"name": "Spinner Individual Start", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 3300, "centre": [10, 0, 0], "nodes": [
       {"ch": 3300, "coords": [[10, -23.7000008, 0, 0, 0]]},
       {"ch": 3303, "coords": [[10, -20.7000008, 0, 0, 1]]},
       {"ch": 3306, "coords": [[10, -17.7000008, 0, 0, 2]]},
@@ -469,7 +469,7 @@
       {"ch": 3384, "coords": [[-1.1273613, -3.61550045, 0, 4, 4]]},
       {"ch": 3387, "coords": [[1.7258091, -2.68844914, 0, 4, 5]]}
     ]},
-    {"name": "Spinner No Hollow", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 1200, "nodes": [
+    {"name": "Spinner No Hollow", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 1200, "centre": [0, 0, 0], "nodes": [
       {"ch": 1200, "coords": [[3.39859071e-07, -28.5, 0, 0, 0]]},
       {"ch": 1203, "coords": [[3.04084466e-07, -25.5, 0, 0, 1]]},
       {"ch": 1206, "coords": [[2.68309805e-07, -22.5, 0, 0, 2]]},
@@ -531,7 +531,7 @@
       {"ch": 1374, "coords": [[-3.89711666, -2.24999595, 0, 5, 8]]},
       {"ch": 1377, "coords": [[-1.29903889, -0.749998689, 0, 5, 9]]}
     ]},
-    {"name": "Spinner Rotated", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 2800, "nodes": [
+    {"name": "Spinner Rotated", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 2800, "centre": [-30, 60, 20], "nodes": [
       {"ch": 2800, "coords": [[-20.6129837, 48.34935, 14.921978, 0, 0]]},
       {"ch": 2803, "coords": [[-21.8012142, 49.8241158, 15.5647659, 0, 1]]},
       {"ch": 2806, "coords": [[-22.9894447, 51.2988815, 16.2075539, 0, 2]]},
@@ -581,20 +581,20 @@
       {"ch": 2938, "coords": [[-33.5720978, 54.0978546, 9.77724266, 7, 4]]},
       {"ch": 2941, "coords": [[-32.6561737, 55.6112251, 12.3984632, 7, 5]]}
     ]},
-    {"name": "Spinner Single Color", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 3000, "nodes": [
+    {"name": "Spinner Single Color", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 3000, "centre": [0, 0, 0], "nodes": [
       {"ch": 3000, "coords": [[2.32535172e-07, -19.5, 0, 1, 0], [1.9676051e-07, -16.5, 0, 1, 0], [1.60985891e-07, -13.5, 0, 1, 0], [1.25211244e-07, -10.5, 0, 1, 0], [8.9436611e-08, -7.5, 0, 1, 0], [16.8874931, -9.75000381, 0, 1, 0], [14.2894173, -8.25000286, 0, 1, 0], [11.6913414, -6.75000191, 0, 1, 0], [9.09326553, -5.25000191, 0, 1, 0], [6.49519014, -3.75000143, 0, 1, 0], [16.8875008, 9.74999237, 0, 1, 0], [14.289422, 8.24999428, 0, 1, 0], [11.6913452, 6.74999523, 0, 1, 0], [9.09326839, 5.24999619, 0, 1, 0], [6.49519253, 3.74999762, 0, 1, 0]]},
       {"ch": 3001, "coords": [[1.20102068e-05, 19.5, 0, 0, 0], [1.01624828e-05, 16.5, 0, 0, 0], [8.31475882e-06, 13.5, 0, 0, 0], [6.46703484e-06, 10.5, 0, 0, 0], [4.61931086e-06, 7.5, 0, 0, 0], [-16.8874874, 9.75001335, 0, 0, 0], [-14.2894115, 8.25001144, 0, 0, 0], [-11.6913376, 6.75000954, 0, 0, 0], [-9.09326172, 5.25000763, 0, 0, 0], [-6.49518728, 3.75000525, 0, 0, 0], [-16.8875046, -9.74998283, 0, 0, 0], [-14.2894278, -8.24998474, 0, 0, 0], [-11.69135, -6.7499876, 0, 0, 0], [-9.09327221, -5.24999046, 0, 0, 0], [-6.49519444, -3.74999332, 0, 0, 0]]}
     ]},
-    {"name": "Spinner Single Color ZigZag", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 3100, "nodes": [
+    {"name": "Spinner Single Color ZigZag", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 3100, "centre": [0, 0, 0], "nodes": [
       {"ch": 3100, "coords": [[8.9436611e-08, -7.5, 0, 0, 0], [1.25211244e-07, -10.5, 0, 0, 0], [1.60985891e-07, -13.5, 0, 0, 0], [1.9676051e-07, -16.5, 0, 0, 0], [2.32535172e-07, -19.5, 0, 0, 0], [-16.887495, -9.75, 0, 0, 0], [-14.2894192, -8.25, 0, 0, 0], [-11.6913433, -6.75, 0, 0, 0], [-9.09326649, -5.25, 0, 0, 0], [-6.49519062, -3.75, 0, 0, 0]]},
       {"ch": 3101, "coords": [[-6.49519014, 3.75000048, 0, 1, 0], [-9.09326649, 5.25000048, 0, 1, 0], [-11.6913433, 6.75000095, 0, 1, 0], [-14.2894192, 8.25000095, 0, 1, 0], [-16.887495, 9.75000095, 0, 1, 0], [1.47220908e-06, 19.5, 0, 1, 0], [1.24571534e-06, 16.5, 0, 1, 0], [1.0192216e-06, 13.5, 0, 1, 0], [7.92727974e-07, 10.5, 0, 1, 0], [5.66234235e-07, 7.5, 0, 1, 0]]},
       {"ch": 3102, "coords": [[6.49519062, 3.74999928, 0, 2, 0], [9.09326744, 5.24999905, 0, 2, 0], [11.6913433, 6.74999857, 0, 2, 0], [14.2894211, 8.24999809, 0, 2, 0], [16.8874969, 9.74999809, 0, 2, 0], [16.8874931, -9.75000191, 0, 2, 0], [14.2894173, -8.25000191, 0, 2, 0], [11.6913424, -6.75000143, 0, 2, 0], [9.09326553, -5.25000095, 0, 2, 0], [6.49519014, -3.75000072, 0, 2, 0]]}
     ]},
-    {"name": "Spinner Single Color ZigZag Bottom", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 3200, "nodes": [
+    {"name": "Spinner Single Color ZigZag Bottom", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 3200, "centre": [0, 0, 0], "nodes": [
       {"ch": 3200, "coords": [[2.32535172e-07, -19.5, 0, 1, 0], [1.9676051e-07, -16.5, 0, 1, 0], [1.60985891e-07, -13.5, 0, 1, 0], [1.25211244e-07, -10.5, 0, 1, 0], [8.9436611e-08, -7.5, 0, 1, 0], [6.49519014, -3.75000143, 0, 1, 0], [9.09326553, -5.25000191, 0, 1, 0], [11.6913414, -6.75000191, 0, 1, 0], [14.2894173, -8.25000286, 0, 1, 0], [16.8874931, -9.75000381, 0, 1, 0], [16.8875008, 9.74999237, 0, 1, 0], [14.289422, 8.24999428, 0, 1, 0], [11.6913452, 6.74999523, 0, 1, 0], [9.09326839, 5.24999619, 0, 1, 0], [6.49519253, 3.74999762, 0, 1, 0]]},
       {"ch": 3201, "coords": [[4.61931086e-06, 7.5, 0, 0, 0], [6.46703484e-06, 10.5, 0, 0, 0], [8.31475882e-06, 13.5, 0, 0, 0], [1.01624828e-05, 16.5, 0, 0, 0], [1.20102068e-05, 19.5, 0, 0, 0], [-16.8874874, 9.75001335, 0, 0, 0], [-14.2894115, 8.25001144, 0, 0, 0], [-11.6913376, 6.75000954, 0, 0, 0], [-9.09326172, 5.25000763, 0, 0, 0], [-6.49518728, 3.75000525, 0, 0, 0], [-6.49519444, -3.74999332, 0, 0, 0], [-9.09327221, -5.24999046, 0, 0, 0], [-11.69135, -6.7499876, 0, 0, 0], [-14.2894278, -8.24998474, 0, 0, 0], [-16.8875046, -9.74998283, 0, 0, 0]]}
     ]},
-    {"name": "Spinner Start Angle", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 1400, "nodes": [
+    {"name": "Spinner Start Angle", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 1400, "centre": [0, 0, 0], "nodes": [
       {"ch": 1400, "coords": [[26.0328941, -31.0248032, 0, 0, 0]]},
       {"ch": 1403, "coords": [[24.1045303, -28.7266693, 0, 0, 1]]},
       {"ch": 1406, "coords": [[22.1761703, -26.4285355, 0, 0, 2]]},
@@ -656,7 +656,7 @@
       {"ch": 1574, "coords": [[-5.6433506, -15.5049219, 0, 5, 8]]},
       {"ch": 1577, "coords": [[-4.61728668, -12.6858444, 0, 5, 9]]}
     ]},
-    {"name": "Spinner Strings", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 200, "nodes": [
+    {"name": "Spinner Strings", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 200, "centre": [50, 40, -10], "nodes": [
       {"ch": 200, "coords": [[50, 13.25, -10, 0, 0]]},
       {"ch": 203, "coords": [[50, 15.75, -10, 0, 1]]},
       {"ch": 206, "coords": [[50, 18.25, -10, 0, 2]]},
@@ -754,7 +754,7 @@
       {"ch": 482, "coords": [[45.2999916, 29.8242073, -10, 11, 6]]},
       {"ch": 485, "coords": [[46.2999916, 31.9892693, -10, 11, 7]]}
     ]},
-    {"name": "Spinner ZigZag", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 2000, "nodes": [
+    {"name": "Spinner ZigZag", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 2000, "centre": [0, 0, 0], "nodes": [
       {"ch": 2000, "coords": [[4.8295766e-07, -40.5, 0, 0, 0]]},
       {"ch": 2003, "coords": [[4.47183027e-07, -37.5, 0, 0, 1]]},
       {"ch": 2006, "coords": [[4.11408394e-07, -34.5, 0, 0, 2]]},
@@ -816,7 +816,7 @@
       {"ch": 2174, "coords": [[-32.4759712, -18.7499676, 0, 5, 1]]},
       {"ch": 2177, "coords": [[-35.0740509, -20.2499638, 0, 5, 0]]}
     ]},
-    {"name": "Spinner ZigZag Centre Out", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 2200, "nodes": [
+    {"name": "Spinner ZigZag Centre Out", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 2200, "centre": [0, 0, 0], "nodes": [
       {"ch": 2200, "coords": [[1.60985891e-07, -13.5, 0, 0, 9]]},
       {"ch": 2203, "coords": [[1.9676051e-07, -16.5, 0, 0, 8]]},
       {"ch": 2206, "coords": [[2.32535172e-07, -19.5, 0, 0, 7]]},

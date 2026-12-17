@@ -4,9 +4,11 @@
 // processed as ImageModel processes it, and the Label fonts the show's
 // Labels use, fetched only when there are Labels.
 //
-// A picture that is missing or does not decode is drawn as xLights draws it,
-// a red box with a cross, and named in the notes (the Status drawer). Fonts
-// that do not load leave the Labels undrawn, with a note.
+// A picture that is missing, or of a kind xLights cannot read, is drawn as
+// xLights draws it, a red box with a cross; so is one this browser cannot
+// decode, which xLights may draw. Each is named in the notes (the Status
+// drawer), saying which. Fonts that do not load leave the Labels undrawn,
+// with a note.
 
 import type { Show } from '../core/show.ts';
 import { imageAlpha, imageColourMode, imageTextures } from '../core/image-model.ts';
@@ -32,19 +34,28 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-// Whether xLights can read a picture that starts with these bytes:
-// xlImage::LoadFromMemory (src-core/utils/xlImage.cpp:337) is stb_image, which
-// reads PNG, JPEG, GIF and BMP among the kinds a browser decodes, by their
-// bytes, whatever the file's name. A browser also decodes WebP, AVIF and
-// others, which xLights draws as a missing picture.
-export function xlightsReadsPicture(head: Uint8Array): boolean {
-  const at = (bytes: number[]): boolean => bytes.every((b, i) => head[i] === b);
-  return (
-    at([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) || // PNG
-    at([0xff, 0xd8]) || // JPEG
-    at([0x47, 0x49, 0x46, 0x38]) || // GIF8
-    at([0x42, 0x4d]) // BM
-  );
+// The kind of a picture that starts with these bytes (16 are enough) when it
+// is one a browser decodes and xLights cannot read, else null.
+// xlImage::LoadFromMemory (src-core/utils/xlImage.cpp:337) is stb_image with
+// every format compiled in (xlImage.cpp:25-26): JPEG, PNG, BMP, PSD, TGA,
+// GIF, HDR, PIC and PNM, told apart by their bytes, whatever the file's name.
+// TGA has no signature, so this names only kinds stb has no reader for; any
+// other file goes to the browser, and one it cannot decode is named as that.
+export function pictureXlightsCannotRead(head: Uint8Array): string | null {
+  const at = (offset: number, text: string): boolean => [...text].every((c, i) => head[offset + i] === c.charCodeAt(0));
+  if (at(0, 'RIFF') && at(8, 'WEBP')) return 'WebP';
+  if (at(4, 'ftyp')) {
+    const brand = String.fromCharCode(...head.subarray(8, 12));
+    if (brand === 'avif' || brand === 'avis') return 'AVIF';
+    if (['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1'].includes(brand)) return 'HEIF';
+  }
+  // An icon: a TGA cannot start 00 00 01 00 (image type 1 needs a colour map).
+  if (head[0] === 0 && head[1] === 0 && head[2] === 1 && head[3] === 0) return 'ICO';
+  if (at(0, '\xff\x0a') || (at(4, 'JXL ') && head[3] === 0x0c)) return 'JPEG XL';
+  let i = 0;
+  while (i < head.length && (head[i] === 0x20 || head[i] === 0x09 || head[i] === 0x0a || head[i] === 0x0d || head[i] === 0xef || head[i] === 0xbb || head[i] === 0xbf)) i++;
+  if (at(i, '<svg') || at(i, '<?xml')) return 'SVG';
+  return null;
 }
 
 // The items in the show's draw order. stale() true stops the work (a newer
@@ -64,7 +75,7 @@ export async function surfaceItems(s: Show, src: SurfaceSources, notes: string[]
   for (const x of s.surfaces) {
     if (stale()) return out;
     const m = s.models[x.model];
-    const at = { firstLight: m.firstLight, node: x.node, matrix: x.surface.matrix, boxMin: x.boxMin, boxMax: x.boxMax };
+    const at = { model: x.model, node: x.node, matrix: x.surface.matrix, boxMin: x.boxMin, boxMax: x.boxMax };
     const sf = x.surface;
     if (sf.kind === 'label') {
       const f = fonts.get(labelFontSize(sf.fontSize));
@@ -78,19 +89,28 @@ export async function surfaceItems(s: Show, src: SurfaceSources, notes: string[]
     const file = sf.file === '' ? undefined : await src.resolve(sf.file);
     if (!file) {
       notes.push(`Image "${m.name}" needs ${name || 'a picture, and names none'}${name ? ', which is not in the show' : ''}: it is drawn as a red box with a cross, as xLights draws it.`);
-    } else if (!xlightsReadsPicture(new Uint8Array(await file.slice(0, 8).arrayBuffer()))) {
-      notes.push(`Image "${m.name}": ${name} is a kind of picture xLights cannot read; it is drawn as a red box with a cross, as xLights draws it.`);
     } else {
-      try {
-        const raw = await src.pixels(file);
-        if (raw) {
-          const t = imageTextures(raw.rgba, raw.width, raw.height, sf.whiteAsAlpha, imageColourMode(x.stringType));
-          pixels = { width: raw.width, height: raw.height, base: t.base, overlay: t.overlay };
-        } else {
-          notes.push(`Image "${m.name}": ${name} could not be put on this GPU (larger than its biggest texture, or the GPU was reset); it is drawn as a red box with a cross.`);
+      const kind = pictureXlightsCannotRead(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
+      if (kind !== null) {
+        notes.push(`Image "${m.name}": ${name} is a ${kind} picture, which xLights cannot read; it is drawn as a red box with a cross, as xLights draws it.`);
+      } else {
+        try {
+          const raw = await src.pixels(file);
+          if (raw) {
+            const t = imageTextures(raw.rgba, raw.width, raw.height, sf.whiteAsAlpha, imageColourMode(x.stringType));
+            pixels = { width: raw.width, height: raw.height, base: t.base, overlay: t.overlay };
+          } else {
+            notes.push(`Image "${m.name}": ${name} could not be put on this GPU (larger than its biggest texture, or the GPU was reset); it is drawn as a red box with a cross.`);
+          }
+        } catch (err) {
+          // xLights reads TGA, PSD, HDR, PIC and PNM pictures, which browsers
+          // do not: the red cross here is the viewer's, unless the file is
+          // broken for xLights too.
+          notes.push(
+            `Image "${m.name}": this browser cannot decode ${name} (${errorText(err)}); it is drawn as a red box with a cross. ` +
+              'xLights draws the picture if it is a TGA, PSD, HDR, PIC or PNM file it can read.',
+          );
         }
-      } catch (err) {
-        notes.push(`Image "${m.name}": ${name} could not be read (${errorText(err)}); it is drawn as a red box with a cross, as xLights draws it.`);
       }
     }
     // ImageModel.cpp:343: the picture goes into the solid program; the red

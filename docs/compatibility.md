@@ -40,12 +40,14 @@ lights:
   square. Its node's channel sets the brightness, from OffBrightness at 0 to
   full at 255. A string type other than Single Color or Node Single Color
   draws the picture in grey, tinted with the node's colour. White As Alpha
-  and Transparency apply. A picture that is not in the show, or that the
-  browser cannot decode, is drawn as xLights draws a missing one, a red box
-  with a cross, and the Status drawer names the file. That includes TGA and
-  PSD pictures, which xLights reads and browsers do not. A WebP or AVIF
-  picture, which browsers read and xLights does not, is drawn as the red box
-  too, as in xLights.
+  and Transparency apply. The picture is drawn as stored: like xLights, the
+  viewer does not turn it by its EXIF orientation. A picture that is not in
+  the show is drawn as xLights draws a missing one, a red box with a cross,
+  and so is a WebP, AVIF, HEIF, ICO, JPEG XL or SVG picture, which browsers
+  read and xLights does not. A picture the browser cannot decode is drawn as
+  the red box too; that includes TGA, PSD, HDR, PIC and PNM pictures, which
+  xLights reads and draws. The Status drawer names each file and says which
+  of these it is.
 - A Label shows its text in its text colour, in xLights' own bitmap fonts:
   the size is clamped to 8 to 40 and drawn with the nearest font at or below
   it (13 draws as 12). A character outside plain ASCII is a question mark
@@ -94,11 +96,10 @@ interface on a stand-in player, and with test doubles.
   show's first channel and then reports the whole model as starting at
   channel 0. The viewer leaves them out instead, keeps the model on its own
   start channel, and the Status drawer names the strings it dropped.
-- xLights draws models back to front from the camera, sorted again every
-  frame; the viewer keeps the layout's model order. Depth testing hides what
-  is behind either way, so the difference shows only where a see-through
-  part of an Image's picture, or a Label's text, overlaps another model: the
-  model behind it can be hidden where xLights would show it through.
+- In a 2D layout xLights draws the red box and cross of an Image with a
+  missing picture without flattening it, so a model turned about x or y keeps
+  depth in its lines; the viewer flattens them, as it does the picture. Where
+  such an Image crosses lights, which of them is in front can differ.
 - Picking a light ignores the house mesh, so a light behind a wall can be
   picked through it.
 - A fly-to frames the model in the whole window, so the bottom of a low prop

@@ -32,6 +32,11 @@ export interface BuiltModel {
   nodes: BuiltNode[];
   channelCount: number;
   warnings: string[];
+  // The model's centre, world space and never flattened, as
+  // ModelScreenLocation::GetHcenterPos/GetVcenterPos/GetDcenterPos give it:
+  // the house preview sorts its models on it every frame
+  // (src-ui-wx/layout/ModelPreview.cpp:1306 ModelPreview::Render).
+  centre: Vec3;
   // Set by a model whose InitModel replaces the StringType the file gives
   // (Channel Block): the string type its nodes have, and the custom colour
   // of each node in node order, in a form src/core/color.ts parseXlColor reads.

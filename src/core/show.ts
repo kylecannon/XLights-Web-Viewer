@@ -42,6 +42,9 @@ export interface ShowPixels {
   style: Uint8Array; // per light, the model's pixel style (Antialias)
   nodeCount: number;
   modelStart: Uint32Array; // index of the first light of each drawn model
+  // xyz per drawn model: its centre (BuiltModel.centre), never flattened.
+  // The faithful look sorts the models on it every frame.
+  modelCentre: Float32Array;
   // Cinematic look: per light, its row in outputTable (src/core/controller-output.ts
   // outputTableRow); rows are shared by models with the same brightness, gamma,
   // bulb colour and dimming curve.
@@ -104,9 +107,10 @@ export interface Show {
   layout: Layout;
   pixels: ShowPixels;
   nodeCount: number;
-  // Drawn models, in draw order (the house preview's model order).
+  // Drawn models, in the house preview's model list order. The faithful look
+  // draws them far to near, sorted again every frame (src/web/render/model-order.ts).
   models: ShowModel[];
-  // The drawn models that are a picture or text, in draw order.
+  // The drawn models that are a picture or text, in model order.
   surfaces: ShowSurface[];
   // Models with Active="0": xLights keeps them in the preview list but does not draw them.
   inactive: string[];
@@ -156,6 +160,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const sizePx = new Float32Array(lightCount);
   const style = new Uint8Array(lightCount);
   const modelStart = new Uint32Array(drawn.length);
+  const modelCentre = new Float32Array(drawn.length * 3);
   const outputRow = new Uint32Array(lightCount);
   const rowKeys = new Map<string, number>();
   const rowFill: ((out: Float32Array) => void)[] = [];
@@ -200,6 +205,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     const curve = surface !== undefined ? null : buildReverseCurve(m.dimmingCurve, m.modelBrightness, undefined, curveWarnings);
     for (const w of curveWarnings) warnings.push(`${m.name}: ${w}`);
     modelStart[mi] = light;
+    modelCentre.set(m.built.centre, mi * 3);
     const o = m.output;
     const curveKey = curve === null ? '' : `${curve.forward.r.join(',')}|${curve.forward.g.join(',')}|${curve.forward.b.join(',')}`;
 
@@ -349,7 +355,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
 
   return {
     layout,
-    pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart, outputRow, outputTable },
+    pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart, modelCentre, outputRow, outputTable },
     nodeCount,
     models,
     surfaces,

@@ -292,5 +292,6 @@ export function finishBoxedModelAt(
     built.push({ offset: n.actChan, coords });
     channelCount = Math.max(channelCount, n.actChan + n.chanCnt);
   }
-  return { nodes: built, channelCount, warnings };
+  // port of src-core/models/BoxedScreenLocation.h:68 GetHcenterPos (and :71, :74)
+  return { nodes: built, channelCount, warnings, centre: [loc.worldPos[0], loc.worldPos[1], loc.worldPos[2]] };
 }

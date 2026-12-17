@@ -68,6 +68,7 @@ import type { ControlSettings } from './controls.ts';
 import { cleanVolume, DEFAULT_VOLUME, sameVolume, volumeGain } from './volume.ts';
 import type { VolumeSettings } from './volume.ts';
 import { outputSummary } from '../core/controller-output.ts';
+import { pictureAsStored } from '../core/exif-orientation.ts';
 import { aimGuide, drawAimGuide, drawOutline, MAX_SEGMENTS, outlineSegments, SEGMENT_FLOATS } from './outline.ts';
 import type { OutlineCounts } from './outline.ts';
 import { aimListWith, aimPointOf, floodLamps, lampsOf } from './floods.ts';
@@ -600,9 +601,13 @@ export class Player {
     }
   }
 
-  // An Image model's picture as xlImage loads it (src/web/render/surfaces.ts readImagePixels).
+  // An Image model's picture as xlImage loads it (src/web/render/surfaces.ts
+  // readImagePixels): as stored, its EXIF orientation not applied
+  // (src/core/exif-orientation.ts).
   private async imagePixels(file: Blob): Promise<{ width: number; height: number; rgba: Uint8Array } | null> {
-    const bmp = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const stored = pictureAsStored(bytes);
+    const bmp = await createImageBitmap(stored === bytes ? file : new Blob([stored]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     try {
       return this.rendererImpl.readImagePixels(bmp);
     } finally {

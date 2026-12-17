@@ -4,7 +4,7 @@
   "networksSha256": "",
   "is3d": true,
   "models": [
-    {"name": "Arch Arc", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 400, "nodes": [
+    {"name": "Arch Arc", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 400, "centre": [50, 0, 0], "nodes": [
       {"ch": 400, "coords": [[21.8322392, 11.4790297, 0, 0, 0]]},
       {"ch": 403, "coords": [[30.6181355, 29.8026199, 0, 1, 0]]},
       {"ch": 406, "coords": [[42.4553452, 41.7624969, 0, 2, 0]]},
@@ -13,7 +13,7 @@
       {"ch": 415, "coords": [[81.2140961, 29.8026199, 0, 5, 0]]},
       {"ch": 418, "coords": [[90, 11.4790297, 0, 6, 0]]}
     ]},
-    {"name": "Arch Base", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 0, "nodes": [
+    {"name": "Arch Base", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 0, "centre": [50, 0, 0], "nodes": [
       {"ch": 0, "coords": [[6.66666651, 3.26572494e-15, 0, 0, 0]]},
       {"ch": 3, "coords": [[11.2881193, 23.1404648, 0, 1, 0]]},
       {"ch": 6, "coords": [[24.2371426, 41.6976776, 0, 2, 0]]},
@@ -23,7 +23,7 @@
       {"ch": 18, "coords": [[95.37854, 23.1404648, 0, 6, 0]]},
       {"ch": 21, "coords": [[100, 3.26572494e-15, 0, 7, 0]]}
     ]},
-    {"name": "Arch Layers", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 600, "nodes": [
+    {"name": "Arch Layers", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 600, "centre": [50, 0, 0], "nodes": [
       {"ch": 600, "coords": [[7.69230747, 3.29712593e-15, 0, 0, 1]]},
       {"ch": 603, "coords": [[30.7692299, 46.6321335, 0, 2, 1]]},
       {"ch": 606, "coords": [[53.8461533, 53.8461533, 0, 3, 1]]},
@@ -37,7 +37,7 @@
       {"ch": 630, "coords": [[37.8579903, 10.7692299, 0, 1, 0]]},
       {"ch": 633, "coords": [[35.384613, 1.31885031e-15, 0, 0, 0]]}
     ]},
-    {"name": "Arch Layers Dumb", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1500, "nodes": [
+    {"name": "Arch Layers Dumb", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1500, "centre": [50, 0, 0], "nodes": [
       {"ch": 1500, "coords": [[7.69230747, 3.29712593e-15, 0, 0, 1]]},
       {"ch": 1501, "coords": [[30.7692299, 46.6321335, 0, 2, 1]]},
       {"ch": 1502, "coords": [[53.8461533, 53.8461533, 0, 3, 1]]},
@@ -51,7 +51,7 @@
       {"ch": 1510, "coords": [[37.8579903, 10.7692299, 0, 1, 0]]},
       {"ch": 1511, "coords": [[35.384613, 1.31885031e-15, 0, 0, 0]]}
     ]},
-    {"name": "Arch Layers Dumb Lights", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1600, "nodes": [
+    {"name": "Arch Layers Dumb Lights", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1600, "centre": [50, 0, 0], "nodes": [
       {"ch": 1600, "coords": [[5.26315784, 3.22275475e-15, 0, 0, 1], [8.11982346, 18.0010605, 0, 0, 1]]},
       {"ch": 1601, "coords": [[44.4061394, 51.8319893, 0, 2, 1], [60.8570175, 51.8319893, 0, 2, 1]]},
       {"ch": 1602, "coords": [[97.1433334, 18.0010605, 0, 4, 1], [100, 3.22275475e-15, 0, 4, 1]]},
@@ -61,7 +61,7 @@
       {"ch": 1606, "coords": [[41.7456856, 10.1492777, 0, 1, 0], [45.5263138, 13.6740847, 0, 1, 0]]},
       {"ch": 1607, "coords": [[38.4210548, 9.66826382e-16, 0, 0, 0], [39.2780533, 5.40031815, 0, 0, 0]]}
     ]},
-    {"name": "Arch Layers Modern", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1200, "nodes": [
+    {"name": "Arch Layers Modern", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1200, "centre": [50, 0, 0], "nodes": [
       {"ch": 1200, "coords": [[7.69230747, 3.29712593e-15, 0, 0, 1]]},
       {"ch": 1203, "coords": [[30.7692299, 46.6321335, 0, 2, 1]]},
       {"ch": 1206, "coords": [[53.8461533, 53.8461533, 0, 3, 1]]},
@@ -75,7 +75,7 @@
       {"ch": 1230, "coords": [[69.8343124, 10.7692299, 0, 5, 0]]},
       {"ch": 1233, "coords": [[72.3076859, 1.31885031e-15, 0, 6, 0]]}
     ]},
-    {"name": "Arch Layers Point", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1700, "nodes": [
+    {"name": "Arch Layers Point", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1700, "centre": [50, 0, 0], "nodes": [
       {"ch": 1700, "coords": [[68.5916824, 51.8758087, 0, 3, 2]]},
       {"ch": 1703, "coords": [[84.0909119, 2.17096471e-15, 0, 5, 1]]},
       {"ch": 1706, "coords": [[45.4154053, 33.7192764, 0, 2, 1]]},
@@ -87,7 +87,7 @@
       {"ch": 1724, "coords": [[65.5774994, 9.61830425, 0, 4, 0]]},
       {"ch": 1727, "coords": [[68.1818161, 1.00198375e-15, 0, 5, 0]]}
     ]},
-    {"name": "Arch Layers Start Inside", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 700, "nodes": [
+    {"name": "Arch Layers Start Inside", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 700, "centre": [50, 0, 0], "nodes": [
       {"ch": 700, "coords": [[65.384613, 8.24281483e-16, 0, 6, 0]]},
       {"ch": 703, "coords": [[63.8387527, 6.73076916, 0, 5, 0]]},
       {"ch": 706, "coords": [[59.6153831, 11.6580334, 0, 4, 0]]},
@@ -101,7 +101,7 @@
       {"ch": 730, "coords": [[93.8165588, 26.9230766, 0, 5, 1]]},
       {"ch": 733, "coords": [[100, 3.29712593e-15, 0, 6, 1]]}
     ]},
-    {"name": "Arch Layers ZigZag", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 200, "nodes": [
+    {"name": "Arch Layers ZigZag", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 200, "centre": [45, 0, 0], "nodes": [
       {"ch": 200, "coords": [[78, 2.14313185e-15, 0, 4, 0]]},
       {"ch": 203, "coords": [[69.7989883, 24.7487373, 0, 3, 0]]},
       {"ch": 206, "coords": [[50, 35, 0, 2, 0]]},
@@ -115,7 +115,7 @@
       {"ch": 230, "coords": [[50, 50, 0, 2, 2]]},
       {"ch": 233, "coords": [[10, 3.0616171e-15, 0, 0, 2]]}
     ]},
-    {"name": "Arch Lights", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 500, "nodes": [
+    {"name": "Arch Lights", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 500, "centre": [50, 0, 0], "nodes": [
       {"ch": 500, "coords": [[2.94117641, 1.6208561e-15, 0, 0, 0], [4.7322464, 10.1298552, 0, 0, 0], [9.83278179, 18.7175331, 0, 0, 0]]},
       {"ch": 503, "coords": [[17.4662704, 24.4556332, 0, 1, 0], [26.4705887, 26.4705887, 0, 1, 0], [35.4749031, 24.4556332, 0, 1, 0]]},
       {"ch": 506, "coords": [[43.1083946, 18.7175331, 0, 2, 0], [48.208931, 10.1298552, 0, 2, 0], [50, 1.6208561e-15, 0, 2, 0]]},
@@ -123,7 +123,7 @@
       {"ch": 512, "coords": [[67.4662704, 24.4556332, 0, 1, 1], [76.4705887, 26.4705887, 0, 1, 1], [85.4749069, 24.4556332, 0, 1, 1]]},
       {"ch": 515, "coords": [[93.1083908, 18.7175331, 0, 2, 1], [98.208931, 10.1298552, 0, 2, 1], [100, 1.6208561e-15, 0, 2, 1]]}
     ]},
-    {"name": "Arch Reversed", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1400, "nodes": [
+    {"name": "Arch Reversed", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1400, "centre": [50, 5, 2.5], "nodes": [
       {"ch": 1400, "coords": [[95.4545441, 0.454546213, 0.227273494, 0, 0]]},
       {"ch": 1403, "coords": [[90.3240051, -10.2474823, 6.91614389, 1, 0]]},
       {"ch": 1406, "coords": [[78.4721069, -15.9935961, 11.484149, 2, 0]]},
@@ -137,7 +137,7 @@
       {"ch": 1430, "coords": [[3.55049133, -1.57011759, 11.2548342, 4, 1]]},
       {"ch": 1433, "coords": [[-7.62939453e-06, 10.0000162, 5.00001669, 5, 1]]}
     ]},
-    {"name": "Arch Shear Height", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 900, "nodes": [
+    {"name": "Arch Shear Height", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 900, "centre": [50, 0, 0], "nodes": [
       {"ch": 900, "coords": [[6.66666651, -1.95943496e-15, 0, 0, 0]]},
       {"ch": 903, "coords": [[11.2881193, -13.8842802, 0, 1, 0]]},
       {"ch": 906, "coords": [[24.2371426, -25.0186081, 0, 2, 0]]},
@@ -147,7 +147,7 @@
       {"ch": 918, "coords": [[95.37854, -13.8842802, 0, 6, 0]]},
       {"ch": 921, "coords": [[100, -1.95943496e-15, 0, 7, 0]]}
     ]},
-    {"name": "Arch Single Color", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1100, "nodes": [
+    {"name": "Arch Single Color", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1100, "centre": [50, 0, 0], "nodes": [
       {"ch": 1100, "coords": [[5.55555534, 1.70089827e-15, 0, 0, 0]]},
       {"ch": 1101, "coords": [[12.0642939, 19.6418533, 0, 1, 0]]},
       {"ch": 1102, "coords": [[27.7777767, 27.7777767, 0, 2, 0]]},
@@ -159,7 +159,7 @@
       {"ch": 1108, "coords": [[93.4912567, 19.6418533, 0, 3, 1]]},
       {"ch": 1109, "coords": [[100, 1.70089827e-15, 0, 4, 1]]}
     ]},
-    {"name": "Arch Skew", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 800, "nodes": [
+    {"name": "Arch Skew", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 800, "centre": [50, 0, 0], "nodes": [
       {"ch": 800, "coords": [[6.66666651, 2.95975165e-15, 0, 0, 0]]},
       {"ch": 803, "coords": [[1.5085355, 20.9723835, 0, 1, 0]]},
       {"ch": 806, "coords": [[6.61494064, 37.7909317, 0, 2, 0]]},
@@ -169,7 +169,7 @@
       {"ch": 818, "coords": [[85.5989532, 20.9723835, 0, 6, 0]]},
       {"ch": 821, "coords": [[100, 2.95975165e-15, 0, 7, 0]]}
     ]},
-    {"name": "Arch Three", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 100, "nodes": [
+    {"name": "Arch Three", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 100, "centre": [35, 20, 5], "nodes": [
       {"ch": 100, "coords": [[-36.8085098, 20, 5, 0, 0]]},
       {"ch": 103, "coords": [[-33.0694466, 29.0268955, 5, 1, 0]]},
       {"ch": 106, "coords": [[-24.0425529, 32.7659569, 5, 2, 0]]},
@@ -186,7 +186,7 @@
       {"ch": 139, "coords": [[106.260941, 29.0268955, 5, 3, 2]]},
       {"ch": 142, "coords": [[110, 20, 5, 4, 2]]}
     ]},
-    {"name": "Arch Three Right", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 300, "nodes": [
+    {"name": "Arch Three Right", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 300, "centre": [45, 0, 0], "nodes": [
       {"ch": 333, "coords": [[4.28571415, 1.04969723e-15, 0, 0, 0]]},
       {"ch": 330, "coords": [[10.7142849, 14.8461494, 0, 1, 0]]},
       {"ch": 327, "coords": [[23.5714283, 14.8461494, 0, 2, 0]]},
@@ -200,7 +200,7 @@
       {"ch": 303, "coords": [[83.5714264, 14.8461494, 0, 2, 2]]},
       {"ch": 300, "coords": [[90, 1.04969723e-15, 0, 3, 2]]}
     ]},
-    {"name": "Arch Tilted", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1000, "nodes": [
+    {"name": "Arch Tilted", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1000, "centre": [55, 7.5, 5], "nodes": [
       {"ch": 1000, "coords": [[27.727272, -8.40909004, 14.090909, 0, 0]]},
       {"ch": 1003, "coords": [[25.6089573, -3.83135223, 19.0652866, 1, 0]]},
       {"ch": 1006, "coords": [[29.5083942, 2.03621197, 20.4034119, 2, 0]]},

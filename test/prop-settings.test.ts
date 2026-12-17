@@ -189,7 +189,7 @@ const fake: ModelBuilder = (el, ctx: BuildContext) => {
   const n = Number(el.attrs.TestNodes ?? '1');
   const nodes = [];
   for (let i = 0; i < n; i++) nodes.push({ offset: i * ctx.channelsPerNode, coords: [[i, 0, 0] as [number, number, number]] });
-  return { nodes, channelCount: n * ctx.channelsPerNode, warnings: [] };
+  return { nodes, channelCount: n * ctx.channelsPerNode, warnings: [], centre: [0, 0, 0] };
 };
 
 // Models in the Default layout group, the one the 3D preview draws.

@@ -7,7 +7,7 @@ import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import { UnsupportedModelError } from './types.ts';
 import type { ThreePointOptions } from './threepoint.ts';
 import { prepareThreePoint, readThreePointLocation } from './threepoint.ts';
-import { readPositiveAttrWithParmFallback, strtol10, xmlAsInt } from './twopoint.ts';
+import { readPositiveAttrWithParmFallback, strtol10, twoPointCentre, xmlAsInt } from './twopoint.ts';
 import { finishModel, readModelCommon, setNodeCount } from './singleline.ts';
 
 // IciclesModel's constructor: SetSupportsShear(true); the height scales the
@@ -131,5 +131,5 @@ export const buildIcicles: ModelBuilder = (el: XmlElement, ctx: BuildContext): B
   }
   // screenLocation.SetRenderSize(width, _maxH)
   const prepared = prepareThreePoint(loc, width, ICICLES_LOCATION_OPTIONS);
-  return finishModel(nodes, prepared.matrix, ncc, warnings);
+  return finishModel(nodes, prepared.matrix, ncc, warnings, twoPointCentre(loc));
 };

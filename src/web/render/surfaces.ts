@@ -41,9 +41,10 @@ export interface SurfaceItem {
   // its solid one: a Label's text always, an Image's red cross when the
   // model has transparency, an Image's picture never.
   transparent: boolean;
-  // The model's place among the lights: drawn after the lights of the models
-  // before it in its program (the model's first light index in the batch).
-  firstLight: number;
+  // The model's index in the batch's models (PixelBatch.modelStart,
+  // Show.models): the renderer draws the item at that model's place in the
+  // frame's model order (render/model-order.ts).
+  model: number;
   node: number; // index into the node colour buffer
   matrix: Mat4; // model-local to world
   boxMin: [number, number, number];
@@ -95,7 +96,7 @@ void main() {
 
 // port of src-core/models/ImageModel.cpp:328: the square, two triangles, v = 0
 // at the top of the picture.
-const IMAGE_QUAD = new Float32Array([
+export const IMAGE_QUAD = new Float32Array([
   -0.5, -0.5, 0, 1,
   0.5, -0.5, 1, 1,
   -0.5, 0.5, 0, 0,
