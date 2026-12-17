@@ -8,7 +8,8 @@
 // oracle"). This test loads the same files with loadShowLayout, builds the
 // light batch the renderer draws with buildShow, and compares, model by model
 // and node by node: whether the model is drawn, the start channel of each node,
-// and each light's position in the batch.
+// and each light's position in the batch; and per model the centre the preview
+// sorts models by.
 //
 // A position matches within 1e-4 of the model's size (its largest extent in
 // the oracle, at least 1).
@@ -23,6 +24,7 @@ import type { LayoutModel } from '../src/core/layout.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import type { Show, ShowModel } from '../src/core/show.ts';
 import { nodeChannel } from '../src/core/geometry/types.ts';
+import { circleTriangles } from '../src/core/draw-order.ts';
 
 const DIR = join(import.meta.dirname, 'fixtures', 'xlights-oracle');
 const PIN_FILE = join(import.meta.dirname, '..', 'tools', 'xlights-oracle', 'XLIGHTS_COMMIT');
@@ -39,6 +41,19 @@ interface OracleModel {
   active: boolean;
   startChannel: number;
   nodes: { ch: number; coords: OracleCoord[] }[];
+  // GetHcenterPos, GetVcenterPos, GetDcenterPos: what ModelPreview sorts by
+  centre: [number, number, number];
+  // the program DisplayModelOnWindow drew into ('none' for no lights)
+  program: 'solid' | 'transparent' | 'none';
+  // Circle styles only: per node, every vertex of its triangles (xyz, three
+  // per triangle) in world space, and the rim vertices' colour index less the
+  // centre's (0 solid, the node count blended: alpha 0).
+  rimColour?: number;
+  circles?: number[][];
+  // A Custom model whose background image loaded: its quad's six vertices
+  // (x, y, z, u, v), brightness and alpha, the program that drew it and
+  // whether any of the model's lights came first.
+  background?: { brightness: number; alpha: number; program: string; afterLights: boolean; vertices: number[] };
 }
 
 interface Oracle {
@@ -78,7 +93,10 @@ const TODO: Record<string, string> = {};
 
 // "<layout>: <model>" -> why the viewer does not build the model as lights.
 // Each one must be in the viewer's layout.skipped; its comparison is skipped.
-const NOT_BUILT: Record<string, string> = {};
+const NOT_BUILT: Record<string, string> = {
+  'submodel-chains: Chain Half':
+    'chained to a subbuffer submodel, whose nodes come from the parent buffer coordinates the builders do not keep (SubModel::initSubbufferRange)',
+};
 
 function sha256(text: string): string {
   return createHash('sha256').update(text).digest('hex');
@@ -132,6 +150,70 @@ function compareModel(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Sho
     }
   }
   assert.equal(sm.lightCount, light - sm.firstLight, `${where}: ${sm.lightCount} lights drawn, xLights has ${light - sm.firstLight}`);
+
+  const centre = vm.built.placement.centre;
+  const centreOff = Math.max(...centre.map((v, k) => Math.abs(v - om.centre[k])));
+  assert.ok(centreOff <= tol, `${where}: centre [${centre.join(', ')}], xLights [${om.centre.join(', ')}]`);
+
+  const mi = show.models.indexOf(sm);
+  compareBackground(om, vm, mi, show, tol);
+  const px = show.pixels;
+  if (om.program !== 'none') {
+    const transparent = px.modelTransparent[mi] === 1;
+    assert.equal(transparent ? 'transparent' : 'solid', om.program, `${where}: drawn by the wrong program`);
+  }
+  const style = sm.lightCount > 0 ? px.style[sm.firstLight] : -1;
+  assert.equal(om.circles !== undefined, style === 2 || style === 3, `${where}: circle style ${style}, xLights drew ${om.circles ? 'circles' : 'none'}`);
+  if (om.circles === undefined) return;
+  assert.equal(om.rimColour !== 0, style === 3, `${where}: the rim is ${style === 3 ? 'see-through' : 'solid'}, xLights rim colour ${om.rimColour}`);
+  const u: [number, number, number] = [px.modelDisc[mi * 6], px.modelDisc[mi * 6 + 1], px.modelDisc[mi * 6 + 2]];
+  const v: [number, number, number] = [px.modelDisc[mi * 6 + 3], px.modelDisc[mi * 6 + 4], px.modelDisc[mi * 6 + 5]];
+  light = sm.firstLight;
+  for (let i = 0; i < om.nodes.length; i++) {
+    const got: number[] = [];
+    for (let c = 0; c < om.nodes[i].coords.length; c++, light++) {
+      const pos: [number, number, number] = [px.positions[light * 3], px.positions[light * 3 + 1], px.positions[light * 3 + 2]];
+      got.push(...circleTriangles(pos, px.sizePx[light], u, v));
+    }
+    const want = om.circles[i];
+    assert.equal(got.length, want.length, `${where} node ${i}: ${got.length / 9} circle triangles, xLights ${want.length / 9}`);
+    for (let k = 0; k < want.length; k++) {
+      const off = Math.abs(got[k] - want[k]);
+      assert.ok(
+        off <= tol,
+        `${where} node ${i}: circle vertex ${Math.floor(k / 3)} ${'xyz'[k % 3]} is ${got[k]}, xLights ${want[k]} (off by ${off.toExponential(2)})`,
+      );
+    }
+  }
+}
+
+// The layouts name their background images as /layouts/<file>, where the
+// dump's container mounts the layouts folder. The renderer draws a
+// background in the solid program before the model's lights; the dump must
+// agree, and the quad, brightness and alpha must match.
+// mi is the drawn model's index, or -1 for an inactive model: its lights are
+// not drawn, but a Custom model's background is.
+function compareBackground(om: OracleModel, vm: LayoutModel, mi: number, show: Show, tol: number): void {
+  const where = `${om.name} (${om.displayAs})`;
+  const mine = vm.built.background;
+  const drawn = show.backgrounds.find((b) => b.name === om.name);
+  if (drawn !== undefined) assert.equal(drawn.model, mi, `${where}: the background goes with model ${drawn.model}, not ${mi}`);
+  if (om.background === undefined) {
+    const there = mine !== undefined && mine.file.startsWith('/layouts/') && existsSync(join(DIR, 'layouts', basename(mine.file)));
+    assert.ok(!there, `${where}: xLights draws no background, the viewer would draw ${mine?.file}`);
+    return;
+  }
+  assert.ok(mine !== undefined && drawn !== undefined, `${where}: xLights draws a background, the viewer has none`);
+  const want = om.background;
+  assert.equal(want.program, 'solid', `${where}: xLights drew the background in the ${want.program} program`);
+  assert.equal(want.afterLights, false, `${where}: xLights drew lights before the background`);
+  assert.equal(mine.brightness, want.brightness, `${where}: background brightness`);
+  assert.equal(mine.alpha, want.alpha, `${where}: background alpha`);
+  assert.equal(drawn.vertices.length, want.vertices.length, `${where}: background vertices`);
+  for (let k = 0; k < want.vertices.length; k++) {
+    const off = Math.abs(drawn.vertices[k] - want.vertices[k]);
+    assert.ok(off <= tol, `${where}: background vertex ${Math.floor(k / 5)} value ${k % 5} is ${drawn.vertices[k]}, xLights ${want.vertices[k]}`);
+  }
 }
 
 const pin = readFileSync(PIN_FILE, 'utf8').trim();
@@ -224,9 +306,17 @@ for (const file of layouts) {
       assert.equal(vm.active, om.active, `${om.name}: active is ${vm.active}, xLights ${om.active}`);
       const sm = show.models.find((m) => m.name === om.name);
       if (!om.active) {
-        // Model::DisplayModelOnWindow (Model.cpp:3141) draws nothing for it.
-        assert.equal(sm, undefined, `${om.name} is drawn, but xLights does not draw an inactive model`);
+        // Model::DisplayModelOnWindow (Model.cpp:3141) draws none of its
+        // lights; CustomModel::DisplayModelOnWindow (CustomModel.cpp:148) has
+        // added its background before that, in the model order its centre gives.
+        assert.equal(sm, undefined, `${om.name} is drawn, but xLights does not draw an inactive model's lights`);
         assert.ok(show.inactive.includes(om.name), `${om.name} is not in show.inactive`);
+        assert.equal(om.program, 'none', `${om.name}: xLights drew its lights`);
+        const tol = REL_TOLERANCE * modelSize(om);
+        const centre = vm.built.placement.centre;
+        const centreOff = Math.max(...centre.map((v, k) => Math.abs(v - om.centre[k])));
+        assert.ok(centreOff <= tol, `${om.name}: centre [${centre.join(', ')}], xLights [${om.centre.join(', ')}]`);
+        compareBackground(om, vm, -1, show, tol);
         return;
       }
       assert.ok(sm !== undefined, `${om.name} is not drawn`);

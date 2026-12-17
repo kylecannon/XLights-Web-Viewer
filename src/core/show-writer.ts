@@ -611,6 +611,10 @@ export interface ModelXml {
   controller?: string; // the Controller attribute, when wired to one by name
   sourceVersion?: string; // the SourceVersion attribute
   children?: string[]; // child elements, one per line, unindented
+  pixelStyle?: number; // Antialias: 0 square, 1 smooth (the default), 2 solid circle, 3 blended circle
+  transparency?: number; // Transparency, 0..100 (default 0)
+  blackTransparency?: number; // BlackTransparency, 0..100 (default 0)
+  active?: boolean; // Active (default true)
 }
 
 // One <model>, its lines indented as xLights indents them: the common
@@ -621,12 +625,12 @@ export function modelXml(m: ModelXml): string[] {
     ['StringType', m.shape.stringType],
     ['StartSide', 'B'],
     ['Dir', 'L'],
-    ['Antialias', '1'],
+    ['Antialias', String(m.pixelStyle ?? 1)],
     ['PixelSize', String(m.pixelSize)],
-    ['Transparency', '0'],
-    ['BlackTransparency', '0'],
+    ['Transparency', String(m.transparency ?? 0)],
+    ['BlackTransparency', String(m.blackTransparency ?? 0)],
     ['LayoutGroup', 'Default'],
-    ['Active', '1'],
+    ['Active', m.active === false ? '0' : '1'],
     ...(m.sourceVersion !== undefined ? [['SourceVersion', m.sourceVersion] as [string, string]] : []),
     ['xlId', m.xlId],
     ['name', m.name],

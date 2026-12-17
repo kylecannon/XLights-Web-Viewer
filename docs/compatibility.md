@@ -34,7 +34,8 @@ preference the viewer cannot read; the Status drawer flags each such Sphere.
 
 Not supported yet: the DMX models, Image, Label, and the Gridlines view
 object. They are skipped, and the Status drawer lists each one with the
-reason. In 2D layouts xLights' background image is not drawn.
+reason. In 2D layouts the layout's own background image, which xLights' 2D
+preview draws behind everything, is not drawn.
 
 Individual start channels (`Advanced="1"`) are drawn only for a model with one
 string whose `String1` is written the same as its `StartChannel`. Icicles,
@@ -42,6 +43,44 @@ which places every string from `String1`, draws any number of strings on that
 condition. Poly Line also draws one string that starts elsewhere. Arches and
 Single Line skip any model that has them. Every other model with them is
 skipped and listed in the Status drawer.
+
+A start channel chained to another model (`>Model:1`, `@Model:1`) resolves
+as xLights resolves it, also when it names a submodel (`>Model/Sub:1`). A
+range submodel of the Default or Stacked Strands buffer style counts as the
+channels its nodes have in its parent. xLights never computes the start
+channel of a Keep XY submodel, so a model chained to one is drawn on xLights'
+fallback channel, with a warning, as in xLights. A model chained to a
+subbuffer submodel is skipped and listed: that submodel's nodes come from the
+parent's buffer coordinates, which the viewer does not keep. Start channels
+are resolved in the three passes xLights runs when it opens a show folder, so
+a chain through a submodel whose parent is itself chained lands where the
+xLights app shows it. xLights' rewrite of the start channels on controller
+ports it lays out itself (`ReworkStartChannel`) is not ported.
+
+The xLights look draws models in the house preview's order: back to front by
+their centres through the camera, or in 2D by their z alone, with ties in name
+order. A model with the blended circle pixel style, or any Transparency or
+Black Transparency, is drawn after the others and after the meshes' solid
+parts, as xLights' transparent program draws it. Lights of the two circle
+styles are discs of triangles lying in their model's plane, so a turned
+model's discs are ellipses. The oracle test checks each model's program and
+every disc triangle against xLights. The order is checked against a port of
+the preview's sort, not against xLights itself. In a 2D layout xLights' house
+preview scales each PixelSize by its window's size over the layout's virtual
+canvas; the viewer draws points and discs at PixelSize, as the 3D preview
+does.
+
+A Custom model's background image (`CustomBkgImage`) is drawn in the xLights
+look as xLights draws it: behind the model's back layer, at its scale,
+brightness and transparency, before the model's lights. The oracle test checks
+the quad and its settings against xLights. An image the show folder does not
+hold draws nothing, as in xLights, and the Status drawer names it. An
+inactive (`Active="0"`) Custom model's lights are not drawn, but its
+background image is, as in xLights. The Cinematic look does not draw these
+images.
+
+`ShadowModelFor` changes nothing that is drawn. xLights reads it only in its
+layout panel and controller tree, and the viewer ignores it.
 
 ## Checked on a real show
 

@@ -27,6 +27,7 @@ import type { NodeColourPipeline } from './color.ts';
 import { buildReverseCurve, makeNodeColourPipeline, makeNodeDecoder, strobeLitStandIn } from './color.ts';
 import type { FseqFile } from './fseq.ts';
 import { msOf } from './timing.ts';
+import { discAxes, drawsTransparent } from './draw-order.ts';
 import { outputTableRow } from './controller-output.ts';
 import type { ControllerOutput } from './controller-output.ts';
 
@@ -44,6 +45,15 @@ export interface ShowPixels {
   // bulb colour and dimming curve.
   outputRow: Uint32Array;
   outputTable: Float32Array; // 256 * 4 floats per row
+  // Per drawn model (src/core/draw-order.ts): its centre, xyz, which orders
+  // the models (before a 2D layout's z is dropped); its place in the
+  // preview's list of models, which orders models with the same key; 1 when
+  // the transparent program draws it; and its circle-style lights' disc
+  // axes, u then v.
+  modelCentre: Float32Array;
+  modelRank: Uint32Array;
+  modelTransparent: Uint8Array;
+  modelDisc: Float32Array;
 }
 
 // The part of an FseqFile a show needs to map channels to stored bytes.
@@ -65,13 +75,34 @@ export interface ShowModel {
   output: ControllerOutput; // the brightness and gamma its controller applies
 }
 
+// model: the drawn model's index in models (and the batch), or -1 for an
+// inactive model, whose lights are not drawn but whose background is;
+// centre and rank: where an inactive model's background goes in the
+// preview's model order (ShowPixels modelCentre and modelRank); vertices:
+// six of x, y, z, u, v in world space, z dropped in a 2D layout.
+export interface ShowBackground {
+  model: number;
+  centre: [number, number, number];
+  rank: number;
+  name: string;
+  file: string;
+  vertices: Float32Array;
+  brightness: number;
+  alpha: number;
+}
+
 export interface Show {
   layout: Layout;
   pixels: ShowPixels;
   nodeCount: number;
-  // Drawn models, in draw order (the house preview's model order).
+  // Drawn models, in the layout's order, which is the light batch's; the
+  // renderer draws them in the preview's order (src/core/draw-order.ts).
   models: ShowModel[];
-  // Models with Active="0": xLights keeps them in the preview list but does not draw them.
+  // Custom models' background images, for the renderer to draw before the
+  // model's lights once the image is found (src/web/player.ts).
+  backgrounds: ShowBackground[];
+  // Models with Active="0": xLights keeps them in the preview list but does
+  // not draw their lights. A Custom one's background image is still drawn.
   inactive: string[];
   // Drawn models none of whose channels are stored in this sequence (drawn black).
   notStored: ShowModel[];
@@ -99,12 +130,39 @@ function clampStyle(s: number): number {
 // channels a sequence stores.
 export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const drawn: LayoutModel[] = [];
+  const drawnRank: number[] = [];
   const inactive: string[] = [];
-  for (const m of layout.models) {
-    // Model::DisplayModelOnWindow returns at once for an inactive model.
-    if (m.active) drawn.push(m);
-    else inactive.push(m.name);
-  }
+  const backgrounds: ShowBackground[] = [];
+  // A 2D layout's lights all go on z = 0. xLights draws it through an
+  // orthographic projection, which drops z, and only boxed and poly-point
+  // models zero it themselves: two- and three-point models (lines, arches)
+  // keep their WorldPosZ and z2. The viewer's perspective camera would draw
+  // those nearer or further than the rest, so z goes here, and a camera
+  // looking straight down -z then places every light where xLights' 2D
+  // preview does, up to scale.
+  // port of src-ui-wx/layout/ModelPreview.cpp:1764 StartDrawing (2D ProjMatrix glm::ortho, at :1823)
+  // and src-core/models/PolyPointScreenLocation.cpp:139 PrepareToDraw (z zeroed when !is_3d, at :160)
+  const flat = !layout.is3d;
+  const background = (m: LayoutModel, model: number, rank: number): void => {
+    const bg = m.built.background;
+    if (bg === undefined) return;
+    const vertices = Float32Array.from(bg.vertices);
+    if (flat) for (let k = 2; k < vertices.length; k += 5) vertices[k] = 0;
+    const c = m.built.placement.centre;
+    backgrounds.push({ model, centre: [c[0], c[1], c[2]], rank, name: m.name, file: bg.file, vertices, brightness: bg.brightness, alpha: bg.alpha });
+  };
+  layout.models.forEach((m, rank) => {
+    if (m.active) {
+      drawn.push(m);
+      drawnRank.push(rank);
+    } else {
+      // Model::DisplayModelOnWindow (Model.cpp:3141) returns at once for an
+      // inactive model, but CustomModel::DisplayModelOnWindow
+      // (CustomModel.cpp:148) has added its background before that.
+      inactive.push(m.name);
+      background(m, -1, rank);
+    }
+  });
 
   let nodeCount = 0;
   let lightCount = 0;
@@ -118,6 +176,10 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const sizePx = new Float32Array(lightCount);
   const style = new Uint8Array(lightCount);
   const modelStart = new Uint32Array(drawn.length);
+  const modelCentre = new Float32Array(drawn.length * 3);
+  const modelRank = Uint32Array.from(drawnRank);
+  const modelTransparent = new Uint8Array(drawn.length);
+  const modelDisc = new Float32Array(drawn.length * 6);
   const outputRow = new Uint32Array(lightCount);
   const rowKeys = new Map<string, number>();
   const rowFill: ((out: Float32Array) => void)[] = [];
@@ -139,17 +201,6 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const models: ShowModel[] = [];
   const warnings: string[] = [];
 
-  // A 2D layout's lights all go on z = 0. xLights draws it through an
-  // orthographic projection, which drops z, and only boxed and poly-point
-  // models zero it themselves: two- and three-point models (lines, arches)
-  // keep their WorldPosZ and z2. The viewer's perspective camera would draw
-  // those nearer or further than the rest, so z goes here, and a camera
-  // looking straight down -z then places every light where xLights' 2D
-  // preview does, up to scale.
-  // port of src-ui-wx/layout/ModelPreview.cpp:1764 StartDrawing (2D ProjMatrix glm::ortho, at :1823)
-  // and src-core/models/PolyPointScreenLocation.cpp:139 PrepareToDraw (z zeroed when !is_3d, at :160)
-  const flat = !layout.is3d;
-
   let node = 0;
   let light = 0;
   for (let mi = 0; mi < drawn.length; mi++) {
@@ -159,6 +210,11 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     const curve = buildReverseCurve(m.dimmingCurve, m.modelBrightness, undefined, curveWarnings);
     for (const w of curveWarnings) warnings.push(`${m.name}: ${w}`);
     modelStart[mi] = light;
+    const place = m.built.placement;
+    modelCentre.set(place.centre, mi * 3);
+    modelTransparent[mi] = drawsTransparent(m) ? 1 : 0;
+    discAxes(place.matrix, place.span, flat, modelDisc, mi * 6);
+    background(m, mi, drawnRank[mi]);
     const o = m.output;
     const curveKey = curve === null ? '' : `${curve.forward.r.join(',')}|${curve.forward.g.join(',')}|${curve.forward.b.join(',')}`;
 
@@ -290,9 +346,10 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
 
   return {
     layout,
-    pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart, outputRow, outputTable },
+    pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart, outputRow, outputTable, modelCentre, modelRank, modelTransparent, modelDisc },
     nodeCount,
     models,
+    backgrounds,
     inactive,
     notStored: models.filter((s) => s.channels > 0 && s.unstoredChannels === s.channels),
     partlyStored: models.filter((s) => s.unstoredChannels > 0 && s.unstoredChannels < s.channels),

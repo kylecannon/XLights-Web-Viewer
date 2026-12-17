@@ -52,7 +52,7 @@ const view = { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 };
 const projects: PlaywrightTestProject[] = [
   {
     name: 'chromium',
-    testMatch: /(dev|gallery)\.spec\.ts$/,
+    testMatch: /(dev|gallery|drawing)\.spec\.ts$/,
     // Keyed by the browser that draws, not the project's name.
     snapshotPathTemplate: `{testDir}/__screenshots__/{platform}/${chromiumRenderer()}/{arg}{ext}`,
     use: { ...chromiumUse(), ...view, baseURL: `http://127.0.0.1:${DEV_PORT}` },

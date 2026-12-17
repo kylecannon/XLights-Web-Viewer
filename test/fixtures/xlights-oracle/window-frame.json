@@ -4,7 +4,7 @@
   "networksSha256": "",
   "is3d": true,
   "models": [
-    {"name": "Frame Base", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 0, "nodes": [
+    {"name": "Frame Base", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 0, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 0, "coords": [[-3.5, -1, 0, 0, 0]]},
       {"ch": 3, "coords": [[-3.5, 0, 0, 0, 1]]},
       {"ch": 6, "coords": [[-3.5, 1, 0, 0, 2]]},
@@ -22,7 +22,7 @@
       {"ch": 42, "coords": [[-1.16666639, -1, 0, 2, 0]]},
       {"ch": 45, "coords": [[-2.33333302, -1, 0, 1, 0]]}
     ]},
-    {"name": "Frame Bottom Right", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 800, "nodes": [
+    {"name": "Frame Bottom Right", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 800, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 800, "coords": [[3.5, -1, 0, 6, 0]]},
       {"ch": 803, "coords": [[2.0999999, -1, 0, 5, 0]]},
       {"ch": 806, "coords": [[0.699999928, -1, 0, 4, 0]]},
@@ -39,7 +39,7 @@
       {"ch": 839, "coords": [[3.49999952, 1, 0, 6, 2]]},
       {"ch": 842, "coords": [[3.5, 0, 0, 6, 1]]}
     ]},
-    {"name": "Frame CCW", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 400, "nodes": [
+    {"name": "Frame CCW", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 400, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 400, "coords": [[-3.5, -1, 0, 0, 0]]},
       {"ch": 403, "coords": [[-2.0999999, -1, 0, 1, 0]]},
       {"ch": 406, "coords": [[-0.699999928, -1, 0, 2, 0]]},
@@ -56,7 +56,7 @@
       {"ch": 439, "coords": [[-3.49999952, 1, 0, 0, 2]]},
       {"ch": 442, "coords": [[-3.5, 0, 0, 0, 1]]}
     ]},
-    {"name": "Frame CCW Bottom Right", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 1300, "nodes": [
+    {"name": "Frame CCW Bottom Right", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 1300, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 1300, "coords": [[3.5, -1, 0, 6, 0]]},
       {"ch": 1303, "coords": [[3.5, 0, 0, 6, 1]]},
       {"ch": 1306, "coords": [[3.5, 1, 0, 6, 2]]},
@@ -73,7 +73,7 @@
       {"ch": 1339, "coords": [[0.700000048, -1, 0, 3, 0]]},
       {"ch": 1342, "coords": [[2.0999999, -1, 0, 5, 0]]}
     ]},
-    {"name": "Frame CCW Top Left", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 1200, "nodes": [
+    {"name": "Frame CCW Top Left", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 1200, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 1200, "coords": [[-3.5, 1, 0, 0, 2]]},
       {"ch": 1203, "coords": [[-3.5, 0, 0, 0, 1]]},
       {"ch": 1206, "coords": [[-3.5, -1, 0, 0, 0]]},
@@ -90,7 +90,7 @@
       {"ch": 1239, "coords": [[-1.16666639, 1, 0, 2, 2]]},
       {"ch": 1242, "coords": [[-2.33333302, 1, 0, 1, 2]]}
     ]},
-    {"name": "Frame CCW Top Right", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 900, "nodes": [
+    {"name": "Frame CCW Top Right", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 900, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 900, "coords": [[3.5, 1, 0, 6, 2]]},
       {"ch": 903, "coords": [[2.33333349, 1, 0, 5, 2]]},
       {"ch": 906, "coords": [[1.16666687, 1, 0, 4, 2]]},
@@ -107,7 +107,7 @@
       {"ch": 939, "coords": [[3.5, -1, 0, 6, 0]]},
       {"ch": 942, "coords": [[3.5, 0, 0, 6, 1]]}
     ]},
-    {"name": "Frame CW Named", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 500, "nodes": [
+    {"name": "Frame CW Named", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 500, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 500, "coords": [[-3.5, -1, 0, 0, 0]]},
       {"ch": 503, "coords": [[-3.5, 0, 0, 0, 1]]},
       {"ch": 506, "coords": [[-3.5, 1, 0, 0, 2]]},
@@ -124,7 +124,7 @@
       {"ch": 539, "coords": [[-0.700000048, -1, 0, 3, 0]]},
       {"ch": 542, "coords": [[-2.0999999, -1, 0, 1, 0]]}
     ]},
-    {"name": "Frame No Bottom", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 300, "nodes": [
+    {"name": "Frame No Bottom", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 300, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 300, "coords": [[-3.5, -1.5, 0, 0, 0]]},
       {"ch": 303, "coords": [[-3.5, -0.5, 0, 0, 1]]},
       {"ch": 306, "coords": [[-3.5, 0.5, 0, 0, 2]]},
@@ -139,7 +139,7 @@
       {"ch": 333, "coords": [[3.5, -0.5, 0, 6, 1]]},
       {"ch": 336, "coords": [[3.5, -1.5, 0, 6, 0]]}
     ]},
-    {"name": "Frame Placed", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 1000, "nodes": [
+    {"name": "Frame Placed", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 1000, "centre": [80, 120, -20], "program": "solid", "nodes": [
       {"ch": 1000, "coords": [[59, 116, -20, 0, 0]]},
       {"ch": 1003, "coords": [[59, 120, -20, 0, 1]]},
       {"ch": 1006, "coords": [[59, 124, -20, 0, 2]]},
@@ -157,7 +157,7 @@
       {"ch": 1042, "coords": [[73, 116, -20, 2, 0]]},
       {"ch": 1045, "coords": [[66, 116, -20, 1, 0]]}
     ]},
-    {"name": "Frame Rotated", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 1100, "nodes": [
+    {"name": "Frame Rotated", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 1100, "centre": [-60, 10, 30], "program": "solid", "nodes": [
       {"ch": 1100, "coords": [[-72.5900345, 10.5586529, 38.670578, 0, 0]]},
       {"ch": 1103, "coords": [[-71.0991287, 12.9740028, 39.6418152, 0, 1]]},
       {"ch": 1106, "coords": [[-69.6082306, 15.3893538, 40.6130447, 0, 2]]},
@@ -173,7 +173,7 @@
       {"ch": 1136, "coords": [[-63.7107277, 8.17945004, 30.9571304, 2, 0]]},
       {"ch": 1139, "coords": [[-68.150383, 9.36905193, 34.8138542, 1, 0]]}
     ]},
-    {"name": "Frame Top Left", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 600, "nodes": [
+    {"name": "Frame Top Left", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 600, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 600, "coords": [[-3.5, 1, 0, 0, 2]]},
       {"ch": 603, "coords": [[-2.33333349, 1, 0, 1, 2]]},
       {"ch": 606, "coords": [[-1.16666687, 1, 0, 2, 2]]},
@@ -190,7 +190,7 @@
       {"ch": 639, "coords": [[-3.5, -1, 0, 0, 0]]},
       {"ch": 642, "coords": [[-3.5, 0, 0, 0, 1]]}
     ]},
-    {"name": "Frame Top Right", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 700, "nodes": [
+    {"name": "Frame Top Right", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 700, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 700, "coords": [[3.5, 1, 0, 6, 2]]},
       {"ch": 703, "coords": [[3.5, 0, 0, 6, 1]]},
       {"ch": 706, "coords": [[3.5, -1, 0, 6, 0]]},
@@ -207,7 +207,7 @@
       {"ch": 739, "coords": [[1.16666639, 1, 0, 4, 2]]},
       {"ch": 742, "coords": [[2.33333302, 1, 0, 5, 2]]}
     ]},
-    {"name": "Frame Uneven", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 100, "nodes": [
+    {"name": "Frame Uneven", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 100, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 100, "coords": [[-4, -1.5, 0, 0, 0]]},
       {"ch": 103, "coords": [[-4, -0.5, 0, 0, 1]]},
       {"ch": 106, "coords": [[-4, 0.5, 0, 0, 2]]},
@@ -226,7 +226,7 @@
       {"ch": 145, "coords": [[0, -1.5, 0, 4, 0]]},
       {"ch": 148, "coords": [[-2, -1.5, 0, 2, 0]]}
     ]},
-    {"name": "Frame Wide Bottom", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 200, "nodes": [
+    {"name": "Frame Wide Bottom", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 200, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 200, "coords": [[-4.5, -0.5, 0, 0, 0]]},
       {"ch": 203, "coords": [[-4.5, 0.5, 0, 0, 1]]},
       {"ch": 206, "coords": [[-2.25, 0.5, 0, 1, 1]]},

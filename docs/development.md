@@ -124,13 +124,21 @@ xLights' own model code. Each `test/fixtures/xlights-oracle/layouts/<name>.xml`
 is a made-up layout. `test/fixtures/xlights-oracle/networks/<name>.xml`, when
 there is one, is that layout's `xlights_networks.xml`, for start channels
 written against controllers. `test/fixtures/xlights-oracle/<name>.json` is
-what xLights draws for the layout: per model, whether it is active, and per
+what xLights draws for the layout once it has loaded the models and run the
+two more start channel passes the app runs when it opens a show folder: per
+model, whether it is active, and per
 node the node's start channel and each light's world position as
-`[x, y, z, bufX, bufY]`. It also records the xLights commit and the sha256 of
-the layout and networks files it was made from. The test loads the same files
-with `loadShowLayout`, builds the light batch with `buildShow`, and compares
-every node's channel and every drawn light's position within 1e-4 of the
-model's size. It fails when a dump is missing, when a layout or networks file
+`[x, y, z, bufX, bufY]`. Per model it also has the centre the house preview
+sorts models by and, from drawing the model through the fake graphics
+context of xLights' unit tests (`tests/unit/core/test_modelcore_fakegfx.h`),
+the program it went to (solid or transparent) and, for the circle pixel
+styles, every triangle vertex of every node. It also records the xLights
+commit and the sha256 of the layout and networks files it was made from. The
+test loads the same files with `loadShowLayout`, builds the light batch with
+`buildShow`, and compares every node's channel, every drawn light's position
+and the model's centre within 1e-4 of the model's size, which program
+draws the model, and, for the circle styles, every disc triangle the
+renderer's circle shader draws (`src/core/draw-order.ts` circleTriangles). It fails when a dump is missing, when a layout or networks file
 changed since its dump, or when a dump is from another commit than the pin. It
 reads only the committed JSON, so `pnpm test` needs neither Docker nor
 xLights.
@@ -190,6 +198,7 @@ different ports, for example `E2E_PORT=5372 pnpm e2e`.
 | --- | --- | --- |
 | `chromium` | `e2e/dev.spec.ts` | the render gate reads `PASS exact 252/252`; the demo show plays, its clock moves, its sections show, the volume slider and `M` work and Status carries the song's credit; the server's show opens from Choose files and from its button, with every model listed and none skipped; `Space`, `L`, `M` and the arrows |
 | `chromium` | `e2e/gallery.spec.ts` | one screenshot per drawn model type, below |
+| `chromium` | `e2e/drawing.spec.ts` | one screenshot per drawing scene, below |
 | `chromium-preview` | `e2e/preview.spec.ts` | the open screen's buttons, the Source code and licence links, the demo show under the production policy at 1x and at 2x (the song as a `blob:` URL), and a show opened from Choose files |
 | `firefox`, `webkit` | the `@smoke` tests of `e2e/dev.spec.ts` | the same, in that browser |
 
@@ -208,7 +217,7 @@ Chromium too, which then draws the gallery in place of Chrome.
 
 Results, the HTML report (`local/e2e/report`), the shows and the preview's
 build go under `local/e2e/`. The one output kept in git is the gallery's
-baselines.
+and the drawing scenes' baselines.
 
 #### The model-type gallery
 
@@ -233,6 +242,18 @@ purpose updates that type's baseline the same way. Baselines exist for
 puts another build behind the same baselines. On another platform or
 renderer the gallery fails until that one's baselines are written with
 `pnpm e2e:update --grep gallery` and each is looked at before committing.
+
+#### The drawing scenes
+
+`e2e/drawing.ts` lists made-up shows of a few models each, set up so that one
+thing the house preview does shows on screen: the transparent program, the
+order models are drawn in, circle lights in their model's plane, and a Custom
+model's background image. They are written, opened and compared like the
+gallery, against `e2e/__screenshots__/<platform>/<renderer>/drawing-<scene>.png`
+with the same tolerance; `pnpm e2e:update --grep "drawing <Scene>"` writes a
+scene's baseline. A scene with further saved cameras (Model Order's
+`Behind`) switches to each in the same page and compares it against
+`drawing-<scene>-<camera>.png`.
 
 `local/` holds show data and screenshots and is gitignored, as are `.fseq`,
 `.xsq`, audio and mesh files, all but `src/web/demo/jingle-bells.mp3`, the

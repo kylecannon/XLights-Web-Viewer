@@ -7,6 +7,7 @@ import path from 'node:path';
 export const E2E_DIR = path.join(import.meta.dirname, '..', 'local', 'e2e');
 export const SERVER_SHOW = path.join(E2E_DIR, 'server-show');
 export const GALLERY_DIR = path.join(E2E_DIR, 'gallery');
+export const DRAWING_DIR = path.join(E2E_DIR, 'drawing');
 // The build the preview server serves: kept out of dist/, which holds the
 // build to deploy.
 export const PREVIEW_DIST = path.join(E2E_DIR, 'dist');

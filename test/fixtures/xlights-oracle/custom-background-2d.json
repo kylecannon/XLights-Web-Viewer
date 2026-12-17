@@ -1,0 +1,25 @@
+{
+  "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "cd890b6e83a68cbc034314b5244aa5f87b79348bf9046b909d90c47d28f6ee8a",
+  "networksSha256": "",
+  "is3d": false,
+  "models": [
+    {"name": "Flat Deep Panel", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 100, "centre": [300, 100, 0], "program": "solid", "nodes": [
+      {"ch": 100, "coords": [[285, 101.708664, 0, 0, 1]]},
+      {"ch": 103, "coords": [[315, 101.708664, 0, 2, 1]]},
+      {"ch": 106, "coords": [[285, 89.5319366, 0, 0, 0]]},
+      {"ch": 109, "coords": [[300, 110.468063, 0, 4, 1]]},
+      {"ch": 112, "coords": [[300, 98.2913361, 0, 4, 0]]},
+      {"ch": 115, "coords": [[315, 98.2913361, 0, 5, 0]]}
+    ],
+    "background": {"brightness": 20, "alpha": 255, "program": "solid", "afterLights": false, "vertices": [270, 90.4943085, 0, 0, 1, 315, 90.4943085, 0, 1, 1, 270, 114.847771, 0, 0, 0, 270, 114.847771, 0, 0, 0, 315, 90.4943085, 0, 1, 1, 315, 114.847771, 0, 1, 0]}},
+    {"name": "Flat Panel", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 0, "centre": [100, 200, 15], "program": "solid", "nodes": [
+      {"ch": 0, "coords": [[68.0566711, 205.989502, 0, 0, 1]]},
+      {"ch": 3, "coords": [[107.182579, 214.305969, 0, 2, 1]]},
+      {"ch": 6, "coords": [[92.817421, 185.694031, 0, 1, 0]]},
+      {"ch": 9, "coords": [[131.943329, 194.010498, 0, 3, 0]]}
+    ],
+    "background": {"brightness": 100, "alpha": 255, "program": "solid", "afterLights": false, "vertices": [52.1036835, 146.369843, 0, 0, 1, 146.005859, 166.329376, 0, 1, 1, 39.6289825, 205.058701, 0, 0, 0, 39.6289825, 205.058701, 0, 0, 0, 146.005859, 166.329376, 0, 1, 1, 133.531158, 225.018234, 0, 1, 0]}}
+  ],
+  "notLoaded": []
+}

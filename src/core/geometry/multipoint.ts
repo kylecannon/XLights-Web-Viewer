@@ -200,6 +200,6 @@ export const buildMultiPoint: ModelBuilder = (model: XmlElement, ctx: BuildConte
   const stringStartChan = multiPointStringStartChannels(common, p, calcChannelsPerString(common, 1));
   const nodes = initMultiPointModel(common, p, loc, stringStartChan);
 
-  const { mainMatrix } = prepareToDraw(loc, ctx.is3d, 1);
-  return finishModel(nodes, mainMatrix, common.nodeChannelCount, warnings);
+  const { mainMatrix, centre } = prepareToDraw(loc, ctx.is3d, 1);
+  return finishModel(nodes, mainMatrix, common.nodeChannelCount, warnings, centre);
 };

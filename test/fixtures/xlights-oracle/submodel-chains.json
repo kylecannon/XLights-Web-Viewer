@@ -1,0 +1,95 @@
+{
+  "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "498ae83ff442c8a84b48586b0ddb4ad7fb5229d16325d5ccd15db51c92511236",
+  "networksSha256": "",
+  "is3d": true,
+  "models": [
+    {"name": "After Loose", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 306, "centre": [15, 210, 0], "program": "solid", "nodes": [
+      {"ch": 306, "coords": [[0, 140, 0, 0, 0]]},
+      {"ch": 309, "coords": [[15.0000029, 210, 0, 1, 0]]},
+      {"ch": 312, "coords": [[30.0000057, 280, 0, 2, 0]]}
+    ]},
+    {"name": "After Tail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 108, "centre": [15, 180, 0], "program": "solid", "nodes": [
+      {"ch": 108, "coords": [[0, 120, 0, 0, 0]]},
+      {"ch": 111, "coords": [[14.9999981, 180, 0, 1, 0]]},
+      {"ch": 114, "coords": [[29.9999962, 240, 0, 2, 0]]}
+    ]},
+    {"name": "Before Left", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 0, "centre": [15, 120, 0], "program": "solid", "nodes": [
+      {"ch": 0, "coords": [[0, 80, 0, 0, 0]]},
+      {"ch": 3, "coords": [[15, 120, 0, 1, 0]]},
+      {"ch": 6, "coords": [[30, 160, 0, 2, 0]]}
+    ]},
+    {"name": "Chain Half", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 78, "centre": [15, 150, 0], "program": "solid", "nodes": [
+      {"ch": 78, "coords": [[0, 100, 0, 0, 0]]},
+      {"ch": 81, "coords": [[14.9999981, 150, 0, 1, 0]]},
+      {"ch": 84, "coords": [[29.9999962, 200, 0, 2, 0]]}
+    ]},
+    {"name": "Chain Kept", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 0, "centre": [15, 60, 0], "program": "solid", "nodes": [
+      {"ch": 0, "coords": [[0, 40, 0, 0, 0]]},
+      {"ch": 3, "coords": [[15, 60, 0, 1, 0]]},
+      {"ch": 6, "coords": [[30, 80, 0, 2, 0]]}
+    ]},
+    {"name": "Chain Left", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 72, "centre": [15, 15, 0], "program": "solid", "nodes": [
+      {"ch": 72, "coords": [[0, 10, 0, 0, 0]]},
+      {"ch": 75, "coords": [[15, 14.999999, 0, 1, 0]]},
+      {"ch": 78, "coords": [[30, 19.9999981, 0, 2, 0]]}
+    ]},
+    {"name": "Chain Middle", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 84, "centre": [15, 30, 0], "program": "solid", "nodes": [
+      {"ch": 84, "coords": [[0, 20, 0, 0, 0]]},
+      {"ch": 87, "coords": [[15, 30, 0, 1, 0]]},
+      {"ch": 90, "coords": [[30, 40, 0, 2, 0]]}
+    ]},
+    {"name": "Chain Nothing", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 0, "centre": [15, 75, 0], "program": "solid", "nodes": [
+      {"ch": 0, "coords": [[0, 50, 0, 0, 0]]},
+      {"ch": 3, "coords": [[14.9999971, 75, 0, 1, 0]]},
+      {"ch": 6, "coords": [[29.9999943, 100, 0, 2, 0]]}
+    ]},
+    {"name": "Chain Past End", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 0, "centre": [15, 90, 0], "program": "solid", "nodes": [
+      {"ch": 0, "coords": [[0, 60, 0, 0, 0]]},
+      {"ch": 3, "coords": [[14.9999981, 90, 0, 1, 0]]},
+      {"ch": 6, "coords": [[29.9999962, 120.000008, 0, 2, 0]]}
+    ]},
+    {"name": "Chain Two", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 90, "centre": [15, 45, 0], "program": "solid", "nodes": [
+      {"ch": 90, "coords": [[0, 30, 0, 0, 0]]},
+      {"ch": 93, "coords": [[15, 45, 0, 1, 0]]},
+      {"ch": 96, "coords": [[30, 60, 0, 2, 0]]}
+    ]},
+    {"name": "From Middle", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 74, "centre": [15, 105, 0], "program": "solid", "nodes": [
+      {"ch": 74, "coords": [[0, 70, 0, 0, 0]]},
+      {"ch": 77, "coords": [[15, 105, 0, 1, 0]]},
+      {"ch": 80, "coords": [[30, 140, 0, 2, 0]]}
+    ]},
+    {"name": "Hung Rail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 93, "centre": [25, 165, 0], "program": "solid", "nodes": [
+      {"ch": 93, "coords": [[0, 110, 0, 0, 0]]},
+      {"ch": 96, "coords": [[10, 132, 0, 1, 0]]},
+      {"ch": 99, "coords": [[20, 154, 0, 2, 0]]},
+      {"ch": 102, "coords": [[30, 176, 0, 3, 0]]},
+      {"ch": 105, "coords": [[40, 198, 0, 4, 0]]},
+      {"ch": 108, "coords": [[50, 220, 0, 5, 0]]}
+    ]},
+    {"name": "Loose Rail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 300, "centre": [20, 195, 0], "program": "solid", "nodes": [
+      {"ch": 300, "coords": [[0, 130, 0, 0, 0]]},
+      {"ch": 303, "coords": [[13.3333349, 173.333344, 0, 1, 0]]},
+      {"ch": 306, "coords": [[26.6666698, 216.666672, 0, 2, 0]]},
+      {"ch": 309, "coords": [[40.0000038, 260, 0, 3, 0]]}
+    ]},
+    {"name": "Rail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 60, "centre": [45, 0, 0], "program": "solid", "nodes": [
+      {"ch": 60, "coords": [[0, 0, 0, 0, 0]]},
+      {"ch": 63, "coords": [[10, 0, 0, 1, 0]]},
+      {"ch": 66, "coords": [[20, 0, 0, 2, 0]]},
+      {"ch": 69, "coords": [[30.0000019, 0, 0, 3, 0]]},
+      {"ch": 72, "coords": [[40, 0, 0, 4, 0]]},
+      {"ch": 75, "coords": [[50.0000038, 0, 0, 5, 0]]},
+      {"ch": 78, "coords": [[60.0000038, 0, 0, 6, 0]]},
+      {"ch": 81, "coords": [[70, 0, 0, 7, 0]]},
+      {"ch": 84, "coords": [[80, 0, 0, 8, 0]]},
+      {"ch": 87, "coords": [[90, 0, 0, 9, 0]]}
+    ]},
+    {"name": "Zone After Left", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 81, "centre": [15, 135, 0], "program": "solid", "nodes": [
+      {"ch": 81, "coords": [[0, 90, 0, 0, 0]]},
+      {"ch": 84, "coords": [[15.0000019, 135, 0, 1, 0]]},
+      {"ch": 87, "coords": [[30.0000038, 180, 0, 2, 0]]}
+    ]}
+  ],
+  "notLoaded": []
+}

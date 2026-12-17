@@ -2,7 +2,9 @@
 // the 1-based node number lit there, or nothing.
 
 import type { XmlElement } from '../xml.ts';
-import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
+import type { Mat4 } from '../math.ts';
+import { transformPoint } from '../math.ts';
+import type { BuildContext, BuiltModel, ModelBackground, ModelBuilder } from './types.ts';
 import type { CommonModel, LocalNode } from './boxed.ts';
 import {
   calcChannelsPerString,
@@ -257,8 +259,8 @@ export const buildCustom: ModelBuilder = (el: XmlElement, ctx: BuildContext): Bu
   const warnings = commonWarnings(el);
   // CustomWidth/CustomHeight (parm1/parm2) only size the render buffer; node
   // positions come from the grid itself.
-  readAttrWithParmFallback(el, 'CustomWidth', 'parm1', '1');
-  readAttrWithParmFallback(el, 'CustomHeight', 'parm2', '1');
+  const width = readAttrWithParmFallback(el, 'CustomWidth', 'parm1', '1');
+  const height = readAttrWithParmFallback(el, 'CustomHeight', 'parm2', '1');
   const depth = Math.max(1, pugiInt(el, 'Depth', 1));
   const strings = Math.max(1, pugiInt(el, 'CustomStrings', 1));
   checkIndividualStartChannels(el, cm, strings);
@@ -287,5 +289,39 @@ export const buildCustom: ModelBuilder = (el: XmlElement, ctx: BuildContext): Bu
   const nodes = initCustomMatrix(locations, stringStartChan, cm.ncc);
   // CustomModel::InitModel sets a 2D-only perspective for deep models.
   const perspective = depth > 1 ? Math.fround(0.1) : 0;
-  return finishBoxedModel(el, ctx, nodes, perspective, warnings);
+  const built = finishBoxedModel(el, ctx, nodes, perspective, warnings);
+  const file = pugiStr(el, 'CustomBkgImage', '');
+  if (file === '') return built;
+  return { ...built, background: customBackground(el, file, width, height, depth, built.placement.matrix) };
 };
+
+// The background image's quad: RenderWi by RenderHt (CustomWidth and
+// CustomHeight) times CustomBkgScale percent, centred where the grid's
+// cells are (half a cell down and left of the origin), half a layer behind
+// the back layer, through the model's drawn matrix.
+// port of src-core/models/CustomModel.cpp:148 CustomModel::DisplayModelOnWindow (the background)
+// with src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:717 DeserializeCustom (the CustomBkg attributes)
+function customBackground(el: XmlElement, file: string, width: number, height: number, depth: number, matrix: Mat4): ModelBackground {
+  const f = Math.fround;
+  const scale = pugiInt(el, 'CustomBkgScale', 100);
+  const brightness = pugiInt(el, 'CustomBkgBrightness', 20);
+  const transparency = pugiInt(el, 'CustomBkgTransparency', 0);
+  const hw = f(f(f(f(width) / 2) * scale) / 100);
+  const hh = f(f(f(f(height) / 2) * scale) / 100);
+  const c = -0.5;
+  const z = f(-f(f(depth - 1) / 2) - 0.5);
+  const corners: [number, number, number, number][] = [
+    [c - hw, c - hh, 0, 1],
+    [c + hw, c - hh, 1, 1],
+    [c - hw, c + hh, 0, 0],
+    [c - hw, c + hh, 0, 0],
+    [c + hw, c - hh, 1, 1],
+    [c + hw, c + hh, 1, 0],
+  ];
+  const vertices: number[] = [];
+  for (const [x, y, u, v] of corners) vertices.push(...transformPoint(matrix, [f(x), f(y), z]), u, v);
+  // (uint8_t)std::lround((100 - transparency) * 255.0 / 100.0)
+  const a = ((100 - transparency) * 255) / 100;
+  const alpha = (a < 0 ? -Math.round(-a) : Math.round(a)) & 0xff;
+  return { file, vertices, brightness, alpha };
+}

@@ -4,7 +4,7 @@
   "networksSha256": "",
   "is3d": true,
   "models": [
-    {"name": "Poly 3D", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1500, "nodes": [
+    {"name": "Poly 3D", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1500, "centre": [75, 14.8240004, 20], "program": "solid", "nodes": [
       {"ch": 1500, "coords": [[22.7555771, 6.3787694, -18.1061554, 0, 0]]},
       {"ch": 1503, "coords": [[38.2667313, 9.13630772, -4.3184638, 1, 0]]},
       {"ch": 1506, "coords": [[53.7778778, 11.8938465, 9.46922588, 2, 0]]},
@@ -17,7 +17,7 @@
       {"ch": 1527, "coords": [[124.30117, 28.4706631, 29.2463303, 9, 0]]},
       {"ch": 1530, "coords": [[131.394867, 27.0166206, 5.84878588, 10, 0]]}
     ]},
-    {"name": "Poly Base", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 0, "nodes": [
+    {"name": "Poly Base", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 0, "centre": [30, 20, 0], "program": "solid", "nodes": [
       {"ch": 0, "coords": [[5, 0, 0, 0, 0]]},
       {"ch": 3, "coords": [[15, 0, 0, 1, 0]]},
       {"ch": 6, "coords": [[25, 0, 0, 2, 0]]},
@@ -29,7 +29,7 @@
       {"ch": 24, "coords": [[60, 25, 0, 8, 0]]},
       {"ch": 27, "coords": [[59.9999962, 35, 0, 9, 0]]}
     ]},
-    {"name": "Poly Corners", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 300, "nodes": [
+    {"name": "Poly Corners", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 300, "centre": [15, 15, 0], "program": "solid", "nodes": [
       {"ch": 300, "coords": [[7.5, 0, 0, 0, 0]]},
       {"ch": 303, "coords": [[15, 0, 0, 1, 0]]},
       {"ch": 306, "coords": [[22.5, 0, 0, 2, 0]]},
@@ -40,7 +40,7 @@
       {"ch": 321, "coords": [[15, 30, 0, 7, 0]]},
       {"ch": 324, "coords": [[7.5, 30, 0, 8, 0]]}
     ]},
-    {"name": "Poly Curve", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 400, "nodes": [
+    {"name": "Poly Curve", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 400, "centre": [50, 22.4640007, 0], "program": "solid", "nodes": [
       {"ch": 400, "coords": [[2.09949589, 5.60973692, 0, 0, 0]]},
       {"ch": 403, "coords": [[7.30336142, 16.3839149, 0, 1, 0]]},
       {"ch": 406, "coords": [[14.0523415, 26.2546902, 0, 2, 0]]},
@@ -54,7 +54,7 @@
       {"ch": 430, "coords": [[92.6966324, 16.3839264, 0, 10, 0]]},
       {"ch": 433, "coords": [[97.9005051, 5.60974312, 0, 11, 0]]}
     ]},
-    {"name": "Poly Curve And Line", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 500, "nodes": [
+    {"name": "Poly Curve And Line", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 500, "centre": [25, 23.7679996, 0], "program": "solid", "nodes": [
       {"ch": 500, "coords": [[-18.3288918, 10.7301311, 0, 0, 0]]},
       {"ch": 503, "coords": [[-13.7470417, 2.80642414, 0, 1, 0]]},
       {"ch": 506, "coords": [[-7.17381763, -3.53558898, 0, 2, 0]]},
@@ -70,7 +70,7 @@
       {"ch": 536, "coords": [[60.2687759, 45.2687798, 0, 12, 0]]},
       {"ch": 539, "coords": [[66.7562561, 51.7562561, 0, 13, 0]]}
     ]},
-    {"name": "Poly Curve Segments", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 600, "nodes": [
+    {"name": "Poly Curve Segments", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 600, "centre": [45, 20, 0], "program": "solid", "nodes": [
       {"ch": 600, "coords": [[6.25000048, 0, 0, 0, 0]]},
       {"ch": 603, "coords": [[18.75, 0, 0, 1, 0]]},
       {"ch": 606, "coords": [[31.2500019, 0, 0, 2, 0]]},
@@ -82,7 +82,7 @@
       {"ch": 624, "coords": [[87.6017227, 24.1886597, 0, 8, 0]]},
       {"ch": 627, "coords": [[89.7439194, 34.6547737, 0, 9, 0]]}
     ]},
-    {"name": "Poly Drops", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 700, "nodes": [
+    {"name": "Poly Drops", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 700, "centre": [40, 50, 0], "program": "solid", "nodes": [
       {"ch": 700, "coords": [[6.66666603, 50, 0, 0, 3]]},
       {"ch": 703, "coords": [[6.66666603, 40, 0, 0, 2]]},
       {"ch": 706, "coords": [[6.66666603, 30, 0, 0, 1]]},
@@ -102,7 +102,7 @@
       {"ch": 748, "coords": [[73.3333282, 50, 0, 5, 3]]},
       {"ch": 751, "coords": [[73.3333282, 40, 0, 5, 2]]}
     ]},
-    {"name": "Poly Drops Alternate", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1000, "nodes": [
+    {"name": "Poly Drops Alternate", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1000, "centre": [35, 0, 0], "program": "solid", "nodes": [
       {"ch": 1000, "coords": [[8.75, 0, 0, 0, 3]]},
       {"ch": 1003, "coords": [[8.75, -20, 0, 0, 1]]},
       {"ch": 1006, "coords": [[8.75, -30, 0, 0, 0]]},
@@ -118,7 +118,7 @@
       {"ch": 1036, "coords": [[61.25, -20, 0, 3, 1]]},
       {"ch": 1039, "coords": [[61.25, -10, 0, 3, 2]]}
     ]},
-    {"name": "Poly Drops Tall", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 800, "nodes": [
+    {"name": "Poly Drops Tall", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 800, "centre": [40, -5, 0], "program": "solid", "nodes": [
       {"ch": 800, "coords": [[6.76925468, 0, 0, 0, 2]]},
       {"ch": 803, "coords": [[6.76925468, -25, 0, 0, 1]]},
       {"ch": 806, "coords": [[20.307766, 0, 0, 1, 2]]},
@@ -135,7 +135,7 @@
       {"ch": 839, "coords": [[73.4328613, -33.3582153, 0, 5, 1]]},
       {"ch": 842, "coords": [[73.4328613, -58.3582153, 0, 5, 0]]}
     ]},
-    {"name": "Poly Drops Up", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 900, "nodes": [
+    {"name": "Poly Drops Up", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 900, "centre": [30, 0, 0], "program": "solid", "nodes": [
       {"ch": 900, "coords": [[6, 0, 0, 0, 0]]},
       {"ch": 903, "coords": [[6, 10, 0, 0, 1]]},
       {"ch": 906, "coords": [[6, 20, 0, 0, 2]]},
@@ -150,17 +150,17 @@
       {"ch": 933, "coords": [[54, 10, 0, 4, 1]]},
       {"ch": 936, "coords": [[54, 20, 0, 4, 2]]}
     ]},
-    {"name": "Poly Dumb", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1600, "nodes": [
+    {"name": "Poly Dumb", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1600, "centre": [20, 20, 0], "program": "solid", "nodes": [
       {"ch": 1600, "coords": [[6.66666603, 0, 0, 0, 0], [20, 0, 0, 0, 0], [33.3333321, 0, 0, 0, 0], [40, 6.66666412, 0, 0, 0], [40, 19.9999962, 0, 0, 0], [39.9999962, 33.3333282, 0, 0, 0]]}
     ]},
-    {"name": "Poly Lights", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1100, "nodes": [
+    {"name": "Poly Lights", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1100, "centre": [20, 20, 0], "program": "solid", "nodes": [
       {"ch": 1100, "coords": [[2.66666675, 0, 0, 0, 0], [8, 0, 0, 0, 0], [13.333334, 0, 0, 0, 0]]},
       {"ch": 1103, "coords": [[18.6666679, 0, 0, 1, 0], [24, 0, 0, 1, 0], [29.3333359, 0, 0, 1, 0]]},
       {"ch": 1106, "coords": [[34.6666679, 0, 0, 2, 0], [40, 0, 0, 2, 0], [40, 5.33333206, 0, 2, 0]]},
       {"ch": 1109, "coords": [[40, 10.6666641, 0, 3, 0], [40, 15.9999962, 0, 3, 0], [40, 21.3333282, 0, 3, 0]]},
       {"ch": 1112, "coords": [[40, 26.6666641, 0, 4, 0], [39.9999962, 32, 0, 4, 0], [39.9999962, 37.3333359, 0, 4, 0]]}
     ]},
-    {"name": "Poly Many Points", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 100, "nodes": [
+    {"name": "Poly Many Points", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 100, "centre": [55, 10, 0], "program": "solid", "nodes": [
       {"ch": 100, "coords": [[13.5505705, -3.22471476, 0, 0, 0]]},
       {"ch": 103, "coords": [[20.6517105, 0.325856209, 0, 1, 0]]},
       {"ch": 106, "coords": [[27.7528534, 3.8764286, 0, 2, 0]]},
@@ -175,7 +175,7 @@
       {"ch": 133, "coords": [[88.0910187, 25, 0, 11, 0]]},
       {"ch": 136, "coords": [[96.0303345, 25, 0, 12, 0]]}
     ]},
-    {"name": "Poly Right", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1400, "nodes": [
+    {"name": "Poly Right", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1400, "centre": [30, 20, 0], "program": "solid", "nodes": [
       {"ch": 1421, "coords": [[6.25, 0, 0, 0, 0]]},
       {"ch": 1418, "coords": [[18.75, 0, 0, 1, 0]]},
       {"ch": 1415, "coords": [[31.2499981, 0, 0, 2, 0]]},
@@ -185,7 +185,7 @@
       {"ch": 1403, "coords": [[60, 21.25, 0, 6, 0]]},
       {"ch": 1400, "coords": [[59.9999962, 33.75, 0, 7, 0]]}
     ]},
-    {"name": "Poly Segments", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 200, "nodes": [
+    {"name": "Poly Segments", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 200, "centre": [15, 15, 0], "program": "solid", "nodes": [
       {"ch": 200, "coords": [[7.5, 0, 0, 0, 0]]},
       {"ch": 203, "coords": [[22.5, 0, 0, 1, 0]]},
       {"ch": 206, "coords": [[30, 3.75, 0, 2, 0]]},
@@ -196,7 +196,7 @@
       {"ch": 221, "coords": [[15, 30, 0, 7, 0]]},
       {"ch": 224, "coords": [[5.00000048, 30, 0, 8, 0]]}
     ]},
-    {"name": "Poly String Starts", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1300, "nodes": [
+    {"name": "Poly String Starts", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1300, "centre": [25, 15, 0], "program": "solid", "nodes": [
       {"ch": 1300, "coords": [[3.33333302, 0, 0, 0, 0]]},
       {"ch": 1303, "coords": [[10, 0, 0, 1, 0]]},
       {"ch": 1306, "coords": [[16.666666, 0, 0, 2, 0]]},
@@ -210,7 +210,7 @@
       {"ch": 1330, "coords": [[50, 20, 0, 10, 0]]},
       {"ch": 1333, "coords": [[49.9999962, 26.6666641, 0, 11, 0]]}
     ]},
-    {"name": "Poly Strings", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1200, "nodes": [
+    {"name": "Poly Strings", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1200, "centre": [25, 15, 0], "program": "solid", "nodes": [
       {"ch": 1200, "coords": [[3.33333302, 0, 0, 0, 0]]},
       {"ch": 1203, "coords": [[10, 0, 0, 1, 0]]},
       {"ch": 1206, "coords": [[16.666666, 0, 0, 2, 0]]},

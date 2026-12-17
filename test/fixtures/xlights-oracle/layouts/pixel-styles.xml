@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Pixel styles and transparency in a 3D layout: which of the preview's two
+     programs draws each model (solid, or transparent for a blended circle,
+     any Transparency or any BlackTransparency), and the triangles of every
+     solid and blended circle light, for each kind of screen location: boxed
+     (scaled, unevenly scaled, rotated, an Euler angle past 180), two-point,
+     three-point with RotateX, poly-point, and a node with several lights. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Dots Square" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Antialias="0" PixelSize="6" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Dots Square Faded" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="21" Antialias="0" PixelSize="6" Transparency="30" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="10" WorldPosZ="0" X2="30" Y2="10" Z2="0"/>
+    <model name="Dots Smooth" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="41" Antialias="1" PixelSize="6" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="20" WorldPosZ="0" X2="30" Y2="20" Z2="0"/>
+    <model name="Dots Smooth Black Faded" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="61" Antialias="1" PixelSize="6" BlackTransparency="50" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="30" WorldPosZ="0" X2="30" Y2="30" Z2="0"/>
+    <model name="Disc Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="81" Antialias="2" PixelSize="10" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="40" WorldPosZ="5" X2="60" Y2="80" Z2="45"/>
+    <model name="Disc Line Faded" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" Antialias="2" PixelSize="10" Transparency="10" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="90" WorldPosZ="0" X2="60" Y2="90" Z2="0"/>
+    <model name="Glow Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="121" Antialias="3" PixelSize="40" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="100" WorldPosZ="-10" X2="-50" Y2="40" Z2="20"/>
+    <model name="Glow Line Bulbs" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="141" Antialias="3" PixelSize="8" LightsPerNode="3" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="120" WorldPosZ="0" X2="80" Y2="120" Z2="0"/>
+    <model name="Disc Grid" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="201" Antialias="2" PixelSize="12" CustomWidth="3" CustomHeight="2" CustomModel="1,2,3;4,,5" WorldPosX="100" WorldPosY="0" WorldPosZ="0" ScaleX="5" ScaleY="5" ScaleZ="5"/>
+    <model name="Glow Grid Turned" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="221" Antialias="3" PixelSize="20" CustomWidth="3" CustomHeight="2" CustomModel="1,2,3;4,,5" WorldPosX="100" WorldPosY="60" WorldPosZ="10" ScaleX="8" ScaleY="4" ScaleZ="2" RotateX="20" RotateY="-35" RotateZ="45"/>
+    <model name="Glow Grid Past Half Turn" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="241" Antialias="3" PixelSize="16" CustomWidth="3" CustomHeight="2" CustomModel="1,2,3;4,,5" WorldPosX="100" WorldPosY="120" WorldPosZ="0" ScaleX="6" ScaleY="6" ScaleZ="6" RotateY="250" RotateZ="30"/>
+    <model name="Disc Deep Grid" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="261" Antialias="2" PixelSize="9" CustomWidth="3" CustomHeight="2" Depth="2" CustomModel="1,2,3;4,,5|6,,7;8,9," WorldPosX="160" WorldPosY="0" WorldPosZ="20" ScaleX="7" ScaleY="7" ScaleZ="7" RotateY="60"/>
+    <model name="Disc Matrix" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" Antialias="2" PixelSize="14" NumStrings="1" NodesPerString="8" StrandsPerString="2" WorldPosX="160" WorldPosY="60" WorldPosZ="-20" ScaleX="4" ScaleY="3" ScaleZ="1" RotateX="60" RotateY="30"/>
+    <model name="Glow Tree" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="401" Antialias="3" PixelSize="11" NumStrings="4" NodesPerString="4" StrandsPerString="1" WorldPosX="220" WorldPosY="0" WorldPosZ="0" ScaleX="3" ScaleY="4" ScaleZ="3"/>
+    <model name="Disc Arch" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="501" Antialias="2" PixelSize="15" NumArches="1" NodesPerArch="6" RotateX="40" WorldPosX="220" WorldPosY="80" WorldPosZ="10" X2="60" Y2="10" Z2="-20" Height="1"/>
+    <model name="Glow Poly" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" Antialias="3" PixelSize="13" NodesPerString="7" NumPoints="3" PointData="0,0,0,40,30,10,80,0,30" WorldPosX="300" WorldPosY="0" WorldPosZ="0"/>
+  </models>
+</xrgb>

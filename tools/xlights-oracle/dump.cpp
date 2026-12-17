@@ -21,11 +21,28 @@
 // GetModelViewMatrix(is_3d); the other locations draw with the matrix their
 // TranslatePoint applies. is_3d is the layout's LayoutMode3D setting
 // (TabSequence.cpp:682).
+//
+// Each model is also drawn once through Model::DisplayModelOnWindow into
+// xLights' own recording graphics context (tests/unit/core/
+// test_modelcore_fakegfx.h), with no colour override, as the house preview
+// draws it. Per model: "centre", its GetHcenterPos/GetVcenterPos/
+// GetDcenterPos (ModelPreview sorts models by it); "program", which of the
+// preview's two programs drew its lights ("solid", "transparent", or "none"
+// for an inactive model); and for the solid and blended circle styles
+// (Antialias 2 and 3), "circles": per node in node order, every vertex of
+// its triangles as x, y, z through the same matrix as the coords, three per
+// triangle (two rim vertices, then the centre), and "rimColour", the colour
+// index of a rim vertex less the centre's (0 solid, the node count blended).
+// A Custom model whose background image loads adds "background": the six
+// vertices of its textured quad as x, y, z, u, v through the same matrix,
+// the brightness and alpha it is drawn with, the program that drew it, and
+// whether any of the model's lights were drawn before it.
 
 #include <cstdio>
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 #include <pugixml.hpp>
 #include <spdlog/sinks/stdout_sinks.h>
@@ -38,7 +55,32 @@
 #include "outputs/OutputManager.h"
 #include "utils/FileUtils.h"
 
+#include "/xlights/tests/unit/core/test_modelcore_fakegfx.h"
+
 namespace {
+
+// A texture accumulator that keeps its vertices.
+struct KeptTVA : xlVertexTextureAccumulator {
+    std::vector<float> v;
+    void AddVertex(float x, float y, float z, float tx, float ty) override { v.insert(v.end(), { x, y, z, tx, ty }); }
+    uint32_t getCount() override { return (uint32_t)(v.size() / 5); }
+};
+
+// The recording context, also keeping the last textured quad drawn, with its
+// brightness and alpha and how many light draws came before it.
+struct BkgContext : fakegfx::FakeContext {
+    std::vector<float> quad;
+    int brightness = -1, alpha = -1, drawsBefore = -1;
+    xlVertexTextureAccumulator* createVertexTextureAccumulator() override { return new KeptTVA(); }
+    xlGraphicsContext* drawTexture(xlVertexTextureAccumulator* va, xlTexture*, int b, uint8_t a, int, int) override {
+        ++textures;
+        quad = static_cast<KeptTVA*>(va)->v;
+        brightness = b;
+        alpha = a;
+        drawsBefore = points + triangles;
+        return this;
+    }
+};
 
 // Where the Dockerfile unpacks the xLights commit; its resources/ holds the
 // controller definitions (resources/controllers) a networks file refers to.
@@ -108,6 +150,15 @@ int main(int argc, char** argv) {
     }
     ModelManager mm(&om);
     mm.LoadModels(root.child("models"), 1000, 1000);
+    // Opening a show folder recalculates the start channels twice more after
+    // LoadModels' own pass, each pass starting from the nodes the last one
+    // left: the immediate WORK_CALCULATE_START_CHANNELS (TabSetup.cpp:702,
+    // run by xLightsFrame::RecalcModels at xLightsMain.cpp:3085), then
+    // TabSetup.cpp:727. A start channel chained to a submodel whose parent
+    // comes later in a pass only settles there. ReworkStartChannel
+    // (TabSetup.cpp:722) is left out; the viewer does not port it.
+    mm.RecalcStartChannels();
+    mm.RecalcStartChannels();
 
     std::set<std::string> loaded;
     std::string out = "{\n  \"xlightsCommit\": " + Json(argv[2]) + ",\n  \"layoutSha256\": " + Json(argv[3]) +
@@ -122,12 +173,46 @@ int main(int argc, char** argv) {
         const auto* boxed = dynamic_cast<const BoxedScreenLocation*>(&loc);
         const glm::mat4 mv = boxed != nullptr ? boxed->GetModelViewMatrix(is3d) : glm::mat4(1.0f);
 
+        // Model-local to world, as the coords below and the circles go.
+        auto toWorld = [&](float& x, float& y, float& z) {
+            if (boxed != nullptr) {
+                const glm::vec4 v = mv * glm::vec4(x, y, z, 1.0f);
+                x = v.x;
+                y = v.y;
+                z = v.z;
+            } else {
+                loc.TranslatePoint(x, y, z);
+            }
+            if (!is3d) z = 0.0f;
+        };
+
+        // One draw into the recording context; an inactive model is drawn
+        // as the house preview draws it (IsNoCurrentModel): none of its
+        // lights, but a Custom model's background image.
+        fakegfx::FakePreview fp(1000, 1000, is3d);
+        fp.noCurrentModel = true;
+        BkgContext ctx;
+        ctx.setContextualValue("modelPreview", static_cast<IModelPreview*>(&fp));
+        const size_t ivasBefore = ctx.ivas.size();
+        m->DisplayModelOnWindow(&fp, &ctx, fp.solid.get(), fp.transparent.get(), is3d, nullptr, false, false, false, 0, nullptr);
+        fakegfx::RecIVA* iva = ctx.ivas.size() > ivasBefore ? ctx.ivas.back() : nullptr;
+        auto drawn = [&]() { return ctx.points + ctx.triangles; };
+        const int drawsBefore = drawn();
+        fp.solid->runSteps(&ctx);
+        const bool solid = drawn() > drawsBefore;
+        const int texturesAfterSolid = ctx.textures;
+        fp.transparent->runSteps(&ctx);
+        const bool transparent = !solid && drawn() > drawsBefore;
+        const char* program = solid ? "solid" : transparent ? "transparent" : "none";
+
         out += firstModel ? "\n" : ",\n";
         firstModel = false;
         out += "    {\"name\": " + Json(name) + ", \"displayAs\": " + Json(displayAs[name]) +
                ", \"type\": " + Json(m->GetDisplayAsString()) +
                ", \"active\": " + (m->IsActive() ? "true" : "false") +
-               ", \"startChannel\": " + std::to_string(m->GetFirstChannel()) + ", \"nodes\": [";
+               ", \"startChannel\": " + std::to_string(m->GetFirstChannel()) +
+               ", \"centre\": [" + Num(m->GetHcenterPos()) + ", " + Num(m->GetVcenterPos()) + ", " + Num(m->GetDcenterPos()) + "]" +
+               ", \"program\": " + Json(program) + ", \"nodes\": [";
         for (uint32_t n = 0; n < m->GetNodeCount(); ++n) {
             const auto* node = m->GetNode(n);
             out += n == 0 ? "\n" : ",\n";
@@ -135,21 +220,53 @@ int main(int argc, char** argv) {
             for (size_t c = 0; c < node->Coords.size(); ++c) {
                 const auto& co = node->Coords[c];
                 float x = co.screenX, y = co.screenY, z = co.screenZ;
-                if (boxed != nullptr) {
-                    const glm::vec4 v = mv * glm::vec4(x, y, z, 1.0f);
-                    x = v.x;
-                    y = v.y;
-                    z = v.z;
-                } else {
-                    loc.TranslatePoint(x, y, z);
-                }
-                if (!is3d) z = 0.0f;
+                toWorld(x, y, z);
                 out += (c == 0 ? "[" : ", [") + Num(x) + ", " + Num(y) + ", " + Num(z) + ", " +
                        std::to_string(co.bufX) + ", " + std::to_string(co.bufY) + "]";
             }
             out += "]}";
         }
-        out += m->GetNodeCount() == 0 ? "]}" : "\n    ]}";
+        out += m->GetNodeCount() == 0 ? "]" : "\n    ]";
+
+        const int style = (int)m->GetPixelStyle();
+        if ((style == 2 || style == 3) && iva != nullptr && m->IsActive()) {
+            // Triangles come in the preview's depth-sorted node order; the
+            // centre vertex carries the node's own colour index.
+            std::vector<std::vector<float>> perNode(m->GetNodeCount());
+            long rim = 0;
+            for (size_t t = 0; t + 2 < iva->v.size(); t += 3) {
+                const uint32_t n = iva->v[t + 2].idx;
+                if (t == 0) rim = (long)iva->v[t].idx - (long)n;
+                if (n >= perNode.size()) continue;
+                for (size_t k = 0; k < 3; ++k) {
+                    float x = iva->v[t + k].x, y = iva->v[t + k].y, z = iva->v[t + k].z;
+                    toWorld(x, y, z);
+                    perNode[n].push_back(x);
+                    perNode[n].push_back(y);
+                    perNode[n].push_back(z);
+                }
+            }
+            out += ",\n    \"rimColour\": " + std::to_string(rim) + ", \"circles\": [";
+            for (size_t n = 0; n < perNode.size(); ++n) {
+                out += n == 0 ? "\n      [" : ",\n      [";
+                for (size_t k = 0; k < perNode[n].size(); ++k) out += (k == 0 ? "" : ", ") + Num(perNode[n][k]);
+                out += "]";
+            }
+            out += perNode.empty() ? "]" : "\n    ]";
+        }
+        if (!ctx.quad.empty()) {
+            out += ",\n    \"background\": {\"brightness\": " + std::to_string(ctx.brightness) +
+                   ", \"alpha\": " + std::to_string(ctx.alpha) +
+                   ", \"program\": " + Json(texturesAfterSolid > 0 ? "solid" : "transparent") +
+                   ", \"afterLights\": " + (ctx.drawsBefore > drawsBefore ? "true" : "false") + ", \"vertices\": [";
+            for (size_t k = 0; k + 4 < ctx.quad.size(); k += 5) {
+                float x = ctx.quad[k], y = ctx.quad[k + 1], z = ctx.quad[k + 2];
+                toWorld(x, y, z);
+                out += (k == 0 ? "" : ", ") + Num(x) + ", " + Num(y) + ", " + Num(z) + ", " + Num(ctx.quad[k + 3]) + ", " + Num(ctx.quad[k + 4]);
+            }
+            out += "]}";
+        }
+        out += "}";
     }
     out += "\n  ],\n  \"notLoaded\": [";
     bool firstMissing = true;
