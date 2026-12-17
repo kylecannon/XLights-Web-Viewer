@@ -166,6 +166,17 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
   transparency, or black with its black transparency when the Skull has no
   colour. The eye brightness channel is only checked against the channel
   count, as in xLights. The Skull keeps the model's box for clicking.
+- A model with a `MotionParent` moves with the part of the DMX model it
+  names, on every frame, as xLights' house preview moves it: a DMX Servo's
+  Servo N, a Servo 3D's Mesh N (one per servo with a motion mesh), a
+  Skull's Head or Jaw. Any model can follow: its lights and circle discs, an
+  Image's picture, a Label's text, a Custom model's background (an inactive
+  model's too) and a DMX model's shapes all move, and a DMX model that
+  follows can be followed in turn, up to eight models up, as in xLights. The
+  parent moves its followers whether or not it is active. A part the parent
+  does not have moves nothing, a parent that is not in the house preview
+  leaves the model where it is, and a model that names itself is ignored, as
+  in xLights; the Status drawer names each, and a chain cut at eight.
 - A Skull servo the file does not have, on an 8-bit Skull, has both its
   limits held to 255, so xLights divides by zero and draws nothing of what
   that servo moves: the whole skull for the pan, tilt or nod servo, the jaw
@@ -346,11 +357,15 @@ interface on a stand-in player, and with test doubles.
   commit the viewer is checked against (`tools/xlights-oracle/XLIGHTS_COMMIT`)
   zeroes them when it loads the layout, so its preview shows the terrain flat
   until it is edited there, and the viewer draws it as loaded.
-- A model with a `MotionParent` stays at its saved position. xLights' house
-  preview moves it with the part of a DMX model it names: a Skull's Head or
-  Jaw, a Servo 3D's Mesh N, a DMX Servo's Servo N. The Status drawer names
-  each such model except an Arches, Candy Canes, Channel Block, Icicles,
-  MultiPoint, Poly Line or Single Line, which gets no note.
+- A `MotionParent` chain that comes back round (a model that follows itself
+  through others, or follows a model in such a loop) is refused: every model
+  in it or leading into it stays at its saved position, and the Status
+  drawer names the loop. xLights follows the loop round eight times and
+  draws the result.
+- A model that follows a moving part is picked, outlined and flown to at
+  its saved position, and the preview sorts it by that position, as xLights
+  sorts it. Its lights, picture, text, background or DMX shapes are drawn
+  where the part moves them.
 - Picking a light ignores the house mesh, so a light behind a wall can be
   picked through it.
 - A fly-to frames the model in the whole window, so the bottom of a low prop

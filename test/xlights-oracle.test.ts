@@ -106,6 +106,15 @@ interface OracleModel {
   // [x, y, z, u, v] in world units (tools/xlights-oracle/dump.cpp). A DMX
   // model: its draws per <oracleFrames> frame (OracleDmxFrame).
   draws?: OracleDraw[] | OracleDmxFrame[];
+  // A model with a MotionParent, per <oracleFrames> frame: its preview
+  // motion (16 floats column by column, null when it does not move); where
+  // its lights are drawn ([x, y, z] per light, node by node), a Custom
+  // background's six vertices (x, y, z each) and an Image's or Label's
+  // draws, each moved by that motion.
+  motion?: (number[] | null)[];
+  moved?: [number, number, number][][];
+  movedBackground?: number[][];
+  frameDraws?: OracleDraw[][];
 }
 
 interface OracleDraw {
@@ -790,6 +799,69 @@ for (const file of layouts) {
     });
   }
 
+  const followers = oracle.models.filter((om) => om.motion !== undefined);
+  if (followers.length > 0) {
+    test(`${name}: every model that follows a moving part moves as xLights moves it, frame by frame`, async () => {
+      const notes: string[] = [];
+      const pixels = async (): Promise<{ width: number; height: number; rgba: Uint8Array }> => ({ width: 1, height: 1, rgba: Uint8Array.of(200, 100, 50, 255) });
+      const items = await surfaceItems(show, { resolve: containerFile, pixels, fonts: diskFonts }, notes);
+      const motion = show.motion;
+      assert.ok(motion !== null, 'the show moves nothing');
+      const g = new DmxGeometry();
+      show.fillDmx(new Uint8Array(1 << 16), g, imageReady, 0, meshLookup);
+      let moving = 0;
+      for (let f = 0; f < frames.length; f++) {
+        show.fillDmx(frames[f].data, g, imageReady, frames[f].ms, meshLookup);
+        for (const om of followers) {
+          const where = `${om.name} frame ${f}`;
+          const want = (om.motion as (number[] | null)[])[f];
+          if (want !== null) moving++;
+          const tol = REL_TOLERANCE * Math.max(modelSize(om), ...(om.moved?.[f] ?? []).flatMap((p) => p.map(Math.abs)));
+          const mi = show.models.findIndex((m) => m.name === om.name);
+          const sm = show.models[mi];
+          // Lights: the follower's range of the batch, as moved, or where
+          // the batch puts it when nothing moves it.
+          if (om.moved !== undefined && om.active) {
+            assert.ok(sm !== undefined, `${where}: not drawn`);
+            let at = 0;
+            let found = -1;
+            for (let r = 0; r + 1 < motion.lightRanges.length; r += 2) {
+              if (motion.lightRanges[r] === sm.firstLight) found = at;
+              at += motion.lightRanges[r + 1] * 3;
+            }
+            const xyz = found >= 0 ? motion.lights.subarray(found) : show.pixels.positions.subarray(sm.firstLight * 3);
+            const lights = om.moved[f];
+            assert.equal(lights.length, sm.lightCount, `${where}: ${sm.lightCount} lights, xLights ${lights.length}`);
+            lights.forEach((w, i) => {
+              const off = Math.max(...w.map((v, k) => Math.abs(xyz[i * 3 + k] - v)));
+              assert.ok(off <= tol, `${where} light ${i}: [${[...xyz.subarray(i * 3, i * 3 + 3)].join(', ')}], xLights [${w.join(', ')}] (off by ${off.toExponential(2)})`);
+            });
+          }
+          if (om.movedBackground !== undefined) {
+            const bg = show.backgrounds.find((b) => b.name === om.name);
+            assert.ok(bg !== undefined, `${where}: xLights draws a background, the viewer has none`);
+            const k = motion.backgroundRanks.indexOf(bg.rank);
+            assert.ok(k >= 0, `${where}: the background does not follow`);
+            const xyz = motion.backgroundPositions.subarray(k * 18, k * 18 + 18);
+            const verts = om.movedBackground[f];
+            assert.equal(verts.length, 18, `${where}: background vertices`);
+            const btol = REL_TOLERANCE * Math.max(1, ...verts.map(Math.abs));
+            verts.forEach((v, i) => assert.ok(Math.abs(xyz[i] - v) <= btol, `${where}: background vertex ${Math.floor(i / 3)} value ${i % 3} is ${xyz[i]}, xLights ${v}`));
+          }
+          if (om.frameDraws !== undefined) {
+            const item = items.find((it) => it.node === sm?.firstNode);
+            const k = motion.surfaceModels.indexOf(mi);
+            assert.ok(item !== undefined && k >= 0, `${where}: the ${om.displayAs} does not follow`);
+            const moved = { ...item, matrix: motion.surfaceMatrices.slice(k * 16, k * 16 + 16) };
+            const dtol = REL_TOLERANCE * Math.max(modelSize(om), ...om.frameDraws[f].flatMap((d) => d.verts.flatMap((v) => v.slice(0, 3).map(Math.abs))));
+            compareDraws({ ...om, name: where, draws: om.frameDraws[f] }, moved, dtol, layout.is3d);
+          }
+        }
+      }
+      assert.ok(moving > 0, 'xLights moved nothing: the layout tests nothing');
+    });
+  }
+
   for (const om of oracle.models) {
     const key = `${name}: ${om.name}`;
     if (NOT_BUILT[key] !== undefined) {
@@ -823,7 +895,9 @@ for (const file of layouts) {
       }
       assert.ok(sm !== undefined, `${om.name} is not drawn`);
       compareModel(om, vm, sm, show);
-      if (vm.built.surface !== undefined) {
+      // A follower's draws before any frame are moved by its parent's part
+      // as the dump left it; its draws frame by frame are checked below.
+      if (vm.built.surface !== undefined && om.motion === undefined) {
         assert.ok(om.draws !== undefined, `${name}.json has no draws for ${om.name}; ${REGENERATE}`);
         const notes: string[] = [];
         // Any picture that loads will do: the draws do not depend on its pixels.

@@ -38,6 +38,36 @@ export function skullValid(spec: DmxSkullSpec, nodeCount: number): boolean {
   return spec.servos.every((s, k) => !spec.has[k] || s.channel <= nodeCount);
 }
 
+// port of src-core/models/DMX/DmxSkull.cpp:290 ComputeServoMatrices (active)
+// with :253 GetServoPos or :266 GetServoPosConst, as position reads a servo:
+// each servo the skull has, turned or moved by its channel plus its orient
+// angle, and the head (pan, tilt, nod) and eyes (left-right, up-down) they make.
+export function skullServoMatrices(
+  spec: DmxSkullSpec,
+  servos: readonly Servo[],
+  nodes: Uint8Array,
+  position: (s: Servo, value: number) => number,
+): { motion: Mat4[]; head: Mat4; eyes: Mat4 } {
+  const motion: Mat4[] = servos.map((s, k) => {
+    let pos = 0;
+    if (spec.has[k] && s.channel > 0) {
+      pos = position(s, getChannelValue(nodes, s.channel - 1, s.is16Bit));
+      if (!s.isRotate()) pos = f32(pos / f32(spec.loc.scale[0]));
+    }
+    pos = f32(pos + spec.orient[k]);
+    return spec.has[k] ? s.motionMatrix(pos, spec.loc.scale) : mat4Identity();
+  });
+  const head = mat4Multiply(mat4Multiply(motion[SKULL_PAN], motion[SKULL_TILT]), motion[SKULL_NOD]);
+  const eyes = mat4Multiply(motion[SKULL_EYE_LR], motion[SKULL_EYE_UD]);
+  return { motion, head, eyes };
+}
+
+// The size of the skull's head mesh once it has loaded, which scales every
+// mesh of the skull (DrawModel's SetRenderScaling(1 / width)); null before.
+export function skullHeadSize(spec: DmxSkullSpec, meshes: DmxMeshLookup | null): Vec3 | null {
+  return meshLoaded(spec.head, meshes) ? meshSize(spec.head, meshes) : null;
+}
+
 // port of src-core/models/DMX/DmxSkull.cpp:358 DisplayModelOnWindow with :511
 // DrawModel (active, c == nullptr), :253 GetServoPos and :290
 // ComputeServoMatrices. servos are this show's copies of spec.servos, whose
@@ -69,17 +99,7 @@ export function drawSkull(
 
   const eye = spec.hasColor ? spec.color.getColor(nodes, rgb, transparency, blackTransparency) : withTransparency([0, 0, 0], blackTransparency, blackTransparency);
 
-  const motion: Mat4[] = servos.map((s, k) => {
-    let pos = 0;
-    if (spec.has[k] && s.channel > 0) {
-      pos = s.getPosition(getChannelValue(nodes, s.channel - 1, s.is16Bit));
-      if (!s.isRotate()) pos = f32(pos / f32(spec.loc.scale[0]));
-    }
-    pos = f32(pos + spec.orient[k]);
-    return spec.has[k] ? s.motionMatrix(pos, spec.loc.scale) : mat4Identity();
-  });
-  const head = mat4Multiply(mat4Multiply(motion[SKULL_PAN], motion[SKULL_TILT]), motion[SKULL_NOD]);
-  const eyes = mat4Multiply(motion[SKULL_EYE_LR], motion[SKULL_EYE_UD]);
+  const { motion, head, eyes } = skullServoMatrices(spec, servos, nodes, (s, v) => s.getPosition(v));
 
   // Adjust scaling to render size of 1
   let rscale = 1;
@@ -87,7 +107,7 @@ export function drawSkull(
   let pivotZ = f32(0.4);
   let eyeL = spec.eyeL;
   let eyeR = spec.eyeR;
-  const headSize = meshLoaded(spec.head, meshes) ? meshSize(spec.head, meshes) : null;
+  const headSize = skullHeadSize(spec, meshes);
   if (headSize !== null) {
     rscale = f32(1 / headSize[0]);
     const at = (x: number): Vec3 => [f32(x * rscale), f32(f32(4.5) * rscale), f32(f32(3.2) * rscale)];

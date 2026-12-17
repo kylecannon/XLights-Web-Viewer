@@ -77,6 +77,8 @@ export interface SceneSteps {
 interface StepGpu {
   kind: SceneDrawStep['kind'];
   vao: WebGLVertexArrayObject;
+  positions: WebGLBuffer; // the step's xyz per vertex (movePositions)
+  normals: WebGLBuffer | null; // its face normals; null for lines, which face up
   count: number;
   texture: WebGLTexture | null; // texture and text steps; null when it could not be uploaded
   brightness: number;
@@ -216,7 +218,7 @@ export class ViewObjectsGpu {
       const vao = gl.createVertexArray();
       if (!vao) throw new Error('createVertexArray failed');
       gl.bindVertexArray(vao);
-      const attr = (loc: number, size: number, data: Float32Array | Uint8Array): void => {
+      const attr = (loc: number, size: number, data: Float32Array | Uint8Array): WebGLBuffer => {
         const b = gl.createBuffer();
         if (!b) throw new Error('createBuffer failed');
         gl.bindBuffer(gl.ARRAY_BUFFER, b);
@@ -225,22 +227,23 @@ export class ViewObjectsGpu {
         if (data instanceof Uint8Array) gl.vertexAttribPointer(loc, size, gl.UNSIGNED_BYTE, true, 0, 0);
         else gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
         this.buffers.push(b);
+        return b;
       };
       const count = Math.floor(s.positions.length / 3);
-      attr(A_POS, 3, s.positions);
+      const positions = attr(A_POS, 3, s.positions);
       let texture: WebGLTexture | null = null;
+      let normals: WebGLBuffer | null = null;
       let cinematic: MeshGpu;
       if (s.kind === 'lines' || s.kind === 'triangles') {
         attr(A_COLOUR, 4, s.colours);
         // Lines face up for the cinematic light; triangles face out.
-        let normals: Float32Array;
         if (s.kind === 'lines') {
-          normals = new Float32Array(count * 3);
-          for (let i = 0; i < count; i++) normals[i * 3 + 1] = 1;
+          const up = new Float32Array(count * 3);
+          for (let i = 0; i < count; i++) up[i * 3 + 1] = 1;
+          attr(A_NORMAL, 3, up);
         } else {
-          normals = faceNormals(s.positions);
+          normals = attr(A_NORMAL, 3, faceNormals(s.positions));
         }
-        attr(A_NORMAL, 3, normals);
         gl.disableVertexAttribArray(A_UV);
         gl.vertexAttrib2f(A_UV, 0, 0);
         const lines = s.kind === 'lines';
@@ -248,7 +251,7 @@ export class ViewObjectsGpu {
         cinematic = { vao, buffers: [], count, wireframe: lines, lineColours: lines, model: IDENTITY, brightness: 100, groups, materials, textures: [], hasTransparent: false, depthEqual: true };
       } else {
         attr(A_UV, 2, s.uvs);
-        attr(A_NORMAL, 3, faceNormals(s.positions));
+        normals = attr(A_NORMAL, 3, faceNormals(s.positions));
         if (!this.textures.has(s.image)) {
           const t = uploadTexture(gl, s.image, maxSize);
           this.textures.set(s.image, t);
@@ -279,6 +282,8 @@ export class ViewObjectsGpu {
       this.gpu.set(s, {
         kind: s.kind,
         vao,
+        positions,
+        normals,
         count,
         texture,
         brightness: s.kind === 'texture' ? s.brightness : 100,
@@ -291,6 +296,21 @@ export class ViewObjectsGpu {
       const g = s.kind === 'mesh' ? undefined : this.gpu.get(s);
       return g ? [g.cinematic] : [];
     });
+  }
+
+  // Uploads step's positions again, after its owner moved them in place (a
+  // Custom background that follows a moving part): the same vertex count,
+  // its face normals turned with it, its other attributes as they were.
+  movePositions(gl: WebGL2RenderingContext, step: SceneDrawStep): void {
+    const g = this.gpu.get(step);
+    if (!g || step.positions.length !== g.count * 3) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, g.positions);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, step.positions);
+    if (g.normals) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, g.normals);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, faceNormals(step.positions));
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
   }
 
   // Draws one step other than a mesh in the faithful look. Mesh steps are

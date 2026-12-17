@@ -121,6 +121,37 @@ const SERVO_FILES = (): Record<string, Uint8Array> => ({
   'servo-arm.png': framedBox(64, 16, [40, 170, 230], [250, 250, 250], [230, 30, 30]),
 });
 const servo = (): Shape => dmxServoShape('servo-base.png', 'servo-arm.png', 180, [0, 200, 0], [380, 380, 380]);
+
+// MotionParent: the DMX Servo above with a line of lights, a label and a
+// Custom star with a background picture that follow its servo
+// (MotionParent "E2E Motion Parent <state>", part "Servo 1"), at rest and
+// with the servo turned as in 'DMX Servo turned'. The followers take the
+// arm's own motion, as in xLights: a turn inside the arm picture's
+// 0.5 by 0.12 scale, so turned they come out sheared and nearly flat, as
+// the arm does.
+const MOTION_PARENT_STATES: readonly [string, number][] = [
+  ['rest', 0],
+  ['turned', 192],
+];
+const MOTION_PARENT_LIGHTS = 12;
+function motionParentEntry(state: string, turn: number): GalleryEntry {
+  const type = `Motion Parent ${state}`;
+  const follow = (shape: Shape, more: [string, string][] = []): Shape => ({
+    ...shape,
+    attrs: [...shape.attrs, ...more, ['MotionParent', `E2E ${type}`], ['MotionParentPart', 'Servo 1']],
+  });
+  const star = (): Shape => follow(customShape(12, starPath(5), 20, [-110, 330, 30], 110), [['CustomBkgImage', 'servo-base.png']]);
+  const lit = (n: number): number[] => Array.from({ length: n }, (_, i) => (i % 2 === 0 ? [255, 190, 60] : [60, 200, 255])).flat();
+  return {
+    type,
+    shape: servo,
+    more: () => [follow(singleLineShape(MOTION_PARENT_LIGHTS, [60, 200, 30], [320, 200, 30])), follow(labelShape('Follow me', 40, '#FFD040', [150, 290, 30], 60, 60)), star()],
+    frame: [turn, turn === 0 ? 1 : 0, ...lit(MOTION_PARENT_LIGHTS), 255, ...lit(star().nodes)],
+    files: SERVO_FILES,
+    // The Cinematic look draws the moved lights' bulbs and glow from the same instances.
+    ...(turn === 0 ? {} : { cinematic: true as const }),
+  };
+}
 const servo3d = (): Shape => dmxServo3dShape([0, 60, 0], 8);
 const skull = (): Shape => dmxSkullShape([0, 200, 0], 400);
 
@@ -217,6 +248,7 @@ export const GALLERY: readonly GalleryEntry[] = [
   },
   { type: 'Label', shape: () => labelShape('Happy Holidays!', 40, '#FFD040', [0, 200, 0], 76, 76) },
   { type: 'Matrix', shape: () => matrixShape(24, 16, true, 24, [0, 200, 0]) },
+  ...MOTION_PARENT_STATES.map(([state, turn]) => motionParentEntry(state, turn)),
   { type: 'MultiPoint', shape: () => multiPointShape(Array.from({ length: 25 }, (_, i) => [-300 + 25 * i, 200 + 150 * Math.sin(i / 2), 0])) },
   { type: 'Poly Line', shape: () => polyLineShape(50, [[-300, 0, 0], [-150, 400, 0], [0, 100, 0], [150, 400, 0], [300, 0, 0]]) },
   { type: 'Single Line', shape: () => singleLineShape(40, [-300, 40, 0], [300, 360, 0]) },

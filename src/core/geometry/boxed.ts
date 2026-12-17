@@ -251,8 +251,6 @@ export function newCoord(): LocalCoord {
 // not apply the way the builder does.
 export function commonWarnings(el: XmlElement): string[] {
   const w: string[] = [];
-  const mp = pugiStr(el, 'MotionParent', '');
-  if (mp !== '') w.push(`MotionParent="${mp}" is ignored: the model is placed at its saved position`);
   if (el.attrs.WorldPosX === undefined && el.attrs.offsetXpct !== undefined) {
     w.push('legacy offsetXpct/offsetYpct position without WorldPosX: current xLights ignores it and places the model at the origin');
   }

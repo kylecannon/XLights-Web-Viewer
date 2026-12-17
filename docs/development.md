@@ -146,7 +146,11 @@ pictures, a controller label's vertices, texture coordinates and colour, and
 a controller enclosure's mesh file, matrix, vertex count and bounds, per
 program (solid, then transparent). A controller object is drawn as the house
 preview draws it: Visibility Always, and its controller in the layout's
-networks file. It records the xLights commit and the
+networks file. A layout with an `<oracleFrames>` element is then drawn frame
+by frame as the house preview draws one, every model's channels set before
+any model draws: per frame, a DMX model's draw calls, and for a model with a
+`MotionParent` its preview motion and where its lights, Custom background
+and Image or Label draws end up moved by it. It records the xLights commit and the
 sha256 of the layout and networks files it was made from.
 
 The test loads the same files with `loadShowLayout`, builds the light batch
@@ -157,7 +161,8 @@ renderer's circle shader draws (`src/core/draw-order.ts` circleTriangles). It
 compares an Image or Label's draws with the renderer's item for the model,
 glyph by glyph for a Label, and builds the view objects' draws with
 `sceneObjects` (`src/core/view-objects.ts`), compared within 1e-4 of the
-object's size. It fails when a dump is missing, when a layout or networks file
+object's size. It draws the same frames with `show.fillDmx` and compares the
+DMX draws and every follower's moved lights, background and draws. It fails when a dump is missing, when a layout or networks file
 changed since its dump, or when a dump is from another commit than the pin. It
 reads only the committed JSON, so `pnpm test` needs neither Docker nor
 xLights.

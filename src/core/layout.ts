@@ -65,6 +65,11 @@ export interface LayoutModel {
   // its start channel lands on; a model whose start channel could not be
   // computed is on none.
   output: ControllerOutput;
+  // The model whose moving part this one follows in the house preview, and
+  // that part ('Servo 1', 'Mesh 2', 'Head'): '' for none, and '' for one
+  // that names itself, which xLights ignores (src/core/motion.ts).
+  motionParent: string;
+  motionParentPart: string;
   built: BuiltModel;
   element: XmlElement;
 }
@@ -1343,7 +1348,15 @@ export function loadLayout(
     let pixelStyle = pugiInt(el, 'Antialias', 1);
     // TabSequence.cpp:369: before rgbeffects version 0005, Antialias="0" became "1"
     if (effectsVersion < '0005' && pugiStr(el, 'Antialias', '1') === '0') pixelStyle = 1;
+    // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:371 and
+    // src-core/models/Model.cpp:4711 Model::SetMotionParent: a model that
+    // names itself keeps no parent, and no parent keeps no part.
+    let motionParent = pugiStr(el, 'MotionParent', '');
+    if (motionParent === name) motionParent = '';
+    const motionParentPart = motionParent === '' ? '' : pugiStr(el, 'MotionParentPart', '');
     extra.set(rec, {
+      motionParent,
+      motionParentPart,
       active: pugiInt(el, 'Active', 1) !== 0,
       stringType,
       rgbwHandling: pugiStr(el, 'RGBWHandling', ''),

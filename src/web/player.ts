@@ -1666,10 +1666,12 @@ export class Player {
       if (data && shown !== this.liveFrame) {
         show.fillColours(data, shown, this.colours);
         this.rendererImpl.setColours(this.colours);
-        if (show.dmxModels.length > 0) {
+        if (show.dmxModels.length > 0 || show.motion !== null) {
           // the frame's time, as xLights' house preview draws it (ModelPreview::Render)
           show.fillDmx(data, this.dmxGeometry, this.dmxReady, shown * fseq.info.stepMs, this.dmxMeshLookup);
           this.rendererImpl.setDmx(this.dmxGeometry);
+          // the models that follow a moving part, where this frame moves them
+          if (show.motion !== null) this.rendererImpl.setMotion(show.motion);
         }
         this.liveFrame = shown;
         this.dirty = true;

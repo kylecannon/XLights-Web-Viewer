@@ -96,6 +96,19 @@
 // list of frames, each {"solid": [...], "transparent": [...]}; an Image's or
 // Label's are a list of calls.
 //
+// The frames are drawn as the house preview draws one (ModelPreview::Render):
+// every model's nodes are set from the frame, then each model draws, in
+// name order. A model with a MotionParent then also gets, per frame:
+// "motion", its preview motion (Model::GetMotionTransform) as 16 floats
+// column by column, or null when it does not move; for a model drawn as
+// lights, "moved", every light of every node in node order as [x, y, z]
+// through the matrix its draw step applies (the location's
+// ApplyModelViewMatrices with that motion set, z = 0 in 2D); for a Custom
+// model with a background, "movedBackground", the quad's six vertices as
+// x, y, z through the same matrix; and for an Image or Label,
+// "frameDraws", its draws on that frame as "draws" lists them. Its own
+// "draws" and "coords" above are drawn before any frame (every channel 0).
+//
 // A DMX model that draws meshes (the Moving Head Adv's Mesh::Draw) loads them
 // through the context it draws with, as xLights does (Mesh::loadObject), so
 // every context here hands out real xlMesh objects read from the file. Its
@@ -723,6 +736,13 @@ int main(int argc, char** argv) {
                       ",\n  \"networksSha256\": " + Json(networksSha) + ",\n  \"is3d\": " + (is3d ? "true" : "false") +
                       ",\n  \"models\": [";
     bool firstModel = true;
+    // Each model's entry is written in two goes: what it draws on its own
+    // first (out, up to its tail), then what the frames draw, once every
+    // model has its own.
+    const size_t head = out.size();
+    std::vector<Model*> listed;
+    std::vector<size_t> tails;
+    std::map<Model*, std::vector<float>> bkgQuads; // a Custom model's background quad, model-local
     for (const auto& [name, m] : mm) {
         if (m == nullptr || m->GetDisplayAs() == DisplayAsType::ModelGroup) continue;
         loaded.insert(name);
@@ -832,14 +852,108 @@ int main(int argc, char** argv) {
         }
         if (m->IsDMXModel() && !frames.empty()) {
             DrawJson(m, std::vector<unsigned char>(1 << 16, 0), is3d, 0);
-            out += ", \"draws\": [";
-            for (size_t f = 0; f < frames.size(); ++f) {
-                out += (f == 0 ? "\n      " : ",\n      ") + DrawJson(m, frames[f], is3d, frameTimes[f]);
-            }
-            out += "]";
         }
-        out += "}";
+        if (m->GetDisplayAs() == DisplayAsType::Custom && !ctx.quad.empty()) {
+            bkgQuads[m] = ctx.quad;
+        }
+        listed.push_back(m);
+        tails.push_back(out.size());
     }
+
+    // The frames, each as the house preview draws one: every model's nodes
+    // set from it, then each model drawn in turn (a DMX model's draws), a
+    // model with a motion parent moved by its parent's part.
+    std::map<Model*, std::vector<std::string>> dmxFrames, motionFrames, movedFrames, bkgFrames, surfaceFrames;
+    for (size_t f = 0; f < frames.size(); ++f) {
+        for (Model* m : listed) {
+            for (uint32_t n = 0; n < m->GetNodeCount(); ++n) {
+                int32_t start = m->NodeStartChannel(n);
+                unsigned char zero[4] = { 0, 0, 0, 0 };
+                m->SetNodeChannelValues(n, start >= 0 && (size_t)start < frames[f].size() ? &frames[f][start] : zero);
+            }
+        }
+        for (Model* m : listed) {
+            if (m->IsDMXModel()) dmxFrames[m].push_back(DrawJson(m, frames[f], is3d, frameTimes[f]));
+        }
+        for (Model* m : listed) {
+            if (m->GetMotionParent().empty()) continue;
+            glm::mat4 motion(1.0f);
+            const bool moved = m->GetMotionTransform(is3d, motion);
+            std::string mj = "null";
+            if (moved) {
+                mj = "[";
+                for (int c = 0; c < 4; ++c) {
+                    for (int r = 0; r < 4; ++r) mj += (c == 0 && r == 0 ? "" : ", ") + Num(motion[c][r]);
+                }
+                mj += "]";
+            }
+            motionFrames[m].push_back(mj);
+            // Where the house preview draws the model's lights and its
+            // background on this frame: through the matrix its
+            // DisplayModelOnWindow step applies (Model.cpp:3459,
+            // CustomModel.cpp:182), the preview motion ahead of the
+            // placement, z dropped in 2D.
+            ModelScreenLocation& loc = m->GetModelScreenLocation();
+            loc.PrepareToDraw(is3d, false);
+            if (moved) loc.SetPreviewMotion(motion);
+            else loc.ClearPreviewMotion();
+            MatrixContext mc;
+            mc.flat = !is3d;
+            loc.ApplyModelViewMatrices(&mc);
+            loc.ClearPreviewMotion();
+            const bool lit = !m->IsDMXModel() && m->GetDisplayAs() != DisplayAsType::Image && m->GetDisplayAs() != DisplayAsType::Label;
+            if (lit) {
+                std::string lights = "[";
+                bool firstLight = true;
+                for (uint32_t n = 0; n < m->GetNodeCount(); ++n) {
+                    for (const auto& co : m->GetNode(n)->Coords) {
+                        const glm::vec3 w = mc.World(co.screenX, co.screenY, co.screenZ);
+                        lights += std::string(firstLight ? "[" : ", [") + Num(w.x) + ", " + Num(w.y) + ", " + Num(w.z) + "]";
+                        firstLight = false;
+                    }
+                }
+                movedFrames[m].push_back(lights + "]");
+            }
+            auto q = bkgQuads.find(m);
+            if (q != bkgQuads.end()) {
+                std::string verts = "[";
+                for (size_t k = 0; k + 4 < q->second.size(); k += 5) {
+                    const glm::vec3 w = mc.World(q->second[k], q->second[k + 1], q->second[k + 2]);
+                    verts += (k == 0 ? "" : ", ") + Num(w.x) + ", " + Num(w.y) + ", " + Num(w.z);
+                }
+                bkgFrames[m].push_back(verts + "]");
+            }
+            if (m->GetDisplayAs() == DisplayAsType::Image || m->GetDisplayAs() == DisplayAsType::Label) {
+                surfaceFrames[m].push_back(Draws(m, is3d));
+            }
+        }
+    }
+    // Each model's entry: what the loop above wrote, then its frames.
+    std::string models;
+    size_t from = head;
+    for (size_t i = 0; i < listed.size(); ++i) {
+        Model* m = listed[i];
+        models += out.substr(from, tails[i] - from);
+        from = tails[i];
+        const std::vector<std::string>& dmxDraws = dmxFrames[m];
+        if (!dmxDraws.empty()) {
+            models += ", \"draws\": [";
+            for (size_t f = 0; f < dmxDraws.size(); ++f) models += (f == 0 ? "\n      " : ",\n      ") + dmxDraws[f];
+            models += "]";
+        }
+        auto list = [&](const char* key, const std::vector<std::string>& v) {
+            if (v.empty()) return;
+            models += std::string(",\n     \"") + key + "\": [";
+            for (size_t f = 0; f < v.size(); ++f) models += (f == 0 ? "\n      " : ",\n      ") + v[f];
+            models += "]";
+        };
+        list("motion", motionFrames[m]);
+        list("moved", movedFrames[m]);
+        list("movedBackground", bkgFrames[m]);
+        list("frameDraws", surfaceFrames[m]);
+        models += "}";
+    }
+    out = out.substr(0, head) + models;
     out += "\n  ],\n  \"viewObjects\": [";
     ViewObjectManager vom(nullptr);
     vom.LoadViewObjects(root.child("view_objects"));

@@ -39,7 +39,7 @@ import { atTimeOfDay, sunColour, sunDirection } from './render/daylight.ts';
 import { sunShadowFrame } from './render/shadow.ts';
 import type { ShadowFrame } from './render/shadow.ts';
 import type { CinematicOptions } from './render/cinematic.ts';
-import { bulbRadii, buildClusters, clusterColours, lightColour } from './render/bulbs.ts';
+import { bulbRadii, buildClusters, clusterColours, lightColour, moveClusters } from './render/bulbs.ts';
 import type { LightClusters, OutputLookup } from './render/bulbs.ts';
 import { FLOOD, MAX_FLOODS, emptyFloodUniforms, fillFloodUniforms, floodShadowFrame } from './render/floods.ts';
 import type { FloodLamp } from './render/floods.ts';
@@ -57,6 +57,10 @@ import { DmxGpu } from './render/dmxgpu.ts';
 import type { DmxMeshDraw } from './render/dmxgpu.ts';
 import type { DmxGeometry } from '../core/dmx/draw.ts';
 import { LIGHT_SHAPE } from '../core/show.ts';
+import type { ShowMotion } from '../core/show.ts';
+
+// instanceOf's entry for a light with no instance (a DMX model's node).
+const NO_INSTANCE = 0xffffffff;
 
 export type { SurfaceItem } from './render/surfaces.ts';
 
@@ -445,6 +449,17 @@ export class Renderer implements LookRenderer {
   // place in its program (rebuildParts).
   private surfaceItems: SurfaceItem[] = [];
   private surfacePass: SurfacePass | null = null;
+  // The models that follow a moving part of another (setMotion), as the
+  // frame shown moved them: every light's position (the batch's, the
+  // followers' moved), each model's circle disc axes, and the matrix an
+  // Image or Label is drawn through, by model. Null and empty while nothing
+  // has moved; a new batch clears them. instanceOf is order's inverse, light
+  // to instance (NO_INSTANCE for a DMX model's node), as writeInstances last
+  // laid the instances out.
+  private livePositions: Float32Array | null = null;
+  private liveDisc: Float32Array | null = null;
+  private readonly surfaceMotion = new Map<number, Float64Array>();
+  private instanceOf: Uint32Array = new Uint32Array(0);
   // Scratch matrices, so render() allocates nothing.
   private readonly scratchF1 = new Float32Array(16);
   private readonly scratchF2 = new Float32Array(16);
@@ -462,6 +477,7 @@ export class Renderer implements LookRenderer {
   private backgrounds: BackgroundQuad[] = [];
   private backgroundSlot: number[] = [];
   private backgroundSteps: SceneTextureStep[] = [];
+  private backgroundOfRank = new Map<number, number>(); // layout rank -> index in backgrounds (setMotion)
   private readonly backgroundGpu = new ViewObjectsGpu();
   private faithfulMesh: FaithfulMeshProgram | null = null;
   private faithfulSampler: WebGLSampler | null = null;
@@ -653,6 +669,9 @@ export class Renderer implements LookRenderer {
       throw new Error('PixelBatch arrays disagree on the light count');
     }
     this.pixels = b;
+    this.livePositions = null;
+    this.liveDisc = null;
+    this.surfaceMotion.clear();
     // The instances: the solid program's lights (models in batch order), then
     // the transparent program's; drawing goes model by model in the order of
     // their centres (render). Each model's points and circles are separate
@@ -781,7 +800,7 @@ export class Renderer implements LookRenderer {
       skip = this.floodMask.slice();
       for (let i = 0; i < skip.length; i++) skip[i] |= this.shapeMask[i];
     }
-    this.clusters = b && n > 0 && (!skip || skip.some((v) => v === 0)) ? buildClusters(b.positions, n, b.modelStart, this.spacing, skip) : null;
+    this.clusters = b && n > 0 && (!skip || skip.some((v) => v === 0)) ? buildClusters(this.livePositions ?? b.positions, n, b.modelStart, this.spacing, skip) : null;
     this.clustersDirty = true;
   }
 
@@ -917,11 +936,16 @@ export class Renderer implements LookRenderer {
     // A flood lamp's light gets radius 0: the glow pass draws no bulb for it.
     const flood = this.floodMask;
     const rows = this.output.row;
+    // Where the lights are drawn: moved, for a model that follows a moving part.
+    const at = this.livePositions ?? b.positions;
+    if (this.instanceOf.length !== b.nodeIndex.length) this.instanceOf = new Uint32Array(b.nodeIndex.length);
+    this.instanceOf.fill(NO_INSTANCE);
     for (let i = 0; i < n; i++) {
       const s = this.order[i];
-      pos[i * 3] = b.positions[s * 3];
-      pos[i * 3 + 1] = b.positions[s * 3 + 1];
-      pos[i * 3 + 2] = b.positions[s * 3 + 2];
+      this.instanceOf[s] = i;
+      pos[i * 3] = at[s * 3];
+      pos[i * 3 + 1] = at[s * 3 + 1];
+      pos[i * 3 + 2] = at[s * 3 + 2];
       size[i] = b.sizePx[s];
       node[i] = b.nodeIndex[s];
       style[i] = b.style[s];
@@ -1053,6 +1077,66 @@ export class Renderer implements LookRenderer {
     if (!this.lost && !this.gl.isContextLost() && this.dmxGpu) this.dmxGpu.upload(this.gl, g);
   }
 
+  // Where the models that follow a moving part of another are drawn on the
+  // frame now shown (show.fillDmx, src/core/show.ts ShowMotion): their
+  // lights, their circle lights' discs, an Image's or Label's matrix and a
+  // Custom model's background. The rest of the batch is untouched, and the
+  // depth sort, picking and the model order keep the saved places, as
+  // xLights sorts by them. An entry that does not fit the batch is skipped.
+  setMotion(m: ShowMotion): void {
+    const b = this.pixels;
+    if (!b) return;
+    const n = b.nodeIndex.length;
+    const gl = this.gl;
+    const live = !this.lost && !gl.isContextLost();
+    if (m.lightRanges.length > 0) {
+      this.livePositions ??= b.positions.slice();
+      const at = this.livePositions;
+      const inst = this.instData.n === this.order.length && this.instanceOf.length === n ? (this.instData.data[0] as Float32Array) : null;
+      let from = 0;
+      for (let r = 0; r + 1 < m.lightRanges.length; r += 2) {
+        const first = m.lightRanges[r];
+        const count = m.lightRanges[r + 1];
+        if (first + count > n || from + count * 3 > m.lights.length) break;
+        at.set(m.lights.subarray(from, from + count * 3), first * 3);
+        from += count * 3;
+        if (!inst) continue;
+        for (let i = first; i < first + count; i++) {
+          const k = this.instanceOf[i];
+          if (k === NO_INSTANCE) continue;
+          inst[k * 3] = at[i * 3];
+          inst[k * 3 + 1] = at[i * 3 + 1];
+          inst[k * 3 + 2] = at[i * 3 + 2];
+        }
+      }
+      if (inst && live && this.instBufs.length === 6) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.instBufs[0]);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst);
+        gl.bindBuffer(gl.ARRAY_BUFFER, null);
+      }
+      if (this.clusters) {
+        moveClusters(this.clusters, at, this.spacing, m.lightRanges);
+        this.clustersDirty = true;
+      }
+    }
+    if (m.discModels.length > 0 && b.modelDisc && b.modelDisc.length >= this.batchModels * 6) {
+      this.liveDisc ??= b.modelDisc.slice();
+      for (let k = 0; k < m.discModels.length; k++) {
+        const model = m.discModels[k];
+        if (model < this.batchModels && k * 6 + 6 <= m.disc.length) this.liveDisc.set(m.disc.subarray(k * 6, k * 6 + 6), model * 6);
+      }
+    }
+    for (let k = 0; k < m.surfaceModels.length && k * 16 + 16 <= m.surfaceMatrices.length; k++) {
+      this.surfaceMotion.set(m.surfaceModels[k], m.surfaceMatrices.slice(k * 16, k * 16 + 16));
+    }
+    for (let k = 0; k < m.backgroundRanks.length && k * 18 + 18 <= m.backgroundPositions.length; k++) {
+      const step = this.backgroundSteps[this.backgroundOfRank.get(m.backgroundRanks[k]) ?? -1];
+      if (!step || step.positions.length !== 18) continue;
+      step.positions.set(m.backgroundPositions.subarray(k * 18, k * 18 + 18));
+      if (live) this.backgroundGpu.movePositions(gl, step);
+    }
+  }
+
   // The DMX models' pictures, by file as the layout names it.
   setDmxImages(images: ReadonlyMap<string, MeshTexture>): void {
     this.dmxImages = images;
@@ -1115,6 +1199,7 @@ export class Renderer implements LookRenderer {
       }
       return { kind: 'texture', positions, uvs, brightness: b.brightness, alpha: b.alpha, image: b.image };
     });
+    this.backgroundOfRank = new Map(this.backgrounds.map((b, i) => [b.rank, i]));
     this.rebuildSlots();
     if (!this.lost && !this.gl.isContextLost()) this.uploadBackgrounds();
   }
@@ -1485,7 +1570,7 @@ export class Renderer implements LookRenderer {
       gl.uniform1i(this.uPix.u_texWidth, this.texWidth);
       gl.uniform1i(this.uPix.u_colors, 0);
     }
-    const disc = b && b.modelDisc && b.modelDisc.length >= this.batchModels * 6 ? b.modelDisc : null;
+    const disc = b && b.modelDisc && b.modelDisc.length >= this.batchModels * 6 ? (this.liveDisc ?? b.modelDisc) : null;
     // The program bound for the lights: null after another pass drew, which
     // leaves texture unit 0, the VAO and the program its own.
     let bound: WebGLProgram | null = null;
@@ -1563,7 +1648,14 @@ export class Renderer implements LookRenderer {
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.surfacePass?.draw(gl, i, view, proj, this.colourBytes, false);
+    this.surfacePass?.draw(gl, i, view, proj, this.colourBytes, false, this.surfaceMatrix(i));
+  }
+
+  // The matrix Image or Label item i is drawn through when its model follows
+  // a moving part (setMotion); undefined for its own.
+  private surfaceMatrix(i: number): Float64Array | undefined {
+    const it = this.surfaceItems[i];
+    return it === undefined ? undefined : this.surfaceMotion.get(it.model);
   }
 
   // Points the step VAO's instance attributes (position, size, node, style)
@@ -1685,7 +1777,7 @@ export class Renderer implements LookRenderer {
     for (const slot of this.modelOrder) {
       for (let p = 0; p < 2; p++) {
         for (const part of this.slotParts[p][slot] ?? []) {
-          if (part.kind === PART_ITEM) this.surfacePass?.draw(gl, part.index, f.view, f.proj, this.colourBytes, true);
+          if (part.kind === PART_ITEM) this.surfacePass?.draw(gl, part.index, f.view, f.proj, this.colourBytes, true, this.surfaceMatrix(part.index));
         }
       }
     }
