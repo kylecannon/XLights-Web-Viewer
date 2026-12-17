@@ -581,16 +581,13 @@ function subModelNodes(sm: SubModelDef, parentNodes: number): Set<number> {
       if (start === 0) continue;
       start--;
       end--;
-      for (let nn = start; ; ) {
-        if (nn >>> 0 < parentNodes) out.add(nn);
-        if (start > end) {
-          nn--;
-          if (nn < end) break;
-        } else {
-          nn++;
-          if (nn > end) break;
-        }
-      }
+      // xLights walks start to end either way round and keeps the indices
+      // under the parent's node count; the set is the same walked over just
+      // the part inside the parent, so a range such as 1-4000000000 costs
+      // the parent's size, not four billion steps.
+      const lo = Math.max(0, Math.min(start, end));
+      const hi = Math.min(parentNodes - 1, Math.max(start, end));
+      for (let nn = lo; nn <= hi; nn++) out.add(nn);
     }
   }
   return out;
