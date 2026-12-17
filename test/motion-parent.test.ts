@@ -13,7 +13,10 @@ import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import { DmxGeometry } from '../src/core/dmx/draw.ts';
 import { dmxServos } from '../src/core/dmx/model.ts';
 import { dmxMotionParts, dmxPartMotion } from '../src/core/dmx/motion-parts.ts';
-import { followerRest, modelInfo, movedBox } from '../src/web/player.ts';
+import { followerRest, modelInfo, movedBox, moveFollowers } from '../src/web/player.ts';
+import { Picker } from '../src/web/pick.ts';
+import { cameraMatrices } from '../src/web/camera.ts';
+import type { LayoutCamera } from '../src/core/layout.ts';
 
 const model = (name: string, motionParent = '', motionParentPart = ''): MotionModel => ({ name, motionParent, motionParentPart, written: motionParent });
 const parts = (): readonly string[] => ['Servo 1'];
@@ -396,6 +399,61 @@ test("followerRest: each follower's saved boxes and its lights in ShowMotion, fo
   show.fillDmx(frame({ 1: 128 }), new DmxGeometry(), () => false, 0);
   const moved = movedBox(rest[di].info, motion.matrices.subarray(di * 16, di * 16 + 16), false);
   assert.notDeepEqual(moved, rest[di].info);
+});
+
+test('moveFollowers: turned, back at rest and turned again, a light follower and a DMX follower are picked and boxed where they are drawn', () => {
+  const lamp = `<model name="Head Lamp" DisplayAs="DmxGeneral" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="261" MotionParent="Arm" MotionParentPart="Servo 1" DmxChannelCount="3" WorldPosX="-60" WorldPosY="40" WorldPosZ="0" ScaleX="20" ScaleY="20" ScaleZ="20"/>`;
+  const show = buildShow(loadShowLayout(layoutXml(true, servoArm + lampLine('Arm', 'Servo 1') + lamp)), { storedOffset: (c) => c });
+  const motion = show.motion;
+  assert.ok(motion !== null);
+  const infos = modelInfo(show);
+  const picker = new Picker({ ...show.pixels, modelBox: show.models.map((m) => m.box) });
+  const rest = followerRest(show, infos, (mi) => show.models[mi].box);
+  const head = show.models.findIndex((m) => m.name === 'Head Lamp');
+  const line = show.models.findIndex((m) => m.name === 'Lamp');
+  const di = [...motion.models].indexOf(head);
+  assert.ok(rest[di].restLights !== undefined && rest[di].lightCount === show.models[head].lightCount && rest[di].lightCount > 0, 'the DMX nodes are kept to move');
+  const cam: LayoutCamera = { name: 'front', is3d: true, posX: 0, posY: 0, posZ: 0, angleX: 0, angleY: 0, angleZ: 0, distance: -1000, zoom: 1, panX: 0, panY: 0, panZ: 0, zoomCorrX: 0, zoomCorrY: 0 };
+  const W = 800;
+  const H = 600;
+  const { view, proj } = cameraMatrices(cam, W, H);
+  const screen = (p: number[]): [number, number] => {
+    const e = [0, 1, 2, 3].map((r) => view[r] * p[0] + view[4 + r] * p[1] + view[8 + r] * p[2] + view[12 + r]);
+    const c = [0, 1, 3].map((r) => proj[r] * e[0] + proj[4 + r] * e[1] + proj[8 + r] * e[2] + proj[12 + r] * e[3]);
+    return [((c[0] / c[2] + 1) * W) / 2, ((1 - c[1] / c[2]) * H) / 2];
+  };
+  const pickAt = (p: number[]): number => {
+    const [x, y] = screen(p);
+    return picker.pick(x, y, view, proj, { width: W, height: H, pixelRatio: 1 });
+  };
+  const centre = (info: { bboxMin: number[]; bboxMax: number[] }): number[] => info.bboxMin.map((v, k) => (v + info.bboxMax[k]) / 2);
+  const restHead = centre(infos[head]);
+  const restLineInfo = { min: [...infos[line].bboxMin], max: [...infos[line].bboxMax] };
+  const restLight = [...show.pixels.positions.subarray(show.models[line].firstLight * 3 + 3, show.models[line].firstLight * 3 + 6)];
+  const g = new DmxGeometry();
+  let seen = motion.version;
+  const step = (values: Record<number, number>): void => {
+    const since = seen;
+    show.fillDmx(frame(values), g, () => false, 0);
+    seen = motion.version;
+    moveFollowers(show, rest, infos, picker, since);
+  };
+  for (let round = 0; round < 2; round++) {
+    // turned a long way: the DMX General's box leaves where it was saved
+    step({ 1: 255, 2: 255 });
+    const turnedHead = centre(infos[head]);
+    assert.ok(Math.hypot(...turnedHead.map((v, k) => v - restHead[k])) > 30, `the box did not move: ${turnedHead}`);
+    assert.equal(pickAt(turnedHead), head, 'not picked where it is drawn');
+    assert.notEqual(pickAt(restHead), head, 'still picked where it was saved');
+    assert.notDeepEqual({ min: infos[line].bboxMin, max: infos[line].bboxMax }, restLineInfo);
+    // back at rest: everything where it was
+    step({ 1: 0, 2: 1 });
+    assert.equal(pickAt(restHead), head);
+    assert.equal(pickAt(restLight), line);
+    infos[line].bboxMin.forEach((v, k) => assert.ok(Math.abs(v - restLineInfo.min[k]) < 1e-4));
+    infos[line].bboxMax.forEach((v, k) => assert.ok(Math.abs(v - restLineInfo.max[k]) < 1e-4));
+    centre(infos[head]).forEach((v, k) => assert.ok(Math.abs(v - restHead[k]) < 1e-4));
+  }
 });
 
 test('a frame that moves nothing writes nothing: the version and every range keep their numbers', () => {

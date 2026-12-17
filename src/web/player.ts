@@ -1458,21 +1458,8 @@ export class Player {
     if (!mo || mo.version === this.motionPicked) return;
     const since = this.motionPicked;
     this.motionPicked = mo.version;
-    const flat = !s.layout.is3d;
-    for (let k = 0; k < mo.models.length && k < this.motionRest.length; k++) {
-      if (mo.modelVersion[k] <= since) continue;
-      const rest = this.motionRest[k];
-      const mi = mo.models[k];
-      const info = this.modelInfos[mi];
-      const matrix = mo.matrices.subarray(k * 16, k * 16 + 16);
-      const xyz = rest.lights >= 0 ? mo.lights.subarray(rest.lights, rest.lights + rest.lightCount * 3) : null;
-      this.picker?.moveModel(mi, xyz, rest.fixed === undefined ? undefined : movedBox(rest.fixed, matrix, flat));
-      if (info === undefined) continue;
-      const box = xyz !== null && !info.fixedBox ? lightsBox(xyz) : movedBox(rest.info, matrix, flat);
-      info.bboxMin = box.min;
-      info.bboxMax = box.max;
-      if (info === this.selectedInfo) this.outlineDirty = true;
-    }
+    const moved = moveFollowers(s, this.motionRest, this.modelInfos, this.picker, since);
+    if (this.selectedInfo !== undefined && moved.includes(this.selectedInfo)) this.outlineDirty = true;
   }
 
   // Selects a model by name, or clears the selection (undefined, or a name no
@@ -1822,18 +1809,23 @@ function idleRecording(unavailable: string | undefined): RecordingState {
 
 // A follower of a moving part (Show.motion, one per ShowMotion.models entry)
 // as loaded: the fixed box the Picker was given for it, its info box, and
-// where its lights are in ShowMotion.lights (-1 for none) and how many.
+// where its lights are in ShowMotion.lights (-1 for none) and how many. A
+// DMX model's nodes are lights of the batch that ShowMotion does not move
+// (the renderer draws its shapes instead): restLights holds where they are
+// saved, for the Picker to move them by the model's matrix into moved.
 export interface FollowerRest {
   fixed?: { min: Vec3; max: Vec3 };
   info: { min: Vec3; max: Vec3 };
   lights: number;
   lightCount: number;
+  restLights?: Float32Array;
+  moved?: Float32Array;
 }
 
 // The followers of s.motion as loaded (infos: modelInfo(s)); fixedOf gives a
 // model's fixed box as the Picker has it. Exported for test/player.test.ts.
 export function followerRest(
-  s: Pick<Show, 'models' | 'motion'>,
+  s: Pick<Show, 'models' | 'motion' | 'pixels'>,
   infos: readonly ModelInfo[],
   fixedOf: (mi: number) => { min: Vec3; max: Vec3 } | undefined,
 ): FollowerRest[] {
@@ -1844,18 +1836,68 @@ export function followerRest(
     lightsAt.set(mo.lightRanges[r], at);
     at += mo.lightRanges[r + 1] * 3;
   }
+  const p = s.pixels.positions;
   return [...mo.models].map((mi) => {
     const m = s.models[mi];
     const info = infos[mi];
-    const lights = m !== undefined && m.lightCount > 0 ? (lightsAt.get(m.firstLight) ?? -1) : -1;
+    const count = m === undefined ? 0 : m.lightCount;
+    const lights = count > 0 ? (lightsAt.get(m.firstLight) ?? -1) : -1;
     const fixed = fixedOf(mi);
+    const own = lights < 0 && count > 0 && (m.firstLight + count) * 3 <= p.length;
     return {
       ...(fixed === undefined ? {} : { fixed: { min: [...fixed.min] as Vec3, max: [...fixed.max] as Vec3 } }),
       info: info === undefined ? { min: [0, 0, 0], max: [0, 0, 0] } : { min: [...info.bboxMin], max: [...info.bboxMax] },
       lights,
-      lightCount: lights >= 0 ? m.lightCount : 0,
+      lightCount: lights >= 0 || own ? count : 0,
+      ...(own ? { restLights: p.slice(m.firstLight * 3, (m.firstLight + count) * 3), moved: new Float32Array(count * 3) } : {}),
     };
   });
+}
+
+// Moves each follower that s.motion moved after version since, in the
+// Picker (its lights and fixed box) and in infos (its box: the moved
+// lights' bounds, or for a model with a fixed box its saved box moved).
+// rest is followerRest's. Returns the infos it changed. Exported for
+// test/motion-parent.test.ts.
+export function moveFollowers(
+  s: Pick<Show, 'motion' | 'layout'>,
+  rest: readonly FollowerRest[],
+  infos: readonly ModelInfo[],
+  picker: Pick<Picker, 'moveModel'> | null,
+  since: number,
+): ModelInfo[] {
+  const mo = s.motion;
+  if (!mo) return [];
+  const flat = !s.layout.is3d;
+  const changed: ModelInfo[] = [];
+  for (let k = 0; k < mo.models.length && k < rest.length; k++) {
+    if (mo.modelVersion[k] <= since) continue;
+    const r = rest[k];
+    const mi = mo.models[k];
+    const matrix = mo.matrices.subarray(k * 16, k * 16 + 16);
+    let xyz: Float32Array | null = null;
+    if (r.lights >= 0) xyz = mo.lights.subarray(r.lights, r.lights + r.lightCount * 3);
+    else if (r.restLights !== undefined && r.moved !== undefined) {
+      const from = r.restLights;
+      xyz = r.moved;
+      for (let i = 0; i + 2 < from.length; i += 3) {
+        const x = from[i];
+        const y = from[i + 1];
+        const z = from[i + 2];
+        xyz[i] = matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12];
+        xyz[i + 1] = matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13];
+        xyz[i + 2] = flat ? 0 : matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14];
+      }
+    }
+    picker?.moveModel(mi, xyz, r.fixed === undefined ? undefined : movedBox(r.fixed, matrix, flat));
+    const info = infos[mi];
+    if (info === undefined) continue;
+    const box = xyz !== null && !info.fixedBox ? lightsBox(xyz) : movedBox(r.info, matrix, flat);
+    info.bboxMin = box.min;
+    info.bboxMax = box.max;
+    changed.push(info);
+  }
+  return changed;
 }
 
 // The world box round box moved by matrix (column-major 4x4): the bounds of
