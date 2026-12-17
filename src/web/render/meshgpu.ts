@@ -550,6 +550,13 @@ export class CinematicMeshProgram {
       gl.samplerParameteri(this.pictureSampler, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.samplerParameteri(this.pictureSampler, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.samplerParameteri(this.pictureSampler, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      // Anisotropic as the meshes' sampler is (render/cinematic.ts), for a
+      // Terrain picture seen at a grazing angle.
+      const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+      if (aniso) {
+        const max = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number;
+        gl.samplerParameterf(this.pictureSampler, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, max));
+      }
     }
   }
 
