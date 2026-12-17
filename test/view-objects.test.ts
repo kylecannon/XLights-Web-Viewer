@@ -9,16 +9,17 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { loadShowLayout } from '../src/core/show.ts';
-import { sceneImagePaths, sceneObjects, terrainHeights } from '../src/core/view-objects.ts';
-import type { ImageState, LineDraw, TextureDraw } from '../src/core/view-objects.ts';
+import { programSteps, sceneImagePaths, sceneObjects, terrainHeights } from '../src/core/view-objects.ts';
+import type { ImageState, LineDraw, TextureDraw, ViewDraw } from '../src/core/view-objects.ts';
 
 const ORACLE_LAYOUT = join(import.meta.dirname, 'fixtures', 'xlights-oracle', 'layouts', 'view-objects.xml');
 const PICTURE: ImageState = { kind: 'image', width: 8, height: 4 };
 
-function layoutWith(viewObjects: string, is3d = true): ReturnType<typeof loadShowLayout> {
+function layoutWith(viewObjects: string, is3d = true, networks?: string): ReturnType<typeof loadShowLayout> {
   return loadShowLayout(
     `<?xml version="1.0" encoding="UTF-8"?>
 <xrgb><settings><LayoutMode3D value="${is3d ? 1 : 0}"/></settings><models/><view_objects>${viewObjects}</view_objects></xrgb>`,
+    networks,
   );
 }
 
@@ -122,11 +123,76 @@ test('pictures: one not among the files, one that does not decode, and none name
   ]);
 });
 
-test('a controller object shown everywhere is noted; one shown only in the editor is not', () => {
+test('a controller object the house preview shows is noted, in 3D and in 2D', () => {
+  const networks = `<?xml version="1.0" encoding="UTF-8"?>
+<Networks>${['A', 'B', 'C']
+    .map((n, i) => `<Controller Name="${n}" Type="Ethernet" IP="192.0.2.${i + 1}" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.${i + 1}" MaxChannels="512"/></Controller>`)
+    .join('')}</Networks>`;
+  const objects = [
+    '<view_object DisplayAs="Controller" name="Controller: A" Controller=" A " Visibility="Always"/>',
+    // Shown only in the layout editor.
+    '<view_object DisplayAs="Controller" name="Controller: B" Controller="B" Visibility="LayoutPanel"/>',
+    // Inactive: ControllerObject::Draw draws nothing.
+    '<view_object DisplayAs="Controller" name="Controller: C" Controller="C" Visibility="Always" Active="0"/>',
+    // An orphan: the networks hold no controller D.
+    '<view_object DisplayAs="Controller" name="Controller: D" Controller="D" Visibility="Always"/>',
+  ].join('');
+  const want = { objects: [], notes: ['The controller object for "A" is not drawn: the viewer does not draw controller objects.'] };
+  assert.deepEqual(sceneObjects(layoutWith(objects, true, networks)), want);
+  assert.deepEqual(sceneObjects(layoutWith(objects, false, networks)), want);
+  // No networks file: every one is an orphan.
+  assert.deepEqual(sceneObjects(layoutWith(objects)), { objects: [], notes: [] });
+});
+
+test('the programs hold every draw in name order, each mesh in its place in both', () => {
   const layout = layoutWith(
-    '<view_object DisplayAs="Controller" name="Box A" Controller="A" Visibility="Always"/><view_object DisplayAs="Controller" name="Box B" Controller="B" Visibility="LayoutPanel"/>',
+    [
+      '<view_object DisplayAs="Gridlines" name="A Grid" GridWidth="100" GridHeight="100"/>',
+      '<view_object DisplayAs="Ruler" name="B Ruler" X2="10"/>',
+      '<view_object DisplayAs="Mesh" name="House" ObjFile="house.obj"/>',
+      '<view_object DisplayAs="Mesh" name="Shed" ObjFile="shed.obj"/>',
+      '<view_object DisplayAs="Image" name="M Picture" Image="m.png" Transparency="40"/>',
+      '<view_object DisplayAs="Gridlines" name="N Grid" GridWidth="100" GridHeight="100"/>',
+      '<view_object DisplayAs="Image" name="Z Picture" Image="z.png"/>',
+    ].join(''),
   );
-  assert.deepEqual(sceneObjects(layout), { objects: [], notes: ['Controller object "Box A" is not drawn: the viewer does not draw controller objects.'] });
+  const { objects } = sceneObjects(layout, { image: () => PICTURE });
+  const draw = (name: string, program: 'solid' | 'transparent'): ViewDraw => {
+    const d = objects.find((o) => o.name === name)?.[program][0];
+    assert.ok(d, `${name} ${program}`);
+    return d;
+  };
+  // The shed was not built; Z Picture's draw is left out by the caller.
+  const steps = programSteps(
+    objects,
+    (name) => ['Barn', 'House'].indexOf(name),
+    (d) => (d.kind === 'texture' && d.image === 'z.png' ? null : d),
+  );
+  assert.deepEqual(steps.solid, [draw('A Grid', 'solid'), { kind: 'mesh', mesh: 1 }, draw('N Grid', 'solid')]);
+  assert.deepEqual(steps.transparent, [draw('B Ruler', 'transparent'), { kind: 'mesh', mesh: 1 }, draw('M Picture', 'transparent')]);
+  assert.equal(steps.others, 5);
+});
+
+test('Terrain offsets and Image alpha truncate as xLights computes them', () => {
+  const layout = layoutWith(
+    [
+      // (4 - 1) * 25 / 2 in ints is 37, not 37.5; (2 - 1) * 25 / 2 is 12.
+      '<view_object DisplayAs="Terrain" name="Odd" HideImage="1" TerrianLineSpacing="25" TerrianWidth="75" TerrianDepth="25"/>',
+      // (100 - 33) * 255 / 100 = 170.85, stored as 170.
+      '<view_object DisplayAs="Image" name="Third" Image="p.png" Transparency="33"/>',
+    ].join(''),
+  );
+  const { objects } = sceneObjects(layout, { image: () => PICTURE });
+  const grid = objects.find((o) => o.name === 'Odd')?.solid[0] as LineDraw;
+  const xs = new Set<number>();
+  const zs = new Set<number>();
+  for (let v = 0; v < grid.positions.length / 3; v++) {
+    xs.add(grid.positions[v * 3]);
+    zs.add(grid.positions[v * 3 + 2]);
+  }
+  assert.deepEqual([...xs].sort((a, b) => a - b), [-37, -12, 13, 38]);
+  assert.deepEqual([...zs].sort((a, b) => a - b), [-12, 13]);
+  assert.equal((objects.find((o) => o.name === 'Third')?.transparent[0] as TextureDraw).alpha, 170);
 });
 
 test('a mesh is listed in its place with no steps of its own', () => {

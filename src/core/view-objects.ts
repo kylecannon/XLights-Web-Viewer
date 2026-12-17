@@ -12,14 +12,16 @@
 // Only a 3D layout draws them: they are 3D-only (src-core/models/ViewObject.h:54
 // only_3d), and ModelPreview::ShouldDrawViewObject (:1280) skips those in 2D.
 // Meshes are built elsewhere (src/web/mesh.ts); a Mesh is listed here with no
-// steps so the caller can slot its own in by name. Controller objects draw
-// only in the layout editor unless their Visibility is Always, a case the
-// viewer does not draw; such an object is noted.
+// steps so the caller can slot its own in by name. Controller objects are
+// not 3D-only: the house preview draws one in either layout when its
+// Visibility is Always, it is active and its controller is in the networks
+// file. The viewer does not draw them; such an object is noted.
 //
 // The geometry is checked against xLights' own Draw calls by
 // test/xlights-oracle.test.ts (tools/xlights-oracle/dump.cpp records them).
 
 import type { Layout } from './layout.ts';
+import { hasController } from './layout.ts';
 import type { Mat4, Vec3 } from './math.ts';
 import { mat4Identity, mat4Rotate, mat4Scale, mat4Translate, radians, transformPoint } from './math.ts';
 import { parseXlColor } from './color.ts';
@@ -95,19 +97,22 @@ export function sceneImagePaths(layout: Pick<Layout, 'viewObjects' | 'is3d'>): s
   return [...out];
 }
 
-export function sceneObjects(layout: Pick<Layout, 'viewObjects' | 'is3d'>, options: SceneOptions = {}): SceneObjects {
+export function sceneObjects(layout: Pick<Layout, 'viewObjects' | 'is3d' | 'controllerNames'>, options: SceneOptions = {}): SceneObjects {
   const objects: SceneObject[] = [];
   const notes: string[] = [];
-  if (!layout.is3d) return { objects, notes };
   const image = options.image ?? ((): ImageState => ({ kind: 'unknown' }));
   for (const vo of layout.viewObjects) {
     const el = vo.element;
-    const o: SceneObject = { name: vo.name, displayAs: vo.displayAs === 'Terrian' ? 'Terrain' : vo.displayAs, solid: [], transparent: [] };
     if (vo.displayAs === 'Controller') {
-      // port of src-core/models/ControllerObject.cpp:100 ShouldDraw (house preview: Always only)
-      if (pugiStr(el, 'Visibility', '') === 'Always') notes.push(`Controller object "${vo.name}" is not drawn: the viewer does not draw controller objects.`);
+      // Not 3D-only (ControllerObject.cpp:66), so noted in a 2D layout too.
+      const controller = pugiStr(el, 'Controller', '');
+      if (controllerShown(layout, el, controller)) {
+        notes.push(`The controller object for "${controller.trim()}" is not drawn: the viewer does not draw controller objects.`);
+      }
       continue;
     }
+    if (!layout.is3d) continue;
+    const o: SceneObject = { name: vo.name, displayAs: vo.displayAs === 'Terrian' ? 'Terrain' : vo.displayAs, solid: [], transparent: [] };
     if (!isActive(el)) continue;
     let why: string | null = null;
     if (vo.displayAs === 'Gridlines') why = gridlinesObject(el, o);
@@ -126,6 +131,15 @@ export function sceneObjects(layout: Pick<Layout, 'viewObjects' | 'is3d'>, optio
 // port of src-core/XmlSerializer/XmlDeserializingObjectFactory.cpp:72 (Active, as_int(1))
 function isActive(el: XmlElement): boolean {
   return pugiInt(el, 'Active', 1) !== 0;
+}
+
+// Whether xLights' house preview draws a controller object:
+// port of src-ui-wx/layout/ModelPreview.cpp:1280 ShouldDrawViewObject (the
+// house preview shows Visibility Always only, ControllerObject.cpp:100
+// ShouldDraw; an orphan, whose controller the networks do not hold, is
+// skipped) and ControllerObject.cpp:131 Draw (nothing for an inactive one).
+function controllerShown(layout: Pick<Layout, 'controllerNames'>, el: XmlElement, controller: string): boolean {
+  return pugiStr(el, 'Visibility', '') === 'Always' && hasController(layout, controller) && isActive(el);
 }
 
 // xlColor::SetFromString (src-core/utils/Color.cpp:115) with its alpha: 255,
@@ -485,6 +499,50 @@ function rulerObject(el: XmlElement, o: SceneObject): void {
 function baseName(p: string): string {
   const parts = p.split(/[\\/]/);
   return parts[parts.length - 1];
+}
+
+// A Mesh's place in the programs: its draws, the caller's mesh number `mesh`.
+export interface MeshSlot {
+  kind: 'mesh';
+  mesh: number;
+}
+
+// The two view-object programs as the caller draws them: every object's
+// draws in name order (sceneObjects' order, as ModelPreview::Render calls
+// each Draw), each Mesh slotted in where its name falls, in both programs
+// (MeshObject::Draw adds its solids to one and its translucent submeshes to
+// the other).
+export interface ProgramSteps<S> {
+  solid: (S | MeshSlot)[];
+  transparent: (S | MeshSlot)[];
+  others: number; // objects other than meshes with at least one draw
+}
+
+// meshIndex gives the caller's number for a mesh it built, or -1 for one it
+// did not (that mesh is left out); step turns a draw into the caller's step,
+// or null to leave the draw out.
+export function programSteps<S>(objects: readonly SceneObject[], meshIndex: (name: string) => number, step: (d: ViewDraw) => S | null): ProgramSteps<S> {
+  const out: ProgramSteps<S> = { solid: [], transparent: [], others: 0 };
+  for (const o of objects) {
+    if (o.displayAs === 'Mesh') {
+      const mesh = meshIndex(o.name);
+      if (mesh >= 0) {
+        out.solid.push({ kind: 'mesh', mesh });
+        out.transparent.push({ kind: 'mesh', mesh });
+      }
+      continue;
+    }
+    if (o.solid.length + o.transparent.length > 0) out.others++;
+    for (const d of o.solid) {
+      const s = step(d);
+      if (s !== null) out.solid.push(s);
+    }
+    for (const d of o.transparent) {
+      const s = step(d);
+      if (s !== null) out.transparent.push(s);
+    }
+  }
+  return out;
 }
 
 // The textured surfaces (Image and Terrain pictures) of a scene, in draw order.

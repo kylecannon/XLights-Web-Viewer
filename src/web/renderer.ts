@@ -170,9 +170,6 @@ function f32Into(out: Float32Array, m: Mat4): Float32Array {
   return out;
 }
 
-// Whether two flood lamp lists draw the same: every field of every lamp equal,
-// in the same order. Field by field whatever FloodLamp holds, so a field added
-// to it is compared without being named here.
 // The world bounds of each picture step (positions are in world space).
 function pictureBoxes(steps: SceneSteps): { min: [number, number, number]; max: [number, number, number] }[] {
   const out: { min: [number, number, number]; max: [number, number, number] }[] = [];
@@ -192,6 +189,9 @@ function pictureBoxes(steps: SceneSteps): { min: [number, number, number]; max: 
   return out;
 }
 
+// Whether two flood lamp lists draw the same: every field of every lamp equal,
+// in the same order. Field by field whatever FloodLamp holds, so a field added
+// to it is compared without being named here.
 function sameLamps(a: readonly FloodLamp[], b: readonly FloodLamp[]): boolean {
   if (a.length !== b.length) return false;
   const same = (x: unknown, y: unknown): boolean =>

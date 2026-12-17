@@ -41,8 +41,9 @@ image is not drawn.
 Drawn in 3D layouts, as xLights' 3D preview draws them and in the same order:
 Mesh, Gridlines, Image (the view object, not the Image model), Terrain and
 Ruler. xLights draws none of them in a 2D layout, and neither does the viewer.
-An inactive object is not drawn. Controller objects are not drawn; the Status
-drawer names each one xLights would show.
+An inactive object is not drawn. Controller objects are not drawn, in 2D or
+3D; the Status drawer names each one xLights would show: active, Visibility
+Always, and bound to a controller in `xlights_networks.xml`.
 
 - Gridlines: the lines, their colour, the centre axis lines and the arrow
   pointing to the front. xLights adds a 2,000 by 1,000 green grid to every new
@@ -55,7 +56,9 @@ drawer names each one xLights would show.
 - Ruler: the magenta line between its two ends.
 
 In the Cinematic look the pictures are lit surfaces, as a house mesh is: lit
-by the show's lights at night and by the sun by day, casting no shadow. The
+by the show's lights at night and by the sun by day, casting no shadow. Their
+own alpha blends as in the xLights look, so a soft or cut-out edge stays soft
+at transparency 0 too. The
 grid and ruler lines are lit and dimmed as a MeshOnly mesh's wireframe is, so
 at night they all but disappear. The ground sits under the lights, meshes and
 pictures, so a grid or ruler below all of them is hidden under it.

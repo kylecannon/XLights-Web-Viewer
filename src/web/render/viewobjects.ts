@@ -19,6 +19,7 @@
 // dimmed as a MeshOnly mesh's wireframe is. They cast no shadows.
 
 import type { Mat4 } from '../../core/math.ts';
+import type { MeshSlot } from '../../core/view-objects.ts';
 import { program } from './gl.ts';
 import type { Program } from './gl.ts';
 import { mulInto, uploadTexture } from './meshgpu.ts';
@@ -41,10 +42,7 @@ export interface SceneTextureStep {
 
 // The draws of mesh i of setMeshes: its solids (or wireframe) in the solid
 // list, its translucent submeshes in the transparent one.
-export interface SceneMeshStep {
-  kind: 'mesh';
-  mesh: number;
-}
+export type SceneMeshStep = MeshSlot;
 
 export type SceneStep = SceneLineStep | SceneTextureStep | SceneMeshStep;
 

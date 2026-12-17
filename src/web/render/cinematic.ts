@@ -65,6 +65,9 @@ export const DEFAULT_CINEMATIC: CinematicOptions = {
   haze: 0,
 };
 
+// The ground's quads per side (ensureGround).
+const GROUND_CELLS = 32;
+
 const SKY_FS = `#version 300 es
 precision highp float;
 in vec2 v_uv;
@@ -317,10 +320,26 @@ export class Cinematic {
     const z0 = g.cz - R;
     const z1 = g.cz + R;
     const y = g.y;
-    const pos = new Float32Array([x0, y, z0, x1, y, z1, x1, y, z0, x0, y, z0, x0, y, z1, x1, y, z1]);
-    const nrm = new Float32Array(18);
-    for (let i = 0; i < 6; i++) nrm[i * 3 + 1] = 1;
-    const uv = new Float32Array(12);
+    // GROUND_CELLS x GROUND_CELLS quads rather than one: a triangle tens of
+    // thousands of units across, clipped at the near plane, gets its depth
+    // interpolated too coarsely to keep a grid on y = 0 in front of the ground
+    // a unit under it.
+    const n = GROUND_CELLS;
+    const pos = new Float32Array(n * n * 18);
+    let k = 0;
+    for (let j = 0; j < n; j++) {
+      const za = z0 + ((z1 - z0) * j) / n;
+      const zb = z0 + ((z1 - z0) * (j + 1)) / n;
+      for (let i = 0; i < n; i++) {
+        const xa = x0 + ((x1 - x0) * i) / n;
+        const xb = x0 + ((x1 - x0) * (i + 1)) / n;
+        pos.set([xa, y, za, xb, y, zb, xb, y, za, xa, y, za, xa, y, zb, xb, y, zb], k);
+        k += 18;
+      }
+    }
+    const nrm = new Float32Array(pos.length);
+    for (let i = 0; i < pos.length / 3; i++) nrm[i * 3 + 1] = 1;
+    const uv = new Float32Array((pos.length / 3) * 2);
     const vao = gl.createVertexArray();
     if (!vao) return;
     gl.bindVertexArray(vao);
@@ -398,7 +417,7 @@ export class Cinematic {
     let extra: { vao: WebGLVertexArrayObject; count: number; color: [number, number, number, number] } | undefined;
     if (s.ground) {
       this.ensureGround(gl, s.ground);
-      if (this.groundVao) extra = { vao: this.groundVao, count: 6, color: [o.groundAlbedo[0], o.groundAlbedo[1], o.groundAlbedo[2], 1] };
+      if (this.groundVao) extra = { vao: this.groundVao, count: GROUND_CELLS * GROUND_CELLS * 6, color: [o.groundAlbedo[0], o.groundAlbedo[1], o.groundAlbedo[2], 1] };
     }
     const drawn = s.drawn ?? s.meshes;
     this.mesh.draw(gl, drawn, view, proj, 'solid', this.sampler, s.shading, sun, this.floodBinding, extra);

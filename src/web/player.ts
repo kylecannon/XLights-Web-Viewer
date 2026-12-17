@@ -35,9 +35,9 @@ import { boxedWorldMatrix, pugiFloat, pugiInt, pugiStr } from '../core/geometry/
 import { parseTimingTracks } from '../core/timing.ts';
 import type { TimingTrack } from '../core/timing.ts';
 import { parseXml } from '../core/xml.ts';
-import { sceneImagePaths, sceneObjects, surfaceDraws } from '../core/view-objects.ts';
+import { programSteps, sceneImagePaths, sceneObjects, surfaceDraws } from '../core/view-objects.ts';
 import type { ImageState, ViewDraw } from '../core/view-objects.ts';
-import type { MeshBatch, SceneStep, SceneSteps } from './renderer.ts';
+import type { MeshBatch, SceneLineStep, SceneSteps, SceneTextureStep } from './renderer.ts';
 import { GROUND_FOG_END, Renderer } from './renderer.ts';
 import { cameraChoices, OrbitController, projectionMatrix, viewMatrix } from './camera.ts';
 import type { WheelDevice } from './camera.ts';
@@ -232,32 +232,17 @@ async function viewScene(s: Show, meshes: NamedMesh[], resolve: FileResolver | u
   }
   const built = sceneObjects(s.layout, { image: (p) => pictures.get(p)?.state ?? { kind: 'unknown' } });
   notes.push(...built.notes);
-  const steps: SceneSteps = { solid: [], transparent: [] };
-  const toStep = (d: ViewDraw): SceneStep | null => {
+  const toStep = (d: ViewDraw): SceneLineStep | SceneTextureStep | null => {
     if (d.kind === 'lines') return { kind: 'lines', positions: d.positions, colours: d.colours };
     const bitmap = pictures.get(d.image)?.bitmap;
     return bitmap ? { kind: 'texture', positions: d.positions, uvs: d.uvs, brightness: d.brightness, alpha: d.alpha, image: bitmap } : null;
   };
-  let others = 0;
-  for (const o of built.objects) {
-    if (o.displayAs === 'Mesh') {
-      const i = meshes.findIndex((m) => m.name === o.name);
-      if (i >= 0) {
-        steps.solid.push({ kind: 'mesh', mesh: i });
-        steps.transparent.push({ kind: 'mesh', mesh: i });
-      }
-      continue;
-    }
-    if (o.solid.length + o.transparent.length > 0) others++;
-    for (const d of o.solid) {
-      const st = toStep(d);
-      if (st) steps.solid.push(st);
-    }
-    for (const d of o.transparent) {
-      const st = toStep(d);
-      if (st) steps.transparent.push(st);
-    }
-  }
+  const { solid, transparent, others } = programSteps(
+    built.objects,
+    (name) => meshes.findIndex((m) => m.name === name),
+    toStep,
+  );
+  const steps: SceneSteps = { solid, transparent };
   const surfaces = surfaceDraws(built.objects).map((d) => ({ positions: d.positions, model: IDENTITY }));
   return { meshes: meshes.map((m) => m.batch), steps, surfaces, others };
 }

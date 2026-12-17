@@ -2,10 +2,12 @@
 <!-- The view objects a 3D layout draws besides its meshes: Gridlines (the
      default one xLights adds, TabSequence.cpp:474, with a float GridWidth;
      axis lines, the front arrow, a colour, a placement; clamped rotation and
-     scale; inactive), Image (faded, solid, and a missing file), Terrain (both
-     DisplayAs spellings, a height map, hidden grid or image, a placement) and
-     a Ruler. The pictures are /layouts/scene-picture.png, an 8 x 4 image with
-     a transparent last column, where run.sh mounts this folder. -->
+     scale; inactive), Image (faded, solid, a missing file, and a transparency
+     whose alpha truncates), Terrain (both DisplayAs spellings, a height map,
+     hidden grid or image, a placement, and an odd width times spacing whose
+     centring offset truncates) and a Ruler. The pictures are
+     /layouts/scene-picture.png, an 8 x 4 image with a transparent last
+     column, where run.sh mounts this folder. -->
 <xrgb>
   <settings>
     <LayoutMode3D value="1"/>
@@ -22,6 +24,8 @@
     <view_object DisplayAs="Terrain" LayoutGroup="Default" name="Terrain Hills" Image="/layouts/scene-picture.png" Transparency="25" Brightness="70" TerrianLineSpacing="100" TerrianWidth="400" TerrianDepth="300" gridColor="#FF8000" PointData="5.000000,4.000000,0.000000,3.000000,12.500000,-4.000000,0.000000,6.000000,30.000000,0.000000,8.000000" WorldPosX="0" WorldPosY="-10" WorldPosZ="0" ScaleX="1" ScaleY="2" ScaleZ="1.5" RotateY="15"/>
     <view_object DisplayAs="Terrian" LayoutGroup="Default" name="Terrian Old" HideImage="1" TerrianLineSpacing="50" TerrianWidth="120" TerrianDepth="100" WorldPosX="300" WorldPosY="0" WorldPosZ="100"/>
     <view_object DisplayAs="Terrain" LayoutGroup="Default" name="Terrain No Grid" Image="/layouts/scene-picture.png" HideGrid="1" TerrianLineSpacing="60" TerrianWidth="120" TerrianDepth="60" WorldPosX="-300" WorldPosY="0" WorldPosZ="-100"/>
+    <view_object DisplayAs="Image" LayoutGroup="Default" name="Picture Third" Image="/layouts/scene-picture.png" Transparency="33" WorldPosX="60" WorldPosY="-40" WorldPosZ="30" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <view_object DisplayAs="Terrain" LayoutGroup="Default" name="Terrain Odd" Image="/layouts/scene-picture.png" TerrianLineSpacing="25" TerrianWidth="75" TerrianDepth="25" WorldPosX="-150" WorldPosY="0" WorldPosZ="200"/>
     <view_object DisplayAs="Ruler" LayoutGroup="Default" name="Ruler" Units="1" Length="10" WorldPosX="-20" WorldPosY="5" WorldPosZ="15" X2="300" Y2="40" Z2="-20"/>
   </view_objects>
 </xrgb>

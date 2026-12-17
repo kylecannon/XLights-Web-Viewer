@@ -537,12 +537,25 @@ export class CinematicMeshProgram {
   private readonly f2 = new Float32Array(16);
   private readonly f3 = new Float32Array(16);
 
+  // A view object's picture is clamped at its edges, as the faithful texture
+  // pass (render/viewobjects.ts) and xLights' Metal default sample it: the
+  // meshes' repeat would wrap one edge's texels, and their alpha, into the other.
+  private readonly pictureSampler: WebGLSampler | null;
+
   constructor(gl: WebGL2RenderingContext) {
     this.p = program(gl, CINEMATIC_VS, CINEMATIC_FS, CINEMATIC_UNIFORMS);
+    this.pictureSampler = gl.createSampler();
+    if (this.pictureSampler) {
+      gl.samplerParameteri(this.pictureSampler, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.samplerParameteri(this.pictureSampler, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.samplerParameteri(this.pictureSampler, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.samplerParameteri(this.pictureSampler, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
   }
 
   dispose(gl: WebGL2RenderingContext): void {
     gl.deleteProgram(this.p.prog);
+    if (this.pictureSampler) gl.deleteSampler(this.pictureSampler);
   }
 
   private setShading(gl: WebGL2RenderingContext, s: CinematicShading): void {
@@ -674,6 +687,10 @@ export class CinematicMeshProgram {
         const mat = g.material >= 0 ? m.materials[g.material] : null;
         const opaque = !mat || mat.opaque;
         if (opaque !== (pass === 'solid')) continue;
+        // A view object's picture blends its texels' own alpha (a soft edge,
+        // the band bilinear filtering makes at a cut-out) in either pass, as
+        // xLights' texture program does; in the solid pass it still writes depth.
+        const picture = mat !== null && mat.texture !== null && mat.surfaceAlpha !== undefined;
         if (mat && mat.texture) {
           gl.bindTexture(gl.TEXTURE_2D, mat.texture);
           gl.uniform1i(u.u_textured, 1);
@@ -683,7 +700,18 @@ export class CinematicMeshProgram {
           if (mat) gl.uniform4f(u.u_color, mat.color[0], mat.color[1], mat.color[2], mat.color[3]);
           else gl.uniform4f(u.u_color, 1, 1, 1, 1);
         }
+        if (picture) {
+          gl.bindSampler(1, this.pictureSampler);
+          if (pass === 'solid') {
+            gl.enable(gl.BLEND);
+            gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+          }
+        }
         gl.drawArrays(gl.TRIANGLES, g.first, g.count);
+        if (picture) {
+          gl.bindSampler(1, sampler);
+          if (pass === 'solid') gl.disable(gl.BLEND);
+        }
       }
     }
     gl.bindVertexArray(null);

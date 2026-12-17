@@ -92,8 +92,9 @@ const SCENE_CUBE_OBJ = [
 ].join('\n');
 const SCENE_CUBE_MTL = ['newmtl Wall', 'Kd 0.80 0.55 0.35', 'd 1', 'newmtl Glass', 'Kd 0.30 0.60 0.95', 'd 0.4', ''].join('\n');
 
-// A picture with four coloured quarters, a light frame and a transparent
-// right-hand column, so its orientation, edges and alpha show.
+// A picture with four coloured quarters, a light frame, a transparent
+// right-hand column and a transparent hole in the middle, so its
+// orientation, edges and alpha show.
 function scenePicture(w: number, h: number): Uint8Array {
   const px = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y++) {
@@ -103,8 +104,9 @@ function scenePicture(w: number, h: number): Uint8Array {
       const top = y < h / 2;
       const c = top ? (left ? [220, 40, 40] : [40, 200, 60]) : left ? [40, 80, 220] : [230, 200, 40];
       const frame = x === 0 || y === 0 || y === h - 1 || x === w - 2;
+      const hole = x >= w / 4 && x < (3 * w) / 4 && y > h / 4 && y < (3 * h) / 4 - 1;
       px.set(frame ? [240, 240, 240] : c, o);
-      px[o + 3] = x === w - 1 ? 0 : 255;
+      px[o + 3] = x === w - 1 || hole ? 0 : 255;
     }
   }
   return px;
