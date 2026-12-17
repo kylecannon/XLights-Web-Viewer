@@ -16,7 +16,8 @@
 // local/e2e/gallery/view-objects/
 //                         the same for a Single Line among every view object
 //                         type drawn besides meshes (e2e/gallery.ts
-//                         SCENE_VIEW_OBJECTS), with the picture they name
+//                         SCENE_VIEW_OBJECTS), with the picture they name,
+//                         carrying the same EXIF turn
 //
 // Nothing comes from a real show. Each gallery layout goes through the
 // viewer's own loader first, and the run fails if its model is skipped,
@@ -43,7 +44,8 @@ const GOLDEN = (Math.sqrt(5) - 1) / 2; // 0.618..., the hue step between nodes
 // The PNG with an eXIf chunk after IHDR whose Orientation is 6 (turn 90
 // degrees). xLights ignores it; the browser turns the picture by it unless
 // the player drops it (src/core/exif-orientation.ts), so the gallery's
-// Image baselines hold only while the player draws the picture as stored.
+// Image and view-object baselines hold only while the player draws the
+// picture as stored.
 function withTurnedExif(png: Buffer): Buffer {
   const tiff = [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
   const body = Buffer.from([0x65, 0x58, 0x49, 0x66, ...tiff]); // "eXIf"
@@ -71,7 +73,7 @@ export function writeGalleryShow(type: string, dir: string): { nodes: number } {
 export function writeSceneShow(dir: string): { nodes: number } {
   const r = writeModelsShow([singleLineShape(24, [-300, 300, 0], [300, 300, 0])], 'View Objects', dir, SCENE_CAMERA_XML, SCENE_VIEW_OBJECTS);
   const [w, h] = SCENE_PICTURE_SIZE;
-  fs.writeFileSync(path.join(dir, SCENE_PICTURE), encodePng(w, h, 4, scenePicture(w, h)));
+  fs.writeFileSync(path.join(dir, SCENE_PICTURE), withTurnedExif(encodePng(w, h, 4, scenePicture(w, h))));
   fs.writeFileSync(path.join(dir, SCENE_MESH), SCENE_CUBE_OBJ);
   fs.writeFileSync(path.join(dir, SCENE_MESH_MTL), SCENE_CUBE_MTL);
   // Every object draws, and draws its picture: nothing is noted.
