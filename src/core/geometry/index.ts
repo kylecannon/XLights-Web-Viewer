@@ -15,6 +15,7 @@ import { buildArches } from './arches.ts';
 import { buildCandyCanes } from './candycane.ts';
 import { buildChannelBlock } from './channelblock.ts';
 import { buildCircle } from './circle.ts';
+import { buildCube } from './cube.ts';
 import { buildCustom } from './custom.ts';
 import { buildIcicles } from './icicles.ts';
 import { buildMatrix } from './matrix.ts';
@@ -23,6 +24,7 @@ import { buildPolyLine } from './polyline.ts';
 import { buildSingleLine } from './singleline.ts';
 import { buildSphere } from './sphere.ts';
 import { buildSpinner } from './spinner.ts';
+import { buildStar } from './star.ts';
 import { buildTree } from './tree.ts';
 import { buildWindowFrame } from './windowframe.ts';
 import { buildWreath } from './wreath.ts';
@@ -32,6 +34,7 @@ export const BUILDERS: Record<string, ModelBuilder> = Object.freeze({
   'Candy Canes': buildCandyCanes,
   'Channel Block': buildChannelBlock,
   Circle: buildCircle,
+  Cube: buildCube,
   Custom: buildCustom,
   Icicles: buildIcicles,
   Matrix: buildMatrix,
@@ -42,6 +45,7 @@ export const BUILDERS: Record<string, ModelBuilder> = Object.freeze({
   'Single Line': buildSingleLine,
   Sphere: buildSphere,
   Spinner: buildSpinner,
+  Star: buildStar,
   Tree: buildTree,
   'Tree 360': buildTree,
   'Tree 270': buildTree,

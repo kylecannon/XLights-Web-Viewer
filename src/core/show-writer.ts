@@ -423,6 +423,51 @@ export function iciclesShape(nodes: number, dropPattern: string, from: number[],
   };
 }
 
+// A Star of one layer per entry of layers (outermost first), top point up.
+// xLights' LayerSizes runs the other way: its last layer is the outer one
+// (StarModel::InitModel). scale multiplies xLights' own size, which grows
+// with the layers' node counts.
+export function starShape(layers: number[], points: number, centre: number[], scale: number): Shape {
+  const nodes = layers.reduce((a, b) => a + b, 0);
+  return {
+    displayAs: 'Star',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumStrings', '1'],
+      ['NodesPerString', String(nodes)],
+      ['StarPoints', String(points)],
+      ['LayerSizes', layers.toReversed().join(',')],
+      ['StarStartLocation', 'Top Ctr-CW'],
+      ['starRatio', '2.618034'],
+      ...boxedAttrs(centre, [scale, scale, scale]),
+    ],
+    nodes,
+    channels: nodes * 3,
+  };
+}
+
+// A Cube of w x h x d nodes, spacing units apart, wired from the front bottom
+// left in vertical strands front to back.
+export function cubeShape(w: number, h: number, d: number, centre: number[], spacing: number): Shape {
+  return {
+    displayAs: 'Cube',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['CubeWidth', String(w)],
+      ['CubeHeight', String(h)],
+      ['CubeDepth', String(d)],
+      ['Start', 'Front Bottom Left'],
+      ['Style', 'Vertical Front/Back'],
+      ['StrandPerLine', 'Zig Zag'],
+      ['StrandPerLayer', 'FALSE'],
+      ['Strings', '1'],
+      ...boxedAttrs(centre, [spacing, spacing, spacing]),
+    ],
+    nodes: w * h * d,
+    channels: w * h * d * 3,
+  };
+}
+
 // A Custom model from a path in a unit square: the path is sampled into at
 // most `nodes` grid cells numbered in order, so a chase runs along the shape.
 // The shape's nodes is how many cells it took.

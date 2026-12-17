@@ -13,6 +13,8 @@ import { buildCustom, parseCompressed, parseCustomModel } from '../src/core/geom
 import { buildWindowFrame } from '../src/core/geometry/windowframe.ts';
 import { buildMatrix } from '../src/core/geometry/matrix.ts';
 import { buildTree } from '../src/core/geometry/tree.ts';
+import { buildStar } from '../src/core/geometry/star.ts';
+import { buildCube } from '../src/core/geometry/cube.ts';
 import { transformPoint } from '../src/core/math.ts';
 
 const CTX: BuildContext = { channelsPerNode: 3, is3d: true, xlightsVersion: '2026.21' };
@@ -261,6 +263,50 @@ test('tree: old "Tree 180" DisplayAs, spiral and 2D perspective', () => {
 
 test('tree: a first export strand other than 1 throws', () => {
   assert.throws(() => buildTree(model({ NumStrings: '4', NodesPerString: '3', exportFirstStrand: '2' }), CTX), UnsupportedModelError);
+});
+
+// ---------------------------------------------------------------- Star and Cube
+// Their placement is checked against xLights in test/xlights-oracle.test.ts;
+// these are the cases the oracle layout leaves out.
+
+test('star: single-node strings past the last layer are dropped with a warning', () => {
+  const m = buildStar(model({ StringType: 'Single Color White', NumStrings: '3', NodesPerString: '10', LayerSizes: '8,6' }), {
+    ...CTX,
+    channelsPerNode: 1,
+  });
+  assert.equal(m.nodes.length, 2);
+  assert.deepEqual(offsets(m), [0, 1]);
+  assert.deepEqual(
+    m.nodes.map((n) => n.coords.length),
+    [10, 10],
+  );
+  assert.match(m.warnings.join('\n'), /last 1 string\(s\) have no place on the star/);
+});
+
+test('star: two single-node strings and no LayerSizes keep only the first', () => {
+  // xLights puts string 2 at the local origin on absolute channel 0 and moves
+  // the model's start channel to 0; docs/compatibility.md, Known limits.
+  const m = buildStar(model({ StringType: 'Single Color White', StartChannel: '11', NumStrings: '2', NodesPerString: '20' }), {
+    ...CTX,
+    channelsPerNode: 1,
+  });
+  assert.deepEqual(offsets(m), [0]);
+  assert.deepEqual(
+    m.nodes.map((n) => n.coords.length),
+    [20],
+  );
+  assert.match(m.warnings.join('\n'), /2 single-node strings but 1 layer\(s\): the last 1 string\(s\)/);
+});
+
+test('star: individual start channels on several strings throw', () => {
+  const el = model({ NumStrings: '2', NodesPerString: '10', Advanced: '1', String1: '1', String2: '31' });
+  assert.throws(() => buildStar(el, CTX), UnsupportedModelError);
+});
+
+test('cube: individual start channels throw unless String1 is the start channel', () => {
+  assert.throws(() => buildCube(model({ CubeWidth: '2', Advanced: '1', StartChannel: '1', String1: '7' }), CTX), UnsupportedModelError);
+  const m = buildCube(model({ CubeWidth: '2', Strings: '2', Advanced: '1', StartChannel: '1', String1: '1', String2: '4' }), CTX);
+  assert.deepEqual(offsets(m), [0, 3]);
 });
 
 // ---------------------------------------------------------------- the owner's show (XLWV_SHOW)

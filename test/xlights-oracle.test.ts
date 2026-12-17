@@ -51,11 +51,21 @@ interface Oracle {
 }
 
 // Pairs of models that xLights draws the same on purpose: the same grid or
-// tree shape written two ways, and string counts and start nodes, which move
-// no light and no channel on a Poly Line. Any other two models with the same
+// tree shape written two ways, string counts and start nodes, which move no
+// light and no channel on a Poly Line or a Cube, and Cube start corners whose
+// rows of CubeModel.cpp:31 transformations wire the same at every size (four
+// rows repeat the Front Top ones; two Stacked Left/Right pairs differ only by
+// rotations that give the same order). Any other two models with the same
 // lights mean an attribute that did nothing (usually a misspelt one), which
 // would let the test pass without testing it.
 const SAME_ON_PURPOSE = new Set([
+  'cube: Cube BTL H FB = Cube FTL H FB',
+  'cube: Cube BTL S FB = Cube FTL S FB',
+  'cube: Cube BTR S LR = Cube FTL S LR',
+  'cube: Cube BTR H FB = Cube FTR H FB',
+  'cube: Cube BTR S FB = Cube FTR S FB',
+  'cube: Cube BTL S LR = Cube FTR S LR',
+  'cube: Cube FBL V FB = Cube Strings',
   'custom: Grid Base = Grid Compressed',
   'poly-line: Poly String Starts = Poly Strings',
   'tree: Tree 270 Legacy = Tree Typed 270',

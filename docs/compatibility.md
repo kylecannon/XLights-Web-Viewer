@@ -24,17 +24,17 @@ plays.
 
 ## Model types
 
-Drawn: Arches, Candy Canes, Channel Block, Circle, Custom, Icicles, Matrix
-(also Horiz Matrix and Vert Matrix), MultiPoint, Poly Line, Single Line,
-Sphere, Spinner, Tree (Tree, 360, 270, 180, 90, Flat, Ribbon), Window Frame
-and Wreath. A Sphere with LowDefinition below 100 is drawn at full definition.
-xLights draws it with fewer meridians and rings when its Low Definition Render
-preference is on, a preference the viewer cannot read; the Status drawer flags
-each such Sphere.
+Drawn: Arches, Candy Canes, Channel Block, Circle, Cube (also the cylinder
+shape), Custom, Icicles, Matrix (also Horiz Matrix and Vert Matrix),
+MultiPoint, Poly Line, Single Line, Sphere, Spinner, Star, Tree (Tree, 360,
+270, 180, 90, Flat, Ribbon), Window Frame and Wreath. A Sphere with
+LowDefinition below 100 is drawn at full definition. xLights draws it with
+fewer meridians and rings when its Low Definition Render preference is on, a
+preference the viewer cannot read; the Status drawer flags each such Sphere.
 
-Not supported yet: Cube, Star, DMX and others, and the Gridlines view object.
-They are skipped, and the Status drawer lists each one with the reason. In 2D
-layouts xLights' background image is not drawn.
+Not supported yet: the DMX models, Image, Label, and the Gridlines view
+object. They are skipped, and the Status drawer lists each one with the
+reason. In 2D layouts xLights' background image is not drawn.
 
 Individual start channels (`Advanced="1"`) are drawn only for a model with one
 string whose `String1` is written the same as its `StartChannel`. Icicles,
@@ -65,6 +65,12 @@ interface on a stand-in player, and with test doubles.
 - Light positions follow xLights' geometry code and are tested for channel
   tiling (every model's nodes cover its channels once, with no gap). They
   have not been compared pixel for pixel with an xLights screenshot.
+- A single-colour Star with more strings than layers loses the extra strings;
+  two strings and no `LayerSizes` is enough. xLights gives those strings no
+  place on the star: it stacks their lights on one point, wires them to the
+  show's first channel and then reports the whole model as starting at
+  channel 0. The viewer leaves them out instead, keeps the model on its own
+  start channel, and the Status drawer names the strings it dropped.
 - Picking a light ignores the house mesh, so a light behind a wall can be
   picked through it.
 - A fly-to frames the model in the whole window, so the bottom of a low prop
