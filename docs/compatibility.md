@@ -34,7 +34,8 @@ preference the viewer cannot read; the Status drawer flags each such Sphere.
 
 Not supported yet: the DMX models, Image, Label, and the Gridlines view
 object. They are skipped, and the Status drawer lists each one with the
-reason. In 2D layouts xLights' background image is not drawn.
+reason. In 2D layouts the layout's own background image, which xLights' 2D
+preview draws behind everything, is not drawn.
 
 Individual start channels (`Advanced="1"`) are drawn only for a model with one
 string whose `String1` is written the same as its `StartChannel`. Icicles,
@@ -61,6 +62,13 @@ styles are discs of triangles lying in their model's plane, so a turned
 model's discs are ellipses. The oracle test checks each model's program and
 every disc triangle against xLights. The order is checked against a port of
 the preview's sort, not against xLights itself.
+
+A Custom model's background image (`CustomBkgImage`) is drawn in the xLights
+look as xLights draws it: behind the model's back layer, at its scale,
+brightness and transparency, before the model's lights. The oracle test checks
+the quad and its settings against xLights. An image the show folder does not
+hold draws nothing, as in xLights, and the Status drawer names it. The
+Cinematic look does not draw these images.
 
 `ShadowModelFor` changes nothing that is drawn. xLights reads it only in its
 layout panel and controller tree, and the viewer ignores it.

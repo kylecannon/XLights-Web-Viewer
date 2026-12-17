@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Custom models with a background image (CustomBkgImage): a textured quad
+     behind the back-most layer, sized by CustomBkgScale, drawn by the solid
+     program before the model's lights with CustomBkgBrightness and
+     CustomBkgTransparency, even when the lights go to the transparent one.
+     An image that is not there draws nothing. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Panel Plain" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" CustomWidth="4" CustomHeight="3" CustomModel="1,2,,3;,4,5,;6,,7,8" CustomBkgImage="/layouts/custom-background.png" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="10" ScaleY="10" ScaleZ="10"/>
+    <model name="Panel Turned" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" Antialias="3" PixelSize="6" CustomWidth="5" CustomHeight="2" CustomModel="1,,2,,3;4,,5,,6" CustomBkgImage="/layouts/custom-background.png" CustomBkgScale="150" CustomBkgBrightness="60" CustomBkgTransparency="25" WorldPosX="80" WorldPosY="40" WorldPosZ="-20" ScaleX="8" ScaleY="12" ScaleZ="4" RotateX="15" RotateY="-30" RotateZ="10"/>
+    <model name="Panel Deep" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="201" Transparency="30" CustomWidth="3" CustomHeight="3" Depth="3" CustomModel="1,,2;,3,;4,,5|6,,;,7,;,,8|9,,10;,,;11,,12" CustomBkgImage="/layouts/custom-background.png" CustomBkgScale="80" CustomBkgTransparency="100" WorldPosX="-90" WorldPosY="20" WorldPosZ="30" ScaleX="9" ScaleY="9" ScaleZ="9" RotateY="40"/>
+    <model name="Panel Missing" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" CustomWidth="2" CustomHeight="2" CustomModel="1,2;3,4" CustomBkgImage="/layouts/no-such-image.png" WorldPosX="0" WorldPosY="90" WorldPosZ="0" ScaleX="10" ScaleY="10" ScaleZ="10"/>
+  </models>
+</xrgb>

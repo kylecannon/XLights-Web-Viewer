@@ -25,7 +25,7 @@ import type { Mat4 } from '../core/math.ts';
 import type { Look, LookRenderer } from './types.ts';
 import { link } from './render/gl.ts';
 import { FaithfulMeshProgram, meshWorldBox, releaseMesh, uploadMesh } from './render/meshgpu.ts';
-import type { MeshBatch, MeshGpu } from './render/meshgpu.ts';
+import type { MeshBatch, MeshGpu, MeshTexture } from './render/meshgpu.ts';
 import { Cinematic, DEFAULT_CINEMATIC } from './render/cinematic.ts';
 import { atTimeOfDay, sunColour, sunDirection } from './render/daylight.ts';
 import { sunShadowFrame } from './render/shadow.ts';
@@ -75,6 +75,16 @@ export interface PixelBatch {
   modelCentre?: Float32Array;
   modelTransparent?: Uint8Array;
   modelDisc?: Float32Array;
+}
+
+// A Custom model's background image (src/core/show.ts ShowBackground) with
+// its decoded image: drawn in the xLights look before the model's lights.
+export interface BackgroundQuad {
+  model: number; // the model's index in the batch (modelStart)
+  vertices: Float32Array; // six of x, y, z, u, v, world space
+  brightness: number; // percent
+  alpha: number; // 0..255
+  image: MeshTexture;
 }
 
 export interface RendererOptions {
@@ -199,6 +209,39 @@ void main() {
   v_color = c;
   gl_Position = u_proj * (u_view * vec4(p, 1.0));
 }`;
+
+// A Custom model's background: a textured quad tinted by (b, b, b, a), b the
+// brightness over 100 and a the alpha over 255, sampled linearly with no
+// mipmaps, and dropped where the result has no alpha.
+// port of src-core/graphics/metal/xlMetalGraphicsContext.mm:1726 xlMetalGraphicsContext::drawTexture (brightness, alpha)
+// with src-apple-core/Shaders/MetalShaders.metal:82 textureVertexShader and :89 textureFragmentShader
+const BACKGROUND_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 a_pos;
+layout(location = 1) in vec2 a_uv;
+uniform mat4 u_view;
+uniform mat4 u_proj;
+out vec2 v_uv;
+void main() {
+  v_uv = a_uv;
+  gl_Position = u_proj * (u_view * vec4(a_pos, 1.0));
+}`;
+
+const BACKGROUND_FS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_image;
+uniform vec4 u_tint;
+out vec4 o_color;
+void main() {
+  vec4 c = texture(u_image, v_uv) * u_tint;
+  if (c.a == 0.0) discard;
+  o_color = c;
+}`;
+
+// The texture unit the backgrounds are drawn from, clear of the colour
+// texture (0) and the cinematic look's samplers.
+const BACKGROUND_UNIT = 2;
 
 // port of src-apple-core/Shaders/MetalShaders.metal:63 colorFragmentShader
 const CIRCLE_FS = `#version 300 es
@@ -350,6 +393,15 @@ export class Renderer implements LookRenderer {
   // (WebGL2 has no base instance).
   private stepVao: WebGLVertexArrayObject | null = null;
   private uCircle: Record<string, WebGLUniformLocation | null> = {};
+  // Custom model backgrounds: what was set (kept to rebuild after a context
+  // loss), per model the ones it has, and their GPU objects.
+  private backgrounds: BackgroundQuad[] = [];
+  private backgroundsOf = new Map<number, number[]>();
+  private bgProg: WebGLProgram | null = null;
+  private bgSampler: WebGLSampler | null = null;
+  private bgGpu: { vao: WebGLVertexArrayObject; buf: WebGLBuffer; tex: WebGLTexture }[] = [];
+  private uBg: Record<string, WebGLUniformLocation | null> = {};
+  readonly backgroundWarnings: string[] = [];
   private faithfulMesh: FaithfulMeshProgram | null = null;
   private faithfulSampler: WebGLSampler | null = null;
   private cinematic: Cinematic | null = null;
@@ -411,6 +463,18 @@ export class Renderer implements LookRenderer {
     for (const n of ['u_view', 'u_proj', 'u_colors', 'u_texWidth', 'u_axisU', 'u_axisV']) {
       this.uCircle[n] = gl.getUniformLocation(this.circleProg, n);
     }
+    this.bgProg = link(gl, BACKGROUND_VS, BACKGROUND_FS);
+    for (const n of ['u_view', 'u_proj', 'u_image', 'u_tint']) {
+      this.uBg[n] = gl.getUniformLocation(this.bgProg, n);
+    }
+    // Metal's sampler defaults: clamp to edge; linear, no mipmaps.
+    this.bgSampler = gl.createSampler();
+    if (this.bgSampler) {
+      gl.samplerParameteri(this.bgSampler, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.samplerParameteri(this.bgSampler, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.samplerParameteri(this.bgSampler, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.samplerParameteri(this.bgSampler, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
     // The faithful mesh texture sampler: linear, repeat, no mipmaps (an
     // xlMetalTexture has none; MetalShaders.metal:203 defaultSampler).
     this.faithfulSampler = gl.createSampler();
@@ -431,8 +495,10 @@ export class Renderer implements LookRenderer {
     this.colourTex = null;
     this.outputTex = null;
     this.meshGpu = [];
+    this.bgGpu = [];
     if (this.pixels) this.uploadPixels();
     this.uploadMeshes();
+    this.uploadBackgrounds();
   }
 
   // ---------------------------------------------------------------- looks
@@ -851,6 +917,83 @@ export class Renderer implements LookRenderer {
     this.meshHasTransparent = this.meshGpu.some((m) => m.hasTransparent);
   }
 
+  // The Custom models' background images of the batch set last; [] for none.
+  // Drawn by the xLights look only.
+  setBackgrounds(list: BackgroundQuad[]): void {
+    this.backgrounds = list.filter((b) => b.vertices.length >= 30);
+    this.backgroundsOf = new Map();
+    this.backgrounds.forEach((b, i) => {
+      const at = this.backgroundsOf.get(b.model);
+      if (at) at.push(i);
+      else this.backgroundsOf.set(b.model, [i]);
+    });
+    if (!this.lost && !this.gl.isContextLost()) this.uploadBackgrounds();
+  }
+
+  private releaseBackgrounds(): void {
+    const gl = this.gl;
+    for (const g of this.bgGpu) {
+      gl.deleteVertexArray(g.vao);
+      gl.deleteBuffer(g.buf);
+      gl.deleteTexture(g.tex);
+    }
+    this.bgGpu = [];
+  }
+
+  private uploadBackgrounds(): void {
+    const gl = this.gl;
+    this.releaseBackgrounds();
+    this.backgroundWarnings.length = 0;
+    for (const b of this.backgrounds) {
+      const vao = gl.createVertexArray();
+      const buf = gl.createBuffer();
+      const tex = gl.createTexture();
+      if (!vao || !buf || !tex) throw new Error('could not create a background image');
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, b.vertices.subarray(0, 30), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12);
+      gl.bindVertexArray(null);
+      gl.activeTexture(gl.TEXTURE0 + BACKGROUND_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      try {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, b.image);
+      } catch (err) {
+        this.backgroundWarnings.push(`a background image could not be uploaded (${err instanceof Error ? err.message : String(err)})`);
+      }
+      gl.activeTexture(gl.TEXTURE0);
+      this.bgGpu.push({ vao, buf, tex });
+    }
+  }
+
+  // Background i through the background program, at the solid program's
+  // place for its model.
+  private drawBackground(i: number, view: Float32Array, proj: Float32Array): void {
+    const gl = this.gl;
+    const g = this.bgGpu[i];
+    const b = this.backgrounds[i];
+    if (!g || !b || !this.bgProg) return;
+    gl.useProgram(this.bgProg);
+    gl.uniformMatrix4fv(this.uBg.u_view, false, view);
+    gl.uniformMatrix4fv(this.uBg.u_proj, false, proj);
+    gl.uniform4f(this.uBg.u_tint, b.brightness / 100, b.brightness / 100, b.brightness / 100, b.alpha / 255);
+    gl.uniform1i(this.uBg.u_image, BACKGROUND_UNIT);
+    gl.activeTexture(gl.TEXTURE0 + BACKGROUND_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, g.tex);
+    gl.bindSampler(BACKGROUND_UNIT, this.bgSampler);
+    gl.bindVertexArray(g.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.bindSampler(BACKGROUND_UNIT, null);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
   setColours(rgba: Uint8Array): void {
     const n = Math.min(rgba.length, this.colourBytes.length);
     this.colourBytes.set(n === rgba.length ? rgba : rgba.subarray(0, n));
@@ -930,8 +1073,8 @@ export class Renderer implements LookRenderer {
     // 2. Lights of the solid program, 4. those of the transparent program
     //    (blended circles); depth LESS_EQUAL with writes (the frame's default state).
     const lights = this.pixelProg && this.colourTex && this.ranges.length;
-    if (lights) {
-      if (this.depthSort(view)) this.writeInstances();
+    if (lights || this.bgGpu.length > 0) {
+      if (lights && this.depthSort(view)) this.writeInstances();
       this.sortModels(view, proj);
       this.drawFaithfulLights(view, proj, w, h, false);
     }
@@ -972,7 +1115,8 @@ export class Renderer implements LookRenderer {
     const b = this.pixels;
     if (!b || !this.pixelProg || !this.circleProg || !this.colourTex || !this.stepVao) return;
     const pass = this.modelSegments[transparent ? 1 : 0];
-    if (!pass.some((m) => m.length > 0)) return;
+    const backgrounds = !transparent && this.bgGpu.length > 0;
+    if (!backgrounds && !pass.some((m) => m.length > 0)) return;
     gl.depthFunc(gl.LEQUAL);
     const viewF = f32Into(this.scratchF1, view);
     const projF = f32Into(this.scratchF2, proj);
@@ -989,7 +1133,7 @@ export class Renderer implements LookRenderer {
     gl.uniform2f(this.uPix.u_viewport, w, h);
     gl.uniform1i(this.uPix.u_texWidth, this.texWidth);
     gl.uniform1i(this.uPix.u_colors, 0);
-    let program: 'points' | 'circles' = 'points';
+    let program: 'points' | 'circles' | 'other' = 'points';
     gl.bindVertexArray(this.stepVao);
     const disc = b.modelDisc && b.modelDisc.length >= pass.length * 6 ? b.modelDisc : null;
     let runFrom = 0;
@@ -1005,6 +1149,15 @@ export class Renderer implements LookRenderer {
       runFrom = runTo = 0;
     };
     for (const m of this.modelOrder) {
+      const bgs = backgrounds ? this.backgroundsOf.get(m) : undefined;
+      if (bgs) {
+        // CustomModel::DisplayModelOnWindow adds its background to the solid
+        // program before the model's own lights.
+        flushPoints();
+        for (const i of bgs) this.drawBackground(i, viewF, projF);
+        program = 'other';
+        gl.bindVertexArray(this.stepVao);
+      }
       for (const si of pass[m] ?? []) {
         const seg = this.segments[si];
         if (!seg.circle) {
@@ -1211,6 +1364,9 @@ export class Renderer implements LookRenderer {
       if (this.cornerBuf) gl.deleteBuffer(this.cornerBuf);
       if (this.pixelProg) gl.deleteProgram(this.pixelProg);
       if (this.circleProg) gl.deleteProgram(this.circleProg);
+      this.releaseBackgrounds();
+      if (this.bgProg) gl.deleteProgram(this.bgProg);
+      if (this.bgSampler) gl.deleteSampler(this.bgSampler);
       if (this.faithfulMesh) this.faithfulMesh.dispose(gl);
       if (this.faithfulSampler) gl.deleteSampler(this.faithfulSampler);
       if (this.cinematic) this.cinematic.dispose(gl);
@@ -1219,6 +1375,9 @@ export class Renderer implements LookRenderer {
     this.cornerBuf = null;
     this.pixelProg = null;
     this.circleProg = null;
+    this.bgProg = null;
+    this.bgSampler = null;
+    this.backgrounds = [];
     this.faithfulMesh = null;
     this.faithfulSampler = null;
     this.cinematic = null;

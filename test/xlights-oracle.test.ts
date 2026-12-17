@@ -50,6 +50,10 @@ interface OracleModel {
   // centre's (0 solid, the node count blended: alpha 0).
   rimColour?: number;
   circles?: number[][];
+  // A Custom model whose background image loaded: its quad's six vertices
+  // (x, y, z, u, v), brightness and alpha, the program that drew it and
+  // whether any of the model's lights came first.
+  background?: { brightness: number; alpha: number; program: string; afterLights: boolean; vertices: number[] };
 }
 
 interface Oracle {
@@ -152,6 +156,7 @@ function compareModel(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Sho
   assert.ok(centreOff <= tol, `${where}: centre [${centre.join(', ')}], xLights [${om.centre.join(', ')}]`);
 
   const mi = show.models.indexOf(sm);
+  compareBackground(om, vm, mi, show, tol);
   const px = show.pixels;
   if (om.program !== 'none') {
     const transparent = px.modelTransparent[mi] === 1;
@@ -179,6 +184,32 @@ function compareModel(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Sho
         `${where} node ${i}: circle vertex ${Math.floor(k / 3)} ${'xyz'[k % 3]} is ${got[k]}, xLights ${want[k]} (off by ${off.toExponential(2)})`,
       );
     }
+  }
+}
+
+// The layouts name their background images as /layouts/<file>, where the
+// dump's container mounts the layouts folder. The renderer draws a
+// background in the solid program before the model's lights; the dump must
+// agree, and the quad, brightness and alpha must match.
+function compareBackground(om: OracleModel, vm: LayoutModel, mi: number, show: Show, tol: number): void {
+  const where = `${om.name} (${om.displayAs})`;
+  const mine = vm.built.background;
+  const drawn = show.backgrounds.find((b) => b.model === mi);
+  if (om.background === undefined) {
+    const there = mine !== undefined && mine.file.startsWith('/layouts/') && existsSync(join(DIR, 'layouts', basename(mine.file)));
+    assert.ok(!there, `${where}: xLights draws no background, the viewer would draw ${mine?.file}`);
+    return;
+  }
+  assert.ok(mine !== undefined && drawn !== undefined, `${where}: xLights draws a background, the viewer has none`);
+  const want = om.background;
+  assert.equal(want.program, 'solid', `${where}: xLights drew the background in the ${want.program} program`);
+  assert.equal(want.afterLights, false, `${where}: xLights drew lights before the background`);
+  assert.equal(mine.brightness, want.brightness, `${where}: background brightness`);
+  assert.equal(mine.alpha, want.alpha, `${where}: background alpha`);
+  assert.equal(drawn.vertices.length, want.vertices.length, `${where}: background vertices`);
+  for (let k = 0; k < want.vertices.length; k++) {
+    const off = Math.abs(drawn.vertices[k] - want.vertices[k]);
+    assert.ok(off <= tol, `${where}: background vertex ${Math.floor(k / 5)} value ${k % 5} is ${drawn.vertices[k]}, xLights ${want.vertices[k]}`);
   }
 }
 

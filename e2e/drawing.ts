@@ -1,14 +1,14 @@
 // The drawing scenes (e2e/drawing.spec.ts): made-up shows of a few models
 // each, set up so that one thing the house preview does shows on screen: the
-// transparent program, the order models are drawn in, and circle lights
-// lying in their model's plane. Drawn in the
+// transparent program, the order models are drawn in, circle lights lying
+// in their model's plane, and a Custom model's background image. Drawn in the
 // xLights look from the gallery's camera, with one screenshot baseline per
 // scene.
 //
 // Imported by e2e/shows.ts (which writes the folders) and by the spec (which
 // lists the tests), so it holds the models only.
 
-import { matrixShape } from '../src/core/show-writer.ts';
+import { customShape, matrixShape, starPath } from '../src/core/show-writer.ts';
 import type { Shape } from '../src/core/show-writer.ts';
 
 export interface SceneModel {
@@ -22,6 +22,14 @@ export interface SceneModel {
 export interface Scene {
   name: string; // the test's name and the baseline's file name
   models: () => SceneModel[];
+  // Images the show folder holds, by file name: a checkerboard of size x
+  // size pixels in squares of cell, made by e2e/shows.ts.
+  images?: Record<string, { size: number; cell: number }>;
+}
+
+// The shape with attributes added after its own.
+function withAttrs(shape: Shape, attrs: [string, string][]): Shape {
+  return { ...shape, attrs: [...shape.attrs, ...attrs] };
 }
 
 // The shape turned by Euler angles in degrees (RotateX, RotateY, RotateZ).
@@ -59,6 +67,34 @@ export const SCENES: readonly Scene[] = [
     models: () => [
       { name: 'Discs Turned', shape: turned(matrixShape(8, 6, true, 50, [-160, 200, 0]), [0, 60, 0]), pixelSize: 40, pixelStyle: 2 },
       { name: 'Glows Tilted', shape: turned(matrixShape(8, 6, true, 50, [170, 200, 0]), [50, 0, 0]), pixelSize: 40, pixelStyle: 3 },
+    ],
+  },
+  {
+    // Two Custom stars with a background image each: one facing the camera
+    // at 80% brightness, one turned 35 degrees about Y with the image 40%
+    // see-through and half again as large. Each image sits behind its
+    // star's lights.
+    name: 'Custom Background',
+    images: { 'panel.png': { size: 48, cell: 6 } },
+    models: () => [
+      {
+        name: 'Star Facing',
+        shape: withAttrs(customShape(24, starPath(5), 60, [-160, 200, 0], 280), [
+          ['CustomBkgImage', 'panel.png'],
+          ['CustomBkgBrightness', '80'],
+        ]),
+        pixelSize: 8,
+      },
+      {
+        name: 'Star Turned',
+        shape: withAttrs(turned(customShape(24, starPath(5), 60, [170, 200, 0], 280), [0, 35, 0]), [
+          ['CustomBkgImage', 'panel.png'],
+          ['CustomBkgBrightness', '100'],
+          ['CustomBkgTransparency', '40'],
+          ['CustomBkgScale', '150'],
+        ]),
+        pixelSize: 8,
+      },
     ],
   },
 ];

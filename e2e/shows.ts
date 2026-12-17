@@ -20,6 +20,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { generateShow, writeFseq } from '../tools/fake-show.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import { ddpNetworksXml, hueTo, modelXml, nodeGeometry, rgbeffectsXml } from '../src/core/show-writer.ts';
@@ -44,7 +45,55 @@ export function writeGalleryShow(type: string, dir: string): { nodes: number } {
 export function writeSceneShow(scene: string, dir: string): { nodes: number } {
   const entry = SCENES.find((s) => s.name === scene);
   if (!entry) throw new Error(`no drawing scene ${scene}`);
-  return writeShow(scene, entry.models(), `e2e-${sceneSlug(scene)}`, dir);
+  const r = writeShow(scene, entry.models(), `e2e-${sceneSlug(scene)}`, dir);
+  for (const [file, { size, cell }] of Object.entries(entry.images ?? {})) fs.writeFileSync(path.join(dir, file), checkerPng(size, cell));
+  return r;
+}
+
+// An opaque RGBA PNG of size x size pixels: squares of cell pixels, each its
+// own colour, the hue stepping by the golden ratio, every other one dark.
+function checkerPng(size: number, cell: number): Uint8Array {
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (b: Uint8Array): number => {
+    let c = 0xffffffff;
+    for (const x of b) c = crcTable[(c ^ x) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Uint8Array): Buffer => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc(body));
+    return Buffer.concat([len, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header[8] = 8; // bit depth
+  header[9] = 6; // RGBA
+  const row = size * 4 + 1;
+  const raw = Buffer.alloc(row * size);
+  const rgb = new Uint8Array(3);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const cx = Math.floor(x / cell);
+      const cy = Math.floor(y / cell);
+      const n = cy * Math.ceil(size / cell) + cx;
+      hueTo((n * GOLDEN) % 1, (cx + cy) % 2 === 0 ? 1 : 0.35, rgb, 0, 3);
+      const o = y * row + 1 + x * 4;
+      raw[o] = rgb[0];
+      raw[o + 1] = rgb[1];
+      raw[o + 2] = rgb[2];
+      raw[o + 3] = 255;
+    }
+  }
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return Buffer.concat([signature, chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
 // A show of these models, wired one after another from channel 1, with the

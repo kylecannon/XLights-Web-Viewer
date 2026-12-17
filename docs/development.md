@@ -245,8 +245,8 @@ renderer the gallery fails until that one's baselines are written with
 
 `e2e/drawing.ts` lists made-up shows of a few models each, set up so that one
 thing the house preview does shows on screen: the transparent program, the
-order models are drawn in, and circle lights in their model's plane. They
-are written, opened and compared like the
+order models are drawn in, circle lights in their model's plane, and a Custom
+model's background image. They are written, opened and compared like the
 gallery, against `e2e/__screenshots__/<platform>/<renderer>/drawing-<scene>.png`
 with the same tolerance; `pnpm e2e:update --grep "drawing <Scene>"` writes a
 scene's baseline.

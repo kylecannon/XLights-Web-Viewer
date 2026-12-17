@@ -72,12 +72,27 @@ export interface ShowModel {
   output: ControllerOutput; // the brightness and gamma its controller applies
 }
 
+// model: the drawn model's index in models (and the batch); vertices: six
+// of x, y, z, u, v in world space, z dropped in a 2D layout.
+export interface ShowBackground {
+  model: number;
+  name: string;
+  file: string;
+  vertices: Float32Array;
+  brightness: number;
+  alpha: number;
+}
+
 export interface Show {
   layout: Layout;
   pixels: ShowPixels;
   nodeCount: number;
-  // Drawn models, in draw order (the house preview's model order).
+  // Drawn models, in the layout's order, which is the light batch's; the
+  // renderer draws them in the preview's order (src/core/draw-order.ts).
   models: ShowModel[];
+  // Custom models' background images, for the renderer to draw before the
+  // model's lights once the image is found (src/web/player.ts).
+  backgrounds: ShowBackground[];
   // Models with Active="0": xLights keeps them in the preview list but does not draw them.
   inactive: string[];
   // Drawn models none of whose channels are stored in this sequence (drawn black).
@@ -148,6 +163,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const runNodeStart: number[] = [];
   const models: ShowModel[] = [];
   const warnings: string[] = [];
+  const backgrounds: ShowBackground[] = [];
 
   // A 2D layout's lights all go on z = 0. xLights draws it through an
   // orthographic projection, which drops z, and only boxed and poly-point
@@ -173,6 +189,12 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     modelCentre.set(place.centre, mi * 3);
     modelTransparent[mi] = drawsTransparent(m) ? 1 : 0;
     discAxes(place.matrix, place.span, flat, modelDisc, mi * 6);
+    const bg = m.built.background;
+    if (bg !== undefined) {
+      const vertices = Float32Array.from(bg.vertices);
+      if (flat) for (let k = 2; k < vertices.length; k += 5) vertices[k] = 0;
+      backgrounds.push({ model: mi, name: m.name, file: bg.file, vertices, brightness: bg.brightness, alpha: bg.alpha });
+    }
     const o = m.output;
     const curveKey = curve === null ? '' : `${curve.forward.r.join(',')}|${curve.forward.g.join(',')}|${curve.forward.b.join(',')}`;
 
@@ -307,6 +329,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart, outputRow, outputTable, modelCentre, modelTransparent, modelDisc },
     nodeCount,
     models,
+    backgrounds,
     inactive,
     notStored: models.filter((s) => s.channels > 0 && s.unstoredChannels === s.channels),
     partlyStored: models.filter((s) => s.unstoredChannels > 0 && s.unstoredChannels < s.channels),

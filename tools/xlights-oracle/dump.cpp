@@ -33,6 +33,10 @@
 // its triangles as x, y, z through the same matrix as the coords, three per
 // triangle (two rim vertices, then the centre), and "rimColour", the colour
 // index of a rim vertex less the centre's (0 solid, the node count blended).
+// A Custom model whose background image loads adds "background": the six
+// vertices of its textured quad as x, y, z, u, v through the same matrix,
+// the brightness and alpha it is drawn with, the program that drew it, and
+// whether any of the model's lights were drawn before it.
 
 #include <cstdio>
 #include <map>
@@ -54,6 +58,29 @@
 #include "/xlights/tests/unit/core/test_modelcore_fakegfx.h"
 
 namespace {
+
+// A texture accumulator that keeps its vertices.
+struct KeptTVA : xlVertexTextureAccumulator {
+    std::vector<float> v;
+    void AddVertex(float x, float y, float z, float tx, float ty) override { v.insert(v.end(), { x, y, z, tx, ty }); }
+    uint32_t getCount() override { return (uint32_t)(v.size() / 5); }
+};
+
+// The recording context, also keeping the last textured quad drawn, with its
+// brightness and alpha and how many light draws came before it.
+struct BkgContext : fakegfx::FakeContext {
+    std::vector<float> quad;
+    int brightness = -1, alpha = -1, drawsBefore = -1;
+    xlVertexTextureAccumulator* createVertexTextureAccumulator() override { return new KeptTVA(); }
+    xlGraphicsContext* drawTexture(xlVertexTextureAccumulator* va, xlTexture*, int b, uint8_t a, int, int) override {
+        ++textures;
+        quad = static_cast<KeptTVA*>(va)->v;
+        brightness = b;
+        alpha = a;
+        drawsBefore = points + triangles;
+        return this;
+    }
+};
 
 // Where the Dockerfile unpacks the xLights commit; its resources/ holds the
 // controller definitions (resources/controllers) a networks file refers to.
@@ -154,14 +181,17 @@ int main(int argc, char** argv) {
         // as the house preview draws it (IsNoCurrentModel), which is not at all.
         fakegfx::FakePreview fp(1000, 1000, is3d);
         fp.noCurrentModel = true;
-        const size_t ivasBefore = fp.ctx.ivas.size();
-        m->DisplayModelOnWindow(&fp, &fp.ctx, fp.solid.get(), fp.transparent.get(), is3d, nullptr, false, false, false, 0, nullptr);
-        fakegfx::RecIVA* iva = fp.ctx.ivas.size() > ivasBefore ? fp.ctx.ivas.back() : nullptr;
-        auto drawn = [&]() { return fp.ctx.points + fp.ctx.triangles; };
+        BkgContext ctx;
+        ctx.setContextualValue("modelPreview", static_cast<IModelPreview*>(&fp));
+        const size_t ivasBefore = ctx.ivas.size();
+        m->DisplayModelOnWindow(&fp, &ctx, fp.solid.get(), fp.transparent.get(), is3d, nullptr, false, false, false, 0, nullptr);
+        fakegfx::RecIVA* iva = ctx.ivas.size() > ivasBefore ? ctx.ivas.back() : nullptr;
+        auto drawn = [&]() { return ctx.points + ctx.triangles; };
         const int drawsBefore = drawn();
-        fp.solid->runSteps(&fp.ctx);
+        fp.solid->runSteps(&ctx);
         const bool solid = drawn() > drawsBefore;
-        fp.transparent->runSteps(&fp.ctx);
+        const int texturesAfterSolid = ctx.textures;
+        fp.transparent->runSteps(&ctx);
         const bool transparent = !solid && drawn() > drawsBefore;
         const char* program = solid ? "solid" : transparent ? "transparent" : "none";
 
@@ -213,6 +243,18 @@ int main(int argc, char** argv) {
                 out += "]";
             }
             out += perNode.empty() ? "]" : "\n    ]";
+        }
+        if (!ctx.quad.empty()) {
+            out += ",\n    \"background\": {\"brightness\": " + std::to_string(ctx.brightness) +
+                   ", \"alpha\": " + std::to_string(ctx.alpha) +
+                   ", \"program\": " + Json(texturesAfterSolid > 0 ? "solid" : "transparent") +
+                   ", \"afterLights\": " + (ctx.drawsBefore > drawsBefore ? "true" : "false") + ", \"vertices\": [";
+            for (size_t k = 0; k + 4 < ctx.quad.size(); k += 5) {
+                float x = ctx.quad[k], y = ctx.quad[k + 1], z = ctx.quad[k + 2];
+                toWorld(x, y, z);
+                out += (k == 0 ? "" : ", ") + Num(x) + ", " + Num(y) + ", " + Num(z) + ", " + Num(ctx.quad[k + 3]) + ", " + Num(ctx.quad[k + 4]);
+            }
+            out += "]}";
         }
         out += "}";
     }

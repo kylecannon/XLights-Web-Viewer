@@ -35,11 +35,11 @@ import { boxedWorldMatrix, pugiFloat, pugiInt, pugiStr } from '../core/geometry/
 import { parseTimingTracks } from '../core/timing.ts';
 import type { TimingTrack } from '../core/timing.ts';
 import { parseXml } from '../core/xml.ts';
-import type { MeshBatch } from './renderer.ts';
+import type { BackgroundQuad, MeshBatch } from './renderer.ts';
 import { GROUND_FOG_END, Renderer } from './renderer.ts';
 import { cameraChoices, OrbitController, projectionMatrix, viewMatrix } from './camera.ts';
 import type { WheelDevice } from './camera.ts';
-import { loadObjMaterials, meshBatch, parseObj } from './mesh.ts';
+import { decodeImageBlob, loadObjMaterials, meshBatch, parseObj } from './mesh.ts';
 import type { ObjMaterials } from './mesh.ts';
 import { Picker } from './pick.ts';
 import type { PickViewport } from './pick.ts';
@@ -511,6 +511,8 @@ export class Player {
       const s = buildShow(layout, f);
       const meshes = await this.meshBatches(s, inputs.resolve, notes, sourced);
       if (stale()) return false;
+      const backgrounds = await this.backgroundImages(s, inputs.resolve, notes);
+      if (stale()) return false;
       const tracks = await this.timingTracks(f, inputs.xsq, notes);
       if (stale()) return false;
 
@@ -538,7 +540,7 @@ export class Player {
         if (song) song.dispose();
         return false;
       }
-      this.start(inputs.label, f, s, meshes, tracks, clock, song, notes, point, keep);
+      this.start(inputs.label, f, s, meshes, backgrounds, tracks, clock, song, notes, point, keep);
       return true;
     } catch (err) {
       if (song) song.dispose();
@@ -620,11 +622,32 @@ export class Player {
     return out;
   }
 
+  // The Custom models' background images that can be found and decoded. An
+  // image that is not there draws nothing, as in xLights, and Status says so.
+  // port of src-core/models/CustomModel.cpp:148 CustomModel::DisplayModelOnWindow (FileExists, LoadFromFile)
+  private async backgroundImages(s: Show, resolve: FileResolver | undefined, notes: string[]): Promise<BackgroundQuad[]> {
+    const out: BackgroundQuad[] = [];
+    for (const b of s.backgrounds) {
+      const file = await resolveFirst(resolve, b.file);
+      if (!file) {
+        notes.push(`Custom model "${b.name}" has the background image ${baseName(b.file) || b.file}, which is not in the show folder; it is not drawn.`);
+        continue;
+      }
+      try {
+        out.push({ model: b.model, vertices: b.vertices, brightness: b.brightness, alpha: b.alpha, image: await decodeImageBlob(file) });
+      } catch (err) {
+        notes.push(`Custom model "${b.name}": its background image ${baseName(b.file)} could not be decoded (${errorText(err)}); it is not drawn.`);
+      }
+    }
+    return out;
+  }
+
   private start(
     label: string,
     f: FseqFile,
     s: Show,
     meshes: MeshBatch[],
+    backgrounds: BackgroundQuad[],
     tracks: TimingTrack[],
     clock: Clock,
     song: AudioClock | null,
@@ -696,6 +719,8 @@ export class Player {
     this.rendererImpl.setPixels(s.pixels);
     this.rendererImpl.setMeshes(meshes);
     for (const w of this.rendererImpl.meshWarnings) notes.push(`Mesh: ${w}`);
+    this.rendererImpl.setBackgrounds(backgrounds);
+    for (const w of this.rendererImpl.backgroundWarnings) notes.push(`Custom model background: ${w}`);
     this.rendererImpl.setColours(this.colours);
     this.lookNotesRead = false;
 

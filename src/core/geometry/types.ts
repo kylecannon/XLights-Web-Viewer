@@ -47,6 +47,17 @@ export function matrixSpan(m: Mat4): number {
   return Math.max(Math.abs(a[0]), Math.abs(a[1]), Math.abs(a[2]));
 }
 
+// A Custom model's background image: file as the layout names it
+// (CustomBkgImage); the six vertices of its textured quad, x, y, z, u, v
+// each, in world space (z kept in 2D); its brightness in percent; its alpha,
+// 0..255.
+export interface ModelBackground {
+  file: string;
+  vertices: number[];
+  brightness: number;
+  alpha: number;
+}
+
 // nodes: in xLights node index order.
 // channelCount: the highest offset plus the channels of one node, the same for
 // every node of a model, absolute nodes left out. layout.ts reads '>Model'
@@ -56,6 +67,7 @@ export interface BuiltModel {
   channelCount: number;
   warnings: string[];
   placement: ModelPlacement;
+  background?: ModelBackground;
   // Set by a model whose InitModel replaces the StringType the file gives
   // (Channel Block): the string type its nodes have, and the custom colour
   // of each node in node order, in a form src/core/color.ts parseXlColor reads.
