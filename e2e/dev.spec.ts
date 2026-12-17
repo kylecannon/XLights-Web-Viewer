@@ -99,6 +99,32 @@ test('an Image whose picture is missing is named in Status', async ({ page }) =>
   await expect(page.getByRole('complementary', { name: 'Status' })).toContainText(`Image "E2E Image" needs ${GALLERY_PICTURE.file}, which is not in the show`);
 });
 
+// The gallery's Image and Label shows (e2e/gallery.ts): each model, which has
+// no lights, is picked by its square, and a double-click selects it. Points
+// are in the 1280 x 720 page, on the square's middle in each baseline.
+for (const [type, x, y] of [
+  ['Image', 640, 355],
+  ['Label', 640, 355],
+] as const) {
+  test(`a lone ${type} model is picked and selected by its square`, async ({ page }) => {
+    await page.goto('/');
+    const dir = path.join(GALLERY_DIR, gallerySlug(type));
+    await chooseFiles(
+      page,
+      fs.readdirSync(dir).map((f) => path.join(dir, f)),
+    );
+    await waitReady(page);
+    const pick = (px: number, py: number): Promise<string | undefined> =>
+      page.evaluate(([a, b]) => (window as unknown as { __xlwv: { player: { pick(x: number, y: number): string | undefined } } }).__xlwv.player.pick(a, b), [px, py]);
+    expect(await pick(x, y)).toBe(`E2E ${type}`);
+    expect(await pick(80, 80)).toBeUndefined();
+    await page.mouse.dblclick(x, y);
+    await expect
+      .poll(async () => (await page.evaluate(() => (window as unknown as { __xlwv: { state(): { selectedModel?: string } } }).__xlwv.state())).selectedModel)
+      .toBe(`E2E ${type}`);
+  });
+}
+
 test('the server show opens @smoke', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Open the show this server was started with' }).click();

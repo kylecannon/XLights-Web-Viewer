@@ -276,6 +276,7 @@ export function readImagePixels(gl: WebGL2RenderingContext, image: ImageBitmap):
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
     return { width: w, height: h, rgba };
   } finally {
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.deleteFramebuffer(fb);

@@ -32,6 +32,21 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+// Whether xLights can read a picture that starts with these bytes:
+// xlImage::LoadFromMemory (src-core/utils/xlImage.cpp:337) is stb_image, which
+// reads PNG, JPEG, GIF and BMP among the kinds a browser decodes, by their
+// bytes, whatever the file's name. A browser also decodes WebP, AVIF and
+// others, which xLights draws as a missing picture.
+export function xlightsReadsPicture(head: Uint8Array): boolean {
+  const at = (bytes: number[]): boolean => bytes.every((b, i) => head[i] === b);
+  return (
+    at([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) || // PNG
+    at([0xff, 0xd8]) || // JPEG
+    at([0x47, 0x49, 0x46, 0x38]) || // GIF8
+    at([0x42, 0x4d]) // BM
+  );
+}
+
 // The items in the show's draw order. stale() true stops the work (a newer
 // load began); the items so far are returned and should be dropped.
 export async function surfaceItems(s: Show, src: SurfaceSources, notes: string[], stale: () => boolean = () => false): Promise<SurfaceItem[]> {
@@ -63,6 +78,8 @@ export async function surfaceItems(s: Show, src: SurfaceSources, notes: string[]
     const file = sf.file === '' ? undefined : await src.resolve(sf.file);
     if (!file) {
       notes.push(`Image "${m.name}" needs ${name || 'a picture, and names none'}${name ? ', which is not in the show' : ''}: it is drawn as a red box with a cross, as xLights draws it.`);
+    } else if (!xlightsReadsPicture(new Uint8Array(await file.slice(0, 8).arrayBuffer()))) {
+      notes.push(`Image "${m.name}": ${name} is a kind of picture xLights cannot read; it is drawn as a red box with a cross, as xLights draws it.`);
     } else {
       try {
         const raw = await src.pixels(file);

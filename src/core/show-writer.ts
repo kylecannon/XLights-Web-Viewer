@@ -71,6 +71,7 @@ export interface Shape {
   attrs: [string, string][]; // geometry and type attributes, in xLights' order
   nodes: number; // nodes the viewer builds for it
   channels: number; // channels it occupies
+  pixelStyle?: number; // the Antialias attribute (0 square, 1 smooth, 2 solid circle, 3 blended circle); 1 when unset
 }
 
 export function singleLineShape(nodes: number, from: number[], to: number[], stringType = 'RGB Nodes'): Shape {
@@ -655,7 +656,7 @@ export function modelXml(m: ModelXml): string[] {
     ['StringType', m.shape.stringType],
     ['StartSide', 'B'],
     ['Dir', 'L'],
-    ['Antialias', '1'],
+    ['Antialias', String(m.shape.pixelStyle ?? 1)],
     ['PixelSize', String(m.pixelSize)],
     ['Transparency', '0'],
     ['BlackTransparency', '0'],

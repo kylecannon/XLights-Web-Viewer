@@ -105,17 +105,21 @@ export const GALLERY: readonly GalleryEntry[] = [
     shape: () => imageShape(GALLERY_PICTURE.file, [0, 200, 0], 540, 360, 'RGB Nodes'),
     picture: GALLERY_PICTURE,
   },
-  // A line of lights in front of the picture, the text over it, and a line
-  // behind it: xLights draws the picture in its solid program and the text in
-  // its transparent one, each after the lights of the models before it.
+  // xLights draws the picture in its solid program and the text in its
+  // transparent one, each after the lights of the models before it: here a
+  // line of smooth lights in front of the picture (solid program), the
+  // picture, a line of blended circles just in front of it (transparent),
+  // the text, and a line of blended circles behind the picture, drawn after
+  // the text.
   {
     type: 'Image Label Lights',
     shape: () => singleLineShape(30, [-300, 60, 60], [300, 340, 60]),
     picture: GALLERY_PICTURE,
     more: () => [
       imageShape(GALLERY_PICTURE.file, [0, 200, 0], 540, 360),
+      { ...singleLineShape(20, [-300, 260, 10], [300, 260, 10]), pixelStyle: 3 },
       labelShape('Happy Holidays!', 40, '#FFFFFF', [0, 120, 20], 60, 60),
-      singleLineShape(30, [-300, 340, -60], [300, 60, -60]),
+      { ...singleLineShape(30, [-300, 340, -60], [300, 60, -60]), pixelStyle: 3 },
     ],
   },
   { type: 'Label', shape: () => labelShape('Happy Holidays!', 40, '#FFD040', [0, 200, 0], 76, 76) },

@@ -20,7 +20,7 @@ import { decodeGreyPng } from '../src/core/grey-png.ts';
 import { encodePng } from '../tools/png.ts';
 import { decodeXpmRed, parseFontsH, xpmRed } from '../tools/label-fonts.ts';
 import { loadLabelFonts } from '../src/web/label-fonts.ts';
-import { surfaceItems } from '../src/web/image-label.ts';
+import { surfaceItems, xlightsReadsPicture } from '../src/web/image-label.ts';
 import type { SurfaceSources } from '../src/web/image-label.ts';
 
 const FONTS_DIR = path.join(import.meta.dirname, '..', 'src', 'web', 'label-fonts');
@@ -287,12 +287,16 @@ test('the renderer items: pictures read and processed, a missing or broken one a
       IMAGE('Image="C:\\Show\\pictures\\gone.png" Transparency="40"').replace('"Pic"', '"Gone"') +
       IMAGE('Image="pictures/broken.png"').replace('"Pic"', '"Broken"') +
       IMAGE('Image=""').replace('"Pic"', '"Unset"') +
+      IMAGE('Image="pictures/sky.png"').replace('"Pic"', '"Webp"') +
       LABEL('LabelText="Hi" LabelFontSize="13"'),
   );
   const s = buildShow(loadShowLayout(xml), { storedOffset: (c) => c });
   const picture = Uint8Array.from([200, 200, 200, 255]);
+  const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  // RIFF....WEBP: a picture the browser decodes and xLights does not, whatever its name.
+  const WEBP = Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
   const src: SurfaceSources = {
-    resolve: async (p) => (p.endsWith('found.png') || p.endsWith('broken.png') ? new Blob([p]) : undefined),
+    resolve: async (p) => (p.endsWith('found.png') || p.endsWith('broken.png') ? new Blob([PNG, p]) : p.endsWith('sky.png') ? new Blob([WEBP]) : undefined),
     pixels: async (b) => {
       if ((await b.text()).endsWith('broken.png')) throw new Error('bad PNG');
       return { width: 1, height: 1, rgba: picture.slice() };
@@ -302,7 +306,8 @@ test('the renderer items: pictures read and processed, a missing or broken one a
   const notes: string[] = [];
   const items = await surfaceItems(s, src, notes);
   const by = (n: string) => items.find((it) => s.models.find((m) => m.firstLight === it.firstLight && m.firstNode === it.node)?.name === n);
-  assert.equal(items.length, 5);
+  assert.equal(items.length, 6);
+  assert.equal(by('Webp')?.image?.pixels, null);
   const found = by('Pic');
   assert.ok(found?.image?.pixels);
   assert.equal(found.transparent, false, 'a picture goes in the solid program');
@@ -322,7 +327,12 @@ test('the renderer items: pictures read and processed, a missing or broken one a
     'Image "Broken": broken.png could not be read (bad PNG); it is drawn as a red box with a cross, as xLights draws it.',
     'Image "Gone" needs gone.png, which is not in the show: it is drawn as a red box with a cross, as xLights draws it.',
     'Image "Unset" needs a picture, and names none: it is drawn as a red box with a cross, as xLights draws it.',
+    'Image "Webp": sky.png is a kind of picture xLights cannot read; it is drawn as a red box with a cross, as xLights draws it.',
   ]);
+  assert.ok(xlightsReadsPicture(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0])), 'JPEG');
+  assert.ok(xlightsReadsPicture(new TextEncoder().encode('GIF89a')), 'GIF');
+  assert.ok(xlightsReadsPicture(new TextEncoder().encode('BM')), 'BMP');
+  assert.ok(!xlightsReadsPicture(new TextEncoder().encode('<svg')), 'SVG');
 
   const failed: string[] = [];
   const noFonts = await surfaceItems(s, { ...src, fonts: async () => Promise.reject(new Error('offline')) }, failed);

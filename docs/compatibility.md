@@ -40,16 +40,19 @@ lights:
   square. Its node's channel sets the brightness, from OffBrightness at 0 to
   full at 255. A string type other than Single Color or Node Single Color
   draws the picture in grey, tinted with the node's colour. White As Alpha
-  and Transparency apply. A picture that is not in the show, or does not
-  decode, is drawn as xLights draws it, a red box with a cross, and the
-  Status drawer names the file.
+  and Transparency apply. A picture that is not in the show, or that the
+  browser cannot decode, is drawn as xLights draws a missing one, a red box
+  with a cross, and the Status drawer names the file. That includes TGA and
+  PSD pictures, which xLights reads and browsers do not. A WebP or AVIF
+  picture, which browsers read and xLights does not, is drawn as the red box
+  too, as in xLights.
 - A Label shows its text in its text colour, in xLights' own bitmap fonts:
   the size is clamped to 8 to 40 and drawn with the nearest font at or below
   it (13 draws as 12). A character outside plain ASCII is a question mark
   per UTF-8 byte, as in xLights. The fonts are files of their own that the
   page fetches only for a show with a Label.
-- In the Cinematic look both are drawn unlit: daylight and flood lamps do not
-  change them.
+- In the Cinematic look both are drawn unlit: the sun and flood lamps do not
+  shade them, and their bright parts bloom as the lights do.
 
 Not supported yet: the DMX models, which are skipped, with each one and the
 reason listed in the Status drawer; the Gridlines and Image view objects (an
