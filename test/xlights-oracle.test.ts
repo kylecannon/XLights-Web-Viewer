@@ -25,6 +25,11 @@ import type { Show, ShowModel } from '../src/core/show.ts';
 import { nodeChannel } from '../src/core/geometry/types.ts';
 import { transformPoint } from '../src/core/math.ts';
 import type { Vec3 } from '../src/core/math.ts';
+import { surfaceItems } from '../src/web/image-label.ts';
+import { loadLabelFonts } from '../src/web/label-fonts.ts';
+import type { LoadedLabelFont } from '../src/web/label-fonts.ts';
+import { MISSING_LINES } from '../src/web/render/surfaces.ts';
+import type { SurfaceItem } from '../src/web/render/surfaces.ts';
 
 const DIR = join(import.meta.dirname, 'fixtures', 'xlights-oracle');
 const PIN_FILE = join(import.meta.dirname, '..', 'tools', 'xlights-oracle', 'XLIGHTS_COMMIT');
@@ -41,6 +46,18 @@ interface OracleModel {
   active: boolean;
   startChannel: number;
   nodes: { ch: number; coords: OracleCoord[] }[];
+  // Image and Label only: what DisplayModelOnWindow draws, each vertex
+  // [x, y, z, u, v] in world units (tools/xlights-oracle/dump.cpp).
+  draws?: OracleDraw[];
+}
+
+interface OracleDraw {
+  program: 'solid' | 'transparent';
+  call: 'texture' | 'lines';
+  colour?: [number, number, number, number];
+  brightness?: number;
+  alpha?: number;
+  verts: [number, number, number, number, number][];
 }
 
 interface Oracle {
@@ -141,6 +158,52 @@ function compareSurface(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: S
       );
     }
   }
+}
+
+// The draw calls of an Image or Label against the renderer's item for it
+// (src/web/image-label.ts surfaceItems, with no picture in the show, as in the
+// dump's container): its program, its colour, and each vertex through the
+// item's matrix, with its texture coordinates. Positions within the model's
+// tolerance, texture coordinates within 1e-6.
+function compareDraws(om: OracleModel, item: SurfaceItem | undefined, tol: number): void {
+  const where = `${om.name} (${om.displayAs})`;
+  const draws = om.draws ?? [];
+  if (item === undefined) {
+    assert.deepEqual(draws, [], `${where}: the viewer draws nothing, xLights draws ${draws.length} calls`);
+    return;
+  }
+  assert.equal(draws.length, 1, `${where}: xLights makes ${draws.length} draw calls`);
+  const d = draws[0];
+  assert.equal(d.program, item.transparent ? 'transparent' : 'solid', `${where}: drawn in the wrong program`);
+  let local: Float32Array;
+  if (item.label) {
+    assert.equal(d.call, 'texture');
+    assert.deepEqual(d.colour, item.label.colour, `${where}: text colour`);
+    local = item.label.quads;
+  } else {
+    assert.equal(d.call, 'lines', `${where}: xLights draws the picture, the viewer the red cross`);
+    assert.equal(item.image?.pixels, null);
+    assert.deepEqual(d.colour, [255, 0, 0, 255], `${where}: the cross's colour`);
+    local = MISSING_LINES;
+  }
+  assert.equal(local.length / 4, d.verts.length, `${where}: ${local.length / 4} vertices, xLights ${d.verts.length}`);
+  for (let i = 0; i < d.verts.length; i++) {
+    const w = d.verts[i];
+    const g = transformPoint(item.matrix, [local[i * 4], local[i * 4 + 1], 0]);
+    const off = Math.max(Math.abs(g[0] - w[0]), Math.abs(g[1] - w[1]), Math.abs(g[2] - w[2]));
+    assert.ok(off <= tol, `${where} vertex ${i}: [${g.map((v) => v.toFixed(5)).join(', ')}], xLights [${w.slice(0, 3).join(', ')}] (off by ${off.toExponential(2)})`);
+    if (item.label) {
+      const du = Math.max(Math.abs(local[i * 4 + 2] - w[3]), Math.abs(local[i * 4 + 3] - w[4]));
+      assert.ok(du <= 1e-6, `${where} vertex ${i}: uv [${local[i * 4 + 2]}, ${local[i * 4 + 3]}], xLights [${w[3]}, ${w[4]}]`);
+    }
+  }
+}
+
+// The Label fonts from src/web/label-fonts, read from disk.
+async function diskFonts(sizes: number[]): Promise<Map<number, LoadedLabelFont>> {
+  const dir = join(import.meta.dirname, '..', 'src', 'web', 'label-fonts');
+  return loadLabelFonts(sizes, (async (input: URL | RequestInfo) =>
+    new Response(readFileSync(join(dir, basename(new URL(String(input)).pathname))))) as typeof fetch);
 }
 
 // Channels come from the layout's nodes, which is where buildShow reads them;
@@ -262,7 +325,7 @@ for (const file of layouts) {
       test(`${key} matches xLights`, { skip: NOT_BUILT[key] }, () => {});
       continue;
     }
-    test(`${key} matches xLights`, { todo: TODO[key] }, () => {
+    test(`${key} matches xLights`, { todo: TODO[key] }, async () => {
       const vm = layout.models.find((m) => m.name === om.name);
       assert.ok(vm !== undefined, `${om.name} is not in the viewer's layout`);
       assert.equal(vm.active, om.active, `${om.name}: active is ${vm.active}, xLights ${om.active}`);
@@ -275,6 +338,16 @@ for (const file of layouts) {
       }
       assert.ok(sm !== undefined, `${om.name} is not drawn`);
       compareModel(om, vm, sm, show);
+      if (vm.built.surface !== undefined) {
+        assert.ok(om.draws !== undefined, `${name}.json has no draws for ${om.name}; ${REGENERATE}`);
+        const notes: string[] = [];
+        const items = await surfaceItems(show, { resolve: async () => undefined, pixels: async () => null, fonts: diskFonts }, notes);
+        compareDraws(
+          om,
+          items.find((it) => it.node === sm.firstNode),
+          REL_TOLERANCE * modelSize(om),
+        );
+      }
     });
   }
 }

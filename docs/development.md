@@ -127,8 +127,13 @@ written against controllers. `test/fixtures/xlights-oracle/<name>.json` is
 what xLights draws for the layout: per model, whether it is active, and per
 node the node's start channel and each light's world position as
 `[x, y, z, bufX, bufY]`. An Image or Label model has no lights: its one
-node's two coords are the corners of its square, which the test compares
-with the matrix the viewer draws the picture or text with. It also records the xLights commit and the sha256 of
+node's two coords are the corners of its square, and the dump adds the draw
+calls its `DisplayModelOnWindow` makes, recorded through xLights' own fake
+graphics context (`tests/unit/core/test_modelcore_fakegfx.h`): program,
+colour, and each vertex in world units with its texture coordinates. The
+test compares them with the renderer's item for the model, glyph by glyph
+for a Label. The container has no picture file, so an Image's recorded draw
+is its red box and cross. It also records the xLights commit and the sha256 of
 the layout and networks files it was made from. The test loads the same files
 with `loadShowLayout`, builds the light batch with `buildShow`, and compares
 every node's channel and every drawn light's position within 1e-4 of the

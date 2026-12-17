@@ -21,11 +21,24 @@
 // GetModelViewMatrix(is_3d); the other locations draw with the matrix their
 // TranslatePoint applies. is_3d is the layout's LayoutMode3D setting
 // (TabSequence.cpp:682).
+//
+// An Image or Label model also gets "draws": what its DisplayModelOnWindow
+// draws in the house preview (no colour, allowSelected false), run through a
+// recording graphics context built on xLights' own test double
+// (tests/unit/core/test_modelcore_fakegfx.h). Per draw call, in the order the
+// preview runs them: the program it went into ("solid" or "transparent"),
+// the call ("texture" with the colour it passed, or "lines"), and each vertex
+// as [x, y, z, u, v], x, y, z through the matrices the call was made under
+// as xlMetalGraphicsContext applies them (rotations by angle * 3.14159 /
+// 180) with no camera, so world positions, u and v as given. No picture file
+// is in the container, so an Image draws its red box and cross.
 
+#include <array>
 #include <cstdio>
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 #include <pugixml.hpp>
 #include <spdlog/sinks/stdout_sinks.h>
@@ -37,6 +50,10 @@
 #include "models/Node.h"
 #include "outputs/OutputManager.h"
 #include "utils/FileUtils.h"
+
+// The unpacked xLights tree, beside this file's /oracle in the container
+// (the Dockerfile); its tests are not on the include path.
+#include "../xlights/tests/unit/core/test_modelcore_fakegfx.h"
 
 namespace {
 
@@ -66,6 +83,117 @@ std::string Num(float v) {
     char buf[32];
     snprintf(buf, sizeof(buf), "%.9g", (double)v);
     return buf;
+}
+
+// Texture vertices, kept.
+struct TextureVertices : xlVertexTextureAccumulator {
+    std::vector<std::array<float, 5>> v;
+    void AddVertex(float x, float y, float z, float tx, float ty) override { v.push_back({ x, y, z, tx, ty }); }
+    uint32_t getCount() override { return (uint32_t)v.size(); }
+};
+
+// The fake context with xlMetalGraphicsContext's matrix stack
+// (xlMetalGraphicsContext.mm:1820-1913), writing each texture and line draw
+// as JSON.
+struct DrawRecorder : fakegfx::FakeContext {
+    glm::mat4 view{ 1.0f };
+    glm::mat4 model{ 1.0f };
+    std::vector<glm::mat4> stack;
+    std::string program;
+    std::vector<std::string> draws;
+
+    xlVertexTextureAccumulator* createVertexTextureAccumulator() override { return new TextureVertices(); }
+    xlGraphicsContext* PushMatrix() override {
+        stack.push_back(view);
+        stack.push_back(model);
+        return this;
+    }
+    xlGraphicsContext* PopMatrix() override {
+        if (stack.size() >= 2) {
+            model = stack.back();
+            stack.pop_back();
+            view = stack.back();
+            stack.pop_back();
+        }
+        return this;
+    }
+    xlGraphicsContext* Translate(float x, float y, float z) override {
+        model = glm::translate(model, glm::vec3(x, y, z));
+        return this;
+    }
+    xlGraphicsContext* Rotate(float angle, float x, float y, float z) override {
+        model = glm::rotate(model, angle * 3.14159f / 180.0f, glm::vec3(x, y, z));
+        return this;
+    }
+    xlGraphicsContext* Scale(float x, float y, float z) override {
+        model = glm::scale(model, glm::vec3(x, y, z));
+        return this;
+    }
+    xlGraphicsContext* ApplyMatrix(const glm::mat4& m) override {
+        model = model * m;
+        return this;
+    }
+    xlGraphicsContext* ScaleViewMatrix(float x, float y, float z) override {
+        view = glm::scale(view, glm::vec3(x, y, z));
+        return this;
+    }
+    xlGraphicsContext* TranslateViewMatrix(float x, float y, float z) override {
+        view = glm::translate(view, glm::vec3(x, y, z));
+        return this;
+    }
+
+    std::string Vertex(float x, float y, float z, float u, float v) const {
+        const glm::vec4 p = view * model * glm::vec4(x, y, z, 1.0f);
+        return "[" + Num(p.x) + ", " + Num(p.y) + ", " + Num(p.z) + ", " + Num(u) + ", " + Num(v) + "]";
+    }
+    void Draw(const std::string& call, const std::string& extra, const std::vector<std::string>& verts) {
+        std::string d = "{\"program\": " + Json(program) + ", \"call\": " + Json(call) + extra + ", \"verts\": [";
+        for (size_t i = 0; i < verts.size(); ++i) d += (i == 0 ? "" : ", ") + verts[i];
+        draws.push_back(d + "]}");
+    }
+    std::vector<std::string> Textured(xlVertexTextureAccumulator* va, int start, int count) const {
+        std::vector<std::string> out;
+        const auto& v = static_cast<TextureVertices*>(va)->v;
+        const size_t end = count < 0 ? v.size() : std::min(v.size(), (size_t)(start + count));
+        for (size_t i = start; i < end; ++i) out.push_back(Vertex(v[i][0], v[i][1], v[i][2], v[i][3], v[i][4]));
+        return out;
+    }
+    xlGraphicsContext* drawTexture(xlVertexTextureAccumulator* va, xlTexture*, const xlColor& c, int start, int count) override {
+        Draw("texture", ", \"colour\": [" + std::to_string(c.red) + ", " + std::to_string(c.green) + ", " + std::to_string(c.blue) + ", " +
+                            std::to_string(c.alpha) + "]",
+             Textured(va, start, count));
+        return this;
+    }
+    xlGraphicsContext* drawTexture(xlVertexTextureAccumulator* va, xlTexture*, int brightness, uint8_t alpha, int start, int count) override {
+        Draw("texture", ", \"brightness\": " + std::to_string(brightness) + ", \"alpha\": " + std::to_string(alpha), Textured(va, start, count));
+        return this;
+    }
+    xlGraphicsContext* drawLines(xlVertexColorAccumulator* vac, int start, int count) override {
+        std::vector<std::string> out;
+        const auto& v = static_cast<fakegfx::RecCVA*>(vac)->v;
+        const size_t end = count < 0 ? v.size() : std::min(v.size(), (size_t)(start + count));
+        for (size_t i = start; i < end; ++i) out.push_back(Vertex(v[i].x, v[i].y, v[i].z, 0.0f, 0.0f));
+        const xlColor c = end > (size_t)start ? v[start].c : xlColor();
+        Draw("lines",
+             ", \"colour\": [" + std::to_string(c.red) + ", " + std::to_string(c.green) + ", " + std::to_string(c.blue) + ", " + std::to_string(c.alpha) + "]",
+             out);
+        return this;
+    }
+};
+
+// What the house preview draws for m (ModelPreview::Render: no colour,
+// allowSelected false), as "draws" JSON.
+std::string Draws(Model* m, bool is3d) {
+    fakegfx::FakePreview preview(1000, 1000, is3d);
+    DrawRecorder rec;
+    m->DisplayModelOnWindow(&preview, &rec, preview.solid.get(), preview.transparent.get(), is3d, nullptr, false);
+    rec.program = "solid";
+    preview.solid->runSteps(&rec);
+    rec.program = "transparent";
+    preview.transparent->runSteps(&rec);
+    std::string out = "[";
+    for (size_t i = 0; i < rec.draws.size(); ++i) out += (i == 0 ? "\n        " : ",\n        ") + rec.draws[i];
+    return out + (rec.draws.empty() ? "]" : "\n      ]");
 }
 
 } // namespace
@@ -149,7 +277,11 @@ int main(int argc, char** argv) {
             }
             out += "]}";
         }
-        out += m->GetNodeCount() == 0 ? "]}" : "\n    ]}";
+        out += m->GetNodeCount() == 0 ? "]" : "\n    ]";
+        if (m->GetDisplayAs() == DisplayAsType::Image || m->GetDisplayAs() == DisplayAsType::Label) {
+            out += ",\n     \"draws\": " + Draws(m, is3d);
+        }
+        out += "}";
     }
     out += "\n  ],\n  \"notLoaded\": [";
     bool firstMissing = true;

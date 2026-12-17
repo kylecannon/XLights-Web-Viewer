@@ -3,7 +3,9 @@
      square (LabelModel::InitModel), on a Boxed location, in a 2D layout
      (LayoutMode3D 0), which flattens them to z = 0. "Label After" chains on
      "Label RGB" (three channels). The text, its size and colour move no
-     corner. -->
+     corner; the dump's draws hold each glyph's quad, texture coordinates and
+     colour. "Label After" has a character outside ASCII, two UTF-8 bytes, and
+     sizes 13 and 6 draw with the 12 and 8 fonts. -->
 <xrgb>
   <settings>
     <LayoutMode3D value="0"/>

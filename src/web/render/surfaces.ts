@@ -104,8 +104,9 @@ const IMAGE_QUAD = new Float32Array([
   0.5, 0.5, 1, 0,
 ]);
 
-// port of src-core/models/ImageModel.cpp:362: the box and its two diagonals, as lines.
-const MISSING_LINES = new Float32Array([
+// port of src-core/models/ImageModel.cpp:362: the box and its two diagonals,
+// as lines (x, y, u, v per vertex; u and v unused).
+export const MISSING_LINES = new Float32Array([
   -0.5, -0.5, 0, 0, 0.5, -0.5, 0, 0,
   0.5, -0.5, 0, 0, 0.5, 0.5, 0, 0,
   0.5, 0.5, 0, 0, -0.5, 0.5, 0, 0,
