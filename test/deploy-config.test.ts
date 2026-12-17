@@ -34,10 +34,13 @@ test('wrangler.jsonc: dist/ as static assets, no Worker script, 404.html for unk
   // A Worker script would answer before the assets and their _headers.
   for (const k of ['main', 'pages_build_output_dir', 'build', 'site']) assert.equal(c[k], undefined, k);
   assert.deepEqual(c.assets, { directory: './dist', not_found_handling: '404-page', html_handling: 'auto-trailing-slash' });
-  // Production answers at its workers.dev address; preview URLs, which are
-  // public too, stay off.
+  // Production answers at its workers.dev address, and each pull request's
+  // Preview at its own. `wrangler preview` refuses a file with no previews
+  // block; an empty one keeps Previews on the top-level assets, with no
+  // bindings or vars to point anywhere else.
   assert.equal(c.workers_dev, true);
-  assert.equal(c.preview_urls, false);
+  assert.equal(c.preview_urls, true);
+  assert.deepEqual(c.previews, {});
   // One configuration file, so there is no doubt which one Wrangler reads.
   for (const other of ['wrangler.json', 'wrangler.toml']) assert.ok(!fs.existsSync(path.join(ROOT, other)), other);
 });

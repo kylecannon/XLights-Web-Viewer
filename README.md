@@ -146,6 +146,8 @@ usually means Local Network privacy is blocking the dev server;
 | `pnpm preview` | serves `dist/` on http://127.0.0.1:5181/ with the production headers |
 | `pnpm prepare-sequence` | writes an uncompressed copy of a `.fseq` (see [docs/big-shows.md](docs/big-shows.md)) |
 
+GitHub runs `pnpm typecheck`, `pnpm test`, `pnpm build` and the `@smoke` browser tests in Chromium on every pull request and every push to main (`.github/workflows/ci.yml`). The exact-colour gate and the gallery screenshots stay on the Mac, because GitHub's runners draw WebGL in software: run `pnpm e2e` before you merge.
+
 | path | holds |
 | --- | --- |
 | `src/core/` | DOM-free code: the `.fseq` reader, layout and XML parsing, model geometry (`geometry/`), colour, timing, DDP packets |
