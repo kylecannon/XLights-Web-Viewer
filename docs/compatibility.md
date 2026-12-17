@@ -45,7 +45,11 @@ lights:
   viewer does not turn it by its EXIF orientation. A picture that is not in
   the show is drawn as xLights draws a missing one, a red box with a cross,
   and so is a WebP, AVIF, HEIF, ICO, JPEG XL or SVG picture, which xLights
-  does not read and some or all browsers do. A picture the browser cannot decode is drawn as
+  does not read and some or all browsers do. Every other picture the viewer
+  draws is read the same way, since xLights reads them all through one
+  loader: a view object's, a Custom model's background, a DMX Servo's and a
+  mesh texture. Each is drawn as stored, and none is read from those six
+  kinds of file. A picture the browser cannot decode is drawn as
   the red box too; that includes TGA, PSD, HDR, PIC and PNM pictures, which
   xLights reads and draws. The Status drawer names each file and says which
   of these it is.
@@ -77,9 +81,10 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
   smaller of the box's width and height, and the box's depth scale stretches
   it again, as in xLights.
 - A Servo's pictures come from the show folder. A picture the viewer cannot
-  find or read is left out as xLights leaves out a missing one: a servo with
+  find or read (a WebP among them), or one larger than the GPU's biggest
+  texture, is left out as xLights leaves out a missing one: a servo with
   neither of its two pictures draws a red cross. The Status drawer names
-  each picture not found.
+  each picture left out.
 - A Servo channel at 0 holds the position of the frame drawn before, as
   xLights' preview does. After a seek, that is the frame on screen before the
   seek.
@@ -107,11 +112,12 @@ Always, and bound to a controller in `xlights_networks.xml`.
 - Gridlines: the lines, their colour, the centre axis lines and the arrow
   pointing to the front. xLights adds a 2,000 by 1,000 green grid to every new
   3D layout, so most 3D shows now show it.
-- Image: the picture, with its brightness and transparency, drawn as stored
-  as an Image model's is (no EXIF turn). The viewer finds
+- Image: the picture, with its brightness and transparency, read as an
+  Image model's is. The viewer finds
   it among the show's files by its path, or by its file name as it finds a
   mesh's. A picture that is not there leaves the object out, with a note in
-  the Status drawer; one that cannot be read draws xLights' red box.
+  the Status drawer; one that cannot be read, a WebP among them, draws
+  xLights' red box.
 - Terrain: its grid in the grid colour and its picture, each unless hidden.
 - Ruler: the magenta line between its two ends.
 
@@ -152,7 +158,9 @@ model with the blended circle pixel style, or any Transparency or
 Black Transparency, is drawn after the others and after the meshes' solid
 parts, as xLights' transparent program draws it. Lights of the two circle
 styles are discs of triangles lying in their model's plane, so a turned
-model's discs are ellipses. The oracle test checks each model's program and
+model's discs are ellipses. A disc has one triangle per unit of PixelSize, at
+least 16 and, unlike xLights, at most 512: a larger PixelSize draws a disc of
+the same size with fewer rim steps. The oracle test checks each model's program and
 every disc triangle against xLights. The order is checked against a port of
 the preview's sort, not against xLights itself. In a 2D layout xLights' house
 preview scales each PixelSize by its window's size over the layout's virtual
@@ -163,9 +171,12 @@ A Custom model's background image (`CustomBkgImage`) is drawn in the xLights
 look as xLights draws it: behind the model's back layer, at its scale,
 brightness and transparency, before the model's lights. The oracle test checks
 the quad and its settings against xLights. An image the show folder does not
-hold draws nothing, as in xLights, and the Status drawer names it. An
+hold, or that cannot be read (a WebP among them), draws nothing, as in
+xLights, and the Status drawer names it. An
 inactive (`Active="0"`) Custom model's lights are not drawn, but its
-background image is, as in xLights. The Cinematic look does not draw these
+background image is, as in xLights. An inactive Image or Label model is drawn
+as an active one is, since xLights draws it too; the Status drawer's list of
+inactive models leaves it out. The Cinematic look does not draw these
 images.
 
 `ShadowModelFor` changes nothing that is drawn. xLights reads it only in its
@@ -246,9 +257,10 @@ interface on a stand-in player, and with test doubles.
 ## Not checked yet
 
 - View-object pictures were drawn in Chromium only, from a made-up PNG. The
-  viewer asks the browser to ignore a JPEG's EXIF rotation, as xLights' image
-  loader does; no rotated photo has been tried, and a browser without that
-  option turns the photo upright.
+  viewer sets a picture's EXIF orientation to "as stored" in its bytes before
+  the browser decodes it (src/core/exif-orientation.ts), and e2e/dev.spec.ts
+  decodes a turned JPEG and PNG that way in Chromium; no phone photo has
+  been tried, nor Safari or Firefox.
 - Checked against test doubles only, not in a browser run: the folder picker,
   the folder-input fallback, a real folder or file drop, touch, the Status
   drawer, drag scrubbing on the timeline and the bar's auto-hide. The keys, the Models drawer and `F` were run on `/dev/ui.html`, not on

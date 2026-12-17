@@ -158,8 +158,10 @@ export interface Show {
   backgrounds: ShowBackground[];
   // The drawn models that are a picture or text, in model order.
   surfaces: ShowSurface[];
-  // Models with Active="0": xLights keeps them in the preview list but does
-  // not draw their lights. A Custom one's background image is still drawn.
+  // Models with Active="0" whose lights xLights does not draw, though it
+  // keeps them in the preview list. A Custom one's background image is still
+  // drawn. An inactive Image or Label is not listed: it is drawn as an
+  // active one is, and is in models and surfaces.
   inactive: string[];
   // Drawn models none of whose channels are stored in this sequence (drawn black).
   notStored: ShowModel[];
@@ -217,7 +219,12 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     backgrounds.push({ model, centre: [c[0], c[1], c[2]], rank, name: m.name, file: bg.file, vertices, brightness: bg.brightness, alpha: bg.alpha });
   };
   layout.models.forEach((m, rank) => {
-    if (m.active) {
+    // ImageModel::DisplayModelOnWindow (ImageModel.cpp:256) and
+    // LabelModel::DisplayModelOnWindow (LabelModel.cpp:125) never ask whether
+    // the model is active, and ModelPreview::Render (ModelPreview.cpp:1302)
+    // sets every listed model's channels and draws it: an inactive Image or
+    // Label draws as an active one does.
+    if (m.active || m.built.surface !== undefined) {
       drawn.push(m);
       drawnRank.push(rank);
     } else {

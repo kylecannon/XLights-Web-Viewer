@@ -609,7 +609,8 @@ int main(int argc, char** argv) {
 
         // One draw into the recording context; an inactive model is drawn
         // as the house preview draws it (IsNoCurrentModel): none of its
-        // lights, but a Custom model's background image.
+        // lights, but a Custom model's background image, and an Image or
+        // Label in full (their DisplayModelOnWindow never asks IsActive).
         BkgPreview fp(is3d);
         fp.noCurrentModel = true;
         BkgContext& ctx = fp.bctx;
@@ -675,7 +676,9 @@ int main(int argc, char** argv) {
             }
             out += perNode.empty() ? "]" : "\n    ]";
         }
-        if (!ctx.quad.empty()) {
+        // Only a Custom model's quad is its background: an Image's picture is
+        // a textured quad too, and goes in its "draws".
+        if (!ctx.quad.empty() && m->GetDisplayAs() == DisplayAsType::Custom) {
             out += ",\n    \"background\": {\"brightness\": " + std::to_string(ctx.brightness) +
                    ", \"alpha\": " + std::to_string(ctx.alpha) +
                    ", \"program\": " + Json(texturesAfterSolid > 0 ? "solid" : "transparent") +

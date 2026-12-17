@@ -10,16 +10,18 @@ import {
   circleTriangles,
   drawPart,
   drawsTransparent,
+  MAX_CIRCLE_SEGMENTS,
   modelDrawOrder,
   modelSortKeys,
   planProgram,
+  runLayout,
   PART_BACKGROUND,
   PART_CIRCLES,
   PART_ITEM,
   PART_POINTS,
   PART_SHAPES,
 } from '../src/core/draw-order.ts';
-import type { DrawPart } from '../src/core/draw-order.ts';
+import type { DrawPart, InstanceRun } from '../src/core/draw-order.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import { mat4Multiply, mat4MulVec4, mat4Perspective, mat4Translate, mat4Identity, radians } from '../src/core/math.ts';
 import { cameraMatrices } from '../src/web/camera.ts';
@@ -82,6 +84,104 @@ test('a circle light has max(16, PixelSize) triangles round its position, in the
   assert.deepEqual(t.slice(0, 3), [20, 20, 30]);
   for (let k = 0; k < 20; k++) assert.deepEqual(t.slice(k * 9 + 6, k * 9 + 9), [10, 20, 30]);
   for (let k = 0; k < t.length; k += 3) assert.ok(Math.abs(t[k + 1] - 20) < 1e-9, 'every vertex stays in the y = 20 plane');
+});
+
+// The renderer's way: runs in buffer order, laid out for an order, then each
+// program planned. Returns the draws per program.
+function layoutAndPlan(runs: InstanceRun[], order: number[], extra: (readonly DrawPart[])[][] = [[], []]): [DrawPart[], DrawPart[]] {
+  const slots = order.length;
+  const place = new Uint32Array(slots);
+  order.forEach((s, i) => (place[s] = i));
+  const out = new Uint32Array(runs.length);
+  if (runLayout(runs, place, out)) {
+    let k = 0;
+    for (const i of out) {
+      const r = runs[i];
+      const n = r.to - r.from;
+      r.from = k;
+      r.to = k += n;
+    }
+  }
+  return [0, 1].map((p) => {
+    const parts: DrawPart[][] = Array.from({ length: slots }, (_, s) => [...(extra[p][s] ?? [])]);
+    runs.forEach((r, i) => {
+      if ((r.transparent ? 1 : 0) === p) parts[r.model].push(drawPart(r.circle ? PART_CIRCLES : PART_POINTS, i, r.from, r.to));
+    });
+    const plan = Array.from({ length: runs.length + 8 }, () => drawPart(PART_POINTS, 0));
+    return plan.slice(0, planProgram(order, slots, parts, plan));
+  }) as [DrawPart[], DrawPart[]];
+}
+
+test('runLayout puts the runs in draw order, so a program of point lights is one draw in any order', () => {
+  // Five models of points, two of them transparent, laid out in batch order.
+  const runs = (): InstanceRun[] => {
+    const out: InstanceRun[] = [];
+    let k = 0;
+    for (const transparent of [false, true]) {
+      for (let m = 0; m < 5; m++) {
+        if ((m === 1 || m === 3) !== transparent) continue;
+        out.push({ from: k, to: (k += 10 + m), model: m, circle: false, transparent });
+      }
+    }
+    return out;
+  };
+  for (const order of [
+    [0, 1, 2, 3, 4],
+    [4, 3, 2, 1, 0],
+    [2, 0, 4, 1, 3],
+  ]) {
+    const rs = runs();
+    const [solid, transparent] = layoutAndPlan(rs, order);
+    assert.equal(solid.length, 1, `solid draws for ${order}`);
+    assert.equal(transparent.length, 1, `transparent draws for ${order}`);
+    // Solid lights still first (the cinematic look's ranges), all of them.
+    assert.deepEqual([solid[0].from, solid[0].to], [0, 10 + 12 + 14]);
+    assert.deepEqual([transparent[0].from, transparent[0].to], [36, 36 + 11 + 13]);
+    // Each run's place follows its model's place in the order.
+    const solidRuns = rs.filter((r) => !r.transparent).sort((a, b) => a.from - b.from);
+    assert.deepEqual(solidRuns.map((r) => r.model), order.filter((m) => m !== 1 && m !== 3));
+  }
+  // Already laid out for the order: nothing moves.
+  const rs = runs();
+  assert.equal(runLayout(rs, Uint32Array.from([0, 1, 2, 3, 4]), new Uint32Array(rs.length)), false);
+});
+
+test('runLayout keeps a model points before its circles, and a part between models splits the draw', () => {
+  // Model 0: points and circles; model 1: points; model 2: points, with an
+  // Image item (PART_ITEM) in the solid program.
+  const rs: InstanceRun[] = [
+    { from: 0, to: 4, model: 0, circle: false, transparent: false },
+    { from: 4, to: 6, model: 0, circle: true, transparent: false },
+    { from: 6, to: 9, model: 1, circle: false, transparent: false },
+    { from: 9, to: 12, model: 2, circle: false, transparent: false },
+  ];
+  const item: (readonly DrawPart[])[][] = [[[], [drawPart(PART_ITEM, 0)], []], []];
+  const [solid] = layoutAndPlan(rs, [2, 1, 0], item);
+  // Model 2's points, then model 1's item, its points joined to model 0's,
+  // then model 0's circles.
+  assert.deepEqual(
+    solid.map((p) => [p.kind, p.from, p.to]),
+    [
+      [PART_POINTS, 0, 3],
+      [PART_ITEM, 0, 0],
+      [PART_POINTS, 3, 10],
+      [PART_CIRCLES, 10, 12],
+    ],
+  );
+});
+
+test("a circle light's segments stop at MAX_CIRCLE_SEGMENTS, whatever PixelSize the layout gives", () => {
+  assert.equal(MAX_CIRCLE_SEGMENTS, 512);
+  assert.equal(circleSegments(500), 500, "xLights' bulk edit's largest size is drawn as xLights draws it");
+  assert.equal(circleSegments(512), 512);
+  assert.equal(circleSegments(100000), 512);
+  assert.equal(circleSegments(2147483647), 512);
+  assert.equal(circleSegments(Infinity), 512);
+  assert.equal(circleSegments(NaN), 16);
+  // The disc keeps its size: only the rim steps grow.
+  const t = circleTriangles([0, 0, 0], 100000, [1, 0, 0], [0, 1, 0]);
+  assert.equal(t.length, 512 * 9);
+  assert.deepEqual(t.slice(0, 3), [100000, 0, 0]);
 });
 
 test('buildShow gives the renderer each model centre, program and disc axes, z dropped from a 2D disc', () => {

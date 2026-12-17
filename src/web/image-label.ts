@@ -15,6 +15,7 @@ import { imageAlpha, imageColourMode, imageTextures } from '../core/image-model.
 import { labelFontSize, labelQuads } from '../core/label-text.ts';
 import type { SurfaceItem } from './render/surfaces.ts';
 import type { LoadedLabelFont } from './label-fonts.ts';
+import { pictureXlightsCannotRead } from './picture.ts';
 
 export interface SurfaceSources {
   // A file named in the layout, by the path as written, or undefined.
@@ -32,30 +33,6 @@ function baseName(p: string): string {
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
-}
-
-// The kind of a picture that starts with these bytes (16 are enough) when it
-// is one xLights cannot read and some browser decodes, else null.
-// xlImage::LoadFromMemory (src-core/utils/xlImage.cpp:337) is stb_image with
-// every format compiled in (xlImage.cpp:25-26): JPEG, PNG, BMP, PSD, TGA,
-// GIF, HDR, PIC and PNM, told apart by their bytes, whatever the file's name.
-// TGA has no signature, so this names only kinds stb has no reader for; any
-// other file goes to the browser, and one it cannot decode is named as that.
-export function pictureXlightsCannotRead(head: Uint8Array): string | null {
-  const at = (offset: number, text: string): boolean => [...text].every((c, i) => head[offset + i] === c.charCodeAt(0));
-  if (at(0, 'RIFF') && at(8, 'WEBP')) return 'WebP';
-  if (at(4, 'ftyp')) {
-    const brand = String.fromCharCode(...head.subarray(8, 12));
-    if (brand === 'avif' || brand === 'avis') return 'AVIF';
-    if (['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1'].includes(brand)) return 'HEIF';
-  }
-  // An icon: a TGA cannot start 00 00 01 00 (image type 1 needs a colour map).
-  if (head[0] === 0 && head[1] === 0 && head[2] === 1 && head[3] === 0) return 'ICO';
-  if (at(0, '\xff\x0a') || (at(4, 'JXL ') && head[3] === 0x0c)) return 'JPEG XL';
-  let i = 0;
-  while (i < head.length && (head[i] === 0x20 || head[i] === 0x09 || head[i] === 0x0a || head[i] === 0x0d || head[i] === 0xef || head[i] === 0xbb || head[i] === 0xbf)) i++;
-  if (at(i, '<svg') || at(i, '<?xml')) return 'SVG';
-  return null;
 }
 
 // The items in the show's draw order. stale() true stops the work (a newer
@@ -90,6 +67,8 @@ export async function surfaceItems(s: Show, src: SurfaceSources, notes: string[]
     if (!file) {
       notes.push(`Image "${m.name}" needs ${name || 'a picture, and names none'}${name ? ', which is not in the show' : ''}: it is drawn as a red box with a cross, as xLights draws it.`);
     } else {
+      // The decoder (src/web/picture.ts decodeAsStored) refuses these too;
+      // asked first here so the note says why.
       const kind = pictureXlightsCannotRead(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
       if (kind !== null) {
         notes.push(`Image "${m.name}": ${name} is a ${kind} picture, which xLights cannot read; it is drawn as a red box with a cross, as xLights draws it.`);

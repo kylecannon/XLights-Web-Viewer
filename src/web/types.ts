@@ -61,7 +61,7 @@ export interface ShowReport {
   summary: string[]; // sequence format and counts, one line each
   notStored: ModelNote[]; // drawn models none of whose channels the sequence stores (drawn dark)
   partlyStored: ModelNote[]; // drawn models some of whose channels are not stored
-  inactive: string[]; // Active="0" models (lights not drawn; a Custom one's background image is)
+  inactive: string[]; // Active="0" models (lights not drawn; a Custom one's background image is; an Image or Label is drawn and not listed)
   notes: string[]; // load notes and builder / dimming-curve warnings
 }
 

@@ -650,7 +650,13 @@ for (const file of layouts) {
       assert.ok(vm !== undefined, `${om.name} is not in the viewer's layout`);
       assert.equal(vm.active, om.active, `${om.name}: active is ${vm.active}, xLights ${om.active}`);
       const sm = show.models.find((m) => m.name === om.name);
-      if (!om.active) {
+      // An inactive Image or Label is drawn as an active one
+      // (ImageModel.cpp:256 and LabelModel.cpp:125 never ask IsActive), so
+      // it is checked as one below and is not in show.inactive.
+      if (!om.active && vm.built.surface !== undefined) {
+        assert.ok(!show.inactive.includes(om.name), `${om.name} is in show.inactive, but xLights draws an inactive ${om.type}`);
+      }
+      if (!om.active && vm.built.surface === undefined) {
         // Model::DisplayModelOnWindow (Model.cpp:3141) draws none of its
         // lights; CustomModel::DisplayModelOnWindow (CustomModel.cpp:148) has
         // added its background before that, in the model order its centre gives.

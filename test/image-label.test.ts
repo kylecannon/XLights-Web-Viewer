@@ -20,7 +20,8 @@ import { decodeGreyPng } from '../src/core/grey-png.ts';
 import { encodePng } from '../tools/png.ts';
 import { decodeXpmRed, parseFontsH, xpmRed } from '../tools/label-fonts.ts';
 import { loadLabelFonts } from '../src/web/label-fonts.ts';
-import { pictureXlightsCannotRead, surfaceItems } from '../src/web/image-label.ts';
+import { surfaceItems } from '../src/web/image-label.ts';
+import { pictureXlightsCannotRead } from '../src/web/picture.ts';
 import type { SurfaceSources } from '../src/web/image-label.ts';
 
 const FONTS_DIR = path.join(import.meta.dirname, '..', 'src', 'web', 'label-fonts');
@@ -104,6 +105,21 @@ test('the show places no light for an Image or Label and keeps its square, flatt
     for (let k = 0; k < 3; k++) assert.ok(pic.boxMin[k] <= pic.boxMax[k]);
     assert.ok(Math.abs(pic.boxMax[1] - pic.boxMin[1] - 50) < 1e-6);
   }
+});
+
+test('an inactive Image or Label is drawn as an active one: ImageModel and LabelModel never ask', () => {
+  const xml = layout(
+    `<model name="Off Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="100" NumStrings="1" NodesPerString="3" WorldPosX="0" X2="10" Active="0"/>` +
+      IMAGE('Image="pictures/a.png" Active="0"') +
+      LABEL('LabelText="Hi" Active="0"'),
+  );
+  const s = buildShow(loadShowLayout(xml), { storedOffset: (c) => c });
+  assert.deepEqual(s.inactive, ['Off Line'], 'the line draws nothing; the Image and Label are drawn, so not listed');
+  assert.deepEqual(s.models.map((m) => m.name).sort(), ['Pic', 'Sign']);
+  assert.deepEqual(s.surfaces.map((x) => s.models[x.model].name).sort(), ['Pic', 'Sign']);
+  assert.equal(s.pixels.nodeIndex.length, 0, 'no lights: the line is inactive, the others are a picture and text');
+  // Each keeps its place in the preview's list (the layout's order).
+  assert.deepEqual([...s.pixels.modelRank],s.models.map((m) => (m.name === 'Pic' ? 1 : 2)));
 });
 
 test('labelFontSize: clamped to 8..40, then the nearest font at or below, as FindFont looks', () => {

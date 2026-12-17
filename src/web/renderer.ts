@@ -32,7 +32,7 @@
 import type { Mat4 } from '../core/math.ts';
 import type { Look, LookRenderer } from './types.ts';
 import { link } from './render/gl.ts';
-import { FaithfulMeshProgram, meshWorldBox, releaseMesh, uploadMesh } from './render/meshgpu.ts';
+import { FaithfulMeshProgram, fitsTexture, meshWorldBox, releaseMesh, uploadMesh } from './render/meshgpu.ts';
 import type { MeshBatch, MeshGpu, MeshTexture } from './render/meshgpu.ts';
 import { Cinematic, DEFAULT_CINEMATIC } from './render/cinematic.ts';
 import { atTimeOfDay, sunColour, sunDirection } from './render/daylight.ts';
@@ -46,7 +46,7 @@ import type { FloodLamp } from './render/floods.ts';
 import type { CinematicFloods } from './render/cinematic.ts';
 import { DEFAULT_OUTPUT_BRIGHTNESS, DEFAULT_OUTPUT_GAMMA, outputTableRow } from '../core/controller-output.ts';
 import { MAX_SHADING_LIGHTS } from './render/meshgpu.ts';
-import { circleSegments, drawPart, modelDrawOrder, modelSortKeys, planProgram, PART_BACKGROUND, PART_CIRCLES, PART_ITEM, PART_POINTS, PART_SHAPES } from '../core/draw-order.ts';
+import { circleSegments, drawPart, MAX_CIRCLE_SEGMENTS, modelDrawOrder, modelSortKeys, planProgram, runLayout, PART_BACKGROUND, PART_CIRCLES, PART_ITEM, PART_POINTS, PART_SHAPES } from '../core/draw-order.ts';
 import type { DrawPart } from '../core/draw-order.ts';
 import type { CinematicShading } from './render/meshgpu.ts';
 import { readImagePixels, SurfacePass } from './render/surfaces.ts';
@@ -219,7 +219,9 @@ out vec4 v_color;
 void main() {
   int idx = int(a_node);
   vec4 c = texelFetch(u_colors, ivec2(idx % u_texWidth, idx / u_texWidth), 0);
-  int segments = max(16, int(a_size));
+  // circleSegments (src/core/draw-order.ts): clamped as a float first, so a
+  // PixelSize past int range cannot wrap.
+  int segments = int(clamp(a_size, 16.0, ${MAX_CIRCLE_SEGMENTS}.0));
   int tri = gl_VertexID / 3;
   int corner = gl_VertexID - tri * 3;
   if (tri >= segments) {
@@ -359,6 +361,17 @@ export class Renderer implements LookRenderer {
   private plans: [DrawPart[], DrawPart[]] = [[], []];
   private planCounts: [number, number] = [0, 0];
   private planned = false;
+  // The instance buffers' run layout follows modelOrder (relayInstances):
+  // orderVersion counts changes of modelOrder, layoutVersion the one the
+  // runs were last laid out for. The rest is scratch for the layout:
+  // per slot its place in modelOrder, the runs in their new order, and the
+  // spare order arrays the runs are copied into.
+  private orderVersion = 0;
+  private layoutVersion = -1;
+  private slotPlace: Uint32Array = new Uint32Array(0);
+  private runOrder: Uint32Array = new Uint32Array(0);
+  private spareBase: Uint32Array = new Uint32Array(0);
+  private spareOrder: Uint32Array = new Uint32Array(0);
   // writeInstances' CPU copies of the instance buffers, for n instances.
   private instData: { n: number; data: ArrayBufferView[] } = { n: -1, data: [] };
   private sortAxis: [number, number, number] | null = null;
@@ -367,6 +380,7 @@ export class Renderer implements LookRenderer {
   // The DMX models' shapes for the frame shown and their pictures (setDmx).
   private dmxGeometry: DmxGeometry | null = null;
   private dmxImages: ReadonlyMap<string, MeshTexture> = new Map();
+  private maxTextureSize = 0; // MAX_TEXTURE_SIZE, read in initGl
   // The batch models the geometry draws for, in its order: each gets a
   // PART_SHAPES in both programs (rebuildParts).
   private dmxSlots: number[] = [];
@@ -535,6 +549,7 @@ export class Renderer implements LookRenderer {
     this.meshGpu = [];
     this.viewObjects.init(gl);
     this.backgroundGpu.init(gl);
+    this.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
     this.dmxGpu = new DmxGpu(gl);
     this.dmxGpu.setImages(gl, this.dmxImages);
     if (this.dmxGeometry) this.dmxGpu.upload(gl, this.dmxGeometry);
@@ -678,6 +693,10 @@ export class Renderer implements LookRenderer {
     this.order = order;
     this.baseOrder = order.slice();
     this.segments = segments;
+    this.runOrder = new Uint32Array(segments.length);
+    this.spareBase = new Uint32Array(lit);
+    this.spareOrder = new Uint32Array(lit);
+    this.layoutVersion = -1;
     this.batchModels = models;
     this.hasSortable = segments.some((s) => s.sort);
     this.sortAxis = null;
@@ -1035,6 +1054,21 @@ export class Renderer implements LookRenderer {
     if (!this.lost && !this.gl.isContextLost() && this.dmxGpu) this.dmxGpu.setImages(this.gl, images);
   }
 
+  // Whether a DMX picture of setDmxImages is on the GPU: false for one too
+  // large for it, which the model then draws as xLights draws a servo
+  // without that picture.
+  // Decided by size against the GPU's limit, read when the context was made,
+  // so it holds while a lost context is waiting to be restored.
+  dmxImageReady(file: string): boolean {
+    const img = this.dmxImages.get(file);
+    return img !== undefined && fitsTexture(img, this.maxTextureSize);
+  }
+
+  // Warnings from the last upload of the DMX pictures: a picture too large for the GPU.
+  get dmxImageWarnings(): readonly string[] {
+    return this.dmxGpu ? this.dmxGpu.warnings : [];
+  }
+
   private uploadMeshes(): void {
     const gl = this.gl;
     this.releaseMeshes();
@@ -1100,7 +1134,9 @@ export class Renderer implements LookRenderer {
     this.slotRank = rank;
     this.modelOrder = Uint32Array.from({ length: slots }, (_, i) => i);
     this.modelKeys = new Int32Array(slots);
+    this.slotPlace = new Uint32Array(slots);
     this.orderFor = 'none';
+    this.orderVersion++;
     this.rebuildParts();
   }
 
@@ -1234,8 +1270,15 @@ export class Renderer implements LookRenderer {
     //    Custom model's background, an Image or Label and a DMX model's
     //    shapes go in together; depth LESS_EQUAL with writes (the frame's
     //    default state).
-    if (this.pixelProg && this.colourTex && this.ranges.length > 0 && this.depthSort(view)) this.writeInstances();
-    this.sortModels(view, proj);
+    // The order first, then the instance buffers laid out for it and depth
+    // sorted, written at most once. The layout waits for a frame whose order
+    // held: an orbit that changes the order every frame keeps drawing model
+    // by model rather than rewriting about 30 bytes a light each frame, and
+    // a still or playing camera gets the joined draws.
+    const reordered = this.sortModels(view, proj);
+    const relaid = !reordered && this.layoutVersion !== this.orderVersion && this.relayInstances();
+    const sorted = this.pixelProg !== null && this.colourTex !== null && this.ranges.length > 0 && this.depthSort(view);
+    if (relaid || sorted) this.writeInstances();
     this.plan();
     this.drawFaithfulProgram(view, proj, w, h, false);
     // 3. The view objects' transparent steps: each mesh's translucent
@@ -1269,13 +1312,14 @@ export class Renderer implements LookRenderer {
   // their z (src/core/draw-order.ts). The order is kept while what it was
   // worked out from holds: in 2D always, in 3D while the z row of
   // projection * view is unchanged. A new order is planned again (plan).
-  private sortModels(view: Float64Array, proj: Float64Array): void {
+  // Returns whether the order changed.
+  private sortModels(view: Float64Array, proj: Float64Array): boolean {
     const keys = this.modelKeys;
     const centres = this.slotCentre;
-    if (keys.length < 2 || centres === null) return;
+    if (keys.length < 2 || centres === null) return false;
     let pv: Float64Array | null = null;
     if (this.flat) {
-      if (this.orderFor === 'flat') return;
+      if (this.orderFor === 'flat') return false;
       this.orderFor = 'flat';
     } else {
       // Only the z row of projection * view is read.
@@ -1286,7 +1330,7 @@ export class Renderer implements LookRenderer {
         pv[c * 4 + 2] = z;
       }
       const z = this.orderZ;
-      if (this.orderFor === '3d' && z[0] === pv[2] && z[1] === pv[6] && z[2] === pv[10] && z[3] === pv[14]) return;
+      if (this.orderFor === '3d' && z[0] === pv[2] && z[1] === pv[6] && z[2] === pv[10] && z[3] === pv[14]) return false;
       z[0] = pv[2];
       z[1] = pv[6];
       z[2] = pv[10];
@@ -1294,7 +1338,61 @@ export class Renderer implements LookRenderer {
       this.orderFor = '3d';
     }
     modelSortKeys(centres, pv, keys);
-    if (modelDrawOrder(keys, this.modelOrder, this.slotRank)) this.planned = false;
+    if (!modelDrawOrder(keys, this.modelOrder, this.slotRank)) return false;
+    this.planned = false;
+    this.orderVersion++;
+    return true;
+  }
+
+  // Lays the instance runs (segments) out in modelOrder (src/core/draw-order.ts
+  // runLayout), so that one program's points runs that follow each other in
+  // the plan lie together in the buffers and planProgram joins them into one
+  // draw: a show of point lights draws each program in a few draws, not one
+  // per model. Each run keeps its lights in their depth-sorted order, the
+  // solid program's runs stay before the transparent one's (the cinematic
+  // ranges), and the parts' from..to follow their runs. Returns whether any
+  // run moved, when the caller writes the instance buffers again. The order
+  // arrays swap with spares, so a new layout allocates none.
+  private relayInstances(): boolean {
+    this.layoutVersion = this.orderVersion;
+    const segs = this.segments;
+    const order = this.modelOrder;
+    const place = this.slotPlace;
+    if (segs.length < 2 || place.length !== order.length) return false;
+    for (let i = 0; i < order.length; i++) place[order[i]] = i;
+    const runs = this.runOrder;
+    if (!runLayout(segs, place, runs)) return false;
+    const base = this.baseOrder;
+    const cur = this.order;
+    const nextBase = this.spareBase;
+    const nextOrder = this.spareOrder;
+    let k = 0;
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[runs[i]];
+      const from = k;
+      for (let j = s.from; j < s.to; j++, k++) {
+        nextBase[k] = base[j];
+        nextOrder[k] = cur[j];
+      }
+      s.from = from;
+      s.to = k;
+    }
+    this.baseOrder = nextBase;
+    this.order = nextOrder;
+    this.spareBase = base;
+    this.spareOrder = cur;
+    for (const program of this.slotParts) {
+      for (const mine of program) {
+        for (const p of mine) {
+          if (p.kind !== PART_POINTS && p.kind !== PART_CIRCLES) continue;
+          const s = segs[p.index];
+          p.from = s.from;
+          p.to = s.to;
+        }
+      }
+    }
+    this.planned = false;
+    return true;
   }
 
   private drawViewObjects(pass: 'solid' | 'transparent', view: Float64Array, proj: Float64Array): void {
@@ -1370,23 +1468,17 @@ export class Renderer implements LookRenderer {
       }
       if (s.kind === PART_SHAPES) {
         // A DMX model's shapes (render/dmxgpu.ts): depth LESS_EQUAL with
-        // writes and the frame's blending, which a mesh's solid pass turns
-        // off (render/meshgpu.ts); the lights' blend state is put back.
+        // writes and the frame's blending, which render() turns on and
+        // nothing in this look turns off.
         const dmx = this.dmxGpu;
         if (!dmx) continue;
         if (!dmxBegun) {
           dmx.begin(view, proj, false);
           dmxBegun = true;
         }
-        const blend = gl.isEnabled(gl.BLEND);
-        if (!blend) {
-          gl.enable(gl.BLEND);
-          gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        }
         gl.depthFunc(gl.LEQUAL);
         gl.depthMask(true);
         dmx.drawModel(gl, s.index, transparent);
-        if (!blend) gl.disable(gl.BLEND);
         bound = null;
         continue;
       }

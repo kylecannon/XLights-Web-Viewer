@@ -96,8 +96,13 @@ export function meshWorldBox(mb: MeshBatch): { min: [number, number, number]; ma
   return { min, max };
 }
 
+// Whether a picture can be a texture on a GPU whose MAX_TEXTURE_SIZE is maxSize.
+export function fitsTexture(src: { width: number; height: number }, maxSize: number): boolean {
+  return src.width >= 1 && src.height >= 1 && src.width <= maxSize && src.height <= maxSize;
+}
+
 export function uploadTexture(gl: WebGL2RenderingContext, src: MeshTexture, maxSize: number): WebGLTexture | null {
-  if (src.width < 1 || src.height < 1 || src.width > maxSize || src.height > maxSize) return null;
+  if (!fitsTexture(src, maxSize)) return null;
   const t = gl.createTexture();
   if (!t) return null;
   gl.bindTexture(gl.TEXTURE_2D, t);

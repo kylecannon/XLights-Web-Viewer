@@ -73,7 +73,7 @@ import type { ControlSettings } from './controls.ts';
 import { cleanVolume, DEFAULT_VOLUME, sameVolume, volumeGain } from './volume.ts';
 import type { VolumeSettings } from './volume.ts';
 import { outputSummary } from '../core/controller-output.ts';
-import { pictureAsStored } from '../core/exif-orientation.ts';
+import { decodeAsStored, decodePicture } from './picture.ts';
 import { aimGuide, drawAimGuide, drawOutline, MAX_SEGMENTS, modelHasBox, outlineSegments, SEGMENT_FLOATS } from './outline.ts';
 import type { OutlineCounts } from './outline.ts';
 import { aimListWith, aimPointOf, floodLamps, lampsOf } from './floods.ts';
@@ -253,36 +253,6 @@ async function viewScene(s: Show, meshes: NamedMesh[], resolve: FileResolver | u
   return { meshes: meshes.map((m) => m.batch), steps, surfaces, others };
 }
 
-// A picture decoded as xLights' xlImage reads it, for an Image model and an
-// Image or Terrain view object alike: as stored, its EXIF orientation not
-// applied (src/core/exif-orientation.ts drops it from the bytes, since
-// imageOrientation 'none' is not in every browser), no premultiplied
-// alpha, no colour-space conversion. Throws when the browser cannot decode
-// it. A browser that rejects an option (imageOrientation 'none' is newer
-// than the others) throws a TypeError; it gets a second try with the options
-// it has.
-async function decodeAsStored(blob: Blob): Promise<ImageBitmap> {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  const stored = pictureAsStored(bytes);
-  const src = stored === bytes ? blob : new Blob([stored]);
-  const plain: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
-  try {
-    return await createImageBitmap(src, { ...plain, imageOrientation: 'none' });
-  } catch (e) {
-    if (!(e instanceof TypeError)) throw e;
-  }
-  return createImageBitmap(src, plain);
-}
-
-// decodeAsStored, or null when the browser cannot read the picture.
-async function decodePicture(blob: Blob): Promise<ImageBitmap | null> {
-  try {
-    return await decodeAsStored(blob);
-  } catch {
-    return null;
-  }
-}
-
 function formatChannels(start: number, count: number): string {
   return `channels ${start + 1}–${start + count}`;
 }
@@ -385,9 +355,10 @@ export class Player {
   // Live values, read every animation frame; the snapshot copies them.
   private liveTime = 0;
   private liveFrame = -1;
-  // The DMX models' shapes for the frame shown, and the pictures that loaded.
+  // The DMX models' shapes for the frame shown, and whether a picture loaded
+  // and is on the GPU (one too large for it is not).
   private readonly dmxGeometry = new DmxGeometry();
-  private dmxReady: ReadonlySet<string> = new Set();
+  private readonly dmxReady = (file: string): boolean => this.rendererImpl.dmxImageReady(file);
   private liveWant = 0;
   private seekedAt = -Infinity; // performance.now() of the last seek
   private renders = 0;
@@ -882,8 +853,8 @@ export class Player {
     this.rendererImpl.setBackgrounds(backgrounds);
     for (const w of this.rendererImpl.backgroundWarnings) notes.push(`Custom model background: ${w}`);
     this.rendererImpl.setColours(this.colours);
-    this.dmxReady = new Set(dmxImages.keys());
     this.rendererImpl.setDmxImages(dmxImages);
+    for (const w of this.rendererImpl.dmxImageWarnings) notes.push(`DMX servo picture ${w}; a red cross where a servo has neither picture.`);
     this.dmxGeometry.reset();
     this.rendererImpl.setDmx(this.dmxGeometry);
     this.lookNotesRead = false;
@@ -1577,7 +1548,7 @@ export class Player {
         show.fillColours(data, shown, this.colours);
         this.rendererImpl.setColours(this.colours);
         if (show.dmxModels.length > 0) {
-          show.fillDmx(data, this.dmxGeometry, (file) => this.dmxReady.has(file));
+          show.fillDmx(data, this.dmxGeometry, this.dmxReady);
           this.rendererImpl.setDmx(this.dmxGeometry);
         }
         this.liveFrame = shown;

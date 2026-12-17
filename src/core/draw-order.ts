@@ -123,6 +123,42 @@ export function planProgram(order: ArrayLike<number>, count: number, parts: read
   return k;
 }
 
+// A run of a model's lights in the renderer's instance buffer: from..to,
+// drawn by one program (transparent or not), points or circles.
+export interface InstanceRun {
+  from: number;
+  to: number;
+  model: number;
+  circle: boolean;
+  transparent: boolean;
+}
+
+// Where each run goes in the instance buffer so that it follows the draw
+// order: the solid program's runs first, as before, then the transparent
+// one's; in each, by their model's place in the order (place[model]), points
+// before circles as a model adds them. Points runs that follow each other in
+// a program's plan then follow each other in the buffer too, and
+// planProgram joins them into one draw, as xLights' one accumulator per
+// program draws them. The runs tile the buffer from 0. Writes the run
+// indices into out (at least runs.length long) in their new buffer order,
+// and returns whether that moves any run.
+export function runLayout(runs: readonly InstanceRun[], place: ArrayLike<number>, out: Uint32Array): boolean {
+  const n = runs.length;
+  for (let i = 0; i < n; i++) out[i] = i;
+  const slots = place.length;
+  // A model with no place goes after the placed ones of its program.
+  const key = (r: InstanceRun): number => ((r.transparent ? slots + 1 : 0) + (r.model < slots ? place[r.model] : slots)) * 2 + (r.circle ? 1 : 0);
+  out.subarray(0, n).sort((a, b) => key(runs[a]) - key(runs[b]) || runs[a].from - runs[b].from);
+  let at = 0;
+  let moved = false;
+  for (let i = 0; i < n && !moved; i++) {
+    const r = runs[out[i]];
+    if (r.from !== at) moved = true;
+    at = r.to;
+  }
+  return moved;
+}
+
 // The disc a circle-style light is drawn as lies in the model's local XY
 // plane: its rim is the light's position plus cos * u + sin * v times the
 // light's calcPixelSize, where u and v are the model matrix's X and Y columns
@@ -138,11 +174,21 @@ export function discAxes(matrix: Mat4, span: number, flat: boolean, out: Float32
   }
 }
 
-// Segments of a circle-style light's disc: its PixelSize, at least 16.
+// The most segments a circle-style light's disc is drawn with. xLights has
+// no cap, so a PixelSize past it draws a disc of the same size with fewer,
+// longer rim steps. Without one a layout's PixelSize alone sets the vertex
+// count of every light in the model: 100000 on 1,000 lights is 3e8 vertices
+// a frame. xLights' own bulk edit (LayoutPanel.cpp:2705) offers at most 500.
+// The circle vertex shader (src/web/renderer.ts CIRCLE_VS) caps at the same.
+export const MAX_CIRCLE_SEGMENTS = 512;
+
+// Segments of a circle-style light's disc: its PixelSize, at least 16, at
+// most MAX_CIRCLE_SEGMENTS.
 // port of src-core/graphics/xlGraphicsAccumulators.cpp:213 xlVertexIndexedColorAccumulator::AddCircleAsTriangles
 export function circleSegments(pixelSize: number): number {
   const n = Math.trunc(pixelSize);
-  return n < 16 ? 16 : n;
+  if (!(n >= 16)) return 16; // NaN too
+  return n > MAX_CIRCLE_SEGMENTS ? MAX_CIRCLE_SEGMENTS : n;
 }
 
 // The triangles of one circle-style light, 9 floats each (rim k, rim k + 1,
