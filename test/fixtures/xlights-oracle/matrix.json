@@ -264,5 +264,7 @@
       {"ch": 945, "coords": [[-2, 1, 0, 0, 3]]}
     ]}
   ],
+  "viewObjects": [
+  ],
   "notLoaded": []
 }

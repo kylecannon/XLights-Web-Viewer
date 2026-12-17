@@ -32,9 +32,33 @@ LowDefinition below 100 is drawn at full definition. xLights draws it with
 fewer meridians and rings when its Low Definition Render preference is on, a
 preference the viewer cannot read; the Status drawer flags each such Sphere.
 
-Not supported yet: the DMX models, Image, Label, and the Gridlines view
-object. They are skipped, and the Status drawer lists each one with the
-reason. In 2D layouts xLights' background image is not drawn.
+Not supported yet: the DMX models, Image and Label. They are skipped, and the
+Status drawer lists each one with the reason. In 2D layouts xLights' background
+image is not drawn.
+
+## View objects
+
+Drawn in 3D layouts, as xLights' 3D preview draws them and in the same order:
+Mesh, Gridlines, Image (the view object, not the Image model), Terrain and
+Ruler. xLights draws none of them in a 2D layout, and neither does the viewer.
+An inactive object is not drawn. Controller objects are not drawn; the Status
+drawer names each one xLights would show.
+
+- Gridlines: the lines, their colour, the centre axis lines and the arrow
+  pointing to the front. xLights adds a 2,000 by 1,000 green grid to every new
+  3D layout, so most 3D shows now show it.
+- Image: the picture, with its brightness and transparency. The viewer finds
+  it among the show's files by its path, or by its file name as it finds a
+  mesh's. A picture that is not there leaves the object out, with a note in
+  the Status drawer; one that cannot be read draws xLights' red box.
+- Terrain: its grid in the grid colour and its picture, each unless hidden.
+- Ruler: the magenta line between its two ends.
+
+In the Cinematic look the pictures are lit surfaces, as a house mesh is: lit
+by the show's lights at night and by the sun by day, casting no shadow. The
+grid and ruler lines are lit and dimmed as a MeshOnly mesh's wireframe is, so
+at night they all but disappear. The ground sits under the lights, meshes and
+pictures, so a grid or ruler below all of them is hidden under it.
 
 Individual start channels (`Advanced="1"`) are drawn only for a model with one
 string whose `String1` is written the same as its `StartChannel`. Icicles,
@@ -71,6 +95,12 @@ interface on a stand-in player, and with test doubles.
   show's first channel and then reports the whole model as starting at
   channel 0. The viewer leaves them out instead, keeps the model on its own
   start channel, and the Status drawer names the strings it dropped.
+- A Terrain is drawn with the heights its layout stores. The xLights commit
+  the viewer is checked against (`tools/xlights-oracle/XLIGHTS_COMMIT`) zeroes
+  them when it loads the layout and draws the terrain flat until it is edited;
+  the oracle test compares the viewer's flat terrain with that.
+- A JPEG's EXIF rotation is ignored, as xLights ignores it, so a phone photo
+  can come out on its side in both.
 - Picking a light ignores the house mesh, so a light behind a wall can be
   picked through it.
 - A fly-to frames the model in the whole window, so the bottom of a low prop

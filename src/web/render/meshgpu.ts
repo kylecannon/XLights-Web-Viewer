@@ -50,17 +50,24 @@ export interface MeshBatch {
   materials?: MeshMaterial[];
 }
 
-interface GpuMaterial {
+export interface GpuMaterial {
   color: [number, number, number, number]; // 0..1
   texture: WebGLTexture | null;
   opaque: boolean; // colour alpha byte == 255 (drawMeshSolids); else drawMeshTransparents
+  // A view object's picture (render/viewobjects.ts), drawn by the cinematic
+  // look only: its texture's alpha is multiplied by this, and a texel whose
+  // alpha comes to 0 is discarded, as xLights' texture program discards it.
+  surfaceAlpha?: number;
 }
 
 export interface MeshGpu {
   vao: WebGLVertexArrayObject;
   buffers: WebGLBuffer[];
   count: number; // vertices (triangles) or line vertices (wireframe)
+  // Line pairs: a MeshOnly mesh's edges, or a view object's lines
+  // (render/viewobjects.ts), which colour their groups by material.
   wireframe: boolean;
+  lineColours?: boolean;
   model: Mat4;
   brightness: number;
   groups: MeshGroup[];
@@ -89,7 +96,7 @@ export function meshWorldBox(mb: MeshBatch): { min: [number, number, number]; ma
   return { min, max };
 }
 
-function uploadTexture(gl: WebGL2RenderingContext, src: MeshTexture, maxSize: number): WebGLTexture | null {
+export function uploadTexture(gl: WebGL2RenderingContext, src: MeshTexture, maxSize: number): WebGLTexture | null {
   if (src.width < 1 || src.height < 1 || src.width > maxSize || src.height > maxSize) return null;
   const t = gl.createTexture();
   if (!t) return null;
@@ -392,6 +399,7 @@ in vec2 v_uv;
 uniform vec4 u_color;
 uniform bool u_textured;
 uniform sampler2D u_tex;
+uniform float u_surfaceAlpha;      // a view object's picture: its alpha; < 0 for a mesh
 uniform float u_brightness;
 uniform vec3 u_ambient;            // faithful-light scale, tinted
 uniform int u_nLights;
@@ -431,6 +439,10 @@ ${FLOOD_LOOKUPS}
 }
 void main() {
   vec4 base = u_textured ? texture(u_tex, v_uv) : u_color;
+  if (u_textured && u_surfaceAlpha >= 0.0) {
+    base.a *= u_surfaceAlpha;
+    if (base.a == 0.0) discard;
+  }
   vec3 albedo = srgbToLinear(base.rgb);
   vec3 nv = normalize(v_nView);
   float camCos = abs(clamp(dot(nv, normalize(vec3(0.1, 0.1, 1.0))), -1.0, 1.0));
@@ -478,7 +490,7 @@ void main() {
 }`;
 
 const CINEMATIC_UNIFORMS = [
-  'u_mvp', 'u_model', 'u_viewModel', 'u_color', 'u_textured', 'u_tex', 'u_brightness', 'u_ambient', 'u_nLights',
+  'u_mvp', 'u_model', 'u_viewModel', 'u_color', 'u_textured', 'u_tex', 'u_surfaceAlpha', 'u_brightness', 'u_ambient', 'u_nLights',
   'u_lightPos', 'u_lightCol', 'u_lightGain', 'u_fogColor', 'u_fog', 'u_sunDir', 'u_sunColor',
   'u_shadowMap', 'u_shadowVP', 'u_shadow',
   'u_nFloods', 'u_floodPos', 'u_floodDir', 'u_floodCol', 'u_floodExp', 'u_floodVP', 'u_floodShadow',
@@ -645,6 +657,15 @@ export class CinematicMeshProgram {
       gl.bindVertexArray(m.vao);
       if (m.wireframe) {
         gl.uniform1i(u.u_textured, 0);
+        if (m.lineColours) {
+          // A view object's lines, each run in its colour, dimmed as the MeshOnly green is.
+          for (const g of m.groups) {
+            const c = m.materials[g.material].color;
+            gl.uniform4f(u.u_color, c[0] * 0.35, c[1] * 0.35, c[2] * 0.35, c[3]);
+            gl.drawArrays(gl.LINES, g.first, g.count);
+          }
+          continue;
+        }
         gl.uniform4f(u.u_color, 0, 0.35, 0, 1);
         gl.drawArrays(gl.LINES, 0, m.count);
         continue;
@@ -656,6 +677,7 @@ export class CinematicMeshProgram {
         if (mat && mat.texture) {
           gl.bindTexture(gl.TEXTURE_2D, mat.texture);
           gl.uniform1i(u.u_textured, 1);
+          gl.uniform1f(u.u_surfaceAlpha, mat.surfaceAlpha ?? -1);
         } else {
           gl.uniform1i(u.u_textured, 0);
           if (mat) gl.uniform4f(u.u_color, mat.color[0], mat.color[1], mat.color[2], mat.color[3]);

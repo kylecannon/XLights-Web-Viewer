@@ -8,10 +8,13 @@
 // oracle"). This test loads the same files with loadShowLayout, builds the
 // light batch the renderer draws with buildShow, and compares, model by model
 // and node by node: whether the model is drawn, the start channel of each node,
-// and each light's position in the batch.
+// and each light's position in the batch. Then the view objects: the draw
+// calls each one's Draw queues in xLights (lines with their colours, textured
+// triangles with their uvs, brightness and alpha) against
+// src/core/view-objects.ts sceneObjects.
 //
 // A position matches within 1e-4 of the model's size (its largest extent in
-// the oracle, at least 1).
+// the oracle, at least 1); a view object's vertex within 1e-4 of its size.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,6 +26,8 @@ import type { LayoutModel } from '../src/core/layout.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import type { Show, ShowModel } from '../src/core/show.ts';
 import { nodeChannel } from '../src/core/geometry/types.ts';
+import { sceneObjects } from '../src/core/view-objects.ts';
+import type { ImageState, ViewDraw } from '../src/core/view-objects.ts';
 
 const DIR = join(import.meta.dirname, 'fixtures', 'xlights-oracle');
 const PIN_FILE = join(import.meta.dirname, '..', 'tools', 'xlights-oracle', 'XLIGHTS_COMMIT');
@@ -41,12 +46,33 @@ interface OracleModel {
   nodes: { ch: number; coords: OracleCoord[] }[];
 }
 
+// One draw call a view object queued: lines as [x, y, z, r, g, b, a] per
+// vertex, textures as [x, y, z, u, v].
+interface OracleDraw {
+  kind: string;
+  verts: number[][];
+  brightness?: number;
+  alpha?: number;
+  imageWidth?: number;
+  imageHeight?: number;
+}
+
+interface OracleViewObject {
+  name: string;
+  displayAs: string;
+  active: boolean;
+  drawn: boolean;
+  solid: OracleDraw[];
+  transparent: OracleDraw[];
+}
+
 interface Oracle {
   xlightsCommit: string;
   layoutSha256: string;
   networksSha256: string; // '' when the layout has no networks file
   is3d: boolean;
   models: OracleModel[];
+  viewObjects: OracleViewObject[];
   notLoaded: string[];
 }
 
@@ -132,6 +158,66 @@ function compareModel(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Sho
     }
   }
   assert.equal(sm.lightCount, light - sm.firstLight, `${where}: ${sm.lightCount} lights drawn, xLights has ${light - sm.firstLight}`);
+}
+
+// A PNG's width and height, from its IHDR chunk.
+function pngSize(bytes: Buffer): { width: number; height: number } {
+  assert.equal(bytes.toString('latin1', 12, 16), 'IHDR');
+  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+}
+
+// The images a layout names, as the oracle's container saw them: run.sh mounts
+// the layouts folder at /layouts, and any other path is missing there too.
+function oracleImage(path: string): ImageState {
+  const m = /^\/layouts\/([^/]+\.png)$/.exec(path);
+  const file = m ? join(DIR, 'layouts', m[1]) : '';
+  if (file === '' || !existsSync(file)) return { kind: 'none' };
+  return { kind: 'image', ...pngSize(readFileSync(file)) };
+}
+
+function viewObjectSize(vo: OracleViewObject): number {
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (const d of [...vo.solid, ...vo.transparent]) {
+    for (const v of d.verts) {
+      for (let k = 0; k < 3; k++) {
+        lo[k] = Math.min(lo[k], v[k]);
+        hi[k] = Math.max(hi[k], v[k]);
+      }
+    }
+  }
+  return Math.max(1, hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+}
+
+function compareDraws(where: string, want: OracleDraw[], got: ViewDraw[], tol: number): void {
+  assert.deepEqual(
+    got.map((d) => d.kind),
+    want.map((d) => d.kind),
+    `${where}: draw calls`,
+  );
+  for (let i = 0; i < want.length; i++) {
+    const w = want[i];
+    const g = got[i];
+    const at = `${where} call ${i} (${w.kind})`;
+    const n = g.positions.length / 3;
+    assert.equal(n, w.verts.length, `${at}: ${n} vertices, xLights ${w.verts.length}`);
+    if (g.kind === 'texture') {
+      assert.equal(g.brightness, w.brightness, `${at}: brightness`);
+      assert.equal(g.alpha, w.alpha, `${at}: alpha`);
+      assert.deepEqual(oracleImage(g.image), { kind: 'image', width: w.imageWidth, height: w.imageHeight }, `${at}: image`);
+    }
+    for (let k = 0; k < n; k++) {
+      const v = w.verts[k];
+      const p = [g.positions[k * 3], g.positions[k * 3 + 1], g.positions[k * 3 + 2]];
+      const off = Math.max(Math.abs(p[0] - v[0]), Math.abs(p[1] - v[1]), Math.abs(p[2] - v[2]));
+      assert.ok(off <= tol, `${at} vertex ${k}: at [${p.map((x) => x.toFixed(5)).join(', ')}], xLights [${v.slice(0, 3).join(', ')}] (off ${off.toExponential(2)})`);
+      if (g.kind === 'lines') {
+        assert.deepEqual([...g.colours.subarray(k * 4, k * 4 + 4)], v.slice(3, 7), `${at} vertex ${k}: colour`);
+      } else {
+        assert.ok(Math.abs(g.uvs[k * 2] - v[3]) <= 1e-6 && Math.abs(g.uvs[k * 2 + 1] - v[4]) <= 1e-6, `${at} vertex ${k}: uv [${g.uvs[k * 2]}, ${g.uvs[k * 2 + 1]}], xLights [${v[3]}, ${v[4]}]`);
+      }
+    }
+  }
 }
 
 const pin = readFileSync(PIN_FILE, 'utf8').trim();
@@ -231,6 +317,32 @@ for (const file of layouts) {
       }
       assert.ok(sm !== undefined, `${om.name} is not drawn`);
       compareModel(om, vm, sm, show);
+    });
+  }
+
+  // The view objects: drawn flat, as xLights at the pin draws Terrain (see
+  // terrainObject in src/core/view-objects.ts; test/view-objects.test.ts
+  // checks the heights the viewer draws on top).
+  const scene = sceneObjects(layout, { image: oracleImage, flatTerrain: true });
+  test(`${name}: the viewer draws the view objects xLights draws`, () => {
+    assert.deepEqual(
+      layout.viewObjects.map((v) => v.name),
+      oracle.viewObjects.map((v) => v.name),
+      'view objects, in name order',
+    );
+    const drawing = oracle.viewObjects.filter((v) => v.solid.length + v.transparent.length > 0).map((v) => v.name);
+    assert.deepEqual(
+      scene.objects.filter((o) => o.solid.length + o.transparent.length > 0).map((o) => o.name),
+      drawing,
+    );
+  });
+  for (const ov of oracle.viewObjects) {
+    const so = scene.objects.find((o) => o.name === ov.name);
+    if (so === undefined) continue;
+    test(`${name}: view object ${ov.name} matches xLights`, () => {
+      const tol = REL_TOLERANCE * viewObjectSize(ov);
+      compareDraws(`${ov.name} solid`, ov.solid, so.solid, tol);
+      compareDraws(`${ov.name} transparent`, ov.transparent, so.transparent, tol);
     });
   }
 }

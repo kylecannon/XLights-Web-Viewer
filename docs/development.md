@@ -130,7 +130,13 @@ node the node's start channel and each light's world position as
 the layout and networks files it was made from. The test loads the same files
 with `loadShowLayout`, builds the light batch with `buildShow`, and compares
 every node's channel and every drawn light's position within 1e-4 of the
-model's size. It fails when a dump is missing, when a layout or networks file
+model's size. The dump also lists the layout's view objects in xLights' draw
+order with what each one draws, recorded through xLights' fake GPU context
+(`tests/unit/core/test_modelcore_fakegfx.h`): the vertices and colours of its
+lines and the vertices, texture coordinates, brightness and alpha of its
+pictures, per program (solid, then transparent). The test builds the same
+draws with `sceneObjects` (`src/core/view-objects.ts`) and compares them
+within 1e-4 of the object's size. It fails when a dump is missing, when a layout or networks file
 changed since its dump, or when a dump is from another commit than the pin. It
 reads only the committed JSON, so `pnpm test` needs neither Docker nor
 xLights.
