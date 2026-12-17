@@ -71,12 +71,15 @@ export interface PixelBatch {
   outputRow?: Uint32Array;
   outputTable?: Float32Array; // 256 * 4 floats per row
   // Optional, per model (src/core/draw-order.ts, src/core/show.ts): its
-  // centre (xyz), which orders the models as ModelPreview::Render does; 1
-  // when the transparent program draws it; its circle-style lights' disc
-  // axes (u then v, 6 floats). Without a centre models draw in batch order;
-  // without the flag a light is transparent when it is a blended circle;
-  // without axes a disc lies in the world's XY plane, PixelSize across.
+  // centre (xyz), which orders the models as ModelPreview::Render does; its
+  // place in the preview's list of models, which orders models with the same
+  // key; 1 when the transparent program draws it; its circle-style lights'
+  // disc axes (u then v, 6 floats). Without a centre models draw in batch
+  // order; without a rank ties go in batch order; without the flag a light
+  // is transparent when it is a blended circle; without axes a disc lies in
+  // the world's XY plane, PixelSize across.
   modelCentre?: Float32Array;
+  modelRank?: Uint32Array;
   modelTransparent?: Uint8Array;
   modelDisc?: Float32Array;
 }
@@ -84,7 +87,12 @@ export interface PixelBatch {
 // A Custom model's background image (src/core/show.ts ShowBackground) with
 // its decoded image: drawn in the xLights look before the model's lights.
 export interface BackgroundQuad {
-  model: number; // the model's index in the batch (modelStart)
+  // The model's index in the batch (modelStart), or -1 for an inactive
+  // model, which has no lights in the batch: its background is drawn in the
+  // model order by centre and rank, as the batch's models are.
+  model: number;
+  centre: [number, number, number];
+  rank: number;
   vertices: Float32Array; // six of x, y, z, u, v, world space
   brightness: number; // percent
   alpha: number; // 0..255
@@ -329,9 +337,19 @@ export class Renderer implements LookRenderer {
   private segments: Segment[] = [];
   // Per program (solid, transparent), per model: its segments.
   private modelSegments: [number[][], number[][]] = [[], []];
-  // The models in drawing order (ModelPreview::Render), and their sort keys.
+  // What ModelPreview::Render orders: the batch's models (slot = batch
+  // index), then one slot per inactive model's background; per slot its
+  // centre and its place in the preview's list (rebuildSlots).
+  private batchModels = 0;
+  private slotCentre: Float32Array | null = null; // null: draw in slot order
+  private slotRank: Uint32Array = new Uint32Array(0);
+  // The slots in drawing order and their sort keys, and what the order was
+  // worked out for: the 2D key, which never changes, or in 3D the z row of
+  // projection * view (orderZ), so a still camera sorts nothing.
   private modelOrder: Uint32Array = new Uint32Array(0);
   private modelKeys: Int32Array = new Int32Array(0);
+  private orderFor: 'none' | 'flat' | '3d' = 'none';
+  private readonly orderZ = new Float64Array(4);
   private readonly projView = new Float64Array(16);
   private sortAxis: [number, number, number] | null = null;
   private opaqueCount = 0;
@@ -398,7 +416,7 @@ export class Renderer implements LookRenderer {
   private stepVao: WebGLVertexArrayObject | null = null;
   private uCircle: Record<string, WebGLUniformLocation | null> = {};
   // Custom model backgrounds: what was set (kept to rebuild after a context
-  // loss), per model the ones it has, and their GPU objects.
+  // loss), per slot the ones it has, and their GPU objects.
   private backgrounds: BackgroundQuad[] = [];
   private backgroundsOf = new Map<number, number[]>();
   private bgProg: WebGLProgram | null = null;
@@ -536,6 +554,7 @@ export class Renderer implements LookRenderer {
   // at best, and a wall hiding every light once the eye is below it (a pan
   // down, or a show fitted above the controls on a tall phone).
   setFlat(flat: boolean): void {
+    if (flat !== this.flat) this.orderFor = 'none';
     this.flat = flat;
   }
 
@@ -630,8 +649,8 @@ export class Renderer implements LookRenderer {
     this.baseOrder = order.slice();
     this.segments = segments;
     this.modelSegments = modelSegments;
-    this.modelOrder = Uint32Array.from({ length: models }, (_, i) => i);
-    this.modelKeys = new Int32Array(models);
+    this.batchModels = models;
+    this.rebuildSlots();
     this.hasSortable = segments.some((s) => s.sort);
     this.sortAxis = null;
     // Cinematic: bulb sizes, light clusters and the extent of the lights. A
@@ -925,13 +944,49 @@ export class Renderer implements LookRenderer {
   // Drawn by the xLights look only.
   setBackgrounds(list: BackgroundQuad[]): void {
     this.backgrounds = list.filter((b) => b.vertices.length >= 30);
-    this.backgroundsOf = new Map();
-    this.backgrounds.forEach((b, i) => {
-      const at = this.backgroundsOf.get(b.model);
-      if (at) at.push(i);
-      else this.backgroundsOf.set(b.model, [i]);
-    });
+    this.rebuildSlots();
     if (!this.lost && !this.gl.isContextLost()) this.uploadBackgrounds();
+  }
+
+  // The slots ModelPreview::Render orders (modelOrder): the batch's models,
+  // then each inactive model's background, which CustomModel adds to the
+  // solid program before Model::DisplayModelOnWindow returns for the model.
+  // Without the batch's centres every slot draws in slot order.
+  private rebuildSlots(): void {
+    const b = this.pixels;
+    const n = this.batchModels;
+    this.backgroundsOf = new Map();
+    let slots = n;
+    const extra: number[] = [];
+    this.backgrounds.forEach((bg, i) => {
+      let slot = bg.model;
+      if (slot < 0) {
+        slot = slots++;
+        extra.push(i);
+      }
+      const at = this.backgroundsOf.get(slot);
+      if (at) at.push(i);
+      else this.backgroundsOf.set(slot, [i]);
+    });
+    const centred = b !== null && b.modelCentre !== undefined && b.modelCentre.length >= n * 3;
+    const rank = new Uint32Array(slots);
+    const ranked = b !== null && b.modelRank !== undefined && b.modelRank.length >= n;
+    for (let m = 0; m < n; m++) rank[m] = ranked ? (b.modelRank as Uint32Array)[m] : m;
+    let centre: Float32Array | null = null;
+    if (centred) {
+      centre = new Float32Array(slots * 3);
+      centre.set((b.modelCentre as Float32Array).subarray(0, n * 3));
+    }
+    extra.forEach((i, k) => {
+      const bg = this.backgrounds[i];
+      rank[n + k] = bg.rank;
+      if (centre) centre.set(bg.centre, (n + k) * 3);
+    });
+    this.slotCentre = centre;
+    this.slotRank = rank;
+    this.modelOrder = Uint32Array.from({ length: slots }, (_, i) => i);
+    this.modelKeys = new Int32Array(slots);
+    this.orderFor = 'none';
   }
 
   private releaseBackgrounds(): void {
@@ -1091,13 +1146,18 @@ export class Renderer implements LookRenderer {
 
   // Orders the models as ModelPreview::Render does before it draws them:
   // back to front by their centres through this camera, or in 2D by minus
-  // their z (src/core/draw-order.ts).
+  // their z (src/core/draw-order.ts). The order is kept while what it was
+  // worked out from holds: in 2D always, in 3D while the z row of
+  // projection * view is unchanged.
   private sortModels(view: Float64Array, proj: Float64Array): void {
-    const b = this.pixels;
     const keys = this.modelKeys;
-    if (!b || keys.length < 2 || !b.modelCentre || b.modelCentre.length < keys.length * 3) return;
+    const centres = this.slotCentre;
+    if (keys.length < 2 || centres === null) return;
     let pv: Float64Array | null = null;
-    if (!this.flat) {
+    if (this.flat) {
+      if (this.orderFor === 'flat') return;
+      this.orderFor = 'flat';
+    } else {
       // Only the z row of projection * view is read.
       pv = this.projView;
       for (let c = 0; c < 4; c++) {
@@ -1105,9 +1165,16 @@ export class Renderer implements LookRenderer {
         for (let k = 0; k < 4; k++) z += proj[k * 4 + 2] * view[c * 4 + k];
         pv[c * 4 + 2] = z;
       }
+      const z = this.orderZ;
+      if (this.orderFor === '3d' && z[0] === pv[2] && z[1] === pv[6] && z[2] === pv[10] && z[3] === pv[14]) return;
+      z[0] = pv[2];
+      z[1] = pv[6];
+      z[2] = pv[10];
+      z[3] = pv[14];
+      this.orderFor = '3d';
     }
-    modelSortKeys(b.modelCentre, pv, keys);
-    modelDrawOrder(keys, this.modelOrder);
+    modelSortKeys(centres, pv, keys);
+    modelDrawOrder(keys, this.modelOrder, this.slotRank);
   }
 
   // One program's lights (ModelPreview's solidProgram or transparentProgram),
@@ -1117,10 +1184,13 @@ export class Renderer implements LookRenderer {
   private drawFaithfulLights(view: Float64Array, proj: Float64Array, w: number, h: number, transparent: boolean): void {
     const gl = this.gl;
     const b = this.pixels;
-    if (!b || !this.pixelProg || !this.circleProg || !this.colourTex || !this.stepVao) return;
+    if (!b || !this.pixelProg || !this.circleProg || !this.colourTex) return;
     const pass = this.modelSegments[transparent ? 1 : 0];
     const backgrounds = !transparent && this.bgGpu.length > 0;
-    if (!backgrounds && !pass.some((m) => m.length > 0)) return;
+    // A batch with no lights has no step VAO and no segments; its
+    // backgrounds (inactive models') are still drawn.
+    const lights = this.stepVao !== null && pass.some((m) => m.length > 0);
+    if (!backgrounds && !lights) return;
     gl.depthFunc(gl.LEQUAL);
     const viewF = f32Into(this.scratchF1, view);
     const projF = f32Into(this.scratchF2, proj);

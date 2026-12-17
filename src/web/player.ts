@@ -634,7 +634,15 @@ export class Player {
         continue;
       }
       try {
-        out.push({ model: b.model, vertices: b.vertices, brightness: b.brightness, alpha: b.alpha, image: await decodeImageBlob(file) });
+        out.push({
+          model: b.model,
+          centre: b.centre,
+          rank: b.rank,
+          vertices: b.vertices,
+          brightness: b.brightness,
+          alpha: b.alpha,
+          image: await decodeImageBlob(file),
+        });
       } catch (err) {
         notes.push(`Custom model "${b.name}": its background image ${baseName(b.file)} could not be decoded (${errorText(err)}); it is not drawn.`);
       }

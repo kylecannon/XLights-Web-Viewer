@@ -67,7 +67,13 @@ export const GALLERY: readonly GalleryEntry[] = [
 // The saved camera every gallery show opens on: straight at the frame's
 // middle from the front, a little above.
 export const GALLERY_CAMERA = 'Gallery';
-export const GALLERY_CAMERA_XML = `<Camera name="${GALLERY_CAMERA}" posX="0" posY="0" posZ="0" angleX="8" angleY="0" angleZ="0" distance="-1000" zoom="1" panx="0" pany="-200" panz="0" is_3d="1"/>`;
+export const GALLERY_CAMERA_XML = galleryCameraXml(GALLERY_CAMERA, 0);
+
+// The gallery's camera under another name, turned about the frame's
+// vertical axis by angleY degrees (180 looks from behind).
+export function galleryCameraXml(name: string, angleY: number): string {
+  return `<Camera name="${name}" posX="0" posY="0" posZ="0" angleX="8" angleY="${angleY}" angleZ="0" distance="-1000" zoom="1" panx="0" pany="-200" panz="0" is_3d="1"/>`;
+}
 
 // The folder name for a type: lowercase, words joined by dashes.
 export function gallerySlug(type: string): string {

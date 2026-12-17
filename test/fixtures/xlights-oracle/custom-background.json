@@ -1,6 +1,6 @@
 {
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
-  "layoutSha256": "0ec9e70cfe6a11389f12bb675c93bed567e3a170d52eaca430e182d7036a0da3",
+  "layoutSha256": "86562ba348df48dc86030120c734e2c8a4c13a216f139a33b5cf4495cc357c4c",
   "networksSha256": "",
   "is3d": true,
   "models": [
@@ -25,6 +25,11 @@
       {"ch": 306, "coords": [[-5, 85, 0, 0, 0]]},
       {"ch": 309, "coords": [[5, 85, 0, 1, 0]]}
     ]},
+    {"name": "Panel Off", "displayAs": "Custom", "type": "Custom", "active": false, "startChannel": 400, "centre": [-60, -50, 10], "program": "none", "nodes": [
+      {"ch": 400, "coords": [[-66.4085617, -47.0116386, 10, 0, 1]]},
+      {"ch": 403, "coords": [[-53.5914383, -52.9883614, 10, 1, 0]]}
+    ],
+    "background": {"brightness": 20, "alpha": 255, "program": "solid", "afterLights": false, "vertices": [-68.9650879, -69.2256927, 5, 0, 1, -50.1712341, -62.3852882, 5, 1, 1, -75.8054886, -50.431839, 5, 0, 0, -75.8054886, -50.431839, 5, 0, 0, -50.1712341, -62.3852882, 5, 1, 1, -57.0116386, -43.5914383, 5, 1, 0]}},
     {"name": "Panel Plain", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 0, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 0, "coords": [[-15, 10, 0, 0, 2]]},
       {"ch": 3, "coords": [[-5, 10, 0, 1, 2]]},

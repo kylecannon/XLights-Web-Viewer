@@ -191,10 +191,13 @@ function compareModel(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Sho
 // dump's container mounts the layouts folder. The renderer draws a
 // background in the solid program before the model's lights; the dump must
 // agree, and the quad, brightness and alpha must match.
+// mi is the drawn model's index, or -1 for an inactive model: its lights are
+// not drawn, but a Custom model's background is.
 function compareBackground(om: OracleModel, vm: LayoutModel, mi: number, show: Show, tol: number): void {
   const where = `${om.name} (${om.displayAs})`;
   const mine = vm.built.background;
-  const drawn = show.backgrounds.find((b) => b.model === mi);
+  const drawn = show.backgrounds.find((b) => b.name === om.name);
+  if (drawn !== undefined) assert.equal(drawn.model, mi, `${where}: the background goes with model ${drawn.model}, not ${mi}`);
   if (om.background === undefined) {
     const there = mine !== undefined && mine.file.startsWith('/layouts/') && existsSync(join(DIR, 'layouts', basename(mine.file)));
     assert.ok(!there, `${where}: xLights draws no background, the viewer would draw ${mine?.file}`);
@@ -303,9 +306,17 @@ for (const file of layouts) {
       assert.equal(vm.active, om.active, `${om.name}: active is ${vm.active}, xLights ${om.active}`);
       const sm = show.models.find((m) => m.name === om.name);
       if (!om.active) {
-        // Model::DisplayModelOnWindow (Model.cpp:3141) draws nothing for it.
-        assert.equal(sm, undefined, `${om.name} is drawn, but xLights does not draw an inactive model`);
+        // Model::DisplayModelOnWindow (Model.cpp:3141) draws none of its
+        // lights; CustomModel::DisplayModelOnWindow (CustomModel.cpp:148) has
+        // added its background before that, in the model order its centre gives.
+        assert.equal(sm, undefined, `${om.name} is drawn, but xLights does not draw an inactive model's lights`);
         assert.ok(show.inactive.includes(om.name), `${om.name} is not in show.inactive`);
+        assert.equal(om.program, 'none', `${om.name}: xLights drew its lights`);
+        const tol = REL_TOLERANCE * modelSize(om);
+        const centre = vm.built.placement.centre;
+        const centreOff = Math.max(...centre.map((v, k) => Math.abs(v - om.centre[k])));
+        assert.ok(centreOff <= tol, `${om.name}: centre [${centre.join(', ')}], xLights [${om.centre.join(', ')}]`);
+        compareBackground(om, vm, -1, show, tol);
         return;
       }
       assert.ok(sm !== undefined, `${om.name} is not drawn`);

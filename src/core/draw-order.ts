@@ -48,12 +48,14 @@ export function modelSortKeys(centres: Float32Array, projView: Mat4 | Float64Arr
 
 // The order ModelPreview::Render draws models in: a std::map from key to the
 // models with that key, walked from the largest key down, each key's models
-// in the order the preview lists them (here, batch order). Writes model
-// indices into out.
-export function modelDrawOrder(keys: Int32Array, out: Uint32Array): void {
-  const idx = Array.from({ length: Math.min(keys.length, out.length) }, (_, i) => i);
-  idx.sort((a, b) => keys[b] - keys[a] || a - b);
-  out.set(idx);
+// in the order the preview lists them: by rank, the model's place in that
+// list, or with no rank by index. Writes model indices into out, sorted in
+// place.
+export function modelDrawOrder(keys: Int32Array, out: Uint32Array, rank?: ArrayLike<number>): void {
+  const n = Math.min(keys.length, out.length);
+  for (let i = 0; i < n; i++) out[i] = i;
+  const r = rank !== undefined && rank.length >= n ? rank : null;
+  out.subarray(0, n).sort((a, b) => keys[b] - keys[a] || (r === null ? 0 : r[a] - r[b]) || a - b);
 }
 
 // The disc a circle-style light is drawn as lies in the model's local XY

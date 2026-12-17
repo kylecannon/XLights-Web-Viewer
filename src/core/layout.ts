@@ -771,10 +771,11 @@ function modelTarget(m: ModelRec): ChainTarget {
 // always "0" and the submodel never computes. A subbuffer submodel needs
 // the parent's buffer coordinates, which the builders do not keep; it never
 // computes, and settleStartChannels skips what depends on it.
-// The parent's channels are those of its last UpdateChannels; when that has
+// The parent's channels are those of its last UpdateChannels. When that has
 // not run yet in this pass (a parent chained to a model later in name order),
-// xLights still has the channels the parent got as the layout loaded, which
-// the viewer takes to be what its start channel gives now.
+// xLights still has the channels the parent kept from the pass before; in
+// LoadModels' pass, those it got as the layout loaded, which the viewer takes
+// to be what its start channel gives now.
 // port of src-core/models/SubModel.cpp:581 SubModel::Setup (ranges)
 // with src-core/models/Model.cpp:1633 Model::GetLastChannel and
 // src-core/models/Model.cpp:1650 Model::GetFirstChannel over the cloned nodes
@@ -784,7 +785,7 @@ function subModelTarget(r: Resolver, parent: ModelRec, sub: SubModelDef, seen: S
   // port of src-core/models/SubModel.cpp:385 initRangeXY (ModelStartChannel from the unset _startChannel)
   if (!sub.ranges || sub.keepXY || nodes.length === 0) return none;
   let base1 = parent.start1;
-  if (!parent.updated && !seen.has(parent)) {
+  if (r.firstPass && !parent.updated && !seen.has(parent)) {
     seen.add(parent);
     base1 = getNumberFromChannelString(r, parent, parent.modelStartChannel, seen).value;
   }
@@ -811,6 +812,9 @@ function subModelTarget(r: Resolver, parent: ModelRec, sub: SubModelDef, seen: S
 interface Resolver {
   models: Map<string, ModelRec>;
   controllers: ControllerInfo[];
+  // In LoadModels' RecalcStartChannels, the first: no model has channels from
+  // an earlier pass.
+  firstPass: boolean;
 }
 
 // The model a chained start channel ("@M:n", ">M:n", "<M:n") refers to, parsed
@@ -1372,8 +1376,18 @@ export function loadLayout(
     }
   }
 
-  const resolver: Resolver = { models, controllers };
-  recalcStartChannels(resolver, ordered);
+  // Opening a show runs RecalcStartChannels three times: in LoadModels
+  // (ModelManager.cpp:563), as the immediate WORK_CALCULATE_START_CHANNELS
+  // (TabSetup.cpp:702, xLightsFrame::RecalcModels at xLightsMain.cpp:3085),
+  // and at TabSetup.cpp:727. Each pass starts from the channels the last one
+  // left, so a chain through a submodel whose parent comes later in a pass
+  // settles only in a later one. ReworkStartChannel (TabSetup.cpp:722), which
+  // can rewrite start channels on auto-layout controller ports, is not ported.
+  const resolver: Resolver = { models, controllers, firstPass: true };
+  for (let pass = 0; pass < 3; pass++) {
+    resolver.firstPass = pass === 0;
+    recalcStartChannels(resolver, ordered);
+  }
   settleStartChannels(ordered, models);
   const outputs = controllerOutputs(ordered, controllers);
 

@@ -24,7 +24,7 @@ import zlib from 'node:zlib';
 import { generateShow, writeFseq } from '../tools/fake-show.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import { ddpNetworksXml, hueTo, modelXml, nodeGeometry, rgbeffectsXml } from '../src/core/show-writer.ts';
-import { GALLERY, GALLERY_CAMERA_XML, gallerySlug } from './gallery.ts';
+import { GALLERY, GALLERY_CAMERA_XML, galleryCameraXml, gallerySlug } from './gallery.ts';
 import { SCENES, sceneSlug } from './drawing.ts';
 import type { SceneModel } from './drawing.ts';
 import { DRAWING_DIR, E2E_DIR, GALLERY_DIR, SERVER_SHOW } from './paths.ts';
@@ -45,7 +45,7 @@ export function writeGalleryShow(type: string, dir: string): { nodes: number } {
 export function writeSceneShow(scene: string, dir: string): { nodes: number } {
   const entry = SCENES.find((s) => s.name === scene);
   if (!entry) throw new Error(`no drawing scene ${scene}`);
-  const r = writeShow(scene, entry.models(), `e2e-${sceneSlug(scene)}`, dir);
+  const r = writeShow(scene, entry.models(), `e2e-${sceneSlug(scene)}`, dir, entry.cameras);
   for (const [file, { size, cell }] of Object.entries(entry.images ?? {})) fs.writeFileSync(path.join(dir, file), checkerPng(size, cell));
   return r;
 }
@@ -97,8 +97,9 @@ function checkerPng(size: number, cell: number): Uint8Array {
 }
 
 // A show of these models, wired one after another from channel 1, with the
-// gallery's camera; its sequence is named after the first model.
-function writeShow(type: string, models: SceneModel[], xlId: string, dir: string): { nodes: number } {
+// gallery's camera and then any further cameras (e2e/drawing.ts Scene); its
+// sequence is named after the first model.
+function writeShow(type: string, models: SceneModel[], xlId: string, dir: string, cameras: { name: string; angleY: number }[] = []): { nodes: number } {
   const name = models[0].name;
   let next = 1;
   const lines: string[] = [];
@@ -111,13 +112,15 @@ function writeShow(type: string, models: SceneModel[], xlId: string, dir: string
         pixelSize: m.pixelSize,
         pixelStyle: m.pixelStyle,
         transparency: m.transparency,
+        active: m.active,
         startChannel: String(next),
       }),
     );
     next += m.shape.channels;
   });
   const channelCount = Math.ceil((next - 1) / 4) * 4;
-  const rgbeffects = rgbeffectsXml({ models: lines, camera: GALLERY_CAMERA_XML });
+  const camera = [GALLERY_CAMERA_XML, ...cameras.map((c) => galleryCameraXml(c.name, c.angleY))].join('\n    ');
+  const rgbeffects = rgbeffectsXml({ models: lines, camera });
   const networks = ddpNetworksXml('e2e-gallery', 'E2E Controller', CONTROLLER_IP, channelCount);
 
   const layout = loadShowLayout(rgbeffects, networks);

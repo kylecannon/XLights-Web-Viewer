@@ -20,7 +20,8 @@ for (const scene of SCENES) {
     await page.goto('/');
     await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
     await waitReady(page);
-    await expect(page.getByRole('button', { name: /^Models/ })).toHaveText(`Models ${scene.models().length}`);
+    const drawn = scene.models().filter((m) => m.active !== false).length;
+    await expect(page.getByRole('button', { name: /^Models/ })).toHaveText(`Models ${drawn}`);
     expect((await playerState(page)).skipped).toEqual([]);
     await expect(page.getByRole('button', { name: `Camera: ${GALLERY_CAMERA}` })).toBeVisible();
 
@@ -29,5 +30,17 @@ for (const scene of SCENES) {
     expect((await playerState(page)).playing).toBe(false);
 
     await expect(page).toHaveScreenshot(`drawing-${sceneSlug(scene.name)}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
+
+    // The scene's further cameras, in the same page: what was drawn for the
+    // camera before must not carry over.
+    for (const cam of scene.cameras ?? []) {
+      await page.getByRole('button', { name: /^Camera: / }).click();
+      await page.getByRole('menuitemradio', { name: cam.name, exact: true }).click();
+      await expect(page.getByRole('button', { name: `Camera: ${cam.name}` })).toBeVisible();
+      await expect(page).toHaveScreenshot(`drawing-${sceneSlug(scene.name)}-${sceneSlug(cam.name)}.png`, {
+        maxDiffPixels: MAX_DIFF_PIXELS,
+        stylePath: HIDE_UI,
+      });
+    }
   });
 }

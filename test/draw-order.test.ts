@@ -25,6 +25,13 @@ test('models draw from the largest key down, ties in batch order', () => {
   assert.deepEqual([...out], [1, 4, 0, 2, 3]);
 });
 
+test('with ranks, ties go in rank order: the preview list, inactive models included', () => {
+  const out = new Uint32Array(4);
+  // slot 3 is an inactive model's background, listed between slots 0 and 1
+  modelDrawOrder(Int32Array.from([0, 0, 5, 0]), out, Uint32Array.from([0, 2, 3, 1]));
+  assert.deepEqual([...out], [2, 0, 3, 1]);
+});
+
 test('in 2D the key is minus 100 times the centre z, rounded half away from zero', () => {
   const keys = new Int32Array(4);
   modelSortKeys(Float32Array.from([0, 0, 0.125, 9, 9, -0.125, 0, 0, 1, 5, 5, 0.005]), null, keys);

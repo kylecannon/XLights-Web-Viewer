@@ -9,10 +9,10 @@
       {"ch": 309, "coords": [[15.0000029, 210, 0, 1, 0]]},
       {"ch": 312, "coords": [[30.0000057, 280, 0, 2, 0]]}
     ]},
-    {"name": "After Tail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 15, "centre": [15, 180, 0], "program": "solid", "nodes": [
-      {"ch": 15, "coords": [[0, 120, 0, 0, 0]]},
-      {"ch": 18, "coords": [[14.9999981, 180, 0, 1, 0]]},
-      {"ch": 21, "coords": [[29.9999962, 240, 0, 2, 0]]}
+    {"name": "After Tail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 108, "centre": [15, 180, 0], "program": "solid", "nodes": [
+      {"ch": 108, "coords": [[0, 120, 0, 0, 0]]},
+      {"ch": 111, "coords": [[14.9999981, 180, 0, 1, 0]]},
+      {"ch": 114, "coords": [[29.9999962, 240, 0, 2, 0]]}
     ]},
     {"name": "Before Left", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 0, "centre": [15, 120, 0], "program": "solid", "nodes": [
       {"ch": 0, "coords": [[0, 80, 0, 0, 0]]},

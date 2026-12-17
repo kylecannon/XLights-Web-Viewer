@@ -36,6 +36,29 @@ test('buildShow hands on each background with its model, settings and quad', () 
   }
 });
 
+test('an inactive Custom model draws no lights but keeps its background, ordered by its place in the list', () => {
+  const xml =
+    `<xrgb><models type="rgb_effects">` +
+    `<model name="A Plain" DisplayAs="Custom" StringType="RGB Nodes" StartChannel="1" CustomWidth="2" CustomHeight="2" CustomModel="1,2;3,4" ScaleX="10" ScaleY="10" ScaleZ="10" LayoutGroup="Default"/>` +
+    `<model name="B Off" DisplayAs="Custom" Active="0" StringType="RGB Nodes" StartChannel="13" CustomWidth="2" CustomHeight="2" CustomModel="1,;,2" CustomBkgImage="/layouts/custom-background.png" CustomBkgBrightness="20" WorldPosX="30" WorldPosZ="-5" ScaleX="10" ScaleY="10" ScaleZ="10" LayoutGroup="Default"/>` +
+    `<model name="C Plain" DisplayAs="Custom" StringType="RGB Nodes" StartChannel="25" CustomWidth="2" CustomHeight="2" CustomModel="1,2;3,4" ScaleX="10" ScaleY="10" ScaleZ="10" LayoutGroup="Default"/>` +
+    `</models><settings><LayoutMode3D value="1"/></settings></xrgb>`;
+  const show = buildShow(loadShowLayout(xml), { storedOffset: (c) => c });
+  assert.deepEqual(show.inactive, ['B Off']);
+  assert.deepEqual(
+    show.models.map((m) => m.name),
+    ['A Plain', 'C Plain'],
+  );
+  assert.equal(show.backgrounds.length, 1);
+  const b = show.backgrounds[0];
+  assert.equal(b.name, 'B Off');
+  assert.equal(b.model, -1);
+  assert.equal(b.rank, 1);
+  assert.deepEqual(b.centre, [30, 0, -5]);
+  assert.equal(b.brightness, 20);
+  assert.deepEqual(Array.from(show.pixels.modelRank), [0, 2]);
+});
+
 test('the player looks the image up as xLights does and notes one the folder does not hold', async () => {
   const show = buildShow(loadShowLayout(layout(1)), { storedOffset: (c) => c });
   const asked: string[] = [];

@@ -150,6 +150,15 @@ int main(int argc, char** argv) {
     }
     ModelManager mm(&om);
     mm.LoadModels(root.child("models"), 1000, 1000);
+    // Opening a show folder recalculates the start channels twice more after
+    // LoadModels' own pass, each pass starting from the nodes the last one
+    // left: the immediate WORK_CALCULATE_START_CHANNELS (TabSetup.cpp:702,
+    // run by xLightsFrame::RecalcModels at xLightsMain.cpp:3085), then
+    // TabSetup.cpp:727. A start channel chained to a submodel whose parent
+    // comes later in a pass only settles there. ReworkStartChannel
+    // (TabSetup.cpp:722) is left out; the viewer does not port it.
+    mm.RecalcStartChannels();
+    mm.RecalcStartChannels();
 
     std::set<std::string> loaded;
     std::string out = "{\n  \"xlightsCommit\": " + Json(argv[2]) + ",\n  \"layoutSha256\": " + Json(argv[3]) +

@@ -17,11 +17,17 @@ export interface SceneModel {
   pixelSize: number;
   pixelStyle?: number;
   transparency?: number;
+  active?: boolean; // default true
 }
 
 export interface Scene {
   name: string; // the test's name and the baseline's file name
   models: () => SceneModel[];
+  // Saved cameras after the gallery's: the gallery's camera turned about the
+  // vertical by angleY degrees. Each is chosen in turn, in the same page,
+  // after the gallery camera's screenshot, and has a baseline of its own,
+  // drawing-<scene>-<camera>.png.
+  cameras?: { name: string; angleY: number }[];
   // Images the show folder holds, by file name: a checkerboard of size x
   // size pixels in squares of cell, made by e2e/shows.ts.
   images?: Record<string, { size: number; cell: number }>;
@@ -53,12 +59,16 @@ export const SCENES: readonly Scene[] = [
   {
     // Two faded grids, the near one first by name. The preview draws the far
     // one first, so it shows through the near one; in name order the near
-    // one's depth would hide it.
+    // one's depth would hide it. From behind, B Far is the near one and is
+    // drawn last: the order follows the camera, so a key from the models'
+    // world z alone draws one of the two views wrong, and so does an order
+    // kept from the camera before.
     name: 'Model Order',
     models: () => [
       { name: 'A Near', shape: matrixShape(12, 8, true, 40, [0, 200, 150]), pixelSize: 24, pixelStyle: 0, transparency: 40 },
       { name: 'B Far', shape: matrixShape(12, 8, true, 40, [20, 220, -150]), pixelSize: 24, pixelStyle: 0, transparency: 40 },
     ],
+    cameras: [{ name: 'Behind', angleY: 160 }],
   },
   {
     // Solid circles on a grid turned 60 degrees about Y, and blended circles
@@ -74,7 +84,8 @@ export const SCENES: readonly Scene[] = [
     // Two Custom stars with a background image each: one facing the camera
     // at 80% brightness, one turned 35 degrees about Y with the image 40%
     // see-through and half again as large. Each image sits behind its
-    // star's lights.
+    // star's lights. A third star, inactive, below the facing one: its
+    // lights are not drawn, its image is, at 50% brightness.
     name: 'Custom Background',
     images: { 'panel.png': { size: 48, cell: 6 } },
     models: () => [
@@ -95,6 +106,15 @@ export const SCENES: readonly Scene[] = [
           ['CustomBkgScale', '150'],
         ]),
         pixelSize: 8,
+      },
+      {
+        name: 'Star Off',
+        shape: withAttrs(customShape(24, starPath(5), 60, [-160, -40, 0], 120), [
+          ['CustomBkgImage', 'panel.png'],
+          ['CustomBkgBrightness', '50'],
+        ]),
+        pixelSize: 8,
+        active: false,
       },
     ],
   },

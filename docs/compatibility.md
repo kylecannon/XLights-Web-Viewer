@@ -51,7 +51,11 @@ channels its nodes have in its parent. xLights never computes the start
 channel of a Keep XY submodel, so a model chained to one is drawn on xLights'
 fallback channel, with a warning, as in xLights. A model chained to a
 subbuffer submodel is skipped and listed: that submodel's nodes come from the
-parent's buffer coordinates, which the viewer does not keep.
+parent's buffer coordinates, which the viewer does not keep. Start channels
+are resolved in the three passes xLights runs when it opens a show folder, so
+a chain through a submodel whose parent is itself chained lands where the
+xLights app shows it. xLights' rewrite of the start channels on controller
+ports it lays out itself (`ReworkStartChannel`) is not ported.
 
 The xLights look draws models in the house preview's order: back to front by
 their centres through the camera, or in 2D by their z alone, with ties in name
@@ -70,8 +74,10 @@ A Custom model's background image (`CustomBkgImage`) is drawn in the xLights
 look as xLights draws it: behind the model's back layer, at its scale,
 brightness and transparency, before the model's lights. The oracle test checks
 the quad and its settings against xLights. An image the show folder does not
-hold draws nothing, as in xLights, and the Status drawer names it. The
-Cinematic look does not draw these images.
+hold draws nothing, as in xLights, and the Status drawer names it. An
+inactive (`Active="0"`) Custom model's lights are not drawn, but its
+background image is, as in xLights. The Cinematic look does not draw these
+images.
 
 `ShadowModelFor` changes nothing that is drawn. xLights reads it only in its
 layout panel and controller tree, and the viewer ignores it.

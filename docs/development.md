@@ -124,7 +124,9 @@ xLights' own model code. Each `test/fixtures/xlights-oracle/layouts/<name>.xml`
 is a made-up layout. `test/fixtures/xlights-oracle/networks/<name>.xml`, when
 there is one, is that layout's `xlights_networks.xml`, for start channels
 written against controllers. `test/fixtures/xlights-oracle/<name>.json` is
-what xLights draws for the layout: per model, whether it is active, and per
+what xLights draws for the layout once it has loaded the models and run the
+two more start channel passes the app runs when it opens a show folder: per
+model, whether it is active, and per
 node the node's start channel and each light's world position as
 `[x, y, z, bufX, bufY]`. Per model it also has the centre the house preview
 sorts models by and, from drawing the model through the fake graphics
@@ -249,7 +251,9 @@ order models are drawn in, circle lights in their model's plane, and a Custom
 model's background image. They are written, opened and compared like the
 gallery, against `e2e/__screenshots__/<platform>/<renderer>/drawing-<scene>.png`
 with the same tolerance; `pnpm e2e:update --grep "drawing <Scene>"` writes a
-scene's baseline.
+scene's baseline. A scene with further saved cameras (Model Order's
+`Behind`) switches to each in the same page and compares it against
+`drawing-<scene>-<camera>.png`.
 
 `local/` holds show data and screenshots and is gitignored, as are `.fseq`,
 `.xsq`, audio and mesh files, all but `src/web/demo/jingle-bells.mp3`, the
