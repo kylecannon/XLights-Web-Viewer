@@ -139,13 +139,16 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
   about the servo's pivot or sliding it along an axis, unless Servo Linkage
   sends it to another mesh; Mesh Linkage makes a mesh ride on the motion of
   the mesh it names, up a chain of links (a loop stops after as many links
-  as there are motion meshes). A static mesh whose motion mesh is missing,
-  and a motion mesh whose static mesh is missing, draw xLights' red cross
-  in its place. A Servo 3D whose servos need more channels than the model
-  has draws only the red cross. The channel count rises to two per servo
-  (one at 8 bits), as xLights raises it, and at 8 bits every servo's limits
-  are held to 255. More than 24 servos are held to 24; a negative servo,
-  static or motion count, or more than 24 static meshes, is skipped.
+  as there are motion meshes). Where a static mesh and the motion mesh of
+  the same number are both missing, each draws xLights' red cross in its
+  place; one missing beside one that has loaded draws nothing. A Servo 3D
+  whose servos need more channels than the model has draws only the red
+  cross. The channel count rises to two per servo (one at 8 bits), as
+  xLights raises it, and at 8 bits every servo's limits are held to 255.
+  More than 24 servos are held to 24. A negative servo, static or motion
+  count is skipped, and so is a Servo 3D with more than 1,024 static
+  meshes, which xLights would draw (its settings stop at 24; a hand-edited
+  file can hold more).
 - Each mesh that sets a Servo 3D's size sets it again every time it draws,
   so when two such meshes of different sizes have loaded, xLights resets
   the model's scale to 1 on every frame and the viewer draws it at scale 1
@@ -164,8 +167,10 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
   colour. The eye brightness channel is only checked against the channel
   count, as in xLights. The Skull keeps the model's box for clicking.
 - A Skull servo the file does not have, on an 8-bit Skull, has both its
-  limits held to 255, so xLights divides by zero and draws the skull
-  nowhere; the viewer draws nothing for it too.
+  limits held to 255, so xLights divides by zero and draws nothing of what
+  that servo moves: the whole skull for the pan, tilt or nod servo, the jaw
+  for the jaw servo, both eyes for an eye servo. The viewer draws the same
+  parts, and frames the Skull round them.
 - The lines of a mesh's `.obj` (`l` records), the Adv's and a house Mesh's
   alike, are drawn as thin black lines in the xLights look, as xLights draws
   them with the mesh's faces; SimpleMovingHead's meshes have them. The
@@ -319,6 +324,10 @@ interface on a stand-in player, and with test doubles.
   commit the viewer is checked against (`tools/xlights-oracle/XLIGHTS_COMMIT`)
   zeroes them when it loads the layout, so its preview shows the terrain flat
   until it is edited there, and the viewer draws it as loaded.
+- A model with a `MotionParent` stays at its saved position. xLights' house
+  preview moves it with the part of a DMX model it names: a Skull's Head or
+  Jaw, a Servo 3D's Mesh N, a DMX Servo's Servo N. The Status drawer names
+  each such model.
 - Picking a light ignores the house mesh, so a light behind a wall can be
   picked through it.
 - A fly-to frames the model in the whole window, so the bottom of a low prop

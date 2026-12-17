@@ -48,9 +48,7 @@ import type { SurfaceItem } from './render/surfaces.ts';
 import { DmxGeometry } from '../core/dmx/draw.ts';
 import type { DmxMeshBounds, DmxMeshLookup } from '../core/dmx/draw.ts';
 import { dmxImageFiles, dmxMeshFiles } from '../core/dmx/model.ts';
-import { BUILTIN_MESH_FILES } from '../core/dmx/mesh-files.ts';
-import { fetchBuiltinMesh, findDmxMesh } from './builtin-meshes.ts';
-import { mat4Identity } from '../core/math.ts';
+import { readDmxMeshes } from './builtin-meshes.ts';
 import type { ObjMaterials } from './mesh.ts';
 import { Picker } from './pick.ts';
 import type { PickViewport } from './pick.ts';
@@ -795,7 +793,8 @@ export class Player {
   // src/core/dmx/mesh-files.ts meshPlaces). The .mtl files an
   // .obj names are looked up beside it in the same place. A mesh not found
   // draws nothing, as in xLights (Mesh::Draw before the file has loaded), or
-  // the red cross a Servo 3D draws in its place, and Status says so; a head
+  // the red cross a Servo 3D draws in its place when the mesh paired with it
+  // is not found either, and Status says so; a head
   // whose size mesh is not found has no beam.
   private async dmxMeshFiles(s: Show, resolve: FileResolver | undefined, notes: string[]): Promise<DmxMeshFiles> {
     const out: DmxMeshFiles = { batches: new Map(), bounds: new Map() };
@@ -805,29 +804,22 @@ export class Player {
       if (m.built.dmx === undefined) continue;
       for (const file of dmxMeshFiles(m.built.dmx)) users.set(file, [...(users.get(file) ?? []), m.name]);
     }
-    const builtin: FileResolver = async (p) => (BUILTIN_MESH_FILES.includes(p) ? new Blob([(await fetchBuiltinMesh(p)).slice()]) : undefined);
-    const inShow: FileResolver = (p) => resolveFirst(resolve, p);
-    for (const file of s.dmxMeshes) {
+    const results = await readDmxMeshes(s.dmxMeshes, (p) => resolveFirst(resolve, p));
+    s.dmxMeshes.forEach((file, i) => {
       const who = (users.get(file) ?? []).map((n) => `"${n}"`).join(', ');
-      try {
-        const found = await findDmxMesh(file, inShow, builtin);
-        if (found === null) {
-          notes.push(`DMX model ${who} needs ${baseName(file) || 'its mesh'}; that mesh is not drawn.`);
-          continue;
-        }
-        const obj = parseObj(await found.blob.text());
-        for (const w of obj.warnings) notes.push(`DMX model ${who}, ${baseName(file)}: ${w}`);
-        let materials: ObjMaterials | undefined;
-        if (obj.mtllibs.length > 0) {
-          materials = await loadObjMaterials(obj, found.path, found.resolve);
-          for (const w of materials.warnings) notes.push(`DMX model ${who}, ${baseName(file)}: ${w}`);
-        }
-        out.batches.set(file, meshBatch(obj, mat4Identity(), 100, false, materials));
-        out.bounds.set(file, obj.bounds);
-      } catch (err) {
-        notes.push(`DMX model ${who}: ${baseName(file)} could not be read (${errorText(err)}); that mesh is not drawn.`);
+      const res = results[i];
+      if ('err' in res) {
+        notes.push(`DMX model ${who}: ${baseName(file)} could not be read (${errorText(res.err)}); that mesh is not drawn.`);
+        return;
       }
-    }
+      if (res.read === null) {
+        notes.push(`DMX model ${who} needs ${baseName(file) || 'its mesh'}; that mesh is not drawn.`);
+        return;
+      }
+      for (const w of res.read.warnings) notes.push(`DMX model ${who}, ${baseName(file)}: ${w}`);
+      out.batches.set(file, res.read.batch);
+      out.bounds.set(file, res.read.bounds);
+    });
     return out;
   }
 

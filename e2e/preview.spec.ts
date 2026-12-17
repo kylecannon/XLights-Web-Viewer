@@ -150,6 +150,8 @@ test('a show with a Skull fetches xLights\' Skull meshes and their texture under
   await expect(status).not.toContainText('mesh is not drawn');
   // The head's and the jaw's texture are one file: one asset, fetched once or twice.
   expect([...new Set(meshes)].sort()).toEqual(['Eyeball.mtl', 'Eyeball.obj', 'SkullHead.mtl', 'SkullHead.obj', 'SkullJaw.mtl', 'SkullJaw.obj', 'Stone_Brushed_Khaki.jpg']);
+  // Every other file once, the two eyes' Eyeball.obj included.
+  expect(meshes.filter((m) => !m.endsWith('.jpg')).sort()).toEqual(['Eyeball.mtl', 'Eyeball.obj', 'SkullHead.mtl', 'SkullHead.obj', 'SkullJaw.mtl', 'SkullJaw.obj']);
 });
 
 test('a show with a Label fetches its font under the production policy', async ({ page }) => {

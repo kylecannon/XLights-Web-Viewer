@@ -18,7 +18,7 @@ import { DmxColorAbilityRGB } from '../src/core/dmx/abilities.ts';
 import { advMinChannels, wrap360 } from '../src/core/dmx/movinghead.ts';
 import { BUILTIN_MESH_FILES, builtinMeshByName, builtinMeshByPath, meshPlaces } from '../src/core/dmx/mesh-files.ts';
 import { fixed4 } from '../src/core/geometry/dmx.ts';
-import { BUILTIN_MESH_URL_KEYS, fetchBuiltinMesh, findDmxMesh } from '../src/web/builtin-meshes.ts';
+import { BUILTIN_MESH_URL_KEYS, fetchBuiltinMesh, findDmxMesh, readDmxMeshes } from '../src/web/builtin-meshes.ts';
 import { loadObjMaterials, parseObj } from '../src/web/mesh.ts';
 import { modelInfo } from '../src/web/player.ts';
 import { transformPoint } from '../src/core/math.ts';
@@ -149,6 +149,28 @@ test('the player finds a mesh by its "/meshobjects/" path, then in the show fold
   assert.deepEqual(asked, ['show D:\\Elsewhere\\MovingHeadYoke.obj', 'builtin SimpleMovingHead/MovingHeadYoke.obj']);
   assert.equal(await findDmxMesh('D:\\Elsewhere\\Custom.obj', inShow, builtin), null);
   assert.deepEqual(meshPlaces('Custom.obj'), [{ show: 'Custom.obj' }]);
+});
+
+test('the player reads a built-in named by three paths once: one fetch of each file, one batch for every name', async () => {
+  const fetched: string[] = [];
+  const fetcher = (async (url: URL) => {
+    fetched.push(path.basename(url.pathname));
+    return new Response(fs.readFileSync(url));
+  }) as unknown as typeof fetch;
+  // Saved on a Mac, on Linux, and by name only (a Windows path: not in the show folder).
+  const files = ['/Applications/xLights.app/Contents/Resources/meshobjects/Skull/Eyeball.obj', '/opt/xLights/resources/meshobjects/Skull/Eyeball.obj', 'C:\\Program Files\\xLights\\Eyeball.obj', 'missing.obj'];
+  const read = await readDmxMeshes(files, async () => undefined, fetcher);
+  assert.deepEqual(fetched.sort(), ['Eyeball.mtl', 'Eyeball.obj']);
+  const batches = read.slice(0, 3).map((r) => ('read' in r && r.read !== null ? r.read.batch : null));
+  assert.ok(batches[0] !== null && batches.every((b) => b === batches[0]));
+  assert.deepEqual(read[3], { read: null });
+  // A file that cannot be read is that file's error, and the others still read.
+  const broken = (async () => {
+    throw new Error('offline');
+  }) as unknown as typeof fetch;
+  const failed = await readDmxMeshes(['/meshobjects/Skull/Eyeball.obj', 'missing.obj'], async () => undefined, broken);
+  assert.ok('err' in failed[0] && /offline/.test(String(failed[0].err)));
+  assert.deepEqual(failed[1], { read: null });
 });
 
 test('an Adv head with no mesh elements gets xLights\' SimpleMovingHead meshes, the head setting the size; red on 5 when it would share the pan\'s 1', () => {

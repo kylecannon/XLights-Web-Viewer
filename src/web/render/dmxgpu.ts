@@ -78,9 +78,11 @@ export class DmxGpu {
   private bufs: WebGLBuffer[];
   private textures = new Map<string, WebGLTexture>();
   // The mesh files, by file as the layout names it (setMeshes), and those
-  // uploaded, by file and whether as a wireframe.
+  // uploaded, by batch as solids and as wireframes: two names the player
+  // found as the same file share one batch, and so one upload.
   private meshBatches: ReadonlyMap<string, MeshBatch> = new Map();
-  private meshGpu = new Map<string, MeshGpu>();
+  private meshGpu = new Map<MeshBatch, MeshGpu>();
+  private wireGpu = new Map<MeshBatch, MeshGpu>();
   // From the last setImages: a picture too large for the GPU; and from the
   // meshes' uploads: a material texture too large for it.
   readonly warnings: string[] = [];
@@ -162,7 +164,9 @@ export class DmxGpu {
 
   private releaseMeshes(gl: WebGL2RenderingContext): void {
     for (const m of this.meshGpu.values()) releaseMesh(gl, m);
+    for (const m of this.wireGpu.values()) releaseMesh(gl, m);
     this.meshGpu.clear();
+    this.wireGpu.clear();
     this.meshWarnings.length = 0;
   }
 
@@ -197,15 +201,15 @@ export class DmxGpu {
   }
 
   private meshFor(gl: WebGL2RenderingContext, file: string, wire: boolean): MeshGpu | null {
-    const key = `${wire ? 'w' : 's'}${file}`;
-    const have = this.meshGpu.get(key);
-    if (have !== undefined) return have;
     const batch = this.meshBatches.get(file);
     if (batch === undefined) return null;
+    const uploaded = wire ? this.wireGpu : this.meshGpu;
+    const have = uploaded.get(batch);
+    if (have !== undefined) return have;
     const warnings: string[] = [];
     const m = uploadMesh(gl, { ...batch, meshOnly: wire }, warnings);
     for (const w of warnings) this.meshWarnings.push(`${file}: ${w}`);
-    this.meshGpu.set(key, m);
+    uploaded.set(batch, m);
     return m;
   }
 

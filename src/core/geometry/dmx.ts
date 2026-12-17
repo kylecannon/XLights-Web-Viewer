@@ -54,6 +54,12 @@ export const DMX_STRING_TYPE = 'Single Color White';
 // an array this long.
 const SUPPORTED_SERVOS = 24;
 
+// Not xLights': the most static meshes a Servo 3D may have here. xLights
+// keeps them in a vector sized by NumStatic with no limit (DmxServo3D.cpp:85
+// SetNumStatic; only its settings dialog stops at 24), so a hand-edited
+// file can hold more; this bounds the meshes a layout value makes.
+const MAX_SERVO3D_STATICS = 1024;
+
 // Individual start channels (Advanced="1"): InitModel places every node from
 // stringStartChan[0] (DmxModel.cpp:88), so String1 is the only one read.
 // Written the same as StartChannel it lands where the plain start channel
@@ -425,9 +431,9 @@ function readLink(el: XmlElement, attr: string, i: number): number | null {
 // DeserializeDmxServo3d with src-core/models/DMX/DmxServo3D.cpp:70-110
 // (SetNumServos, SetNumStatic, SetNumMotion) and :129 InitModel. NumServos
 // is held to 24 and NumMotion to NumServos, as xLights holds them; a
-// negative NumServos, NumStatic or NumMotion, or a NumStatic over 24 (the
-// most xLights' own settings allow), is refused: xLights sizes its arrays
-// by them unchecked. The servo count raises the channel count to what the
+// negative NumServos, NumStatic or NumMotion is refused, as xLights sizes
+// its arrays by them unchecked, and so is a NumStatic over 1024
+// (MAX_SERVO3D_STATICS), which xLights would draw. The servo count raises the channel count to what the
 // servos need. A servo the file does not have is made on channel i * 2 + 1
 // (SetNumServos runs while the model is still 16-bit), and InitModel holds
 // every servo's limits to 255 at 8 bits. The first static mesh controls the
@@ -441,8 +447,8 @@ export const buildDmxServo3d: ModelBuilder = (el: XmlElement, ctx: BuildContext)
   const numStatic = pugiInt(el, 'NumStatic', 1);
   const motionIn = pugiInt(el, 'NumMotion', 1);
   if (servosIn < 0) throw new UnsupportedModelError(`NumServos="${servosIn}" is negative`);
-  if (numStatic < 0 || numStatic > SUPPORTED_SERVOS) {
-    throw new UnsupportedModelError(`NumStatic="${numStatic}" is outside 0..${SUPPORTED_SERVOS}`);
+  if (numStatic < 0 || numStatic > MAX_SERVO3D_STATICS) {
+    throw new UnsupportedModelError(`NumStatic="${numStatic}" is outside 0..${MAX_SERVO3D_STATICS}`);
   }
   if (motionIn < 0) throw new UnsupportedModelError(`NumMotion="${motionIn}" is negative`);
   const numServos = Math.min(servosIn, SUPPORTED_SERVOS);

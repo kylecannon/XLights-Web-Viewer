@@ -5,6 +5,11 @@
 // page and the demo never ask for one (e2e/preview.spec.ts checks).
 
 import { BUILTIN_MESH_FILES, meshPlaces } from '../core/dmx/mesh-files.ts';
+import type { DmxMeshBounds } from '../core/dmx/draw.ts';
+import { mat4Identity } from '../core/math.ts';
+import { loadObjMaterials, meshBatch, parseObj } from './mesh.ts';
+import type { ObjMaterials } from './mesh.ts';
+import type { MeshBatch, MeshTexture } from './renderer.ts';
 import type { FileResolver } from './types.ts';
 
 // Written out one by one so the build emits each file as its own asset.
@@ -58,4 +63,59 @@ export async function findDmxMesh(file: string, inShow: FileResolver, builtin: F
     if (blob) return { blob, path, resolve };
   }
   return null;
+}
+
+// One DMX mesh file read: its triangles and materials, its extent, and what
+// parsing it and its .mtl files warned of.
+export interface ReadDmxMesh {
+  batch: MeshBatch;
+  bounds: DmxMeshBounds;
+  warnings: string[];
+}
+
+// Each mesh file a layout names, as findDmxMesh finds it, read: in the
+// order of files, the file read, null when it is nowhere, or what reading
+// it threw. The files are fetched together, each built-in once and each
+// file found read once: layouts saved on different machines name the same
+// built-in by different paths, and every name of it gets the same batch
+// (so one GPU upload, render/dmxgpu.ts).
+export async function readDmxMeshes(
+  files: readonly string[],
+  inShow: FileResolver,
+  fetcher: typeof fetch = fetch,
+  decode?: (blob: Blob) => Promise<MeshTexture>,
+): Promise<({ read: ReadDmxMesh | null } | { err: unknown })[]> {
+  const fetched = new Map<string, Promise<Uint8Array>>();
+  const builtin: FileResolver = async (p) => {
+    if (!BUILTIN_MESH_FILES.includes(p)) return undefined;
+    let bytes = fetched.get(p);
+    if (bytes === undefined) {
+      bytes = fetchBuiltinMesh(p, fetcher);
+      fetched.set(p, bytes);
+    }
+    return new Blob([(await bytes).slice()]);
+  };
+  const reads = new Map<string, Promise<ReadDmxMesh>>();
+  const read = async (found: FoundMesh): Promise<ReadDmxMesh> => {
+    const obj = parseObj(await found.blob.text());
+    const warnings = [...obj.warnings];
+    let materials: ObjMaterials | undefined;
+    if (obj.mtllibs.length > 0) {
+      materials = await loadObjMaterials(obj, found.path, found.resolve, decode);
+      warnings.push(...materials.warnings);
+    }
+    return { batch: meshBatch(obj, mat4Identity(), 100, false, materials), bounds: obj.bounds, warnings };
+  };
+  const load = async (file: string): Promise<ReadDmxMesh | null> => {
+    const found = await findDmxMesh(file, inShow, builtin);
+    if (found === null) return null;
+    const place = `${found.resolve === builtin ? 'builtin' : 'show'}:${found.path}`;
+    let r = reads.get(place);
+    if (r === undefined) {
+      r = read(found);
+      reads.set(place, r);
+    }
+    return r;
+  };
+  return Promise.all(files.map((file) => load(file).then((r) => ({ read: r }), (err: unknown) => ({ err }))));
 }

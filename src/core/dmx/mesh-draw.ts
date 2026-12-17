@@ -97,8 +97,9 @@ export function drawDmxMesh(
 }
 
 // Not a port: the world box round the meshes of a list of calls, each mesh's
-// bounds through its call's matrix; null with no mesh call whose file has
-// loaded, or a value that is not finite.
+// bounds through its call's matrix. A mesh with a corner that is not finite
+// is left out (the GPU draws nothing of it, nor does xLights); null with no
+// mesh call left whose file has loaded.
 export function meshCallsReach(calls: readonly DmxCall[], meshes: DmxMeshLookup): { min: Vec3; max: Vec3 } | null {
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -106,9 +107,10 @@ export function meshCallsReach(calls: readonly DmxCall[], meshes: DmxMeshLookup)
     if (c.kind !== DMX_MESH || c.matrix === undefined) continue;
     const b = meshes(c.image);
     if (b === null) continue;
-    for (let i = 0; i < 8; i++) {
-      const w = transformPoint(c.matrix, [0, 1, 2].map((k) => ((i >> k) & 1 ? b.max[k] : b.min[k])) as Vec3);
-      if (!w.every(Number.isFinite)) return null;
+    const corners: Vec3[] = [];
+    for (let i = 0; i < 8; i++) corners.push(transformPoint(c.matrix, [0, 1, 2].map((k) => ((i >> k) & 1 ? b.max[k] : b.min[k])) as Vec3));
+    if (!corners.every((w) => w.every(Number.isFinite))) continue;
+    for (const w of corners) {
       for (let k = 0; k < 3; k++) {
         min[k] = Math.min(min[k], w[k]);
         max[k] = Math.max(max[k], w[k]);

@@ -4,8 +4,9 @@
 // to, each a mesh in the model's solid program and, unless it is a
 // wireframe, in its transparent one (src/core/dmx/mesh-draw.ts).
 //
-// A static mesh whose motion mesh has not loaded, and a motion mesh whose
-// static mesh has not loaded, draw the red cross in its place; so does a
+// A static mesh and the motion mesh of its number that have both not
+// loaded each draw the red cross in their place (Mesh::Draw draws it only
+// for a mesh that has not loaded, when its pair has not either); so does a
 // model whose servos need more channels than it has, instead of anything.
 //
 // Browser-safe: no node: imports.
@@ -37,16 +38,22 @@ export function servo3dValid(spec: DmxServo3dSpec, servos: readonly Servo[], nod
 // than the one before, and other than 1 wide, after the first resets the
 // model's scale to 1 x 1 x 1: so two such meshes of different sizes leave
 // the model at scale 1. The sizes repeat each draw in the same order, so
-// two rounds settle it. after is the scale once the static meshes have
-// drawn (what a translate servo's position is divided by); final once all
-// have (what the model view is drawn with).
+// from the second draw on each size is compared with the same one before
+// it: a reset that ever happens has happened by the end of the second
+// draw, and the scale only ever changes to 1 x 1 x 1, so once it has it
+// stays. This is the scale of a steady frame, the one xLights draws on
+// every frame after it has reset (the first frames after the show loads
+// can draw at the file's scale). The scale the static meshes leave, what a
+// translate servo's position is divided by, is the same one: on a steady
+// frame nothing changes it.
 // port of src-core/models/ModelScreenLocation.cpp:192 AdjustRenderSize as
 // src-core/models/DMX/Mesh.cpp:152 calls it
-export function servo3dScale(spec: DmxServo3dSpec, meshes: DmxMeshLookup | null): { afterStatics: Vec3; final: Vec3 } {
+export function servo3dScale(spec: DmxServo3dSpec, meshes: DmxMeshLookup | null): Vec3 {
   let render: Vec3 = [0, 0, 0];
   let scale: Vec3 = [spec.loc.scale[0], spec.loc.scale[1], spec.loc.scale[2]];
-  const adjust = (list: typeof spec.statics): void => {
-    for (const mesh of list) {
+  const sized = [...spec.statics, ...spec.motions];
+  for (let round = 0; round < 2; round++) {
+    for (const mesh of sized) {
       if (!mesh.controlsSize) continue;
       const size = meshSize(mesh, meshes);
       if (size === null) continue;
@@ -56,14 +63,8 @@ export function servo3dScale(spec: DmxServo3dSpec, meshes: DmxMeshLookup | null)
       if (!first && differs && next[0] !== 1) scale = [1, 1, 1];
       render = next;
     }
-  };
-  let afterStatics = scale;
-  for (let round = 0; round < 2; round++) {
-    adjust(spec.statics);
-    afterStatics = scale;
-    adjust(spec.motions);
   }
-  return { afterStatics, final: scale };
+  return scale;
 }
 
 // port of src-core/models/DMX/DmxServo3D.cpp:385 the part of
@@ -139,10 +140,10 @@ const SERVO3D_PLANE = 0;
 export function drawServo3d(pen: Pen, d: DmxModelDraw, spec: DmxServo3dSpec, servos: readonly Servo[], nodes: Uint8Array, is3d: boolean, meshes: DmxMeshLookup | null): void {
   // A model that draws its red cross draws no mesh, so nothing resets its scale.
   const valid = servo3dValid(spec, servos, nodes.length);
-  const scale = valid ? servo3dScale(spec, meshes) : { afterStatics: spec.loc.scale, final: spec.loc.scale };
+  const scale = valid ? servo3dScale(spec, meshes) : spec.loc.scale;
   pen.push();
   if (!is3d) pen.scale(1, 1, 0.001); // not 3d, flatten to the 0 plane
-  applyModelView(pen, { ...spec.loc, scale: scale.final }, is3d);
+  applyModelView(pen, { ...spec.loc, scale }, is3d);
   // crash protection
   if (!valid) {
     drawInvalid(pen, d.solid, null, false, false);
@@ -158,9 +159,9 @@ export function drawServo3d(pen: Pen, d: DmxModelDraw, spec: DmxServo3dSpec, ser
     let pos = 0;
     if (s.channel > 0) {
       pos = s.getPosition(getChannelValue(nodes, s.channel - 1, s.is16Bit));
-      if (!s.isRotate()) pos = f32(pos / f32(scale.afterStatics[0]));
+      if (!s.isRotate()) pos = f32(pos / f32(scale[0]));
     }
-    return s.motionMatrix(pos, scale.afterStatics);
+    return s.motionMatrix(pos, scale);
   });
   const own = ownMotions(spec, servoMatrix);
   const carried = carriedMotions(spec, servos, own);
@@ -192,5 +193,5 @@ export function servo3dHitBox(spec: DmxServo3dSpec, meshes: DmxMeshLookup, nodeC
     if (mesh.controlsSize) size = meshSize(mesh, meshes) ?? size;
   }
   if (size === null) return null;
-  return sizeHitBox({ ...spec.loc, scale: servo3dScale(spec, meshes).final }, size, is3d);
+  return sizeHitBox({ ...spec.loc, scale: servo3dScale(spec, meshes) }, size, is3d);
 }

@@ -117,8 +117,8 @@ test('a Servo 3D link: "Mesh N" names mesh N, its own number none, "Mesh 0" none
   assert.deepEqual(spec.servoLinks, [1, -1]);
 });
 
-test('a Servo 3D refuses a negative servo, static or motion count and more than 24 static meshes, and holds 25 servos to 24', () => {
-  for (const [attr, value] of [['NumServos', '-1'], ['NumStatic', '-1'], ['NumStatic', '25'], ['NumStatic', '2147483647'], ['NumMotion', '-3']]) {
+test('a Servo 3D refuses a negative servo, static or motion count and more than 1024 static meshes, and holds 25 servos to 24', () => {
+  for (const [attr, value] of [['NumServos', '-1'], ['NumStatic', '-1'], ['NumStatic', '1025'], ['NumStatic', '2147483647'], ['NumMotion', '-3']]) {
     const layout = layoutWith(servo3d([[attr, value]]));
     assert.equal(layout.models.length, 0, `${attr}=${value}`);
     assert.match(layout.skipped[0].reason, new RegExp(attr), `${attr}=${value}`);
@@ -128,6 +128,11 @@ test('a Servo 3D refuses a negative servo, static or motion count and more than 
   assert.equal(spec.motions.length, 24);
   const none = servo3dSpec(servo3d([['NumServos', '0'], ['NumStatic', '0']], ['<StaticMesh ObjFile="x.obj"/>', '<MotionMesh ObjFile="y.obj"/>']));
   assert.deepEqual([none.servos.length, none.statics.length, none.motions.length], [0, 0, 0]);
+  // Past the 24 xLights' settings dialog allows, as a hand-edited file can be: all drawn, as xLights draws them.
+  const many = servo3d([['NumStatic', '25']], Array.from({ length: 25 }, (_, i) => `<StaticMesh${i + 1} ObjFile="/meshobjects/SimpleMovingHead/MovingHeadBase.obj"/>`));
+  assert.equal(servo3dSpec(many).statics.length, 25);
+  assert.equal(kinds(draw(many, [0, 1, 0, 1]).solid).filter((k) => k === 'mesh MovingHeadBase.obj').length, 25);
+  assert.equal(servo3dSpec(servo3d([['NumStatic', '1024']])).statics.length, 1024);
 });
 
 test('a Servo 3D draws its static mesh, then its motion meshes, the head carried by the yoke it is linked to', () => {
@@ -161,11 +166,36 @@ test('two meshes of different sizes that set a Servo 3D\'s size reset its scale 
     ]),
   );
   assert.deepEqual([two.statics[1].controlsSize, two.motions[0].controlsSize], [true, true]);
-  assert.deepEqual(servo3dScale(two, builtinLookup).final, [1, 1, 1]);
+  assert.deepEqual(servo3dScale(two, builtinLookup), [1, 1, 1]);
   // Only one of them loaded: no other size to reset it.
   const one: DmxMeshLookup = (f) => (f.endsWith('Base.obj') ? builtinLookup(f) : null);
-  assert.deepEqual(servo3dScale(two, one).final, [3, 4, 5]);
-  assert.deepEqual(servo3dScale(servo3dSpec(servo3d([['ScaleX', '3']])), builtinLookup).final, [3, 1, 1]);
+  assert.deepEqual(servo3dScale(two, one), [3, 4, 5]);
+  assert.deepEqual(servo3dScale(servo3dSpec(servo3d([['ScaleX', '3']])), builtinLookup), [3, 1, 1]);
+});
+
+test('a scale reset that first happens late in the second draw still holds for the static meshes and the translate servos of a steady frame', () => {
+  // The 3-wide mesh, then the 1-wide one: 1 wide never resets, so the reset
+  // comes only when the 3-wide one follows it, the second draw's last motion
+  // mesh to set the size. From the next draw on, the scale is 1 throughout.
+  const shape = servo3d([['NumServos', '3'], ['NumStatic', '1'], ['NumMotion', '3'], ['ScaleX', '5'], ['ScaleY', '5'], ['ScaleZ', '5']], [
+    '<StaticMesh1 ObjFile=""/>',
+    '<MotionMesh1 ObjFile="a.obj"/>',
+    '<MotionMesh2 ObjFile=""/>',
+    '<MotionMesh3 ObjFile="unit.obj"/>',
+    '<Servo1 Channel="1" ServoStyle="Translate X" RangeOfMotion="40"/>',
+  ]);
+  const spec = servo3dSpec(shape);
+  assert.deepEqual(spec.motions.map((m) => m.controlsSize), [true, false, true]);
+  const sized: DmxMeshLookup = (f) =>
+    f === 'a.obj' ? { min: [-1.5, -1.5, -1.5], max: [1.5, 1.5, 1.5] } : f === 'unit.obj' ? { min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] } : null;
+  assert.deepEqual(servo3dScale(spec, sized), [1, 1, 1]);
+  // Servo 1 slides mesh 1 by its whole position, not a 25th of it.
+  const at0 = draw(shape, [0, 0, 0, 0, 0, 0], sized);
+  const at255 = draw(shape, [255, 255, 0, 0, 0, 0], sized);
+  assert.deepEqual(kinds(at0.solid), ['mesh a.obj', 'mesh unit.obj']);
+  const moved = (at255.solid[0].matrix as Float64Array)[12] - (at0.solid[0].matrix as Float64Array)[12];
+  const travel = spec.servos[0].getPositionConst(65535) - spec.servos[0].getPositionConst(0);
+  assert.ok(travel !== 0 && Math.abs(Math.abs(moved) - Math.abs(travel)) < 1e-3, `moved ${moved}, servo travel ${travel}`);
 });
 
 test('a Servo 3D is clicked by its size mesh\'s box at the scale it is drawn at, and framed round its meshes at rest', () => {
@@ -220,6 +250,34 @@ test('a Skull draws its head, jaw and eyes, the eyes\' EyeColor the RGB channels
   assert.deepEqual(kinds(draw(skull([['DmxEyeBrtChannel', '19']]), frame).solid), ['cross']);
   assert.deepEqual(kinds(draw(skull([], ['<NodServo Channel="19"/>']), frame).solid), ['cross']);
   assert.deepEqual(kinds(draw(skull([['HasNod', '0']], ['<NodServo Channel="19"/>']), frame).solid).length, 4);
+});
+
+test('an 8-bit Skull without a servo element draws nothing of what that servo moves, and is framed round the rest', () => {
+  const names = ['JawServo', 'PanServo', 'TiltServo', 'NodServo', 'EyeUpDownServo', 'EyeLeftRightServo'];
+  const finite = (c: DmxCall): boolean => Array.from(c.matrix ?? []).every(Number.isFinite);
+  const seen: Record<string, boolean[]> = {};
+  for (const missing of names) {
+    // The others at 0..255, so only the missing one's limits are held to 255/255.
+    const kids = names.filter((n) => n !== missing).map((n) => `<${n} Channel="${names.indexOf(n) * 2 + 1}" MinLimit="0" MaxLimit="255"/>`);
+    const shape = skull([['Bits16', '0']], kids);
+    const d = draw(shape, new Array(18).fill(100));
+    assert.deepEqual(kinds(d.solid), ['mesh SkullHead.obj', 'mesh SkullJaw.obj', 'mesh Eyeball.obj', 'mesh Eyeball.obj']);
+    seen[missing] = d.solid.map(finite);
+    const reach = buildShow(layoutWith(shape), STORED).dmxMeshReach(builtinLookup)[0];
+    assert.equal(reach !== undefined, seen[missing][0], `${missing}: framed round the head when it is drawn`);
+  }
+  // The head carries the jaw and eyes: without pan, tilt or nod none is drawn.
+  assert.deepEqual(seen, {
+    JawServo: [true, false, true, true],
+    PanServo: [false, false, false, false],
+    TiltServo: [false, false, false, false],
+    NodServo: [false, false, false, false],
+    EyeUpDownServo: [true, true, false, false],
+    EyeLeftRightServo: [true, true, false, false],
+  });
+  // Without the jaw, framing still takes in the head and eyes drawn above the model's box.
+  const reach = buildShow(layoutWith(skull([['Bits16', '0']], names.slice(1).map((n, i) => `<${n} Channel="${i * 2 + 3}" MinLimit="0" MaxLimit="255"/>`))), STORED).dmxMeshReach(builtinLookup)[0];
+  assert.ok(reach && reach.max[1] > 60, `reach ${JSON.stringify(reach)}`);
 });
 
 test('absurd Servo 3D and Skull values draw in bounded time: huge, infinite, zero and negative counts, links, limits, scales and angles', () => {
