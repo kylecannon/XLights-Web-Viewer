@@ -56,10 +56,37 @@ lights:
 - In the Cinematic look both are drawn unlit: the sun and flood lamps do not
   shade them, and their bright parts bloom as the lights do.
 
-Not supported yet: the DMX models, which are skipped, with each one and the
-reason listed in the Status drawer; the Gridlines and Image view objects (an
-Image view object is a picture placed as a view object, not an Image model),
-which are not drawn. In 2D layouts xLights' background image is not drawn.
+Not supported yet: the DMX models. They are skipped, and the Status drawer
+lists each one with the reason. In 2D layouts xLights' background image is not
+drawn.
+
+## View objects
+
+Drawn in 3D layouts, as xLights' 3D preview draws them and in the same order:
+Mesh, Gridlines, Image (the view object, not the Image model), Terrain and
+Ruler. xLights draws none of them in a 2D layout, and neither does the viewer.
+An inactive object is not drawn. Controller objects are not drawn, in 2D or
+3D; the Status drawer names each one xLights would show: active, Visibility
+Always, and bound to a controller in `xlights_networks.xml`.
+
+- Gridlines: the lines, their colour, the centre axis lines and the arrow
+  pointing to the front. xLights adds a 2,000 by 1,000 green grid to every new
+  3D layout, so most 3D shows now show it.
+- Image: the picture, with its brightness and transparency, drawn as stored
+  as an Image model's is (no EXIF turn). The viewer finds
+  it among the show's files by its path, or by its file name as it finds a
+  mesh's. A picture that is not there leaves the object out, with a note in
+  the Status drawer; one that cannot be read draws xLights' red box.
+- Terrain: its grid in the grid colour and its picture, each unless hidden.
+- Ruler: the magenta line between its two ends.
+
+In the Cinematic look the pictures are lit surfaces, as a house mesh is: lit
+by the show's lights at night and by the sun by day, casting no shadow. Their
+own alpha blends as in the xLights look, so a soft or cut-out edge stays soft
+at transparency 0 too. The
+grid and ruler lines are lit and dimmed as a MeshOnly mesh's wireframe is, so
+at night they all but disappear. The ground sits under the lights, meshes and
+pictures, so a grid or ruler below all of them is hidden under it.
 
 Individual start channels (`Advanced="1"`) are drawn only for a model with one
 string whose `String1` is written the same as its `StartChannel`. Icicles,
@@ -100,6 +127,10 @@ interface on a stand-in player, and with test doubles.
   missing picture without flattening it, so a model turned about x or y keeps
   depth in its lines; the viewer flattens them, as it does the picture. Where
   such an Image crosses lights, which of them is in front can differ.
+- A Terrain is drawn with the heights its layout stores. The xLights commit
+  the viewer is checked against (`tools/xlights-oracle/XLIGHTS_COMMIT`) zeroes
+  them when it loads the layout and draws the terrain flat until it is edited;
+  the oracle test compares the viewer's flat terrain with that.
 - Picking a light ignores the house mesh, so a light behind a wall can be
   picked through it.
 - A fly-to frames the model in the whole window, so the bottom of a low prop
@@ -138,6 +169,10 @@ interface on a stand-in player, and with test doubles.
 
 ## Not checked yet
 
+- View-object pictures were drawn in Chromium only, from a made-up PNG. The
+  viewer asks the browser to ignore a JPEG's EXIF rotation, as xLights' image
+  loader does; no rotated photo has been tried, and a browser without that
+  option turns the photo upright.
 - Checked against test doubles only, not in a browser run: the folder picker,
   the folder-input fallback, a real folder or file drop, touch, the Status
   drawer, drag scrubbing on the timeline and the bar's auto-hide. The keys, the Models drawer and `F` were run on `/dev/ui.html`, not on

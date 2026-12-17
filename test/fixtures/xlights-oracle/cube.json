@@ -2030,5 +2030,7 @@
       {"ch": 4869, "coords": [[1, -1, 0, 3, 0]]}
     ]}
   ],
+  "viewObjects": [
+  ],
   "notLoaded": []
 }

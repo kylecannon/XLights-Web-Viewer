@@ -5,8 +5,8 @@
 // the canvas.
 //
 // Order: the sun's shadow map when the meshes or the sun moved, and each
-// flood lamp's when it or the meshes moved (shadow.ts) -> sky -> ground and
-// house (ambient, the sun by day in and out of the house's shadows, the
+// flood lamp's when it or the meshes moved (shadow.ts) -> sky -> ground,
+// house and the other view objects' pictures and lines (ambient, the sun by day in and out of the house's shadows, the
 // show's own light, and the flood lamps' washes in and out of theirs) ->
 // translucent house materials -> lamp heads -> haze -> Image and Label
 // models (their xLights colours as linear light) -> bulbs -> glow halos ->
@@ -66,6 +66,9 @@ export const DEFAULT_CINEMATIC: CinematicOptions = {
   haze: 0,
 };
 
+// The ground's quads per side (ensureGround).
+const GROUND_CELLS = 32;
+
 const SKY_FS = `#version 300 es
 precision highp float;
 in vec2 v_uv;
@@ -88,7 +91,10 @@ export interface CinematicScene {
   colourTex: WebGLTexture | null;
   texWidth: number;
   outputTex: WebGLTexture | null; // controller output table, 256 x rows RGBA32F
-  meshes: MeshGpu[];
+  meshes: MeshGpu[]; // the house meshes, which cast the shadows
+  // What is drawn as the house is: the meshes, then the view objects' pictures
+  // and lines (render/viewobjects.ts), which cast no shadow. Absent: the meshes.
+  drawn?: MeshGpu[];
   shading: CinematicShading;
   ground: { y: number; cx: number; cz: number; radius: number } | null;
   // The sun's shadow frame, null when the sun is down or nothing casts. The
@@ -318,10 +324,26 @@ export class Cinematic {
     const z0 = g.cz - R;
     const z1 = g.cz + R;
     const y = g.y;
-    const pos = new Float32Array([x0, y, z0, x1, y, z1, x1, y, z0, x0, y, z0, x0, y, z1, x1, y, z1]);
-    const nrm = new Float32Array(18);
-    for (let i = 0; i < 6; i++) nrm[i * 3 + 1] = 1;
-    const uv = new Float32Array(12);
+    // GROUND_CELLS x GROUND_CELLS quads rather than one: a triangle tens of
+    // thousands of units across, clipped at the near plane, gets its depth
+    // interpolated too coarsely to keep a grid on y = 0 in front of the ground
+    // a unit under it.
+    const n = GROUND_CELLS;
+    const pos = new Float32Array(n * n * 18);
+    let k = 0;
+    for (let j = 0; j < n; j++) {
+      const za = z0 + ((z1 - z0) * j) / n;
+      const zb = z0 + ((z1 - z0) * (j + 1)) / n;
+      for (let i = 0; i < n; i++) {
+        const xa = x0 + ((x1 - x0) * i) / n;
+        const xb = x0 + ((x1 - x0) * (i + 1)) / n;
+        pos.set([xa, y, za, xb, y, zb, xb, y, za, xa, y, za, xa, y, zb, xb, y, zb], k);
+        k += 18;
+      }
+    }
+    const nrm = new Float32Array(pos.length);
+    for (let i = 0; i < pos.length / 3; i++) nrm[i * 3 + 1] = 1;
+    const uv = new Float32Array((pos.length / 3) * 2);
     const vao = gl.createVertexArray();
     if (!vao) return;
     gl.bindVertexArray(vao);
@@ -399,9 +421,10 @@ export class Cinematic {
     let extra: { vao: WebGLVertexArrayObject; count: number; color: [number, number, number, number] } | undefined;
     if (s.ground) {
       this.ensureGround(gl, s.ground);
-      if (this.groundVao) extra = { vao: this.groundVao, count: 6, color: [o.groundAlbedo[0], o.groundAlbedo[1], o.groundAlbedo[2], 1] };
+      if (this.groundVao) extra = { vao: this.groundVao, count: GROUND_CELLS * GROUND_CELLS * 6, color: [o.groundAlbedo[0], o.groundAlbedo[1], o.groundAlbedo[2], 1] };
     }
-    this.mesh.draw(gl, s.meshes, view, proj, 'solid', this.sampler, s.shading, sun, this.floodBinding, extra);
+    const drawn = s.drawn ?? s.meshes;
+    this.mesh.draw(gl, drawn, view, proj, 'solid', this.sampler, s.shading, sun, this.floodBinding, extra);
     // Flood lamp heads, opaque like the house
     const fl = s.floods;
     const heads = fl.lamps.length > 0 && s.colourTex !== null;
@@ -410,7 +433,7 @@ export class Cinematic {
       this.lamps.update(gl, fl.version, fl.lamps, fl.rows, fl.headHalfWidth);
       this.lamps.draw(gl, s.colourTex, s.texWidth, s.outputTex, view, proj, eye, w, h, o, s.shading);
     }
-    if (s.meshes.some((m) => m.hasTransparent)) this.mesh.draw(gl, s.meshes, view, proj, 'transparent', this.sampler, s.shading, sun, this.floodBinding);
+    if (drawn.some((m) => m.hasTransparent)) this.mesh.draw(gl, drawn, view, proj, 'transparent', this.sampler, s.shading, sun, this.floodBinding);
     // Their beams in the haze
     if (eye) this.haze.draw(gl, fl.lamps, s.shading.floods, mulInto(this.viewProj, proj, view), eye, o.haze);
 

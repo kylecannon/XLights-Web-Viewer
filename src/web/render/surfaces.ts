@@ -7,10 +7,9 @@
 // - src-core/models/ImageModel.cpp:256 ImageModel::DisplayModelOnWindow and
 //   src-core/models/LabelModel.cpp:125 LabelModel::DisplayModelOnWindow.
 // - src-core/graphics/metal/xlMetalGraphicsContext.mm:1726 and :1759, the two
-//   drawTexture calls they make, with xLights-macOS
-//   src-apple-core/Shaders/MetalShaders.metal:89 textureFragmentShader and
-//   :111 textureColorFragmentShader: linear filtering, no mipmaps, edges
-//   clamped, a fragment of alpha 0 discarded.
+//   drawTexture calls they make, through xLights' texture programs
+//   (render/textured.ts, shared with the view objects' pictures): linear
+//   filtering, no mipmaps, edges clamped, a fragment of alpha 0 discarded.
 //
 // The renderer (src/web/renderer.ts) says where each item goes among the
 // lights; this file only draws one item.
@@ -18,8 +17,8 @@
 import type { Mat4 } from '../../core/math.ts';
 import { mat4Multiply } from '../../core/math.ts';
 import { imageBrightness, imageChannelValue } from '../../core/image-model.ts';
-import { GLSL_SRGB, program } from './gl.ts';
 import type { Program } from './gl.ts';
+import { TEXTURED_A_POS, TEXTURED_A_UV, TEXTURED_ATLAS, TEXTURED_COLOUR, TEXTURED_PICTURE, TEXTURED_TINT, texturedProgram } from './textured.ts';
 
 export interface SurfaceImage {
   // The picture after ImageModel's processing (src/core/image-model.ts
@@ -52,47 +51,6 @@ export interface SurfaceItem {
   image?: SurfaceImage;
   label?: SurfaceLabel;
 }
-
-// port of src-apple-core/Shaders/MetalShaders.metal:82 textureVertexShader
-const SURFACE_VS = `#version 300 es
-precision highp float;
-layout(location = 0) in vec2 a_pos;
-layout(location = 1) in vec2 a_uv;
-uniform mat4 u_mvp;
-out vec2 v_uv;
-void main() {
-  v_uv = a_uv;
-  gl_Position = u_mvp * vec4(a_pos, 0.0, 1.0);
-}`;
-
-// port of src-apple-core/Shaders/MetalShaders.metal:89 textureFragmentShader
-// (mode 0), :111 textureColorFragmentShader (mode 1; mode 2 is the same with a
-// one-channel atlas, whose red is the alpha) and :63 colorFragmentShader
-// (mode 3, the red cross). u_linear: the cinematic look's linear target.
-const SURFACE_FS = `#version 300 es
-precision highp float;
-in vec2 v_uv;
-uniform sampler2D u_tex;
-uniform int u_mode;
-uniform vec4 u_color;
-uniform bool u_linear;
-out vec4 o_color;
-${GLSL_SRGB}
-void main() {
-  vec4 o;
-  if (u_mode == 0) {
-    o = texture(u_tex, v_uv) * u_color;
-  } else if (u_mode == 1) {
-    o = vec4(u_color.rgb, texture(u_tex, v_uv).a * u_color.a);
-  } else if (u_mode == 2) {
-    o = vec4(u_color.rgb, texture(u_tex, v_uv).r * u_color.a);
-  } else {
-    o = u_color;
-  }
-  if (u_mode != 3 && o.a == 0.0) discard;
-  if (u_linear) o.rgb = srgbToLinear(o.rgb);
-  o_color = o;
-}`;
 
 // port of src-core/models/ImageModel.cpp:328: the square, two triangles, v = 0
 // at the top of the picture.
@@ -144,7 +102,7 @@ export class SurfacePass {
   private readonly mvp = new Float32Array(16);
 
   constructor(gl: WebGL2RenderingContext) {
-    this.prog = program(gl, SURFACE_VS, SURFACE_FS, ['u_mvp', 'u_tex', 'u_mode', 'u_color', 'u_linear']);
+    this.prog = texturedProgram(gl);
   }
 
   // Uploads the items (after a context loss too, from the same CPU copies).
@@ -174,10 +132,11 @@ export class SurfacePass {
         gl.bindVertexArray(vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, buf);
         gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 16, 0);
-        gl.enableVertexAttribArray(1);
-        gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 16, 8);
+        // x, y per vertex: the program reads z as 0.
+        gl.enableVertexAttribArray(TEXTURED_A_POS);
+        gl.vertexAttribPointer(TEXTURED_A_POS, 2, gl.FLOAT, false, 16, 0);
+        gl.enableVertexAttribArray(TEXTURED_A_UV);
+        gl.vertexAttribPointer(TEXTURED_A_UV, 2, gl.FLOAT, false, 16, 8);
         gl.bindVertexArray(null);
       }
       this.items.push({ item, vao, buf, count: verts.length / 4, tex, overlay });
@@ -207,25 +166,25 @@ export class SurfacePass {
     if (it.label) {
       const c = it.label.colour;
       gl.bindTexture(gl.TEXTURE_2D, g.tex);
-      gl.uniform1i(u.u_mode, 2);
+      gl.uniform1i(u.u_mode, TEXTURED_ATLAS);
       gl.uniform4f(u.u_color, c[0] / 255, c[1] / 255, c[2] / 255, c[3] / 255);
       gl.drawArrays(gl.TRIANGLES, 0, g.count);
     } else if (it.image && g.tex) {
       // xlMetalGraphicsContext.mm:1726: colour (b, b, b, a) with b = brightness / 100.
       const bright = imageBrightness(it.image.offBrightness, imageChannelValue(r, gr, b)) / 100;
       gl.bindTexture(gl.TEXTURE_2D, g.tex);
-      gl.uniform1i(u.u_mode, 0);
+      gl.uniform1i(u.u_mode, TEXTURED_PICTURE);
       gl.uniform4f(u.u_color, bright, bright, bright, it.image.alpha / 255);
       gl.drawArrays(gl.TRIANGLES, 0, g.count);
       if (g.overlay) {
         // ImageModel.cpp:352: the overlay in the node's colour, opaque (xlColor's alpha 255).
         gl.bindTexture(gl.TEXTURE_2D, g.overlay);
-        gl.uniform1i(u.u_mode, 1);
+        gl.uniform1i(u.u_mode, TEXTURED_TINT);
         gl.uniform4f(u.u_color, r / 255, gr / 255, b / 255, 1);
         gl.drawArrays(gl.TRIANGLES, 0, g.count);
       }
     } else {
-      gl.uniform1i(u.u_mode, 3);
+      gl.uniform1i(u.u_mode, TEXTURED_COLOUR);
       gl.uniform4f(u.u_color, 1, 0, 0, 1); // xlRED
       gl.drawArrays(gl.LINES, 0, g.count);
     }

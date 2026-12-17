@@ -1,6 +1,6 @@
 {
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
-  "layoutSha256": "646605b129751260f35edea4000c5388e7493b4789fde4d9424b7b80c6f32563",
+  "layoutSha256": "9a5a08f058af5e278512f1dfb650efc32ee55e30d9ee640b4dc816a2fb58fc25",
   "networksSha256": "",
   "is3d": false,
   "models": [
@@ -318,6 +318,14 @@
       {"ch": 1424, "coords": [[-5, -5.19615221, 0, 10, 3]]},
       {"ch": 1427, "coords": [[-11, -10.3923044, 0, 8, 1]]}
     ]}
+  ],
+  "viewObjects": [
+    {"name": "Flat Grid", "displayAs": "Gridlines", "active": true, "drawn": false,
+      "solid": [],
+      "transparent": []},
+    {"name": "Flat Ruler", "displayAs": "Ruler", "active": true, "drawn": false,
+      "solid": [],
+      "transparent": []}
   ],
   "notLoaded": []
 }

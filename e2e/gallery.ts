@@ -144,6 +144,37 @@ export const GALLERY: readonly GalleryEntry[] = [
 export const GALLERY_CAMERA = 'Gallery';
 export const GALLERY_CAMERA_XML = `<Camera name="${GALLERY_CAMERA}" posX="0" posY="0" posZ="0" angleX="8" angleY="0" angleZ="0" distance="-1000" zoom="1" panx="0" pany="-200" panz="0" is_3d="1"/>`;
 
+// The view-object show (e2e/shows.ts writeSceneShow; its test in
+// e2e/gallery.spec.ts): one Single Line among every view object type the
+// viewer draws, seen from above and in front. A mesh cube with one
+// translucent face, named to draw between the grids and the pictures; two Gridlines
+// (xLights' default ground grid, and an upright one with axis lines, a
+// colour and the front arrow), a faded and a solid Image, a Terrain with
+// heights, its picture and a coloured grid, and a Ruler. The pictures'
+// brightness is well under 100, so the shot shows it applied. The solid
+// picture stands just in front of the line: its opaque part hides the lights
+// behind it, and its transparent hole, discarded rather than drawn
+// clear, shows the lights there. The picture is a made-up PNG; the Image
+// names it by a path from another machine, as a show copied from Windows
+// does, and the viewer finds it by its file name.
+export const SCENE_SLUG = 'view-objects';
+export const SCENE_PICTURE = 'scene-picture.png';
+export const SCENE_PICTURE_SIZE: [number, number] = [32, 16];
+export const SCENE_MESH = 'scene-cube.obj';
+export const SCENE_MESH_MTL = 'scene-cube.mtl';
+export const SCENE_CAMERA = 'Scene';
+export const SCENE_CAMERA_XML = `<Camera name="${SCENE_CAMERA}" posX="0" posY="0" posZ="0" angleX="25" angleY="-20" angleZ="0" distance="-1500" zoom="1" panx="0" pany="-150" panz="0" is_3d="1"/>`;
+const PICTURE_PATH = `D:\\Shows\\Made Up Show\\Pictures\\${SCENE_PICTURE}`;
+export const SCENE_VIEW_OBJECTS: readonly string[] = [
+  '<view_object DisplayAs="Gridlines" LayoutGroup="Default" name="Gridlines" GridLineSpacing="50" GridWidth="2000.0" GridHeight="1000.0" WorldPosX="0.0000" WorldPosY="0.0000" WorldPosZ="0.0000" ScaleX="1.0000" ScaleY="1.0000" ScaleZ="1.0000" RotateX="90.0" RotateY="0" RotateZ="0" versionNumber="3" Active="1"/>',
+  '<view_object DisplayAs="Gridlines" LayoutGroup="Default" name="Grid Wall" GridLineSpacing="40" GridWidth="320" GridHeight="200" GridColor="#4080C0" GridAxis="1" PointToFront="1" WorldPosX="-380" WorldPosY="120" WorldPosZ="-250"/>',
+  `<view_object DisplayAs="Mesh" LayoutGroup="Default" name="House Cube" ObjFile="D:\\Shows\\Made Up Show\\Meshes\\${SCENE_MESH}" Brightness="100" MeshOnly="0" WorldPosX="-170" WorldPosY="0" WorldPosZ="60" ScaleX="90" ScaleY="90" ScaleZ="90" RotateY="30"/>`,
+  `<view_object DisplayAs="Image" LayoutGroup="Default" name="Picture Faded" Image="${PICTURE_PATH}" Transparency="35" Brightness="40" WorldPosX="330" WorldPosY="150" WorldPosZ="-200" ScaleX="9" ScaleY="9" ScaleZ="1" RotateY="-20"/>`,
+  `<view_object DisplayAs="Image" LayoutGroup="Default" name="Picture Solid" Image="${PICTURE_PATH}" Brightness="60" WorldPosX="0" WorldPosY="300" WorldPosZ="20" ScaleX="5" ScaleY="5" ScaleZ="1"/>`,
+  `<view_object DisplayAs="Terrain" LayoutGroup="Default" name="Terrain Hill" Image="${PICTURE_PATH}" Brightness="80" TerrianLineSpacing="50" TerrianWidth="400" TerrianDepth="300" gridColor="#FF8000" PointData="9.000000,7.000000,0.000000,20.000000,15.000000,30.000000,25.000000,0.000000,6.000000,20.000000,45.000000,60.000000,40.000000,0.000000,6.000000,10.000000,30.000000,35.000000,20.000000,0.000000,20.000000" WorldPosX="150" WorldPosY="1" WorldPosZ="220"/>`,
+  '<view_object DisplayAs="Ruler" LayoutGroup="Default" name="Ruler" Units="1" Length="20" WorldPosX="-350" WorldPosY="5" WorldPosZ="320" X2="300" Y2="0" Z2="-40"/>',
+];
+
 // The folder name for a type: lowercase, words joined by dashes.
 export function gallerySlug(type: string): string {
   return type.toLowerCase().replace(/[^a-z0-9]+/g, '-');

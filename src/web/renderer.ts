@@ -13,7 +13,8 @@
 //   :1905 EndDrawing (draw order).
 //
 // Lights are instanced quads expanded in the vertex shader. Colours come from an
-// RGBA8 texture indexed by node with texelFetch.
+// RGBA8 texture indexed by node with texelFetch. The layout's view objects
+// besides meshes (grids, pictures, terrain, rulers) are render/viewobjects.ts.
 //
 // Two looks (setLook): 'faithful' is the xLights preview, drawn straight to the
 // canvas; 'cinematic' is the night photograph of src/web/render/cinematic.ts,
@@ -43,10 +44,13 @@ import { readImagePixels, SurfacePass } from './render/surfaces.ts';
 import type { SurfaceItem } from './render/surfaces.ts';
 import { modelSortKeys, newDrawPlan, planDraws, sortModels } from './render/model-order.ts';
 import type { DrawPlan, ModelRuns } from './render/model-order.ts';
+import { ViewObjectsGpu } from './render/viewobjects.ts';
+import type { SceneSteps } from './render/viewobjects.ts';
 
 export type { SurfaceItem } from './render/surfaces.ts';
 
 export type { MeshBatch, MeshGroup, MeshMaterial, MeshTexture } from './render/meshgpu.ts';
+export type { SceneLineStep, SceneMeshStep, SceneStep, SceneSteps, SceneTextureStep } from './render/viewobjects.ts';
 export type { CinematicOptions } from './render/cinematic.ts';
 export type { FloodLamp } from './render/floods.ts';
 
@@ -177,6 +181,25 @@ function f32Into(out: Float32Array, m: Mat4): Float32Array {
   return out;
 }
 
+// The world bounds of each picture step (positions are in world space).
+function pictureBoxes(steps: SceneSteps): { min: [number, number, number]; max: [number, number, number] }[] {
+  const out: { min: [number, number, number]; max: [number, number, number] }[] = [];
+  for (const s of [...steps.solid, ...steps.transparent]) {
+    if (s.kind !== 'texture' || s.positions.length < 3) continue;
+    const min: [number, number, number] = [Infinity, Infinity, Infinity];
+    const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+    const p = s.positions;
+    for (let i = 0; i + 2 < p.length; i += 3) {
+      for (let k = 0; k < 3; k++) {
+        min[k] = Math.min(min[k], p[i + k]);
+        max[k] = Math.max(max[k], p[i + k]);
+      }
+    }
+    out.push({ min, max });
+  }
+  return out;
+}
+
 // Whether two flood lamp lists draw the same: every field of every lamp equal,
 // in the same order. Field by field whatever FloodLamp holds, so a field added
 // to it is compared without being named here.
@@ -256,6 +279,7 @@ export class Renderer implements LookRenderer {
   private spacing = 4;
   private lightBox: { min: [number, number, number]; max: [number, number, number] } | null = null;
   private meshBoxes: ({ min: [number, number, number]; max: [number, number, number] } | null)[] = [];
+  private pictureBoxes: { min: [number, number, number]; max: [number, number, number] }[] = [];
   // The options as set (the night settings and the time of day), and what a
   // frame is drawn with: those blended to the time of day (daylight.ts).
   private cinematicOptions: CinematicOptions = { ...DEFAULT_CINEMATIC };
@@ -321,6 +345,12 @@ export class Renderer implements LookRenderer {
   private texHeight = 1;
   private meshGpu: MeshGpu[] = [];
   private meshHasTransparent = false;
+  // The view-object steps setMeshes was given (null: the meshes alone, in
+  // order), their GPU copies, and what the cinematic look draws as the house.
+  private sceneSteps: SceneSteps | null = null;
+  private readonly viewObjects = new ViewObjectsGpu();
+  private cinematicDrawn: MeshGpu[] = [];
+  private readonly oneMesh: MeshGpu[] = [];
   private cinematicError: string | null = null;
   private uPix: Record<string, WebGLUniformLocation | null> = {};
 
@@ -386,6 +416,7 @@ export class Renderer implements LookRenderer {
     this.colourTex = null;
     this.outputTex = null;
     this.meshGpu = [];
+    this.viewObjects.init(gl);
     if (this.pixels) this.uploadPixels();
     this.uploadMeshes();
     this.surfacePass = new SurfacePass(gl);
@@ -469,6 +500,8 @@ export class Renderer implements LookRenderer {
     const gl = this.gl;
     for (const m of this.meshGpu) releaseMesh(gl, m);
     this.meshGpu = [];
+    this.viewObjects.release(gl);
+    this.cinematicDrawn = [];
   }
 
   setPixels(b: PixelBatch): void {
@@ -868,13 +901,23 @@ export class Renderer implements LookRenderer {
     return readImagePixels(this.gl, image);
   }
 
-  // The meshes, with their materials and decoded textures. The renderer keeps
-  // the batches (and so the textures' images) to rebuild after a context loss.
-  setMeshes(m: MeshBatch[]): void {
+  // The meshes, with their materials and decoded textures, and the layout's
+  // other view objects as the steps of xLights' two view-object programs
+  // (render/viewobjects.ts), which place each mesh among them; without steps
+  // the meshes alone are drawn, in order. The renderer keeps the batches and
+  // steps (and so the textures' images) to rebuild after a context loss.
+  setMeshes(m: MeshBatch[], steps?: SceneSteps): void {
     this.meshes = m.slice();
     this.meshBoxes = this.meshes.map((mb) => meshWorldBox(mb));
+    this.sceneSteps = steps ?? null;
+    this.pictureBoxes = steps ? pictureBoxes(steps) : [];
     this.meshVersion++;
     if (!this.lost && !this.gl.isContextLost()) this.uploadMeshes();
+  }
+
+  // Warnings from the last upload of the view objects: a picture too large for the GPU.
+  get viewObjectWarnings(): readonly string[] {
+    return this.viewObjects.warnings;
   }
 
   private uploadMeshes(): void {
@@ -883,6 +926,8 @@ export class Renderer implements LookRenderer {
     this.meshWarnings.length = 0;
     for (const mb of this.meshes) this.meshGpu.push(uploadMesh(gl, mb, this.meshWarnings));
     this.meshHasTransparent = this.meshGpu.some((m) => m.hasTransparent);
+    this.viewObjects.set(gl, this.sceneSteps ?? { solid: [], transparent: [] });
+    this.cinematicDrawn = this.viewObjects.cinematic.length > 0 ? this.meshGpu.concat(this.viewObjects.cinematic) : this.meshGpu;
   }
 
   setColours(rgba: Uint8Array): void {
@@ -956,10 +1001,9 @@ export class Renderer implements LookRenderer {
     // ModelPreview::EndDrawing in 3D (src-ui-wx/layout/ModelPreview.cpp:1920):
     // solidViewObjectProgram, solidProgram, transparentViewObjectProgram,
     // transparentProgram.
-    // 1. The mesh's opaque submeshes (drawMeshSolids) or its wireframe.
-    if (this.faithfulMesh && this.meshGpu.length) {
-      this.faithfulMesh.draw(gl, this.meshGpu, view, proj, 'solid', this.faithfulSampler);
-    }
+    // 1. The view objects' solid steps in name order: each mesh's opaque
+    //    submeshes (drawMeshSolids) or wireframe, grid lines, opaque pictures.
+    this.drawViewObjects('solid', view, proj);
 
     // 2. Lights of the solid program, 4. those of the transparent program
     //    (blended circles); depth LESS_EQUAL with writes (the frame's default state).
@@ -970,11 +1014,32 @@ export class Renderer implements LookRenderer {
     const modelsMoved = this.sortModels(view, proj);
     if (intraMoved || modelsMoved) this.replan();
     this.drawFaithfulProgram(view, proj, w, h, false, lights);
-    // 3. The mesh's translucent submeshes (drawMeshTransparents).
-    if (this.faithfulMesh && this.meshHasTransparent) {
-      this.faithfulMesh.draw(gl, this.meshGpu, view, proj, 'transparent', this.faithfulSampler);
-    }
+    // 3. The view objects' transparent steps: each mesh's translucent
+    //    submeshes (drawMeshTransparents), faded pictures, rulers.
+    this.drawViewObjects('transparent', view, proj);
     this.drawFaithfulProgram(view, proj, w, h, true, lights);
+  }
+
+  private drawViewObjects(pass: 'solid' | 'transparent', view: Float64Array, proj: Float64Array): void {
+    const gl = this.gl;
+    const mesh = this.faithfulMesh;
+    const steps = this.sceneSteps ? this.sceneSteps[pass] : null;
+    if (!steps) {
+      if (mesh && (pass === 'solid' ? this.meshGpu.length > 0 : this.meshHasTransparent)) {
+        mesh.draw(gl, this.meshGpu, view, proj, pass, this.faithfulSampler);
+      }
+      return;
+    }
+    for (const s of steps) {
+      if (s.kind !== 'mesh') {
+        this.viewObjects.draw(gl, s, view, proj);
+        continue;
+      }
+      const m = this.meshGpu[s.mesh];
+      if (!mesh || !m || (pass === 'transparent' && (m.wireframe || !m.hasTransparent))) continue;
+      this.oneMesh[0] = m;
+      mesh.draw(gl, this.oneMesh, view, proj, pass, this.faithfulSampler);
+    }
   }
 
   // One xLights program's draws in the frame's model order: its lights, with
@@ -1047,7 +1112,9 @@ export class Renderer implements LookRenderer {
 
   // ---------------------------------------------------------------- cinematic
 
-  // The scene extent: lights and meshes together.
+  // The scene extent: lights, meshes and the Image and Terrain pictures
+  // together. Grid and ruler lines are left out: the default grid spans
+  // 2,000 units and would spread the ground, fog and shadows thin.
   private sceneBox(): { min: [number, number, number]; max: [number, number, number] } | null {
     let box: { min: [number, number, number]; max: [number, number, number] } | null = this.lightBox
       ? { min: [...this.lightBox.min], max: [...this.lightBox.max] }
@@ -1060,7 +1127,7 @@ export class Renderer implements LookRenderer {
           box.max[k] = Math.max(box.max[k], max[k]);
         }
     };
-    for (const mb of this.meshBoxes) if (mb) add(mb.min, mb.max);
+    for (const mb of [...this.meshBoxes, ...this.pictureBoxes]) if (mb) add(mb.min, mb.max);
     for (const s of this.surfaceItems) add(s.boxMin, s.boxMax);
     return box;
   }
@@ -1122,7 +1189,7 @@ export class Renderer implements LookRenderer {
     return this.floodScene;
   }
 
-  // The ground under the scene (lights and meshes): its height, centre and
+  // The ground under the scene (lights, meshes, pictures): its height, centre and
   // the scene's radius across it, or null with nothing loaded or a 2D layout
   // (setFlat). The cinematic
   // look draws it and fogs it from GROUND_FOG_START to GROUND_FOG_END radii
@@ -1172,6 +1239,7 @@ export class Renderer implements LookRenderer {
         texWidth: this.texWidth,
         outputTex: this.outputTex,
         meshes: this.meshGpu,
+        drawn: this.cinematicDrawn,
         shading: this.shading,
         ground,
         sunShadow: this.sunShadowFor(ground),
@@ -1214,6 +1282,7 @@ export class Renderer implements LookRenderer {
     if (!gl.isContextLost()) {
       this.releasePixels();
       this.releaseMeshes();
+      this.viewObjects.dispose(gl);
       if (this.cornerBuf) gl.deleteBuffer(this.cornerBuf);
       if (this.pixelProg) gl.deleteProgram(this.pixelProg);
       if (this.faithfulMesh) this.faithfulMesh.dispose(gl);
@@ -1234,5 +1303,6 @@ export class Renderer implements LookRenderer {
     this.cinematic = null;
     this.pixels = null;
     this.meshes = [];
+    this.sceneSteps = null;
   }
 }
