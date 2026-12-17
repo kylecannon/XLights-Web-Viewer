@@ -40,9 +40,10 @@ function turned(shape: Shape, rotate: [number, number, number]): Shape {
 
 export const SCENES: readonly Scene[] = [
   {
-    // Two grids of squares half a light apart in one plane, so their centres
-    // tie and they draw in name order. The faded one goes to the transparent
-    // program, after the solid one, and the solid one shows through it.
+    // Two grids of squares half a light apart in one plane. The faded one,
+    // first by name, goes to the transparent program and is drawn after the
+    // solid one, which shows through it; with both solid, the solid one
+    // would cover it where they overlap.
     name: 'Transparency',
     models: () => [
       { name: 'A Faded', shape: matrixShape(12, 8, true, 40, [0, 200, 0]), pixelSize: 24, pixelStyle: 0, transparency: 50 },

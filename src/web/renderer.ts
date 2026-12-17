@@ -2,17 +2,21 @@
 //
 // Sources (xLights / xLights-macOS):
 // - src-apple-core/Shaders/MetalShaders.metal: indexedColorVertexShader,
-//   colorFragmentShader, pointSmoothFragmentShader, meshVertexShader,
-//   meshSolidFragmentShader, meshWireframeVertexShader.
+//   colorFragmentShader, pointSmoothFragmentShader, textureVertexShader,
+//   textureFragmentShader, meshVertexShader, meshSolidFragmentShader,
+//   meshWireframeVertexShader.
 // - src-core/graphics/metal/xlMetalGraphicsContext.mm: setPointSize (smooth
-//   falloff), drawMeshSolids (depth LESS), the frame setup (depth LESS_EQUAL,
-//   black clear) and drawMeshWireframe.
+//   falloff), drawTexture (brightness and alpha), drawMeshSolids (depth
+//   LESS), the frame setup (depth LESS_EQUAL, black clear) and
+//   drawMeshWireframe.
 // - src-apple-core/osxUtils/MetalDeviceManager.mm: getPipelineState blend factors.
 // - src-core/models/Model.cpp:3137 DisplayModelOnWindow: point size and the
-//   circle styles; src-ui-wx/layout/ModelPreview.cpp:1637 calcPixelSize and
-//   :1905 EndDrawing (draw order).
+//   circle styles; src-core/models/CustomModel.cpp:148 the background image;
+//   src-ui-wx/layout/ModelPreview.cpp:1302 Render (model order), :1637
+//   calcPixelSize and :1905 EndDrawing (draw order).
 //
-// Lights are instanced quads expanded in the vertex shader. Colours come from an
+// Lights are instances: point styles a quad expanded in the vertex shader,
+// circle styles a fan of triangles in the model's plane. Colours come from an
 // RGBA8 texture indexed by node with texelFetch.
 //
 // Two looks (setLook): 'faithful' is the xLights preview, drawn straight to the

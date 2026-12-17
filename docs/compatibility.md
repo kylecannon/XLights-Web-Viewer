@@ -61,7 +61,10 @@ parts, as xLights' transparent program draws it. Lights of the two circle
 styles are discs of triangles lying in their model's plane, so a turned
 model's discs are ellipses. The oracle test checks each model's program and
 every disc triangle against xLights. The order is checked against a port of
-the preview's sort, not against xLights itself.
+the preview's sort, not against xLights itself. In a 2D layout xLights' house
+preview scales each PixelSize by its window's size over the layout's virtual
+canvas; the viewer draws points and discs at PixelSize, as the 3D preview
+does.
 
 A Custom model's background image (`CustomBkgImage`) is drawn in the xLights
 look as xLights draws it: behind the model's back layer, at its scale,
