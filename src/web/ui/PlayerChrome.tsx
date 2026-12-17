@@ -30,7 +30,7 @@ import type { KeyId } from './shortcuts.ts';
 import type { WheelDevice } from '../camera.ts';
 import { fpsText } from '../frame-rate.ts';
 import type { ScreenRate } from '../frame-rate.ts';
-import { lightsChipText, OFFSET_LIMIT_MS } from '../live.ts';
+import { lightsChipText, OFFSET_LIMIT_MS, routedText } from '../live.ts';
 import type { LiveView } from '../live.ts';
 
 export type Panel = 'none' | 'camera' | 'speed' | 'models' | 'scene' | 'status' | 'sequences' | 'help' | 'lights';
@@ -1374,6 +1374,12 @@ function LightsDrawer({ lights, onClose }: { lights: LightsControls; onClose(): 
           </ul>
         )}
         {v.override && <p className="drawer-note lights-override">Test setting XLWV_DDP_TARGET: every packet goes to {v.override} instead.</p>}
+        {v.available &&
+          (v.routed ?? []).map((r) => (
+            <p key={r.destination} className="drawer-note lights-routed">
+              {routedText(r)}
+            </p>
+          ))}
       </section>
       <LightsDestinations view={v} />
       {v.notSent.length > 0 && (

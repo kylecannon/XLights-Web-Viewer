@@ -608,13 +608,17 @@ packets the computer sent and the sends it refused since the last switch-on,
 and the confirmation repeats any refusal. Sends the Mac refuses stop sending
 within a second, with the address and the error in the drawer; nothing is
 probed before that, the first frame is the test. On macOS, `EHOSTUNREACH`
-(or `ENETUNREACH`, `EPERM`, `EACCES`) to a controller usually means Local
-Network privacy is blocking the dev server: in System Settings > Privacy &
-Security > Local Network, turn on the app that started it (your terminal,
-your editor, or Claude Code), then restart the dev server. The Mac must also
-be able to route to the controller's address: on the same network, or with a
-route to it. "Sent" means the Mac sent the packet; it cannot tell whether
-the controller got it.
+(or `ENETUNREACH`, `EPERM`, `EACCES`) on the first packet to a controller
+usually means Local Network privacy is blocking the dev server: in System
+Settings > Privacy & Security > Local Network, turn on the app that started
+it (your terminal, your editor, or Claude Code), then restart the dev server.
+Refusals the network sends back once packets have gone (nothing listening,
+or a router that cannot reach the address) stop sending when they keep
+coming for a second. The Mac must also be able to route to the controller's
+address. When that address is on none of the Mac's networks, the drawer and
+the confirmation say so: its packets go to the router, and "sent" means only
+that the Mac sent them. If the lights stay dark, put the Mac on the
+controller's network.
 
 Settings for the dev server, all optional:
 

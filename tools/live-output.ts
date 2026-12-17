@@ -34,18 +34,19 @@
 // Runs under Node's type stripping, like tools/show-route.ts.
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import { networkControllers } from '../src/core/layout.ts';
 import { parseXml } from '../src/core/xml.ts';
-import { parseDestination, planOutputs } from '../src/core/ddp.ts';
-import type { Destination, OutputPlan, ShowPlayer } from '../src/core/ddp.ts';
+import { destinationFor, networksOf, parseDestination, planOutputs, throughRouter } from '../src/core/ddp.ts';
+import type { Destination, LocalAddress, OutputPlan, ShowPlayer } from '../src/core/ddp.ts';
 import { isPageMessage, LIVE_BYE_PATH, LIVE_EVENT, LIVE_STATUS_EVENT } from '../src/web/live-protocol.ts';
-import type { DestinationReport, FppCheck, LiveStats, LiveStatus, PageMessage } from '../src/web/live-protocol.ts';
+import type { DestinationReport, FppCheck, LiveStats, LiveStatus, PageMessage, RoutedDestination } from '../src/web/live-protocol.ts';
 import { watchShow } from './show-route.ts';
-import { sendBlackout } from './ddp-socket.ts';
+import { destinationKey, sendBlackout } from './ddp-socket.ts';
 import type { EngineIn, EngineOut } from './live-engine.ts';
 
 export const PING_MS = 250;
@@ -67,6 +68,16 @@ export interface LiveOutputOptions {
   fppUrl?: string; // XLWV_FPP_URL
   logFile?: string; // XLWV_LIVE_LOG
   engineSilentMs?: number; // ENGINE_SILENT_MS, for tests
+  localAddresses?: () => LocalAddress[]; // this computer's IPv4 addresses, for tests
+}
+
+// This computer's IPv4 addresses off loopback, read afresh each time: the
+// network it is on can change while the dev server runs.
+function ipv4Addresses(): LocalAddress[] {
+  return Object.values(os.networkInterfaces())
+    .flat()
+    .filter((a) => a !== undefined && a.family === 'IPv4' && !a.internal)
+    .map((a) => ({ address: a!.address, netmask: a!.netmask }));
 }
 
 // The part of Vite's HotChannelClient used here.
@@ -231,11 +242,13 @@ export class LiveOutput {
   // How each destination went since the last start, as the engine last said;
   // kept after a stop, for the drawer, the confirmation and /__live/status.
   private destinations: DestinationReport[] | undefined;
+  private readonly localAddresses: () => LocalAddress[];
   counts: Record<string, number> = {};
   private ping: ReturnType<typeof setInterval> | null = null;
 
   constructor(opts: LiveOutputOptions, makeEngine: () => EngineHandle = workerEngine) {
     this.makeEngine = makeEngine;
+    this.localAddresses = opts.localAddresses ?? ipv4Addresses;
     this.silentMs = opts.engineSilentMs ?? ENGINE_SILENT_MS;
     this.fppUrl = opts.fppUrl === undefined || opts.fppUrl === '' ? undefined : opts.fppUrl;
     this.logFile = opts.logFile === undefined || opts.logFile === '' ? undefined : opts.logFile;
@@ -296,12 +309,30 @@ export class LiveOutput {
       sequence: this.owner && this.owner.page === page ? this.seqInfo : undefined,
       stats: this.owner && this.owner.page === page ? this.stats : undefined,
       destinations: this.destinations,
+      routed: reason === undefined ? this.routed() : undefined,
     };
     if (this.stopped && this.stopped.page === page) {
       st.stopped = this.stopped.text;
       this.stopped = null;
     }
     return st;
+  }
+
+  // The destinations a switch-on sends to that are on none of this computer's
+  // networks: undefined when there are none. Read from the interfaces, no
+  // packet sent.
+  private routed(): RoutedDestination[] | undefined {
+    const addresses = this.localAddresses();
+    const out = new Map<string, RoutedDestination>();
+    for (const t of this.plan.targets) {
+      const d = destinationFor(t, this.override);
+      if (!throughRouter(d.host, addresses)) continue;
+      const key = destinationKey(d);
+      const r = out.get(key) ?? { destination: key, controllers: [], networks: networksOf(addresses) };
+      r.controllers.push(t.controller);
+      out.set(key, r);
+    }
+    return out.size > 0 ? [...out.values()] : undefined;
   }
 
   // Asks each FPP in the networks file what it is doing. The answer becomes
@@ -653,6 +684,7 @@ export class LiveOutput {
           owner: this.owner?.page ?? null,
           counts: this.counts,
           destinations: this.destinations ?? null,
+          routed: this.routed() ?? null,
           stats: this.stats,
           override: this.override ?? null,
           targets: this.plan.targets.length,

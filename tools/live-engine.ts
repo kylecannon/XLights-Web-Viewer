@@ -31,7 +31,7 @@ import { limitedError, limitedOptions } from '../src/node/decoder.ts';
 import { blockLimit, checkZstdFrames } from '../src/core/decode-limit.ts';
 import { copyRuns, ddpPackets, destinationFor, fillTarget } from '../src/core/ddp.ts';
 import type { CopyRun, DdpTarget, Destination } from '../src/core/ddp.ts';
-import { BLACKOUT_GAP_MS, BLACKOUT_REPEATS, destinationKey, localNetworkHint, openLink, resetCounts, sendOn, settled } from './ddp-socket.ts';
+import { BLACKOUT_GAP_MS, BLACKOUT_REPEATS, destinationKey, failureHint, openLink, resetCounts, sendOn, settled } from './ddp-socket.ts';
 import type { Link } from './ddp-socket.ts';
 import { ClockOffset, FrameSlots, KEEPALIVE_MS, MediaLine, SendStats, Watchdog } from '../src/core/live-clock.ts';
 import { FrameCache } from '../src/web/frames.ts';
@@ -271,7 +271,7 @@ class Engine {
       const f = !l.ready ? l.error : l.last;
       const r: DestinationReport = { destination: l.key, controllers: this.controllersAt(l.key), sent: l.sent, failed: l.failed };
       if (f) r.error = f.message;
-      const hint = f && localNetworkHint(f.code, l.host);
+      const hint = failureHint(f, l.host);
       if (hint) r.hint = hint;
       return r;
     });
@@ -301,10 +301,7 @@ class Engine {
     const lit = rest.filter((l) => !blacked.has(l.key));
     if (dark.length > 0) parts.push(`${dark.map(name).join(', ')} ${dark.length === 1 ? 'was' : 'were'} blacked out.`);
     if (lit.length > 0) parts.push(`${lit.map(name).join(', ')} could not be blacked out.`);
-    const hint = refused.map((l) => {
-      const f = l.last ?? l.error;
-      return f && localNetworkHint(f.code, l.host);
-    }).find(Boolean);
+    const hint = refused.map((l) => failureHint(l.last ?? l.error, l.host)).find(Boolean);
     if (hint) parts.push(hint);
     return parts.join(' ');
   }
@@ -322,19 +319,21 @@ class Engine {
     this.wanted = { file: null, load: -1 };
     this.opening++;
     this.closeSeq();
-    const before = new Map([...this.links.values()].map((l) => [l.key, l.sent]));
-    await this.blackout();
+    // The destinations that took a packet of the blackout itself; the last
+    // frame's sends, still being answered, are not one.
+    const blacked = new Set<string>();
+    await this.blackout(blacked);
     // The blackout's last sends answered, so the counts hold them.
     await settled(this.links.values());
     this.post({ type: 'sent', counts: this.counts(), destinations: this.destinations() });
     if (!byItself) return;
-    const blacked = new Set([...this.links.values()].filter((l) => l.sent > (before.get(l.key) ?? 0)).map((l) => l.key));
     this.post({ type: 'stopped', reason: typeof reason === 'string' ? reason : reason(blacked) });
   }
 
-  private async blackout(): Promise<void> {
+  // taken: gets the key of each destination that took a blackout packet.
+  private async blackout(taken?: Set<string>): Promise<void> {
     for (let i = 0; i < BLACKOUT_REPEATS; i++) {
-      this.targets.forEach((t, k) => this.sendTarget(k, new Uint8Array(t.channels), -1));
+      this.targets.forEach((t, k) => this.sendTarget(k, new Uint8Array(t.channels), -1, taken));
       await new Promise((r) => setTimeout(r, BLACKOUT_GAP_MS));
     }
   }
@@ -541,8 +540,9 @@ class Engine {
 
   // frame -1: a blackout.
   // false: no connected socket for it, or its sends are refused for good:
-  // nothing went out. The packets count once the system took them.
-  private sendTarget(k: number, data: Uint8Array, frame: number): boolean {
+  // nothing went out. The packets count once the system took them; taken
+  // gets the key when one of these did.
+  private sendTarget(k: number, data: Uint8Array, frame: number, taken?: Set<string>): boolean {
     const t = this.targets[k];
     if (!t) return false;
     const key = destinationKey(destinationFor(t, this.override));
@@ -550,7 +550,7 @@ class Engine {
     if (!link || !link.ready || link.dead) return false;
     const { packets, nextSeq } = ddpPackets(data, t.offset, t.channelsPerPacket, this.seqNum[k]);
     this.seqNum[k] = nextSeq;
-    sendOn(link, packets);
+    sendOn(link, packets, taken && ((): void => void taken.add(key)));
     if (frame < 0 && this.log) this.log.write(`blackout ${nowMs().toFixed(3)} ${key}\n`);
     return true;
   }

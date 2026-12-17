@@ -4,9 +4,10 @@
 //
 // - The confirmation, every time the switch goes on: another player sending
 //   to the same controllers (FPP, xLights, another tab) fights this one, so
-//   it says that, lists the controllers that will get data, any whose sends
-//   were refused when last switched on and why, and what each FPP is doing,
-//   and sends nothing until Send to lights. A modal dialog: focus
+//   it says that, lists the controllers that will get data, any reached
+//   through a router (a send there tells nothing of the lights getting it),
+//   any whose sends were refused when last switched on and why, and what
+//   each FPP is doing, and sends nothing until Send to lights. A modal dialog: focus
 //   starts on Cancel, Tab stays inside, Esc and a press outside cancel, and
 //   focus goes back to the switch. No key reaches the player while it is open.
 // - While this page sends (showsSending): a red frame around the whole view
@@ -16,7 +17,7 @@
 
 import { useId, useLayoutEffect, useRef } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { showsConfirm, showsSending } from '../live.ts';
+import { routedText, showsConfirm, showsSending } from '../live.ts';
 import type { LiveView } from '../live.ts';
 import type { FppCheck } from '../live-protocol.ts';
 import { useModalFocus, wrapTab } from './hooks.ts';
@@ -108,6 +109,11 @@ function ConfirmDialog({ view, onConfirm, onCancel }: { view: LiveView; onConfir
             ))}
           </ul>
           {view.override && <p className="drawer-note lights-override">Test setting XLWV_DDP_TARGET: every packet goes to {view.override} instead.</p>}
+          {(view.routed ?? []).map((r) => (
+            <p key={r.destination} className="drawer-note lights-routed">
+              {routedText(r)}
+            </p>
+          ))}
           {refused.length > 0 && (
             <ul className="lights-guard-fpp lights-guard-refused">
               {refused.map((d) => (

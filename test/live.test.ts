@@ -4,7 +4,7 @@
 // and the offset kept in the browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LiveLink, OFFSET_STORAGE_KEY, showsConfirm, showsSending } from '../src/web/live.ts';
+import { LiveLink, OFFSET_STORAGE_KEY, routedText, showsConfirm, showsSending } from '../src/web/live.ts';
 import type { LiveTransport } from '../src/web/live.ts';
 import type { LiveStatus, PageMessage } from '../src/web/live-protocol.ts';
 
@@ -434,6 +434,26 @@ test('sends refused: the stop says why, the frame comes down, and the refusals s
   link.requestOn();
   assert.equal(showsConfirm(link.view), true);
   assert.deepEqual(link.view.destinations, sending);
+});
+
+test('a destination reached through a router: in view before switching on, and what it says', () => {
+  const { t, link } = setup();
+  const routed = [{ destination: '192.0.2.10:4048', controllers: ['Tree DDP'], networks: ['198.51.100.0/24'] }];
+  t.status({ owner: null, sending: false, routed });
+  assert.deepEqual(link.view.routed, routed);
+  link.requestOn();
+  assert.equal(showsConfirm(link.view), true);
+  assert.deepEqual(link.view.routed, routed);
+  assert.equal(
+    routedText(routed[0]),
+    '192.0.2.10:4048 (Tree DDP) is not on this computer\'s network (198.51.100.0/24), so packets go through your router and "sent" only means this computer sent them. ' +
+      "If the lights stay dark, connect this computer to the controller's network.",
+  );
+  assert.match(routedText({ ...routed[0], networks: [] }), /is not on any network this computer is on, so/);
+  assert.match(routedText({ ...routed[0], networks: ['198.51.100.0/24', '203.0.113.0/24'] }), /this computer's networks \(198\.51\.100\.0\/24, 203\.0\.113\.0\/24\)/);
+  // On its network now: the server says none, and none shows.
+  t.status({ owner: null, sending: false });
+  assert.equal(link.view.routed, undefined);
 });
 
 test('the lights offset: kept in the browser, held to ±2000 ms, sent with every sample', () => {

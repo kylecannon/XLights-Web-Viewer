@@ -195,3 +195,51 @@ export function destinationFor(target: Pick<DdpTarget, 'ip'>, override: Destinat
   if (override) return { host: override.host, port: override.port };
   return { host: target.ip, port: DDP_PORT };
 }
+
+// One of this computer's IPv4 addresses, with its netmask (as
+// os.networkInterfaces gives them).
+export interface LocalAddress {
+  address: string;
+  netmask: string;
+}
+
+function ipv4(text: string): number | undefined {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(text);
+  if (!m) return undefined;
+  const parts = m.slice(1).map(Number);
+  if (parts.some((p) => p > 255)) return undefined;
+  return ((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]) >>> 0;
+}
+
+function ipText(n: number): string {
+  return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+}
+
+// The networks the addresses are on, as "198.51.100.0/24".
+export function networksOf(addresses: readonly LocalAddress[]): string[] {
+  const out: string[] = [];
+  for (const a of addresses) {
+    const ip = ipv4(a.address);
+    const mask = ipv4(a.netmask);
+    if (ip === undefined || mask === undefined || isLoopback(a.address)) continue;
+    const bits = mask.toString(2).replace(/0+$/, '').length;
+    const net = `${ipText((ip & mask) >>> 0)}/${bits}`;
+    if (!out.includes(net)) out.push(net);
+  }
+  return out;
+}
+
+// Whether a packet to host goes through a router: an IPv4 address that is
+// not loopback and on none of the networks this computer is on. Such a
+// packet leaves the computer whatever the router does with it, so a send that
+// goes says nothing about the lights getting it. false when it cannot tell
+// (host not an IPv4 address).
+export function throughRouter(host: string, addresses: readonly LocalAddress[]): boolean {
+  const h = ipv4(host);
+  if (h === undefined || isLoopback(host)) return false;
+  return !addresses.some((a) => {
+    const ip = ipv4(a.address);
+    const mask = ipv4(a.netmask);
+    return ip !== undefined && mask !== undefined && ((ip & mask) >>> 0) === ((h & mask) >>> 0);
+  });
+}

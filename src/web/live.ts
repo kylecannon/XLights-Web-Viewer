@@ -27,7 +27,7 @@
 // sound: positive makes the lights later.
 
 import type { DdpTarget, NotSent } from '../core/ddp.ts';
-import type { DestinationReport, FppCheck, LiveStats, LiveStatus, PageMessage, PlaybackSample } from './live-protocol.ts';
+import type { DestinationReport, FppCheck, LiveStats, LiveStatus, PageMessage, PlaybackSample, RoutedDestination } from './live-protocol.ts';
 import { fpsText, Latch, lightsBehind } from './frame-rate.ts';
 import { readStored, writeStored } from './stored.ts';
 import type { SettingsStore } from './stored.ts';
@@ -79,6 +79,9 @@ export interface LiveView {
   // Per destination, packets sent and refused since the last switch-on (any
   // page's), and the last refusal: kept after sending stops.
   destinations?: DestinationReport[];
+  // The destinations reached through a router, as the server sees its
+  // networks now.
+  routed?: RoutedDestination[];
   // The amber chip, latched: the last reading that was behind.
   behind?: { achievedFps: number; targetFps: number; late: number; skipped: number; windowMs: number };
   offsetMs: number;
@@ -95,6 +98,16 @@ export function showsSending(v: LiveView): boolean {
 // page sends.
 export function showsConfirm(v: LiveView): boolean {
   return v.confirming && !v.on;
+}
+
+// For the drawer and the confirmation: a destination reached through a router,
+// where a packet the computer sent tells nothing about the lights getting it.
+export function routedText(r: RoutedDestination): string {
+  const on = r.networks.length > 0 ? `this computer's ${r.networks.length === 1 ? 'network' : 'networks'} (${r.networks.join(', ')})` : 'any network this computer is on';
+  return (
+    `${r.destination} (${r.controllers.join(', ')}) is not on ${on}, so packets go through your router and "sent" only means this computer sent them. ` +
+    "If the lights stay dark, connect this computer to the controller's network."
+  );
 }
 
 // An FPP the confirmation saw playing: confirming is going on anyway.
@@ -358,6 +371,7 @@ export class LiveLink {
       otherPage: other,
       fpp: staleCheck ? this.view.fpp : (s.fpp ?? this.view.fpp),
       destinations: s.destinations,
+      routed: s.routed,
       on: mine,
     };
     if (mine) {

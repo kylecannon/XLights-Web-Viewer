@@ -77,6 +77,15 @@ export interface DestinationReport {
   hint?: string;
 }
 
+// A destination on none of the networks this computer is on: its packets go
+// to the router, which has to pass them on. A send there that goes only means
+// the router got it. networks: the ones this computer is on ("198.51.100.0/24").
+export interface RoutedDestination {
+  destination: string;
+  controllers: string[];
+  networks: string[];
+}
+
 export interface LiveStatus {
   kind: 'status';
   // Whether this server can send: false with no show folder (XLWV_SHOW) or no
@@ -106,6 +115,9 @@ export interface LiveStatus {
   // Per destination, how the last switch-on's sending went (kept after it
   // stops, until the next switch-on); absent before the first.
   destinations?: DestinationReport[];
+  // The destinations the next switch-on sends to that are reached through a
+  // router, as this computer's networks are now; absent when none are.
+  routed?: RoutedDestination[];
 }
 
 export function isPageMessage(v: unknown): v is PageMessage {

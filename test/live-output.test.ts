@@ -15,8 +15,23 @@ import zlib from 'node:zlib';
 import { Worker } from 'node:worker_threads';
 import type { AddressInfo } from 'node:net';
 import { checkPlayers, LiveOutput, readFppStatus, resolveSequence, workerEngine } from '../tools/live-output.ts';
-import { FAILING_LIMIT_MS, localNetworkHint, MACOS_LOCAL_NETWORK_HINT, noteFailure, openLink, sendBlackout, sendOn, settled } from '../tools/ddp-socket.ts';
-import type { SocketFactory } from '../tools/ddp-socket.ts';
+import {
+  FAILING_LIMIT_MS,
+  failureHint,
+  localNetworkHint,
+  MACOS_LOCAL_NETWORK_HINT,
+  NOT_LISTENING_HINT,
+  noteFailure,
+  openLink,
+  REFUSAL_QUIET_MS,
+  resetCounts,
+  sendBlackout,
+  sendOn,
+  settled,
+  UNREACHABLE_HINT,
+} from '../tools/ddp-socket.ts';
+import type { Link, SocketFactory } from '../tools/ddp-socket.ts';
+import { networksOf, throughRouter } from '../src/core/ddp.ts';
 import type { EngineHandle, PageClient } from '../tools/live-output.ts';
 import type { EngineIn, EngineOut } from '../tools/live-engine.ts';
 import { LIVE_STATUS_EVENT } from '../src/web/live-protocol.ts';
@@ -964,7 +979,7 @@ test('the fix for macOS Local Network privacy: its codes, to an address off this
   assert.match(MACOS_LOCAL_NETWORK_HINT, /System Settings > Privacy & Security > Local Network, turn on the app that started the dev server/);
 });
 
-test('a refusal that will not pass ends the destination at once; out of buffers, a second of nothing taken; ECONNREFUSED only counts', async () => {
+test('a refusal that will not pass ends the destination at once; out of buffers, a second of nothing taken; one ECONNREFUSED only counts', async () => {
   // EHOSTUNREACH: dead on the first, and told once.
   const hard = fakeSockets(() => 'EHOSTUNREACH');
   const a = openLink(TEST_NET, hard.create);
@@ -994,12 +1009,138 @@ test('a refusal that will not pass ends the destination at once; out of buffers,
   noteFailure(b.link, refusal('ENOBUFS', '192.0.2.1', 4048), 1000 + FAILING_LIMIT_MS);
   assert.equal(b.link.dead, true);
 
-  // ECONNREFUSED comes as the socket's error, after a send that went:
-  // counted and kept, never the end of the destination.
+  // ECONNREFUSED comes as the socket's error, after a send that went: one
+  // alone is counted and kept, and sending goes on.
   const c = openLink(TEST_NET, fakeSockets(() => null).create);
   await c.connected;
   c.link.socket.emit('error', Object.assign(new Error('recv ECONNREFUSED'), { code: 'ECONNREFUSED' }));
   assert.deepEqual([c.link.dead, c.link.failed, c.link.last?.code], [false, 1, 'ECONNREFUSED']);
+});
+
+// Refusals from the network, every other send on a connected socket, frame
+// after frame (25 ms apart), with the sends between them taken.
+function everyOtherSend(link: Link, code: string, from: number, untilMs: number): void {
+  for (let t = from; t < from + untilMs; t += 25) {
+    link.done(null);
+    noteFailure(link, refusal(code, '192.0.2.1', 4048), t);
+  }
+}
+
+test('refusals from the network: one alone passes; ones that keep coming for a second end the destination, though sends go between them', async () => {
+  for (const code of ['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH']) {
+    const a = openLink(TEST_NET, fakeSockets(() => null).create);
+    await a.connected;
+    let deaths = 0;
+    a.link.onDead = (): void => {
+      deaths++;
+    };
+    // Packets went first: a router (or the controller) answered about them.
+    sendOn(a.link, [new Uint8Array(20), new Uint8Array(20)]);
+    await settled([a.link]);
+    assert.equal(a.link.took, true);
+    noteFailure(a.link, refusal(code, '192.0.2.1', 4048), 1000);
+    assert.equal(a.link.dead, false, `${code}: one alone`);
+    assert.equal(a.link.last?.beforeAny, false);
+    // Another a little later (a router answering about a controller that is
+    // back by then): still not a run of them.
+    noteFailure(a.link, refusal(code, '192.0.2.1', 4048), 1000 + REFUSAL_QUIET_MS);
+    assert.equal(a.link.dead, false, `${code}: ${REFUSAL_QUIET_MS} ms apart`);
+    // Every other send for a second: the end, once.
+    everyOtherSend(a.link, code, 10_000, FAILING_LIMIT_MS - 25);
+    assert.equal(a.link.dead, false, `${code}: under a second of them`);
+    everyOtherSend(a.link, code, 10_000 + FAILING_LIMIT_MS - 25, 50);
+    assert.deepEqual([a.link.dead, deaths], [true, 1], code);
+  }
+});
+
+test('the macOS fix comes only for a refusal before any packet went; after, the same codes are the network talking', async () => {
+  const host = '192.0.2.1';
+  // Refused from the first send: the computer refused it.
+  const first = openLink(TEST_NET, fakeSockets(() => 'EHOSTUNREACH').create);
+  await first.connected;
+  sendOn(first.link, [new Uint8Array(20)]);
+  await settled([first.link]);
+  assert.deepEqual([first.link.dead, first.link.last?.beforeAny], [true, true]);
+  assert.equal(failureHint(first.link.last, host, 'darwin'), MACOS_LOCAL_NETWORK_HINT);
+  assert.equal(failureHint(first.link.last, host, 'linux'), undefined);
+
+  // Refused after packets went: no macOS fix, what the network said instead.
+  const later = openLink(TEST_NET, fakeSockets((n) => (n === 0 ? null : 'EHOSTUNREACH')).create);
+  await later.connected;
+  sendOn(later.link, [new Uint8Array(20), new Uint8Array(20)]);
+  await settled([later.link]);
+  assert.deepEqual([later.link.dead, later.link.last?.beforeAny], [false, false]);
+  assert.equal(failureHint(later.link.last, host, 'darwin'), UNREACHABLE_HINT);
+  assert.equal(failureHint({ code: 'ECONNREFUSED', message: '', beforeAny: false }, host, 'darwin'), NOT_LISTENING_HINT);
+  assert.equal(failureHint({ code: 'EPERM', message: '', beforeAny: false }, host, 'darwin'), undefined);
+
+  // A link kept across a switch-off and on: its counts start again, and it
+  // still took packets, so a refusal now is not the computer's.
+  resetCounts(later.link);
+  noteFailure(later.link, refusal('EHOSTUNREACH', host, 4048), 50_000);
+  assert.deepEqual([later.link.sent, later.link.dead, later.link.last?.beforeAny], [0, false, false]);
+
+  // EPERM after packets went: not permitted is not the network, the end at once.
+  noteFailure(later.link, refusal('EPERM', host, 4048), 50_001);
+  assert.equal(later.link.dead, true);
+});
+
+test('throughRouter: an address on none of this computer\'s networks; networksOf names them', () => {
+  const here = [
+    { address: '198.51.100.7', netmask: '255.255.255.0' },
+    { address: '203.0.113.130', netmask: '255.255.255.128' },
+  ];
+  assert.equal(throughRouter('192.0.2.1', here), true);
+  assert.equal(throughRouter('198.51.100.200', here), false);
+  assert.equal(throughRouter('203.0.113.200', here), false);
+  assert.equal(throughRouter('203.0.113.5', here), true, 'the other half of that /24');
+  assert.equal(throughRouter('127.0.0.1', here), false, 'loopback never');
+  assert.equal(throughRouter('127.0.0.1', []), false);
+  assert.equal(throughRouter('192.0.2.1', []), true, 'on no network at all');
+  assert.equal(throughRouter('not-an-address', here), false, 'cannot tell');
+  assert.deepEqual(networksOf(here), ['198.51.100.0/24', '203.0.113.128/25']);
+  assert.deepEqual(networksOf([{ address: '127.0.0.1', netmask: '255.0.0.0' }, ...here, here[0]]), ['198.51.100.0/24', '203.0.113.128/25']);
+});
+
+test('the status names the destinations reached through a router, from the interfaces alone, and /__live/status too', async () => {
+  const dir = showFolder();
+  const engine = new FakeEngine();
+  let here = [{ address: '198.51.100.7', netmask: '255.255.255.0' }];
+  const live = (ddpTarget?: string): LiveOutput => new LiveOutput({ showDir: dir, ddpTarget, fppUrl, localAddresses: () => here }, () => engine);
+  const a = new FakeClient();
+  const both = live();
+  const one = live('192.0.2.1:4048');
+  const loop = live('127.0.0.1:24048');
+  const mw = one.middleware();
+  const server = http.createServer((req, res) =>
+    mw(req, res, () => {
+      res.writeHead(404);
+      res.end();
+    }),
+  );
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  try {
+    await both.message({ kind: 'hello', page: 'a' }, a, 0);
+    assert.deepEqual(a.last.routed, [
+      { destination: '192.0.2.10:4048', controllers: ['Tree DDP'], networks: ['198.51.100.0/24'] },
+      { destination: '192.0.2.11:4048', controllers: ['Yard DDP'], networks: ['198.51.100.0/24'] },
+    ]);
+    await one.message({ kind: 'hello', page: 'a' }, a, 0);
+    assert.deepEqual(a.last.routed, [{ destination: '192.0.2.1:4048', controllers: ['Tree DDP', 'Yard DDP'], networks: ['198.51.100.0/24'] }]);
+    await loop.message({ kind: 'hello', page: 'a' }, a, 0);
+    assert.equal(a.last.routed, undefined);
+    const st = (await (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/__live/status`)).json()) as { routed: unknown };
+    assert.deepEqual(st.routed, [{ destination: '192.0.2.1:4048', controllers: ['Tree DDP', 'Yard DDP'], networks: ['198.51.100.0/24'] }]);
+    // On the controllers' network now: read again, none.
+    here = [{ address: '192.0.2.50', netmask: '255.255.255.0' }];
+    await both.message({ kind: 'hello', page: 'a' }, a, 0);
+    assert.equal(a.last.routed, undefined);
+    assert.equal(engine.got.length, 0, 'nothing sent to find out');
+  } finally {
+    server.close();
+    for (const l of [both, one, loop]) await l.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the blackout from the server thread: refused sends are failures with the reason, and one round goes to a destination that refuses', async () => {
@@ -1020,15 +1161,18 @@ test('the blackout from the server thread: refused sends are failures with the r
 // machine: sends to the addresses in refuse are refused as macOS Local Network
 // privacy refuses them (EHOSTUNREACH from sendmsg), and the rest taken and
 // dropped. connectFails: the connect itself is refused, for every one of
-// them. It posts each refused try as { type: 'tries' }, which LiveOutput
-// ignores.
-function refusingEngine(dir: string, refuse: 'all' | string[] = 'all', connectFails = false): URL {
+// them. othersAfter: once a refusal has been answered, every send to the
+// other addresses is refused with that code. It posts each refused try as
+// { type: 'tries' }, which LiveOutput ignores.
+function refusingEngine(dir: string, refuse: 'all' | string[] = 'all', connectFails = false, othersAfter: string | null = null): URL {
   const file = path.join(dir, `refusing-${Math.random().toString(36).slice(2)}.mjs`);
   fs.writeFileSync(
     file,
     `import dgram from 'node:dgram';
 import { parentPort } from 'node:worker_threads';
 const refuse = ${JSON.stringify(refuse)};
+const othersAfter = ${JSON.stringify(othersAfter)};
+let answered = false;
 const send = dgram.Socket.prototype.send;
 const connect = dgram.Socket.prototype.connect;
 let tries = 0;
@@ -1043,8 +1187,12 @@ dgram.Socket.prototype.send = function (msg, ...rest) {
   const cb = rest.at(-1);
   const refused = refuse === 'all' || refuse.includes(r.address);
   if (refused) parentPort.postMessage({ type: 'tries', n: ++tries });
-  const err = refused ? fail('send', r.address, r.port) : null;
-  process.nextTick(() => (typeof cb === 'function' ? cb(err, err ? undefined : msg.length) : err && this.emit('error', err)));
+  let err = refused ? fail('send', r.address, r.port) : null;
+  if (!refused && answered && othersAfter) err = Object.assign(new Error('send ' + othersAfter + ' ' + r.address + ':' + r.port), { code: othersAfter, syscall: 'send' });
+  process.nextTick(() => {
+    if (refused) answered = true;
+    typeof cb === 'function' ? cb(err, err ? undefined : msg.length) : err && this.emit('error', err);
+  });
 };
 await import(${JSON.stringify(new URL('../tools/live-engine.ts', import.meta.url).href)});
 `,
@@ -1054,8 +1202,8 @@ await import(${JSON.stringify(new URL('../tools/live-engine.ts', import.meta.url
 
 // Starts a LiveOutput on the show folder with the refusing engine, plays from
 // 1 s, and waits for the stop; its page's last status.
-async function refusedRun(dir: string, opts: { ddpTarget?: string; refuse?: 'all' | string[]; connectFails?: boolean }): Promise<LiveStatus> {
-  const live = new LiveOutput({ showDir: dir, ddpTarget: opts.ddpTarget }, () => workerEngine(refusingEngine(dir, opts.refuse, opts.connectFails)));
+async function refusedRun(dir: string, opts: { ddpTarget?: string; refuse?: 'all' | string[]; connectFails?: boolean; othersAfter?: string }): Promise<LiveStatus> {
+  const live = new LiveOutput({ showDir: dir, ddpTarget: opts.ddpTarget }, () => workerEngine(refusingEngine(dir, opts.refuse, opts.connectFails, opts.othersAfter ?? null)));
   const a = new FakeClient();
   const now = (): number => Number(process.hrtime.bigint()) / 1e6;
   try {
@@ -1105,6 +1253,23 @@ test('two controllers, one refused: the other is blacked out, and the stop says 
     );
     const yard = st.destinations?.find((d) => d.destination === '192.0.2.11:4048');
     assert.ok(yard && yard.sent > 0 && yard.failed === 0, JSON.stringify(yard));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("two controllers, one refused, the other's blackout refused too: its last frame's packets do not count as a blackout", async () => {
+  const dir = showFolder();
+  try {
+    // Yard's frame packets go, and are answered after Tree's refusal stopped
+    // sending; then its blackout packets are refused for want of buffers.
+    const st = await refusedRun(dir, { refuse: ['192.0.2.10'], othersAfter: 'ENOBUFS' });
+    assert.equal(
+      st.stopped,
+      `Sending to 192.0.2.10:4048 (Tree DDP) failed: send EHOSTUNREACH 192.0.2.10:4048, so sending stopped. Nothing was sent there. 192.0.2.11:4048 (Yard DDP) could not be blacked out.${hintAfter('192.0.2.10')}`,
+    );
+    const yard = st.destinations?.find((d) => d.destination === '192.0.2.11:4048');
+    assert.ok(yard && yard.sent > 0 && yard.failed > 0, JSON.stringify(yard));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

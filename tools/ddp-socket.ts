@@ -10,13 +10,21 @@
 // could leave the machine.
 //
 // Every send says how it went. A packet counts as sent only when the system
-// took it; a refused one counts as failed, with its error kept. A refusal
-// that will not pass (no route, not permitted: macOS Local Network privacy
-// refuses every packet with EHOSTUNREACH) ends the destination at once: the
-// link goes dead and nothing more is sent there. Out of buffer space (ENOBUFS,
-// EAGAIN) passes, unless nothing has gone for FAILING_LIMIT_MS. ECONNREFUSED,
-// which comes after a send that went (nothing listened there), only counts:
-// a controller restarting answers it for a moment.
+// took it; a refused one counts as failed, with its error kept. When the link
+// goes dead nothing more is sent there:
+// - A refusal before the socket ever took a packet (no route, not permitted:
+//   macOS Local Network privacy refuses every packet with EHOSTUNREACH) ends
+//   the destination at once. So does EPERM or EACCES at any time, and any
+//   code not named below.
+// - Out of buffer space (ENOBUFS, EAGAIN) passes, unless nothing has gone for
+//   FAILING_LIMIT_MS.
+// - What the network sends back about packets that went (ECONNREFUSED: nothing
+//   listens there; EHOSTUNREACH or ENETUNREACH from a router: the address
+//   cannot be reached) fails the next send on a connected socket, and the one
+//   after it goes. One alone passes (a controller restarting, a router losing
+//   its ARP entry for a moment); refusals that keep coming, none
+//   REFUSAL_QUIET_MS apart, end the destination once they have for
+//   FAILING_LIMIT_MS.
 //
 // Runs under Node's type stripping, like tools/show-route.ts.
 
@@ -30,18 +38,27 @@ export const BLACKOUT_GAP_MS = 30;
 // Sends refused for want of buffer space this long, with none taken between,
 // end the destination too.
 export const FAILING_LIMIT_MS = 1000;
+// Refusals from the network this far apart, or further, are not one run of
+// them. Wider than two KEEPALIVE_MS sends (paused, one refusal a second).
+export const REFUSAL_QUIET_MS = 2000;
 
 const PASSING = new Set(['ENOBUFS', 'EAGAIN', 'EWOULDBLOCK', 'EINTR']);
-const COUNTED_ONLY = new Set(['ECONNREFUSED']);
+// What the network sends back about a packet that went.
+const FROM_NETWORK = new Set(['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH']);
 // What macOS answers when Local Network privacy refuses the process.
 const LOCAL_NETWORK_CODES = new Set(['EHOSTUNREACH', 'ENETUNREACH', 'EPERM', 'EACCES']);
 
 export const MACOS_LOCAL_NETWORK_HINT =
   'macOS is blocking this app from your local network. In System Settings > Privacy & Security > Local Network, turn on the app that started the dev server (your terminal, your editor, or Claude Code), then restart the dev server.';
+export const NOT_LISTENING_HINT = "Nothing at that address takes packets on that port: check the controller's address, and that DDP is turned on in it.";
+export const UNREACHABLE_HINT = 'The network says that address cannot be reached: check the controller is on and its address is right.';
 
 export interface SendFailure {
   code: string;
   message: string;
+  // The socket had taken no packet when it came: the computer refused it
+  // itself, nothing came back from the network.
+  beforeAny: boolean;
 }
 
 // A socket connected to one destination; ready once the connect has finished.
@@ -51,11 +68,14 @@ export interface Link {
   socket: dgram.Socket;
   ready: boolean;
   error?: SendFailure; // why the connect failed
-  sent: number; // packets the system took
-  failed: number; // sends refused, a failed connect, and ECONNREFUSED as it comes
+  sent: number; // packets the system took, since the counts began
+  took: boolean; // the socket ever took a packet (never reset)
+  failed: number; // sends refused, a failed connect, and errors the socket raised
   last?: SendFailure; // the last refusal
   dead: boolean; // a refusal that will not pass: nothing more goes here
-  failingSince: number; // when refusals began with none taken since; -1 none
+  failingSince: number; // out of buffers: since when, with none taken since; -1 none
+  refusingSince: number; // refusals from the network: since when, in one run; -1 none
+  lastRefusedAt: number; // the last of them; -1 none
   pending: number; // sends not answered yet
   // Every send's callback: one per link, not one per packet.
   done(err: Error | null): void;
@@ -70,11 +90,11 @@ export function destinationKey(d: Destination): string {
   return `${d.host}:${d.port}`;
 }
 
-function failureOf(err: unknown): SendFailure {
+function failureOf(err: unknown, beforeAny: boolean): SendFailure {
   const e = err as { code?: unknown; message?: unknown } | null;
   const code = typeof e?.code === 'string' ? e.code : 'ERROR';
   const message = typeof e?.message === 'string' && e.message !== '' ? e.message : String(err);
-  return { code, message };
+  return { code, message, beforeAny };
 }
 
 // The fix, in plain words, when the refusal looks like macOS Local Network
@@ -84,16 +104,31 @@ export function localNetworkHint(code: string, host: string, platform: string = 
   return MACOS_LOCAL_NETWORK_HINT;
 }
 
+// What to do about a refusal, in plain words, where that is known. The macOS
+// fix only for a refusal before any packet went: once packets have gone the
+// computer is not blocking them, and the same codes come from the network.
+export function failureHint(f: SendFailure | undefined, host: string, platform: string = process.platform): string | undefined {
+  if (!f) return undefined;
+  if (f.beforeAny) return localNetworkHint(f.code, host, platform);
+  if (f.code === 'ECONNREFUSED') return NOT_LISTENING_HINT;
+  if (f.code === 'EHOSTUNREACH' || f.code === 'ENETUNREACH') return UNREACHABLE_HINT;
+  return undefined;
+}
+
 // A send refused, or an error the socket raised: counted, kept, and the link
 // ended when it will not pass.
 export function noteFailure(link: Link, err: unknown, now: number = Date.now()): void {
-  const f = failureOf(err);
+  const f = failureOf(err, !link.took);
   link.failed++;
   link.last = f;
-  if (link.dead || COUNTED_ONLY.has(f.code)) return;
+  if (link.dead) return;
   if (PASSING.has(f.code)) {
     if (link.failingSince < 0) link.failingSince = now;
     if (now - link.failingSince < FAILING_LIMIT_MS) return;
+  } else if (FROM_NETWORK.has(f.code) && (link.took || f.code === 'ECONNREFUSED')) {
+    if (link.lastRefusedAt < 0 || now - link.lastRefusedAt >= REFUSAL_QUIET_MS) link.refusingSince = now;
+    link.lastRefusedAt = now;
+    if (now - link.refusingSince < FAILING_LIMIT_MS) return;
   }
   link.dead = true;
   link.onDead?.(link);
@@ -105,6 +140,8 @@ export function resetCounts(link: Link): void {
   link.failed = 0;
   link.last = undefined;
   link.failingSince = -1;
+  link.refusingSince = -1;
+  link.lastRefusedAt = -1;
 }
 
 // A socket for dest; connected resolves when the connect has finished, well
@@ -118,15 +155,19 @@ export function openLink(dest: Destination, create: SocketFactory = udp4): { lin
     socket,
     ready: false,
     sent: 0,
+    took: false,
     failed: 0,
     dead: false,
     failingSince: -1,
+    refusingSince: -1,
+    lastRefusedAt: -1,
     pending: 0,
     done: (err) => {
       link.pending = Math.max(0, link.pending - 1);
       if (err) noteFailure(link, err);
       else {
         link.sent++;
+        link.took = true;
         link.failingSince = -1;
       }
     },
@@ -138,7 +179,7 @@ export function openLink(dest: Destination, create: SocketFactory = udp4): { lin
         link.ready = !err;
         if (err) {
           // Counted as a refusal too: nothing can be sent there.
-          link.error = failureOf(err);
+          link.error = failureOf(err, true);
           link.last = link.error;
           link.failed++;
         }
@@ -151,12 +192,19 @@ export function openLink(dest: Destination, create: SocketFactory = udp4): { lin
 }
 
 // Hands packets to the link's socket; false when the link cannot take them
-// (not connected, or dead), and nothing went.
-export function sendOn(link: Link, packets: readonly Uint8Array[]): boolean {
+// (not connected, or dead), and nothing went. taken: called for each of these
+// packets the system took (a blackout counts its own).
+export function sendOn(link: Link, packets: readonly Uint8Array[], taken?: () => void): boolean {
   if (!link.ready || link.dead) return false;
+  const done = taken
+    ? (err: Error | null): void => {
+        link.done(err);
+        if (!err) taken();
+      }
+    : link.done;
   for (const p of packets) {
     link.pending++;
-    link.socket.send(p, link.done);
+    link.socket.send(p, done);
   }
   return true;
 }
@@ -212,7 +260,7 @@ export async function sendBlackout(
     if (!l.ready && !f) failed.push(`${key}: not connected`);
     if (!f) continue;
     failed.push(`${key}: ${f.message}`);
-    hint ??= localNetworkHint(f.code, l.host);
+    hint ??= failureHint(f, l.host);
   }
   return { counts, failed, hint };
 }
