@@ -108,7 +108,7 @@ export interface CinematicScene {
   // into the HDR target, colours linear (render/dmxgpu.ts); their meshes
   // through drawMesh, lit as the house is (they cast no shadow of their own).
   // drawMesh leaves the blending and depth writes as its pass wants them.
-  shapes?: (transparent: boolean, drawMesh: (mesh: MeshGpu, pass: 'solid' | 'transparent') => void) => void;
+  shapes?: (transparent: boolean, drawMesh: (meshes: MeshGpu[], pass: 'solid' | 'transparent') => void) => void;
 }
 
 // The flood lamps (floods.ts). shading.floods holds the uniforms of the ones
@@ -440,10 +440,8 @@ export class Cinematic {
     }
     // The DMX models' shapes, at their own brightness, and their meshes lit
     // as the house is (render/dmxgpu.ts)
-    const one: MeshGpu[] = [];
-    const dmxMesh = (mesh: MeshGpu, pass: 'solid' | 'transparent'): void => {
-      one[0] = mesh;
-      this.mesh.draw(gl, one, view, proj, pass, this.sampler, s.shading, sun, this.floodBinding);
+    const dmxMesh = (meshes: MeshGpu[], pass: 'solid' | 'transparent'): void => {
+      this.mesh.draw(gl, meshes, view, proj, pass, this.sampler, s.shading, sun, this.floodBinding);
     };
     s.shapes?.(false, dmxMesh);
     if (drawn.some((m) => m.hasTransparent)) this.mesh.draw(gl, drawn, view, proj, 'transparent', this.sampler, s.shading, sun, this.floodBinding);

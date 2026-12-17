@@ -1505,11 +1505,13 @@ export class Renderer implements LookRenderer {
         if (!dmx) continue;
         if (!dmxBegun) {
           dmx.begin(view, proj, false);
+          this.dmxMeshView.set(view);
+          this.dmxMeshProj.set(proj);
           dmxBegun = true;
         }
         gl.depthFunc(gl.LEQUAL);
         gl.depthMask(true);
-        dmx.drawModel(gl, s.index, transparent, this.faithfulDmxMesh(view, proj));
+        dmx.drawModel(gl, s.index, transparent, this.faithfulDmxMesh);
         bound = null;
         continue;
       }
@@ -1685,15 +1687,13 @@ export class Renderer implements LookRenderer {
 
   // A DMX mesh in the xLights look: the view objects' xLights mesh program,
   // in the model's own program, which leaves the depth test LESS_EQUAL and
-  // the frame's blending as they were.
-  private readonly dmxMeshOne: MeshGpu[] = [];
-  private faithfulDmxMesh(view: Float64Array, proj: Float64Array): DmxMeshDraw {
-    return (m, pass) => {
-      if (!this.faithfulMesh) return;
-      this.dmxMeshOne[0] = m;
-      this.faithfulMesh.draw(this.gl, this.dmxMeshOne, view, proj, pass, this.faithfulSampler);
-    };
-  }
+  // the frame's blending as they were. The camera is the pass's, set where
+  // its first DMX model is drawn.
+  private readonly dmxMeshView = new Float64Array(16);
+  private readonly dmxMeshProj = new Float64Array(16);
+  private readonly faithfulDmxMesh: DmxMeshDraw = (meshes, pass) => {
+    if (this.faithfulMesh) this.faithfulMesh.draw(this.gl, meshes, this.dmxMeshView, this.dmxMeshProj, pass, this.faithfulSampler);
+  };
 
   private readonly cinematicShapes = (transparent: boolean, drawMesh: DmxMeshDraw): void => {
     const f = this.cinematicFrame;

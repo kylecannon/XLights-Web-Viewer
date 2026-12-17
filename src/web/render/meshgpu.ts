@@ -48,6 +48,10 @@ export interface MeshBatch {
   uvs?: Float32Array;
   groups?: MeshGroup[];
   materials?: MeshMaterial[];
+  // Optional line ends (xyz, two per line), the file's l records, which the
+  // xLights look draws black after the solid faces (src/web/mesh.ts
+  // ParsedObj.lines). A MeshOnly mesh leaves them out, as xLights' wireframe does.
+  lines?: Float32Array;
 }
 
 export interface GpuMaterial {
@@ -68,6 +72,10 @@ export interface MeshGpu {
   // (render/viewobjects.ts), which colour their groups by material.
   wireframe: boolean;
   lineColours?: boolean;
+  // MeshBatch.lines, after the triangles in the same buffers: the first
+  // vertex and the vertex count (0 for none).
+  edgeFirst?: number;
+  edgeCount?: number;
   model: Mat4;
   // The faithful look's normal matrix when it is not view * model: a DMX
   // mesh in a 2D layout, which xLights draws with useViewMatrix false
@@ -151,6 +159,24 @@ export function uploadMesh(gl: WebGL2RenderingContext, mb: MeshBatch, warnings: 
     uvs = null;
     count = tris * 6;
   }
+  // The l records' lines go after the triangles, with no normal and uv (0, 0).
+  let edgeCount = 0;
+  if (!wireframe && mb.lines && mb.lines.length >= 6) {
+    edgeCount = Math.floor(mb.lines.length / 6) * 2;
+    const tri = count * 3;
+    const lp = new Float32Array(tri + edgeCount * 3);
+    lp.set(positions.subarray(0, tri));
+    lp.set(mb.lines.subarray(0, edgeCount * 3), tri);
+    const ln = new Float32Array(lp.length);
+    if (normals.length >= tri) ln.set(normals.subarray(0, tri));
+    if (uvs) {
+      const lu = new Float32Array(lp.length / 3 * 2);
+      lu.set(uvs.subarray(0, count * 2));
+      uvs = lu;
+    }
+    positions = lp;
+    normals = ln;
+  }
   const attr = (loc: number, size: number, data: Float32Array): void => {
     const b = gl.createBuffer();
     if (!b) throw new Error('createBuffer failed');
@@ -186,7 +212,7 @@ export function uploadMesh(gl: WebGL2RenderingContext, mb: MeshBatch, warnings: 
   const groups: MeshGroup[] = mb.groups && mb.groups.length && !wireframe ? mb.groups.slice() : [{ first: 0, count, material: -1 }];
   for (const g of groups) if (g.material >= materials.length) g.material = -1;
   const hasTransparent = groups.some((g) => g.material >= 0 && !materials[g.material].opaque);
-  return { vao, buffers, count, wireframe, model: mb.model, brightness: mb.brightness, groups, materials, textures, hasTransparent };
+  return { vao, buffers, count, wireframe, edgeFirst: count, edgeCount, model: mb.model, brightness: mb.brightness, groups, materials, textures, hasTransparent };
 }
 
 export function releaseMesh(gl: WebGL2RenderingContext, m: MeshGpu): void {
@@ -331,6 +357,14 @@ export class FaithfulMeshProgram {
           else gl.uniform4f(u.u_color, 1, 1, 1, 1); // no material: xlWHITE
         }
         gl.drawArrays(gl.TRIANGLES, g.first, g.count);
+      }
+      if (pass === 'solid' && m.edgeCount) {
+        // The file's lines, black, after the faces at the same depth test.
+        // port of src-core/graphics/metal/xlMetalGraphicsContext.mm:1358
+        gl.uniform1i(u.u_lit, 0);
+        gl.uniform1i(u.u_textured, 0);
+        gl.uniform4f(u.u_color, 0, 0, 0, 1);
+        gl.drawArrays(gl.LINES, m.edgeFirst ?? 0, m.edgeCount);
       }
     }
     gl.bindVertexArray(null);

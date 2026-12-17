@@ -17,7 +17,9 @@
 // The Moving Head Adv draws its meshes and never sets a render size of its
 // own: the mesh that controls the size sets it when it loads, which only
 // the beam's length reads (src/core/dmx/movinghead-adv-draw.ts). Its
-// selection box is the same -0.5..0.5 box, however large its meshes draw.
+// BuiltModel.box is the same -0.5..0.5 box; once that mesh has loaded,
+// xLights selects it by the mesh's size instead (advHitBox, which the
+// player picks by).
 //
 // The Servo 3D and Skull are not built here.
 

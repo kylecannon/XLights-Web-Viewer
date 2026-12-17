@@ -46,6 +46,20 @@ export function builtinMeshByPath(path: string): string | null {
   return BUILTIN_MESH_FILES.includes(rel) ? rel : null;
 }
 
+// Where a mesh file a layout names is looked for, in order, as xLights'
+// FixFileImpl looks (src-core/utils/FileUtils.cpp:308): a path with
+// "/meshobjects/" in it is that built-in and nothing else; any other is the
+// show folder's file first and then, for an .obj or .mtl, the built-in of its
+// name. The player (src/web/builtin-meshes.ts findDmxMesh) and the oracle
+// test both look in this order.
+export type MeshPlace = { builtin: string } | { show: string };
+export function meshPlaces(path: string): MeshPlace[] {
+  const byPath = builtinMeshByPath(path);
+  if (byPath !== null) return [{ builtin: byPath }];
+  const named = builtinMeshByName(path);
+  return named === null ? [{ show: path }] : [{ show: path }, { builtin: named }];
+}
+
 // port of src-core/utils/FileUtils.cpp:276 FindBundledMeshObjectFile, which
 // FixFileImpl (:451) tries last for an .obj or .mtl found nowhere else: the
 // bundled file of that name. The names the viewer ships are all different, so

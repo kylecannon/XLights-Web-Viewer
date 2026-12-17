@@ -47,7 +47,7 @@ import type { ImageState, ViewDraw } from '../src/core/view-objects.ts';
 import { LIGHT_SHAPE } from '../src/core/show.ts';
 import { DMX_LINES, DMX_MESH, DMX_TEXTURE, DMX_TRIANGLES, DmxGeometry } from '../src/core/dmx/draw.ts';
 import type { DmxCall, DmxMeshLookup } from '../src/core/dmx/draw.ts';
-import { builtinMeshByName, builtinMeshByPath } from '../src/core/dmx/mesh-files.ts';
+import { meshPlaces } from '../src/core/dmx/mesh-files.ts';
 import { parseObj } from '../src/web/mesh.ts';
 import type { ParsedObj } from '../src/web/mesh.ts';
 import { child, children, parseXml } from '../src/core/xml.ts';
@@ -515,12 +515,13 @@ const KIND: Record<string, number> = { triangles: DMX_TRIANGLES, lines: DMX_LINE
 // path from meshobjects/ (the dump's is under the container's resources),
 // the dump's /images as itself; null when there is none.
 const BUILTIN_MESHES = join(import.meta.dirname, '..', 'src', 'web', 'meshobjects');
+// The places are the player's (meshPlaces), with the dump's /images as the show folder.
 function meshKey(file: string): string | null {
-  const builtin = builtinMeshByPath(file);
-  if (builtin !== null) return `meshobjects/${builtin}`;
-  if (imageReady(file)) return file;
-  const named = builtinMeshByName(file);
-  return named === null ? null : `meshobjects/${named}`;
+  for (const place of meshPlaces(file)) {
+    if ('builtin' in place) return `meshobjects/${place.builtin}`;
+    if (imageReady(place.show)) return place.show;
+  }
+  return null;
 }
 const parsedMeshes = new Map<string, ParsedObj | null>();
 function meshObj(file: string): ParsedObj | null {

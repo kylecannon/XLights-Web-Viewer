@@ -16,9 +16,9 @@ import type { DmxMeshLookup } from '../src/core/dmx/draw.ts';
 import type { DmxMovingHeadAdvSpec } from '../src/core/dmx/model.ts';
 import { DmxColorAbilityRGB } from '../src/core/dmx/abilities.ts';
 import { advMinChannels, wrap360 } from '../src/core/dmx/movinghead.ts';
-import { BUILTIN_MESH_FILES, builtinMeshByName, builtinMeshByPath } from '../src/core/dmx/mesh-files.ts';
+import { BUILTIN_MESH_FILES, builtinMeshByName, builtinMeshByPath, meshPlaces } from '../src/core/dmx/mesh-files.ts';
 import { fixed4 } from '../src/core/geometry/dmx.ts';
-import { BUILTIN_MESH_URL_KEYS, fetchBuiltinMesh } from '../src/web/builtin-meshes.ts';
+import { BUILTIN_MESH_URL_KEYS, fetchBuiltinMesh, findDmxMesh } from '../src/web/builtin-meshes.ts';
 import { loadObjMaterials, parseObj } from '../src/web/mesh.ts';
 import { modelInfo } from '../src/web/player.ts';
 import { transformPoint } from '../src/core/math.ts';
@@ -67,11 +67,19 @@ test('the viewer ships each built-in mesh the core names, with a URL for each, a
   const xl = path.join(ROOT, '..', '..', 'xLights', 'resources', 'meshobjects');
   if (fs.existsSync(xl)) for (const f of shipped) assert.ok(fs.readFileSync(path.join(MESHES, f)).equals(fs.readFileSync(path.join(xl, f))), f);
   const fetcher = (async (url: URL) => new Response(fs.readFileSync(url))) as unknown as typeof fetch;
+  // Their edges are l records of two vertices each, which xLights draws as
+  // black lines (src/web/mesh.ts ParsedObj.lines).
+  const edges: Record<string, number> = {
+    'SimpleMovingHead/MovingHeadBase.obj': 659,
+    'SimpleMovingHead/MovingHeadYoke.obj': 40,
+    'SimpleMovingHead/MovingHead.obj': 152,
+    'MovingHead3D/MovingHead3D_Base.obj': 37,
+    'MovingHead3D/MovingHead3DX_Head.obj': 0,
+  };
   for (const rel of BUILTIN_MESH_FILES.filter((f) => f.endsWith('.obj'))) {
     const obj = parseObj(new TextDecoder().decode(await fetchBuiltinMesh(rel, fetcher)));
-    // Their edges are l records, which xLights draws as black lines and the
-    // viewer's OBJ reader leaves out (src/web/mesh.ts parseObj), saying so.
-    assert.ok(obj.warnings.every((w) => /^\d+ line \(l\) record\(s\) ignored$/.test(w)), `${rel}: ${obj.warnings.join('; ')}`);
+    assert.deepEqual(obj.warnings, [], rel);
+    assert.equal(obj.lines.length / 6, edges[rel], `${rel}: its lines`);
     assert.ok(obj.positions.length > 0, rel);
     const resolve = async (p: string) => (BUILTIN_MESH_FILES.includes(p) ? new Blob([(await fetchBuiltinMesh(p, fetcher)).slice()]) : undefined);
     const m = await loadObjMaterials(obj, rel, resolve);
@@ -90,6 +98,45 @@ test('a mesh path names a built-in by its "/meshobjects/" part, else by file nam
   assert.equal(builtinMeshByName('MovingHead3D_Head.mtl'), 'MovingHead3D/MovingHead3D_Head.mtl');
   assert.equal(builtinMeshByName('MovingHead.png'), null);
   assert.equal(builtinMeshByName('missing.obj'), null);
+});
+
+test('the player finds a mesh by its "/meshobjects/" path, then in the show folder, then by name, its .mtl beside it', async () => {
+  // A show folder holding a vendor's MovingHead.obj and .mtl, and the built-ins.
+  const asked: string[] = [];
+  const shown = new Map([
+    ['C:\\Shows\\Fixtures\\MovingHead.obj', 'o vendor\nmtllib MovingHead.mtl\n'],
+    ['C:\\Shows\\Fixtures\\MovingHead.mtl', 'newmtl Vendor\n'],
+    ['/x/meshobjects/SimpleMovingHead/MovingHead.obj', 'o shadowed\n'],
+  ]);
+  const inShow = async (p: string) => {
+    asked.push(`show ${p}`);
+    const text = shown.get(p);
+    return text === undefined ? undefined : new Blob([text]);
+  };
+  const builtin = async (p: string) => {
+    asked.push(`builtin ${p}`);
+    return BUILTIN_MESH_FILES.includes(p) ? new Blob([`o builtin ${p}\n`]) : undefined;
+  };
+  const vendor = await findDmxMesh('C:\\Shows\\Fixtures\\MovingHead.obj', inShow, builtin);
+  assert.ok(vendor);
+  assert.equal(await vendor.blob.text(), 'o vendor\nmtllib MovingHead.mtl\n');
+  assert.equal(vendor.path, 'C:\\Shows\\Fixtures\\MovingHead.obj');
+  assert.deepEqual(asked, ['show C:\\Shows\\Fixtures\\MovingHead.obj']);
+  assert.equal(await (await vendor.resolve('C:\\Shows\\Fixtures\\MovingHead.mtl'))?.text(), 'newmtl Vendor\n');
+
+  // A "/meshobjects/" path is the built-in, whatever the show folder holds there.
+  asked.length = 0;
+  const byPath = await findDmxMesh('/x/meshobjects/SimpleMovingHead/MovingHead.obj', inShow, builtin);
+  assert.equal(await byPath?.blob.text(), 'o builtin SimpleMovingHead/MovingHead.obj\n');
+  assert.deepEqual(asked, ['builtin SimpleMovingHead/MovingHead.obj']);
+
+  // Not in the show folder: the built-in of that name; a name the viewer does not ship: none.
+  asked.length = 0;
+  const byName = await findDmxMesh('D:\\Elsewhere\\MovingHeadYoke.obj', inShow, builtin);
+  assert.equal(byName?.path, 'SimpleMovingHead/MovingHeadYoke.obj');
+  assert.deepEqual(asked, ['show D:\\Elsewhere\\MovingHeadYoke.obj', 'builtin SimpleMovingHead/MovingHeadYoke.obj']);
+  assert.equal(await findDmxMesh('D:\\Elsewhere\\Custom.obj', inShow, builtin), null);
+  assert.deepEqual(meshPlaces('Custom.obj'), [{ show: 'Custom.obj' }]);
 });
 
 test('an Adv head with no mesh elements gets xLights\' SimpleMovingHead meshes, the head setting the size; red on 5 when it would share the pan\'s 1', () => {
@@ -214,33 +261,68 @@ test('a head draws its meshes once they have loaded, then its beam; with none lo
   assert.ok(spread() < 1e-3, 'the beam has no length without its size mesh');
 });
 
-test('framing takes in the head\'s meshes at any pan and tilt; a click still goes by the fixed box', () => {
-  const show = buildShow(layoutWith(dmxMovingHeadAdvShape([0, 60, 0], 8)), { storedOffset: (c) => c });
-  assert.deepEqual(show.dmxMeshReach(() => null), [undefined]);
-  const [reach] = show.dmxMeshReach(builtinLookup);
-  assert.ok(reach);
-  // The fixed box is 8 units; the meshes about 30 times that, the base's foot
-  // 7.3 x 8 under the centre.
-  assert.deepEqual([show.models[0].box?.min[1], show.models[0].box?.max[1]], [56, 64]);
-  assert.ok(reach.min[1] < 60 - 7.3 * 8 && reach.max[1] > 60 + 14 * 8, `${reach.min[1]}..${reach.max[1]}`);
-  // Every vertex any pose draws is inside: sweep pan and tilt.
-  const g = new DmxGeometry();
-  const meshes = new Map(show.dmxMeshes.map((f) => [f, parseObj(fs.readFileSync(path.join(MESHES, builtinMeshByPath(f) ?? ''), 'utf8')).positions]));
-  for (let pan = 0; pan < 256; pan += 51) {
-    for (let tilt = 0; tilt < 256; tilt += 51) {
-      show.fillDmx(Uint8Array.of(pan, 0, tilt, 0, 0, 0, 0, 0, 0, 0), g, () => true, 0, builtinLookup);
-      for (const c of g.models[0].solid) {
-        const pos = meshes.get(c.image ?? '');
-        assert.ok(pos && c.matrix);
-        for (let v = 0; v < pos.length; v += 3) {
-          const w = transformPoint(c.matrix, [pos[v], pos[v + 1], pos[v + 2]]);
-          for (let k = 0; k < 3; k++) assert.ok(w[k] >= reach.min[k] - 1e-6 && w[k] <= reach.max[k] + 1e-6, `pan ${pan} tilt ${tilt} ${c.image}`);
+test('framing takes in the head\'s meshes at any pan and tilt, its model turned or not', () => {
+  const turned = (s: Shape): Shape => ({ ...s, attrs: [...s.attrs, ['RotateX', '30'], ['RotateY', '-50'], ['RotateZ', '20']] });
+  for (const shape of [dmxMovingHeadAdvShape([0, 60, 0], 8), turned(dmxMovingHeadAdvShape([40, 60, -20], 8))]) {
+    const show = buildShow(layoutWith(shape), { storedOffset: (c) => c });
+    assert.deepEqual(show.dmxMeshReach(() => null), [undefined]);
+    const [reach] = show.dmxMeshReach(builtinLookup);
+    assert.ok(reach);
+    // Every vertex any pose draws is inside: sweep pan and tilt.
+    const g = new DmxGeometry();
+    const meshes = new Map(show.dmxMeshes.map((f) => [f, parseObj(fs.readFileSync(path.join(MESHES, builtinMeshByPath(f) ?? ''), 'utf8')).positions]));
+    for (let pan = 0; pan < 256; pan += 51) {
+      for (let tilt = 0; tilt < 256; tilt += 51) {
+        show.fillDmx(Uint8Array.of(pan, 0, tilt, 0, 0, 0, 0, 0, 0, 0), g, () => true, 0, builtinLookup);
+        for (const c of g.models[0].solid) {
+          const pos = meshes.get(c.image ?? '');
+          assert.ok(pos && c.matrix);
+          for (let v = 0; v < pos.length; v += 3) {
+            const w = transformPoint(c.matrix, [pos[v], pos[v + 1], pos[v + 2]]);
+            for (let k = 0; k < 3; k++) assert.ok(w[k] >= reach.min[k] - 1e-6 && w[k] <= reach.max[k] + 1e-6, `pan ${pan} tilt ${tilt} ${c.image}`);
+          }
         }
       }
     }
+    const [info] = modelInfo(show, [reach]);
+    assert.deepEqual([info.bboxMin, info.bboxMax], [reach.min, reach.max]);
   }
-  const [info] = modelInfo(show, [reach]);
-  assert.deepEqual([info.bboxMin, info.bboxMax], [reach.min, reach.max]);
+});
+
+test('a click goes by the size mesh\'s box times the model\'s scale, as xLights selects the head', () => {
+  // MovingHead.obj, the default head, sets the size: 22.07 x 24.28 x 11.37.
+  const b = builtinLookup('/meshobjects/SimpleMovingHead/MovingHead.obj');
+  assert.ok(b);
+  const half = [0, 1, 2].map((k) => (Math.fround(b.max[k]) - Math.fround(b.min[k])) / 2);
+  const near = (got: number[], want: number[]): void => {
+    for (let k = 0; k < 3; k++) assert.ok(Math.abs(got[k] - want[k]) < 1e-3, `${got} against ${want}`);
+  };
+
+  const show = buildShow(layoutWith(dmxMovingHeadAdvShape([0, 60, 0], 8)), { storedOffset: (c) => c });
+  // Before the mesh has loaded: the fixed box, 8 units across.
+  assert.deepEqual(show.dmxHitBoxes(() => null), [undefined]);
+  assert.deepEqual([show.models[0].box?.min[1], show.models[0].box?.max[1]], [56, 64]);
+  const [hit] = show.dmxHitBoxes(builtinLookup);
+  assert.ok(hit);
+  // About +-88 x +-97 x +-45 round (0, 60, 0): a click on the yoke 50 above
+  // the centre selects it.
+  near(hit.min, [-half[0] * 8, 60 - half[1] * 8, -half[2] * 8]);
+  near(hit.max, [half[0] * 8, 60 + half[1] * 8, half[2] * 8]);
+  assert.ok(hit.max[1] > 110 && hit.min[1] < 10);
+
+  // The mesh's own scale does not count, the model's turn does in 3D.
+  const turned = adv([['RotateY', '90'], ['ScaleX', '2']], ['<HeadMesh ObjFile="/meshobjects/SimpleMovingHead/MovingHead.obj" ScaleX="5" ScaleY="5" ScaleZ="5"/>']);
+  const [t3] = buildShow(layoutWith(turned), { storedOffset: (c) => c }).dmxHitBoxes(builtinLookup);
+  assert.ok(t3);
+  near(t3.max, [half[2], half[1], half[0] * 2]);
+  // In 2D the box is only moved to the model, never turned.
+  const [t2] = buildShow(layoutWith(turned, false), { storedOffset: (c) => c }).dmxHitBoxes(builtinLookup);
+  assert.ok(t2);
+  near(t2.max, [half[0] * 2, half[1], 0]);
+
+  // A head drawn as a red cross keeps the fixed box.
+  const [cross] = buildShow(layoutWith(adv([['DmxChannelCount', '2']])), { storedOffset: (c) => c }).dmxHitBoxes(builtinLookup);
+  assert.equal(cross, undefined);
 });
 
 test('a 2D head\'s meshes draw at z about 0 with the 0.001 depth, their normals by the model\'s matrix alone', () => {
@@ -284,4 +366,7 @@ test('absurd layout values draw in bounded time: huge, infinite and negative ran
   // A box the framing cannot use is none at all, never an infinite one.
   const [reach] = show.dmxMeshReach(builtinLookup);
   assert.ok(reach === undefined || [...reach.min, ...reach.max].every(Number.isFinite));
+  // Nor a click box: ScaleX 1e38 times the head's width is not finite as a float.
+  const [hit] = show.dmxHitBoxes(builtinLookup);
+  assert.ok(hit === undefined || [...hit.min, ...hit.max].every(Number.isFinite));
 });

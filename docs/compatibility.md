@@ -124,11 +124,13 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
   loaded the beam has no length, as in xLights. Its colour, dimmer, shutter
   and motors read as a Moving Head's, and its position zones set a channel
   to a value while the head points inside a pan and tilt range, as the house
-  preview does. The position indicator ring, which xLights draws only while
-  the model is being edited, is not drawn.
-- The edges of an Adv mesh (`l` records in the `.obj`), which xLights draws
-  as thin black lines, are not drawn: the viewer's mesh reader leaves them
-  out. SimpleMovingHead's meshes have them.
+  preview does. The orange ring xLights draws at the yoke while a zone
+  applies is not drawn: xLights draws it only with its Show Zone Indicator
+  view setting on, which is off until a user turns it on.
+- The lines of a mesh's `.obj` (`l` records), the Adv's and a house Mesh's
+  alike, are drawn as thin black lines in the xLights look, as xLights draws
+  them with the mesh's faces; SimpleMovingHead's meshes have them. The
+  Cinematic look leaves them out.
 - In the Cinematic look an Adv's meshes are lit as a house mesh is but cast
   no shadow. In a 2D layout their Cinematic shading only approximates the
   xLights look's, which lights them by the model's turn alone.
@@ -144,10 +146,13 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
   4-channel RGBW node. A model chained after it with `>Model:1` starts there.
 - Clicking, the selection outline and flying to a DMX model use its whole
   box, as xLights selects it, so a model with one channel or none is found
-  where it is drawn. A Moving Head Adv is clicked by that box too, a cube
-  its scale across at its centre, which its meshes draw far larger than;
-  the selection outline, flying to it, the opening camera and the Cinematic
-  ground take in the whole space its meshes can turn through.
+  where it is drawn. A Moving Head Adv is clicked, as in xLights, by the
+  box of the mesh that sets its size, that mesh's own size times the
+  model's scale at the model's centre, once the mesh has loaded (before
+  that, and while it draws its red cross, by the fixed box). In a 3D layout
+  the box turns with the model; in 2D it does not. The selection outline,
+  flying to it, the opening camera and the Cinematic ground take in the
+  whole space its meshes can turn through.
 - In the xLights look the shapes draw in the preview's model order with
   everything else (see below). In the Cinematic look they are drawn at their
   own brightness, the bloom spreading the bright ones, and they do not light

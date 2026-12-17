@@ -21,6 +21,7 @@ import { applyModelView, DMX_TRIANGLES, drawInvalid } from './pen.ts';
 import type { DmxModelDraw, Pen } from './pen.ts';
 import type { Mat4, Vec3 } from '../math.ts';
 import { mat4Identity, mat4Multiply, mat4Rotate, mat4Scale, mat4Translate, transformPoint } from '../math.ts';
+import { boxedMatrix } from '../geometry/boxed.ts';
 
 const f32 = Math.fround;
 
@@ -95,21 +96,56 @@ export function advRenderSize(spec: DmxMovingHeadAdvSpec, meshes: DmxMeshLookup 
   return size;
 }
 
+// The box xLights selects the head by once its size mesh has drawn, as a
+// world-axis-aligned box: Mesh::Draw replaces the model's selection box with
+// that mesh's own size (without the mesh's scale) times the model's scale,
+// centred on the model, on every draw. The 3D preview turns it with the
+// model (HitTest3D, ModelMatrix: translate and rotate); the 2D one only
+// moves it there (HitTest, TranslateMatrix). The minimum size
+// UpdateBoundingBox gives a box under 4 across is the picker's to add
+// (src/web/pick.ts padBox), as it adds it to every box. Null, so the fixed
+// -0.5..0.5 box stays, when no size mesh has loaded, when the model draws
+// its red cross instead of its meshes, or for a value that is not finite.
+// port of src-core/models/DMX/Mesh.cpp:156 (UpdateBoundingBox for the mesh
+// that controls the size) and src-core/models/ModelScreenLocation.cpp:825
+// ModelScreenLocation::UpdateBoundingBox, read by
+// src-core/models/ModelScreenLocation.cpp:811 HitTest3D and
+// src-core/models/BoxedScreenLocation.cpp:188 HitTest
+export function advHitBox(spec: DmxMovingHeadAdvSpec, meshes: DmxMeshLookup, nodeCount: number, is3d: boolean): { min: Vec3; max: Vec3 } | null {
+  if (advMinChannels(spec) > nodeCount || !movingHeadValid(spec, nodeCount)) return null;
+  let size: Vec3 | null = null;
+  for (const mesh of [spec.base, spec.yoke, spec.head]) {
+    if (!mesh.controlsSize || mesh.file === '') continue;
+    const b = meshes(mesh.file);
+    if (b === null) continue;
+    size = [0, 1, 2].map((k) => f32(f32(b.max[k]) - f32(b.min[k]))) as Vec3;
+  }
+  if (size === null) return null;
+  const loc = spec.loc;
+  const half = [0, 1, 2].map((k) => f32(f32(size[k] * f32(loc.scale[k])) / 2));
+  const m = boxedMatrix({ worldPos: loc.worldPos, scale: [1, 1, 1], rotate: is3d ? loc.rotate : [0, 0, 0] }, is3d, 0);
+  const min: Vec3 = [Infinity, Infinity, Infinity];
+  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < 8; i++) {
+    const w = transformPoint(m, [0, 1, 2].map((k) => ((i >> k) & 1 ? half[k] : -half[k])) as Vec3);
+    if (!w.every(Number.isFinite)) return null;
+    for (let k = 0; k < 3; k++) {
+      min[k] = Math.min(min[k], w[k]);
+      max[k] = Math.max(max[k], w[k]);
+    }
+  }
+  return { min, max };
+}
+
 // Not a port: the world box the head's loaded meshes stay inside at any pan
 // and tilt, for the viewer's framing and its Cinematic ground, which would
-// otherwise go by the -0.5..0.5 selection box (a mesh draws about 30 times
-// as large). Each mesh is turned about its offset, so it stays within the
-// sphere of its farthest scaled corner around that offset; the cube round
-// that sphere goes through the model's matrix. Null with no mesh loaded or
-// a value that is not finite.
+// otherwise go by the box it is clicked by (advHitBox), which the meshes
+// reach far past as the head turns. Each mesh is turned about its offset,
+// so it stays within the sphere of its farthest scaled corner around that
+// offset; the cube round that sphere goes through the model's matrix. Null
+// with no mesh loaded or a value that is not finite.
 export function advMeshReach(spec: DmxMovingHeadAdvSpec, meshes: DmxMeshLookup, is3d: boolean): { min: Vec3; max: Vec3 } | null {
-  const loc = spec.loc;
-  const deg = Math.PI / 180;
-  let model = mat4Translate(mat4Identity(), [loc.worldPos[0], loc.worldPos[1], is3d ? loc.worldPos[2] : 0]);
-  model = mat4Rotate(model, loc.rotate[2] * deg, [0, 0, 1]);
-  model = mat4Rotate(model, loc.rotate[1] * deg, [0, 1, 0]);
-  model = mat4Rotate(model, loc.rotate[0] * deg, [1, 0, 0]);
-  model = mat4Scale(model, loc.scale);
+  const model = boxedMatrix(spec.loc, is3d, 0);
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (const mesh of [spec.base, spec.yoke, spec.head]) {

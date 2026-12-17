@@ -48,8 +48,8 @@ import type { SurfaceItem } from './render/surfaces.ts';
 import { DmxGeometry } from '../core/dmx/draw.ts';
 import type { DmxMeshBounds, DmxMeshLookup } from '../core/dmx/draw.ts';
 import { dmxImageFiles, dmxMeshFiles } from '../core/dmx/model.ts';
-import { BUILTIN_MESH_FILES, builtinMeshByName, builtinMeshByPath } from '../core/dmx/mesh-files.ts';
-import { fetchBuiltinMesh } from './builtin-meshes.ts';
+import { BUILTIN_MESH_FILES } from '../core/dmx/mesh-files.ts';
+import { fetchBuiltinMesh, findDmxMesh } from './builtin-meshes.ts';
 import { mat4Identity } from '../core/math.ts';
 import type { ObjMaterials } from './mesh.ts';
 import { Picker } from './pick.ts';
@@ -791,7 +791,8 @@ export class Player {
   // "/meshobjects/" in it is that file of xLights' resources, which the
   // viewer ships for the moving heads' own meshes (src/web/builtin-meshes.ts);
   // any other is looked up in the show folder, and an .obj found nowhere
-  // there is the built-in of that name, if there is one. The .mtl files an
+  // there is the built-in of that name, if there is one (findDmxMesh,
+  // src/core/dmx/mesh-files.ts meshPlaces). The .mtl files an
   // .obj names are looked up beside it in the same place. A mesh not found
   // draws nothing, as in xLights (Mesh::Draw before the file has loaded),
   // and Status says so; a head whose size mesh is not found has no beam.
@@ -808,18 +809,7 @@ export class Player {
     for (const file of s.dmxMeshes) {
       const who = (users.get(file) ?? []).map((n) => `"${n}"`).join(', ');
       try {
-        let found: { blob: Blob; path: string; resolve: FileResolver } | null = null;
-        const rel = builtinMeshByPath(file);
-        if (rel !== null) {
-          found = { blob: (await builtin(rel)) as Blob, path: rel, resolve: builtin };
-        } else {
-          const blob = await inShow(file);
-          if (blob) found = { blob, path: file, resolve: inShow };
-          else {
-            const named = builtinMeshByName(file);
-            if (named !== null) found = { blob: (await builtin(named)) as Blob, path: named, resolve: builtin };
-          }
-        }
+        const found = await findDmxMesh(file, inShow, builtin);
         if (found === null) {
           notes.push(`DMX moving head ${who} needs ${baseName(file) || 'its mesh'}; that mesh is not drawn.`);
           continue;
@@ -930,6 +920,7 @@ export class Player {
     this.dmxMeshBounds = dmxMeshes.bounds;
     const meshReach = s.dmxMeshReach(this.dmxMeshLookup);
     this.rendererImpl.setDmxMeshes(dmxMeshes.batches, meshReach);
+    for (const w of this.rendererImpl.dmxMeshWarnings) notes.push(`DMX moving head mesh ${w}`);
     this.dmxGeometry.reset();
     this.rendererImpl.setDmx(this.dmxGeometry);
     this.lookNotesRead = false;
@@ -942,7 +933,10 @@ export class Player {
     this.rendererImpl.setFlat(!s.layout.is3d);
     const ground = this.rendererImpl.groundPlane();
     const surfaces = new SurfaceHits([...scene.meshes, ...scene.surfaces], ground ? { y: ground.y, cx: ground.cx, cz: ground.cz, reach: ground.radius * GROUND_FOG_END } : null);
-    this.picker = new Picker({ ...s.pixels, modelBox: s.models.map((m) => m.box) }, surfaces, surfaceBoxes(s));
+    // A Moving Head Adv is clicked by its size mesh's box once that has
+    // loaded, as xLights selects it; every other DMX model by its fixed box.
+    const hitBoxes = s.dmxHitBoxes(this.dmxMeshLookup);
+    this.picker = new Picker({ ...s.pixels, modelBox: s.models.map((m, mi) => hitBoxes[mi] ?? m.box) }, surfaces, surfaceBoxes(s));
     this.autoAims = new Map();
     this.endAim();
     this.applyPropSettings();
@@ -1748,9 +1742,9 @@ function surfaceBoxes(s: Pick<Show, 'models'> & Partial<Pick<Show, 'surfaces'>>)
 // Per drawn model: name, type, node count and the world bounding box of its
 // lights and its fixed box (ShowModel.box), or of its square for an Image or
 // Label, and grown to take in a Moving Head Adv's meshes (reach, per model,
-// Show.dmxMeshReach), so framing and flying to it show the whole head; a
-// click still picks it by its fixed box, as in xLights. Exported for
-// test/player.test.ts.
+// Show.dmxMeshReach), so framing and flying to it show the whole head at any
+// pan and tilt; a click picks it by the box xLights selects it by
+// (Show.dmxHitBoxes). Exported for test/player.test.ts.
 export function modelInfo(
   s: Pick<Show, 'pixels' | 'models'> & Partial<Pick<Show, 'surfaces'>>,
   reach: readonly ({ min: Vec3; max: Vec3 } | undefined)[] = [],

@@ -35,10 +35,11 @@ import type { Program } from './gl.ts';
 import { mulInto, releaseMesh, uploadMesh, uploadTexture } from './meshgpu.ts';
 import type { MeshBatch, MeshGpu, MeshTexture } from './meshgpu.ts';
 
-// Draws one mesh of a DMX model in the solid or the transparent program.
-// The caller's program leaves the depth test LESS_EQUAL, blending as it found
-// it (or as drawModel's caller sets it again) and texture unit 0 active.
-export type DmxMeshDraw = (mesh: MeshGpu, pass: 'solid' | 'transparent') => void;
+// Draws a run of a DMX model's meshes, in order, in the solid or the
+// transparent program: one program setup for the run. The caller's program
+// leaves the depth test LESS_EQUAL, blending as it found it (or as
+// drawModel's caller sets it again) and texture unit 0 active.
+export type DmxMeshDraw = (meshes: MeshGpu[], pass: 'solid' | 'transparent') => void;
 import { TEXTURED_A_POS, TEXTURED_A_UV, TEXTURED_PICTURE, texturedProgram } from './textured.ts';
 
 const COLOUR_VS = `#version 300 es
@@ -84,6 +85,8 @@ export class DmxGpu {
   private readonly f2 = new Float32Array(16);
   private readonly mvp = new Float32Array(16);
   private readonly pv = new Float64Array(16);
+  // drawModel's run of consecutive meshes.
+  private readonly meshRun: MeshGpu[] = [];
   private linear = false;
 
   constructor(gl: WebGL2RenderingContext) {
@@ -138,10 +141,13 @@ export class DmxGpu {
 
   // The meshes, by file as the layout names it: each file's triangles and
   // materials (its model matrix and brightness come from each call). The
-  // ones uploaded before are released.
+  // ones uploaded before are released. Each is uploaded now as solids, so
+  // meshWarnings holds every texture too large for the GPU before the first
+  // frame; a MeshOnly wireframe, which has no texture, is uploaded when first drawn.
   setMeshes(gl: WebGL2RenderingContext, batches: ReadonlyMap<string, MeshBatch>): void {
     this.releaseMeshes(gl);
     this.meshBatches = batches;
+    for (const file of batches.keys()) this.meshFor(gl, file, false);
   }
 
   private releaseMeshes(gl: WebGL2RenderingContext): void {
@@ -207,19 +213,32 @@ export class DmxGpu {
     if (calls.length === 0) return;
     gl.bindVertexArray(this.vao);
     let current: Program | null = null;
+    // Consecutive meshes go to drawMesh together, in their order.
+    const run = this.meshRun;
+    run.length = 0;
+    const flush = (): void => {
+      if (run.length === 0 || drawMesh === null) return;
+      drawMesh(run, transparent ? 'transparent' : 'solid');
+      run.length = 0;
+      // The mesh program is bound now, and its VAO.
+      current = null;
+      gl.bindVertexArray(this.vao);
+    };
     for (const call of calls) {
       if (call.kind === DMX_MESH) {
         const mesh = drawMesh === null || call.matrix === undefined ? null : this.meshFor(gl, call.image, call.wire === true);
         if (mesh === null || drawMesh === null || call.matrix === undefined) continue;
+        // Both mesh programs draw nothing of these in the transparent pass.
+        if (transparent && (mesh.wireframe || !mesh.hasTransparent)) continue;
+        // A file drawn twice in a run is one MeshGpu: its first matrix is drawn first.
+        if (run.includes(mesh)) flush();
         mesh.model = call.matrix;
         mesh.normalModel = call.normal ?? null;
         mesh.brightness = call.bright;
-        drawMesh(mesh, transparent ? 'transparent' : 'solid');
-        // The mesh program is bound now, and its VAO.
-        current = null;
-        gl.bindVertexArray(this.vao);
+        run.push(mesh);
         continue;
       }
+      flush();
       const p = call.kind === DMX_TEXTURE ? this.texture : this.colour;
       if (p !== current) {
         current = p;
@@ -247,6 +266,7 @@ export class DmxGpu {
         gl.drawArrays(call.kind === DMX_LINES ? gl.LINES : gl.TRIANGLES, call.first, call.count);
       }
     }
+    flush();
     gl.bindVertexArray(null);
   }
 

@@ -4,7 +4,8 @@
 // Moving Head Adv draws it. The home page and the demo never ask for one
 // (e2e/preview.spec.ts checks).
 
-import { BUILTIN_MESH_FILES } from '../core/dmx/mesh-files.ts';
+import { BUILTIN_MESH_FILES, meshPlaces } from '../core/dmx/mesh-files.ts';
+import type { FileResolver } from './types.ts';
 
 // Written out one by one so the build emits each file as its own asset.
 const URLS: Readonly<Record<string, URL>> = {
@@ -30,4 +31,23 @@ export async function fetchBuiltinMesh(rel: string, fetcher: typeof fetch = fetc
   const r = await fetcher(url);
   if (!r.ok) throw new Error(`${rel}: HTTP ${r.status}`);
   return new Uint8Array(await r.arrayBuffer());
+}
+
+// A DMX mesh file as the layout names it, found in meshPlaces' order: in
+// the show folder through inShow, or the built-in through builtin (given
+// its path under meshobjects/). The file, the path its .mtl files are
+// looked up beside and the resolver that finds them there; null when it is
+// nowhere. The resolvers' own errors are not caught.
+export interface FoundMesh {
+  blob: Blob;
+  path: string;
+  resolve: FileResolver;
+}
+export async function findDmxMesh(file: string, inShow: FileResolver, builtin: FileResolver): Promise<FoundMesh | null> {
+  for (const place of meshPlaces(file)) {
+    const [path, resolve] = 'builtin' in place ? [place.builtin, builtin] : [place.show, inShow];
+    const blob = await resolve(path);
+    if (blob) return { blob, path, resolve };
+  }
+  return null;
 }
