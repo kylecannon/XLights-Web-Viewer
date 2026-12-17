@@ -824,8 +824,7 @@ int main(int argc, char** argv) {
                 const auto& co = node->Coords[c];
                 float x = co.screenX, y = co.screenY, z = co.screenZ;
                 toWorld(x, y, z);
-                out += (c == 0 ? "[" : ", [") + Num(x) + ", " + Num(y) + ", " + Num(z) + ", " +
-                       "]";
+                out += (c == 0 ? "[" : ", [") + Num(x) + ", " + Num(y) + ", " + Num(z) + "]";
             }
             out += "]}";
         }
