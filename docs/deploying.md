@@ -89,8 +89,9 @@ headers by status, so the site accepts this.
 Workers & Pages, Create, Import a repository makes this Worker.
 `wrangler.jsonc` at the repository root configures it: `dist/` as static
 assets with no Worker script, `404.html` with status 404 for unknown paths,
-production at its `workers.dev` address (`workers_dev: true`), and no preview
-URLs (`preview_urls: false`).
+production at its `workers.dev` address (`workers_dev: true`), and a Preview
+for each pull request at its own `workers.dev` address (`preview_urls: true`
+and an empty `previews` block).
 
 The committed `wrangler.jsonc` also keeps Cloudflare's automatic
 configuration from running. Without it, Workers Builds adds
@@ -104,11 +105,11 @@ In the Worker's Settings, Build:
 | --- | --- |
 | Build command | `pnpm build:prod` (the import fills in `pnpm run build`, which skips the release guard and the tests) |
 | Deploy command | `npx wrangler@4.172.1 deploy` |
-| Non-production branch deploy command (Preview command) | the default; non-production builds are off |
+| Non-production branch deploy command (Preview command) | `npx wrangler preview` (the default) |
 | Root directory | empty (the repository root, which holds `wrangler.jsonc`) |
 | Build variables and secrets | none |
 | Production branch | `main` |
-| Builds for non-production branches (Enable Preview Builds) | off |
+| Builds for non-production branches (Enable Preview Builds) | on |
 | Build watch paths | the default |
 
 - workers.dev and Preview URLs are set from `wrangler.jsonc` on each deploy,
@@ -129,9 +130,13 @@ In the Worker's Settings, Build:
   Worker must have the same name. Cloudflare documents a different name as a
   build failure; Wrangler 4.172.1 locally warned and deployed under the
   dashboard's name.
-- To turn previews on later, use `npx wrangler@4.172.1 preview` as the Preview
-  command (or `versions upload` as the non-production deploy command) and add
-  a `previews` block to `wrangler.jsonc`. Previews are public.
+- `npx wrangler preview` fails with "missing a `previews` block" on any branch
+  whose `wrangler.jsonc` lacks one, so a branch made before the block was
+  added fails its Preview until it takes the change from `main`.
+- Previews are public. A Preview gets an address only after `main` has
+  deployed with `preview_urls: true`; until then the pull request comment
+  says No Preview URL. To turn Previews off, set `preview_urls` to `false` and
+  turn off Builds for non-production branches.
 
 After the first build on `main`, the log should show Node 26.15.0, pnpm
 10.30.3 and no `@cloudflare/vite-plugin`. The browser's network panel should
@@ -218,8 +223,8 @@ project's copy is served that way at https://xlights-viewer.kcannon.io/.
 Then keep the `workers.dev` copy out of search engines as
 [What the hosted site does](#what-the-hosted-site-does) describes.
 
-Preview URLs stay off (`preview_urls: false`), so a branch never gets a
-public address of its own.
+Each pull request's Preview has a public `workers.dev` address of its own
+(`preview_urls: true`). It serves that branch's build with the same headers.
 
 ## Source code and licences
 
