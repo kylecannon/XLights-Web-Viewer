@@ -5,7 +5,7 @@
 //                    from an in-memory OBJ and MTL and a generated texture
 //   ?mode=show       pick an uncompressed .fseq, its layout XMLs, the .obj, its
 //                    .mtl and texture images; the page plays it through Player
-//                    with the textured mesh
+//                    with the textured mesh and the layout's other view objects
 //   ?mode=perf       a synthetic show of 300,000 lights (&lights=N to change)
 //
 // window.__look, for browser checks:
@@ -19,12 +19,11 @@
 
 import { Renderer } from '../renderer.ts';
 import type { MeshBatch, PixelBatch } from '../renderer.ts';
-import { Player, showPathCandidates } from '../player.ts';
+import { Player } from '../player.ts';
 import { OrbitController, projectionMatrix, viewMatrix } from '../camera.ts';
 import type { LayoutCamera } from '../../core/layout.ts';
 import { loadObjMaterials, meshBatch, meshModelMatrix, parseObj } from '../mesh.ts';
 import { GpuTimer } from '../render/timer.ts';
-import { boxedWorldMatrix, pugiFloat, pugiInt, pugiStr } from '../../core/geometry/boxed.ts';
 import { parseXml } from '../../core/xml.ts';
 import type { FileResolver, Look, ShowInputs } from '../types.ts';
 
@@ -292,36 +291,6 @@ function pickedResolver(p: Picked): FileResolver {
     }
     return undefined;
   };
-}
-
-// The resolver tried over xLights-style path candidates (player.ts showPathCandidates).
-function candidatesResolver(resolve: FileResolver): FileResolver {
-  return async (p) => {
-    for (const c of showPathCandidates(p)) {
-      const b = await resolve(c);
-      if (b) return b;
-    }
-    return undefined;
-  };
-}
-
-// The textured meshes for a loaded show: what Player.meshBatches does, plus materials.
-async function texturedMeshes(player: Player, resolve: FileResolver): Promise<MeshBatch[]> {
-  const show = player.show;
-  if (!show) return [];
-  const out: MeshBatch[] = [];
-  const res = candidatesResolver(resolve);
-  for (const vo of show.layout.viewObjects) {
-    if (vo.displayAs !== 'Mesh' || pugiInt(vo.element, 'Active', 1) === 0) continue;
-    const objPath = pugiStr(vo.element, 'ObjFile', '');
-    const file = await res(objPath);
-    if (!file) continue;
-    const obj = parseObj(await file.text());
-    const mats = await loadObjMaterials(obj, objPath, res);
-    notes.push(...mats.warnings.map((w) => `mesh: ${w}`));
-    out.push(meshBatch(obj, boxedWorldMatrix(vo.element, show.layout.is3d), pugiFloat(vo.element, 'Brightness', 100), pugiStr(vo.element, 'MeshOnly', '0') === '1', mats));
-  }
-  return out;
 }
 
 // ------------------------------------------------------------------ page
@@ -633,12 +602,11 @@ function startShow(): void {
     await p.load(inputs);
     if (p.getState().status !== 'ready') return;
     lightCount = p.show ? p.show.pixels.nodeIndex.length : 0;
-    // Player draws the mesh untextured; replace it with the textured batches.
-    const meshes = await texturedMeshes(p, resolve);
-    if (meshes.length) p.renderer.setMeshes(meshes);
+    // The player draws the meshes with their materials and textures, and the
+    // other view objects, as the viewer does.
     p.setLook(look);
     p.requestRender();
-    status(`${lightCount} lights, ${meshes.length} textured mesh(es)`);
+    status(`${lightCount} lights`);
   });
   status('pick the .fseq, both layout XMLs, the .obj, its .mtl and textures');
 }

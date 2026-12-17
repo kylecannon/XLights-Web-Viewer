@@ -2,18 +2,26 @@
 //
 // Sources (xLights / xLights-macOS):
 // - src-apple-core/Shaders/MetalShaders.metal: indexedColorVertexShader,
-//   colorFragmentShader, pointSmoothFragmentShader, meshVertexShader,
-//   meshSolidFragmentShader, meshWireframeVertexShader.
+//   colorFragmentShader, pointSmoothFragmentShader, textureVertexShader,
+//   textureFragmentShader, meshVertexShader, meshSolidFragmentShader,
+//   meshWireframeVertexShader.
 // - src-core/graphics/metal/xlMetalGraphicsContext.mm: setPointSize (smooth
-//   falloff), drawMeshSolids (depth LESS), the frame setup (depth LESS_EQUAL,
-//   black clear) and drawMeshWireframe.
+//   falloff), drawTexture (brightness and alpha), drawMeshSolids (depth
+//   LESS), the frame setup (depth LESS_EQUAL, black clear) and
+//   drawMeshWireframe.
 // - src-apple-core/osxUtils/MetalDeviceManager.mm: getPipelineState blend factors.
 // - src-core/models/Model.cpp:3137 DisplayModelOnWindow: point size and the
-//   circle styles; src-ui-wx/layout/ModelPreview.cpp:1637 calcPixelSize and
-//   :1905 EndDrawing (draw order).
+//   circle styles; src-core/models/CustomModel.cpp:148 the background image;
+//   src-ui-wx/layout/ModelPreview.cpp:1302 Render (model order), :1637
+//   calcPixelSize and :1905 EndDrawing (draw order).
 //
-// Lights are instanced quads expanded in the vertex shader. Colours come from an
-// RGBA8 texture indexed by node with texelFetch.
+// Lights are instances: point styles a quad expanded in the vertex shader,
+// circle styles a fan of triangles in the model's plane. Colours come from an
+// RGBA8 texture indexed by node with texelFetch. The layout's view objects
+// besides meshes (grids, pictures, terrain, rulers) are render/viewobjects.ts;
+// Image and Label models render/surfaces.ts. The faithful look draws every
+// model's part of each program (lights, a Custom model's background, an
+// Image or Label) in one order, the preview's (src/core/draw-order.ts).
 //
 // Two looks (setLook): 'faithful' is the xLights preview, drawn straight to the
 // canvas; 'cinematic' is the night photograph of src/web/render/cinematic.ts,
@@ -24,8 +32,8 @@
 import type { Mat4 } from '../core/math.ts';
 import type { Look, LookRenderer } from './types.ts';
 import { link } from './render/gl.ts';
-import { FaithfulMeshProgram, meshWorldBox, releaseMesh, uploadMesh } from './render/meshgpu.ts';
-import type { MeshBatch, MeshGpu } from './render/meshgpu.ts';
+import { FaithfulMeshProgram, fitsTexture, meshWorldBox, releaseMesh, uploadMesh } from './render/meshgpu.ts';
+import type { MeshBatch, MeshGpu, MeshTexture } from './render/meshgpu.ts';
 import { Cinematic, DEFAULT_CINEMATIC } from './render/cinematic.ts';
 import { atTimeOfDay, sunColour, sunDirection } from './render/daylight.ts';
 import { sunShadowFrame } from './render/shadow.ts';
@@ -38,9 +46,21 @@ import type { FloodLamp } from './render/floods.ts';
 import type { CinematicFloods } from './render/cinematic.ts';
 import { DEFAULT_OUTPUT_BRIGHTNESS, DEFAULT_OUTPUT_GAMMA, outputTableRow } from '../core/controller-output.ts';
 import { MAX_SHADING_LIGHTS } from './render/meshgpu.ts';
+import { circleSegments, drawPart, MAX_CIRCLE_SEGMENTS, modelDrawOrder, modelSortKeys, planProgram, runLayout, PART_BACKGROUND, PART_CIRCLES, PART_ITEM, PART_POINTS, PART_SHAPES } from '../core/draw-order.ts';
+import type { DrawPart } from '../core/draw-order.ts';
 import type { CinematicShading } from './render/meshgpu.ts';
+import { readImagePixels, SurfacePass } from './render/surfaces.ts';
+import type { SurfaceItem } from './render/surfaces.ts';
+import { ViewObjectsGpu } from './render/viewobjects.ts';
+import type { SceneSteps, SceneTextureStep } from './render/viewobjects.ts';
+import { DmxGpu } from './render/dmxgpu.ts';
+import type { DmxGeometry } from '../core/dmx/draw.ts';
+import { LIGHT_SHAPE } from '../core/show.ts';
+
+export type { SurfaceItem } from './render/surfaces.ts';
 
 export type { MeshBatch, MeshGroup, MeshMaterial, MeshTexture } from './render/meshgpu.ts';
+export type { SceneLineStep, SceneMeshStep, SceneStep, SceneSteps, SceneTextureStep } from './render/viewobjects.ts';
 export type { CinematicOptions } from './render/cinematic.ts';
 export type { FloodLamp } from './render/floods.ts';
 
@@ -65,6 +85,34 @@ export interface PixelBatch {
   // brightness 100% and gamma 1.0.
   outputRow?: Uint32Array;
   outputTable?: Float32Array; // 256 * 4 floats per row
+  // Optional, per model (src/core/draw-order.ts, src/core/show.ts): its
+  // centre (xyz, never flattened), which orders the models as
+  // ModelPreview::Render does, every frame the camera moves; its place in the
+  // preview's list of models, which orders models with the same key; 1 when
+  // the transparent program draws it; its circle-style lights' disc axes (u
+  // then v, 6 floats). Without a centre models draw in batch order; without
+  // a rank ties go in batch order; without the flag a light
+  // is transparent when it is a blended circle; without axes a disc lies in
+  // the world's XY plane, PixelSize across.
+  modelCentre?: Float32Array;
+  modelRank?: Uint32Array;
+  modelTransparent?: Uint8Array;
+  modelDisc?: Float32Array;
+}
+
+// A Custom model's background image (src/core/show.ts ShowBackground) with
+// its decoded image: drawn in the xLights look before the model's lights.
+export interface BackgroundQuad {
+  // The model's index in the batch (modelStart), or -1 for an inactive
+  // model, which has no lights in the batch: its background is drawn in the
+  // model order by centre and rank, as the batch's models are.
+  model: number;
+  centre: [number, number, number];
+  rank: number;
+  vertices: Float32Array; // six of x, y, z, u, v, world space
+  brightness: number; // percent
+  alpha: number; // 0..255
+  image: MeshTexture;
 }
 
 export interface RendererOptions {
@@ -110,15 +158,7 @@ void main() {
   v_smooth = vec2(0.0, 1.0);
   // calcPixelSize: max(PixelSize, 1) (ModelPreview draws 3D at logical scale 1).
   float size = max(a_size, 1.0);
-  vec4 eye = u_view * vec4(a_pos, 1.0);
-  if (v_style >= 2) {
-    // Circle styles: a disc of diameter calcPixelSize(PixelSize) world units.
-    // xLights lays the disc in the model's local XY plane; it faces the camera here.
-    eye.xy += a_corner * size;
-    gl_Position = u_proj * eye;
-    return;
-  }
-  vec4 clip = u_proj * eye;
+  vec4 clip = u_proj * (u_view * vec4(a_pos, 1.0));
   if (clip.w <= 0.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
@@ -133,7 +173,7 @@ void main() {
 }`;
 
 // port of src-apple-core/Shaders/MetalShaders.metal:67 pointSmoothFragmentShader
-// (style 1) and :63 colorFragmentShader (styles 0, 2, 3).
+// (style 1) and :63 colorFragmentShader (style 0).
 const PIXEL_FS = `#version 300 es
 precision highp float;
 in vec4 v_color;
@@ -148,14 +188,65 @@ void main() {
     float dist = length(v_uv - vec2(0.5));
     c.a *= 1.0 - smoothstep(v_smooth.x, v_smooth.y, dist);
     if (c.a == 0.0) discard;
-  } else if (v_style >= 2) {
-    float r = length(v_uv - vec2(0.5)) * 2.0;
-    if (r > 1.0) discard;
-    // Blended circle: centre vertex carries the node colour, rim vertices the
-    // same colour with alpha 0 (Model.cpp SetColor(n + NodeCount, alpha 0)).
-    if (v_style == 3) c.a *= 1.0 - r;
   }
   o_color = c;
+}`;
+
+// The circle styles (2 solid, 3 blended): each light is a fan of triangles in
+// its model's local XY plane, drawn with gl_VertexID as (rim k, rim k + 1,
+// centre) for k below its segment count; the draw covers the most segments
+// of any of its lights and the rest of a light's triangles collapse to a
+// point off screen. The rim of a blended circle has the node colour at alpha
+// 0, so the colour fades out from the centre.
+// port of src-core/models/Model.cpp:3137 Model::DisplayModelOnWindow (circles, at :3369)
+// with src-core/graphics/xlGraphicsAccumulators.cpp:213 xlVertexIndexedColorAccumulator::AddCircleAsTriangles
+// and src-apple-core/Shaders/MetalShaders.metal:51 indexedColorVertexShader
+// (see src/core/draw-order.ts circleTriangles, which the oracle test checks).
+const CIRCLE_VS = `#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 1) in vec3 a_pos;
+layout(location = 2) in float a_size;
+layout(location = 3) in uint a_node;
+layout(location = 4) in uint a_style;
+uniform mat4 u_view;
+uniform mat4 u_proj;
+uniform sampler2D u_colors;
+uniform int u_texWidth;
+uniform vec3 u_axisU;                    // model X over its span, world units
+uniform vec3 u_axisV;                    // model Y over its span
+out vec4 v_color;
+void main() {
+  int idx = int(a_node);
+  vec4 c = texelFetch(u_colors, ivec2(idx % u_texWidth, idx / u_texWidth), 0);
+  // circleSegments (src/core/draw-order.ts): clamped as a float first, so a
+  // PixelSize past int range cannot wrap.
+  int segments = int(clamp(a_size, 16.0, ${MAX_CIRCLE_SEGMENTS}.0));
+  int tri = gl_VertexID / 3;
+  int corner = gl_VertexID - tri * 3;
+  if (tri >= segments) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    v_color = vec4(0.0);
+    return;
+  }
+  vec3 p = a_pos;
+  if (corner < 2) {
+    float theta = 2.0 * 3.1415926 / float(segments);
+    float a = float(tri + corner) * theta;
+    p += (cos(a) * u_axisU + sin(a) * u_axisV) * max(a_size, 1.0);
+    if (a_style == 3u) c.a = 0.0;
+  }
+  v_color = c;
+  gl_Position = u_proj * (u_view * vec4(p, 1.0));
+}`;
+
+// port of src-apple-core/Shaders/MetalShaders.metal:63 colorFragmentShader
+const CIRCLE_FS = `#version 300 es
+precision highp float;
+in vec4 v_color;
+out vec4 o_color;
+void main() {
+  o_color = v_color;
 }`;
 
 // ------------------------------------------------------------------ helpers
@@ -163,6 +254,25 @@ void main() {
 // Copies a Mat4 into a reused Float32Array, so a render allocates nothing.
 function f32Into(out: Float32Array, m: Mat4): Float32Array {
   out.set(m);
+  return out;
+}
+
+// The world bounds of each picture step (positions are in world space).
+function pictureBoxes(steps: SceneSteps): { min: [number, number, number]; max: [number, number, number] }[] {
+  const out: { min: [number, number, number]; max: [number, number, number] }[] = [];
+  for (const s of [...steps.solid, ...steps.transparent]) {
+    if (s.kind !== 'texture' || s.positions.length < 3) continue;
+    const min: [number, number, number] = [Infinity, Infinity, Infinity];
+    const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+    const p = s.positions;
+    for (let i = 0; i + 2 < p.length; i += 3) {
+      for (let k = 0; k < 3; k++) {
+        min[k] = Math.min(min[k], p[i + k]);
+        max[k] = Math.max(max[k], p[i + k]);
+      }
+    }
+    out.push({ min, max });
+  }
   return out;
 }
 
@@ -178,6 +288,16 @@ function sameLamps(a: readonly FloodLamp[], b: readonly FloodLamp[]): boolean {
     const keys = Object.keys(f) as (keyof FloodLamp)[];
     return keys.length === Object.keys(g).length && keys.every((k) => same(f[k], g[k]));
   });
+}
+
+interface Segment {
+  from: number;
+  to: number;
+  sort: boolean;
+  model: number;
+  circle: boolean;
+  transparent: boolean; // the program: solid or transparent
+  segments: number; // circles: the most any of its lights has
 }
 
 interface PixelRange {
@@ -217,10 +337,55 @@ export class Renderer implements LookRenderer {
   private pixels: PixelBatch | null = null;
   private order: Uint32Array = new Uint32Array(0); // instance -> light, opaque styles first
   private baseOrder: Uint32Array = new Uint32Array(0); // order before depth sorting
-  private segments: { from: number; to: number; sort: boolean }[] = [];
+  // Runs of order that draw alike: one model's lights in one program, points
+  // or circles. Depth sorting reorders lights only inside a segment.
+  private segments: Segment[] = [];
+  // What ModelPreview::Render orders: the batch's models (slot = batch
+  // index), then one slot per inactive model's background; per slot its
+  // centre and its place in the preview's list (rebuildSlots).
+  private batchModels = 0;
+  private slotCentre: Float32Array | null = null; // null: draw in slot order
+  private slotRank: Uint32Array = new Uint32Array(0);
+  // The slots in drawing order and their sort keys, and what the order was
+  // worked out for: the 2D key, which never changes, or in 3D the z row of
+  // projection * view (orderZ), so a still camera sorts nothing.
+  private modelOrder: Uint32Array = new Uint32Array(0);
+  private modelKeys: Int32Array = new Int32Array(0);
+  private orderFor: 'none' | 'flat' | '3d' = 'none';
+  private readonly orderZ = new Float64Array(4);
+  private readonly projView = new Float64Array(16);
+  // Per program (solid, transparent), per slot: what the slot draws in it
+  // (rebuildParts); and per program its draws in modelOrder (planProgram),
+  // planned again when the order or the parts change.
+  private slotParts: [DrawPart[][], DrawPart[][]] = [[], []];
+  private plans: [DrawPart[], DrawPart[]] = [[], []];
+  private planCounts: [number, number] = [0, 0];
+  private planned = false;
+  // The instance buffers' run layout follows modelOrder (relayInstances):
+  // orderVersion counts changes of modelOrder, layoutVersion the one the
+  // runs were last laid out for. The rest is scratch for the layout:
+  // per slot its place in modelOrder, the runs in their new order, and the
+  // spare order arrays the runs are copied into.
+  private orderVersion = 0;
+  private layoutVersion = -1;
+  private slotPlace: Uint32Array = new Uint32Array(0);
+  private runOrder: Uint32Array = new Uint32Array(0);
+  private spareBase: Uint32Array = new Uint32Array(0);
+  private spareOrder: Uint32Array = new Uint32Array(0);
+  // writeInstances' CPU copies of the instance buffers, for n instances.
+  private instData: { n: number; data: ArrayBufferView[] } = { n: -1, data: [] };
   private sortAxis: [number, number, number] | null = null;
   private opaqueCount = 0;
   private meshes: MeshBatch[] = [];
+  // The DMX models' shapes for the frame shown and their pictures (setDmx).
+  private dmxGeometry: DmxGeometry | null = null;
+  private dmxImages: ReadonlyMap<string, MeshTexture> = new Map();
+  private maxTextureSize = 0; // MAX_TEXTURE_SIZE, read in initGl
+  // The batch models the geometry draws for, in its order: each gets a
+  // PART_SHAPES in both programs (rebuildParts).
+  private dmxSlots: number[] = [];
+  // Per light, 1 for a DMX model's node: drawn as its model's shapes, never as a light.
+  private shapeMask: Uint8Array | null = null;
   private colourBytes: Uint8Array = new Uint8Array(4);
   private paddedColours: Uint8Array = new Uint8Array(0); // reused when the last texture row is partial
   private hasSortable = false;
@@ -234,6 +399,7 @@ export class Renderer implements LookRenderer {
   private spacing = 4;
   private lightBox: { min: [number, number, number]; max: [number, number, number] } | null = null;
   private meshBoxes: ({ min: [number, number, number]; max: [number, number, number] } | null)[] = [];
+  private pictureBoxes: { min: [number, number, number]; max: [number, number, number] }[] = [];
   // The options as set (the night settings and the time of day), and what a
   // frame is drawn with: those blended to the time of day (daylight.ts).
   private cinematicOptions: CinematicOptions = { ...DEFAULT_CINEMATIC };
@@ -271,12 +437,28 @@ export class Renderer implements LookRenderer {
   private floodSceneFor = { version: -1, meshes: -1 };
   private floodSceneVersion = 0;
   readonly meshWarnings: string[] = [];
+  // Image and Label models (render/surfaces.ts), drawn at their model's
+  // place in its program (rebuildParts).
+  private surfaceItems: SurfaceItem[] = [];
+  private surfacePass: SurfacePass | null = null;
   // Scratch matrices, so render() allocates nothing.
   private readonly scratchF1 = new Float32Array(16);
   private readonly scratchF2 = new Float32Array(16);
 
   // GPU resources.
   private pixelProg: WebGLProgram | null = null;
+  private circleProg: WebGLProgram | null = null;
+  // The faithful look's VAO, pointed at each run of instances as it is drawn
+  // (WebGL2 has no base instance).
+  private stepVao: WebGLVertexArrayObject | null = null;
+  private uCircle: Record<string, WebGLUniformLocation | null> = {};
+  // Custom model backgrounds: what was set, the slot each one goes to, and
+  // each as a picture step drawn through the view objects' texture pass
+  // (render/viewobjects.ts), which keeps them to rebuild after a context loss.
+  private backgrounds: BackgroundQuad[] = [];
+  private backgroundSlot: number[] = [];
+  private backgroundSteps: SceneTextureStep[] = [];
+  private readonly backgroundGpu = new ViewObjectsGpu();
   private faithfulMesh: FaithfulMeshProgram | null = null;
   private faithfulSampler: WebGLSampler | null = null;
   private cinematic: Cinematic | null = null;
@@ -289,6 +471,13 @@ export class Renderer implements LookRenderer {
   private texHeight = 1;
   private meshGpu: MeshGpu[] = [];
   private meshHasTransparent = false;
+  // The view-object steps setMeshes was given (null: the meshes alone, in
+  // order), their GPU copies, and what the cinematic look draws as the house.
+  private sceneSteps: SceneSteps | null = null;
+  private readonly viewObjects = new ViewObjectsGpu();
+  private cinematicDrawn: MeshGpu[] = [];
+  private readonly oneMesh: MeshGpu[] = [];
+  private dmxGpu: DmxGpu | null = null;
   private cinematicError: string | null = null;
   private uPix: Record<string, WebGLUniformLocation | null> = {};
 
@@ -334,6 +523,10 @@ export class Renderer implements LookRenderer {
     for (const n of ['u_view', 'u_proj', 'u_viewport', 'u_colors', 'u_texWidth']) {
       this.uPix[n] = gl.getUniformLocation(this.pixelProg, n);
     }
+    this.circleProg = link(gl, CIRCLE_VS, CIRCLE_FS);
+    for (const n of ['u_view', 'u_proj', 'u_colors', 'u_texWidth', 'u_axisU', 'u_axisV']) {
+      this.uCircle[n] = gl.getUniformLocation(this.circleProg, n);
+    }
     // The faithful mesh texture sampler: linear, repeat, no mipmaps (an
     // xlMetalTexture has none; MetalShaders.metal:203 defaultSampler).
     this.faithfulSampler = gl.createSampler();
@@ -350,11 +543,21 @@ export class Renderer implements LookRenderer {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5]), gl.STATIC_DRAW);
     this.instBufs = [];
     this.ranges = [];
+    this.stepVao = null;
     this.colourTex = null;
     this.outputTex = null;
     this.meshGpu = [];
+    this.viewObjects.init(gl);
+    this.backgroundGpu.init(gl);
+    this.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+    this.dmxGpu = new DmxGpu(gl);
+    this.dmxGpu.setImages(gl, this.dmxImages);
+    if (this.dmxGeometry) this.dmxGpu.upload(gl, this.dmxGeometry);
     if (this.pixels) this.uploadPixels();
     this.uploadMeshes();
+    this.uploadBackgrounds();
+    this.surfacePass = new SurfacePass(gl);
+    this.surfacePass.set(gl, this.surfaceItems);
   }
 
   // ---------------------------------------------------------------- looks
@@ -388,6 +591,7 @@ export class Renderer implements LookRenderer {
   // at best, and a wall hiding every light once the eye is below it (a pan
   // down, or a show fitted above the controls on a tall phone).
   setFlat(flat: boolean): void {
+    if (flat !== this.flat) this.orderFor = 'none';
     this.flat = flat;
   }
 
@@ -419,6 +623,8 @@ export class Renderer implements LookRenderer {
   private releasePixels(): void {
     const gl = this.gl;
     for (const r of this.ranges) gl.deleteVertexArray(r.vao);
+    if (this.stepVao) gl.deleteVertexArray(this.stepVao);
+    this.stepVao = null;
     for (const b of this.instBufs) gl.deleteBuffer(b);
     if (this.colourTex) gl.deleteTexture(this.colourTex);
     if (this.outputTex) gl.deleteTexture(this.outputTex);
@@ -432,6 +638,8 @@ export class Renderer implements LookRenderer {
     const gl = this.gl;
     for (const m of this.meshGpu) releaseMesh(gl, m);
     this.meshGpu = [];
+    this.viewObjects.release(gl);
+    this.cinematicDrawn = [];
   }
 
   setPixels(b: PixelBatch): void {
@@ -440,41 +648,61 @@ export class Renderer implements LookRenderer {
       throw new Error('PixelBatch arrays disagree on the light count');
     }
     this.pixels = b;
-    // Draw order: xLights runs the solid program (square, smooth, solid circle)
-    // before the transparent one (blended circle); models keep batch order within
-    // each, and each non-square model is a segment that gets depth sorted.
-    const starts: number[] = [];
-    if (b.modelStart && b.modelStart.length) {
-      for (const s of b.modelStart) if (s < n && (starts.length === 0 || s > starts[starts.length - 1])) starts.push(s);
-      if (starts[0] !== 0) starts.unshift(0);
-    } else {
-      starts.push(0);
+    // The instances: the solid program's lights (models in batch order), then
+    // the transparent program's; drawing goes model by model in the order of
+    // their centres (render). Each model's points and circles are separate
+    // segments, and a segment with any non-square light gets depth sorted.
+    const models = b.modelStart && b.modelStart.length ? b.modelStart.length : 1;
+    const startOf = (m: number): number => (m === 0 || !b.modelStart ? 0 : Math.min(n, Math.max(b.modelStart[m], b.modelStart[m - 1])));
+    const endOf = (m: number): number => (m + 1 < models && b.modelStart ? Math.min(n, Math.max(b.modelStart[m + 1], startOf(m))) : n);
+    const transparentFlag = b.modelTransparent && b.modelTransparent.length >= models ? b.modelTransparent : null;
+    // A DMX model's nodes (style LIGHT_SHAPE) are not lights: they get no
+    // instance, so neither look draws them, and no cluster. Its model's
+    // shapes draw in its place (setDmx).
+    let shapes: Uint8Array | null = null;
+    let lit = n;
+    for (let i = 0; i < n; i++) {
+      if (b.style[i] !== LIGHT_SHAPE) continue;
+      shapes ??= new Uint8Array(n);
+      shapes[i] = 1;
+      lit--;
     }
-    const order = new Uint32Array(n);
-    const segments: { from: number; to: number; sort: boolean }[] = [];
+    this.shapeMask = shapes;
+    const order = new Uint32Array(lit);
+    const segments: Segment[] = [];
     let k = 0;
     for (const transparent of [false, true]) {
-      for (let m = 0; m < starts.length; m++) {
-        const from = k;
-        const end = m + 1 < starts.length ? starts[m + 1] : n;
-        let sortable = false;
-        for (let i = starts[m]; i < end; i++) {
-          if ((b.style[i] === 3) !== transparent) continue;
-          order[k++] = i;
-          if (b.style[i] !== 0) sortable = true;
+      for (let m = 0; m < models; m++) {
+        for (const circle of [false, true]) {
+          const from = k;
+          let sortable = false;
+          let most = 0;
+          for (let i = startOf(m); i < endOf(m); i++) {
+            if (shapes && shapes[i]) continue;
+            const t = transparentFlag ? transparentFlag[m] === 1 : b.style[i] === 3;
+            if (t !== transparent || (b.style[i] >= 2) !== circle) continue;
+            order[k++] = i;
+            if (b.style[i] !== 0) sortable = true;
+            if (circle) most = Math.max(most, circleSegments(b.sizePx[i]));
+          }
+          if (k > from) segments.push({ from, to: k, sort: sortable, model: m, circle, transparent, segments: most });
         }
-        if (k > from) segments.push({ from, to: k, sort: sortable });
       }
       if (!transparent) this.opaqueCount = k;
     }
     this.order = order;
     this.baseOrder = order.slice();
     this.segments = segments;
+    this.runOrder = new Uint32Array(segments.length);
+    this.spareBase = new Uint32Array(lit);
+    this.spareOrder = new Uint32Array(lit);
+    this.layoutVersion = -1;
+    this.batchModels = models;
     this.hasSortable = segments.some((s) => s.sort);
     this.sortAxis = null;
     // Cinematic: bulb sizes, light clusters and the extent of the lights. A
     // new batch has no flood lamps until setFloods.
-    const bulbs = bulbRadii(b);
+    const bulbs = bulbRadii(b, shapes ?? undefined);
     this.radii = bulbs.radii;
     this.spacing = bulbs.spacing;
     this.floodLamps = [];
@@ -482,6 +710,10 @@ export class Renderer implements LookRenderer {
     this.floodMask = null;
     this.floodVersion++;
     this.rebuildClusters();
+    // Nor Image or Label models until setSurfaces.
+    this.surfaceItems = [];
+    if (this.surfacePass && !this.lost && !this.gl.isContextLost()) this.surfacePass.set(this.gl, []);
+    this.rebuildSlots();
     this.output = outputLookupFor(b);
     let box: { min: [number, number, number]; max: [number, number, number] } | null = null;
     for (let i = 0; i < n; i++) {
@@ -539,13 +771,54 @@ export class Renderer implements LookRenderer {
   private rebuildClusters(): void {
     const b = this.pixels;
     const n = b ? b.nodeIndex.length : 0;
-    this.clusters = b && n > 0 ? buildClusters(b.positions, n, b.modelStart, this.spacing, this.floodMask ?? undefined) : null;
+    let skip = this.floodMask ?? this.shapeMask ?? undefined;
+    if (this.floodMask && this.shapeMask) {
+      skip = this.floodMask.slice();
+      for (let i = 0; i < skip.length; i++) skip[i] |= this.shapeMask[i];
+    }
+    this.clusters = b && n > 0 && (!skip || skip.some((v) => v === 0)) ? buildClusters(b.positions, n, b.modelStart, this.spacing, skip) : null;
     this.clustersDirty = true;
   }
 
   // The flood lamps drawn now, for checks.
   floods(): FloodLamp[] {
     return this.floodLamps.map((f) => ({ ...f, lights: f.lights.slice() }));
+  }
+
+  // Points vao's attributes at the corner buffer and at the instance buffers
+  // from instance first on.
+  private pointInstances(vao: WebGLVertexArrayObject, first: number): void {
+    const gl = this.gl;
+    const [posBuf, sizeBuf, nodeBuf, styleBuf, radiusBuf, rowBuf] = this.instBufs;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.cornerBuf);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, first * 12);
+    gl.vertexAttribDivisor(1, 1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sizeBuf);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, first * 4);
+    gl.vertexAttribDivisor(2, 1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, nodeBuf);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribIPointer(3, 1, gl.UNSIGNED_INT, 0, first * 4);
+    gl.vertexAttribDivisor(3, 1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, styleBuf);
+    gl.enableVertexAttribArray(4);
+    gl.vertexAttribIPointer(4, 1, gl.UNSIGNED_BYTE, 0, first);
+    gl.vertexAttribDivisor(4, 1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, radiusBuf);
+    gl.enableVertexAttribArray(5);
+    gl.vertexAttribPointer(5, 1, gl.FLOAT, false, 0, first * 4);
+    gl.vertexAttribDivisor(5, 1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, rowBuf);
+    gl.enableVertexAttribArray(6);
+    gl.vertexAttribIPointer(6, 1, gl.UNSIGNED_INT, 0, first * 4);
+    gl.vertexAttribDivisor(6, 1);
+    gl.bindVertexArray(null);
   }
 
   private uploadPixels(): void {
@@ -573,39 +846,12 @@ export class Renderer implements LookRenderer {
     const makeRange = (first: number, count: number): PixelRange => {
       const vao = gl.createVertexArray();
       if (!vao) throw new Error('createVertexArray failed');
-      gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.cornerBuf);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-      gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
-      gl.enableVertexAttribArray(1);
-      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, first * 12);
-      gl.vertexAttribDivisor(1, 1);
-      gl.bindBuffer(gl.ARRAY_BUFFER, sizeBuf);
-      gl.enableVertexAttribArray(2);
-      gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, first * 4);
-      gl.vertexAttribDivisor(2, 1);
-      gl.bindBuffer(gl.ARRAY_BUFFER, nodeBuf);
-      gl.enableVertexAttribArray(3);
-      gl.vertexAttribIPointer(3, 1, gl.UNSIGNED_INT, 0, first * 4);
-      gl.vertexAttribDivisor(3, 1);
-      gl.bindBuffer(gl.ARRAY_BUFFER, styleBuf);
-      gl.enableVertexAttribArray(4);
-      gl.vertexAttribIPointer(4, 1, gl.UNSIGNED_BYTE, 0, first);
-      gl.vertexAttribDivisor(4, 1);
-      gl.bindBuffer(gl.ARRAY_BUFFER, radiusBuf);
-      gl.enableVertexAttribArray(5);
-      gl.vertexAttribPointer(5, 1, gl.FLOAT, false, 0, first * 4);
-      gl.vertexAttribDivisor(5, 1);
-      gl.bindBuffer(gl.ARRAY_BUFFER, rowBuf);
-      gl.enableVertexAttribArray(6);
-      gl.vertexAttribIPointer(6, 1, gl.UNSIGNED_INT, 0, first * 4);
-      gl.vertexAttribDivisor(6, 1);
-      gl.bindVertexArray(null);
+      this.pointInstances(vao, first);
       return { vao, first, count };
     };
     if (this.opaqueCount > 0) this.ranges.push(makeRange(0, this.opaqueCount));
     if (n - this.opaqueCount > 0) this.ranges.push(makeRange(this.opaqueCount, n - this.opaqueCount));
+    if (n > 0) this.stepVao = makeRange(0, n).vao;
 
     // Colour texture: one texel per node, rows of up to texWidth.
     const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
@@ -652,12 +898,16 @@ export class Renderer implements LookRenderer {
     const b = this.pixels;
     if (!b || this.instBufs.length !== 6) return;
     const n = this.order.length;
-    const pos = new Float32Array(n * 3);
-    const size = new Float32Array(n);
-    const node = new Uint32Array(n);
-    const style = new Uint8Array(n);
-    const radius = new Float32Array(n);
-    const row = new Uint32Array(n);
+    // The CPU copies are kept between calls: the depth sort writes them again
+    // each time the camera turns far enough.
+    if (this.instData.n !== n) {
+      this.instData = {
+        n,
+        data: [new Float32Array(n * 3), new Float32Array(n), new Uint32Array(n), new Uint8Array(n), new Float32Array(n), new Uint32Array(n)],
+      };
+    }
+    const data = this.instData.data;
+    const [pos, size, node, style, radius, row] = data as [Float32Array, Float32Array, Uint32Array, Uint8Array, Float32Array, Uint32Array];
     const radii = this.radii.length === b.nodeIndex.length ? this.radii : null;
     // A flood lamp's light gets radius 0: the glow pass draws no bulb for it.
     const flood = this.floodMask;
@@ -673,7 +923,6 @@ export class Renderer implements LookRenderer {
       radius[i] = flood && flood[s] ? 0 : radii ? radii[s] : 1;
       row[i] = rows[s];
     }
-    const data: ArrayBufferView[] = [pos, size, node, style, radius, row];
     for (let i = 0; i < data.length; i++) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.instBufs[i]);
       gl.bufferData(gl.ARRAY_BUFFER, data[i], gl.DYNAMIC_DRAW);
@@ -685,7 +934,9 @@ export class Renderer implements LookRenderer {
   // camera-space z of their node's first coordinate, the third row of the view
   // matrix dotted with the position (positions here are already world space, so
   // the model matrix is folded in). The order is rebuilt only when the sort axis
-  // has turned by more than about 14 degrees (normalised dot < 0.97).
+  // has turned by more than about 14 degrees (normalised dot < 0.97). Each
+  // segment is one model's lights, so the sort stays inside the model; the
+  // models' own order is sortModels'.
   private depthSort(view: Float64Array): boolean {
     const b = this.pixels;
     if (!b || !this.hasSortable) return false;
@@ -741,13 +992,81 @@ export class Renderer implements LookRenderer {
     return true;
   }
 
-  // The meshes, with their materials and decoded textures. The renderer keeps
-  // the batches (and so the textures' images) to rebuild after a context loss.
-  setMeshes(m: MeshBatch[]): void {
+  // The Image and Label models of the batch set last, in its model order;
+  // [] for none. Each is drawn in its xLights program (an Image's picture in
+  // the solid one with the square, smooth and solid-circle lights, a Label's
+  // text in the transparent one with the blended circles) at its model's
+  // place in the frame's model order, as each model adds its draws to the
+  // program in turn (ModelPreview::Render, Model::DisplayModelOnWindow). An
+  // item whose model is out of range, or shares a model with one before it,
+  // is not drawn. The renderer keeps the items to rebuild after a context loss.
+  setSurfaces(items: readonly SurfaceItem[]): void {
+    this.surfaceItems = items.slice();
+    this.rebuildParts();
+    if (this.lost || this.gl.isContextLost()) return;
+    this.surfacePass?.set(this.gl, this.surfaceItems);
+  }
+
+  // A decoded picture's bytes, read through this GL context
+  // (render/surfaces.ts readImagePixels); null while the context is lost or
+  // when the picture is larger than a texture.
+  readImagePixels(image: ImageBitmap): { width: number; height: number; rgba: Uint8Array } | null {
+    if (this.lost || this.gl.isContextLost()) return null;
+    return readImagePixels(this.gl, image);
+  }
+
+  // The meshes, with their materials and decoded textures, and the layout's
+  // other view objects as the steps of xLights' two view-object programs
+  // (render/viewobjects.ts), which place each mesh among them; without steps
+  // the meshes alone are drawn, in order. The renderer keeps the batches and
+  // steps (and so the textures' images) to rebuild after a context loss.
+  setMeshes(m: MeshBatch[], steps?: SceneSteps): void {
     this.meshes = m.slice();
     this.meshBoxes = this.meshes.map((mb) => meshWorldBox(mb));
+    this.sceneSteps = steps ?? null;
+    this.pictureBoxes = steps ? pictureBoxes(steps) : [];
     this.meshVersion++;
     if (!this.lost && !this.gl.isContextLost()) this.uploadMeshes();
+  }
+
+  // Warnings from the last upload of the view objects: a picture too large for the GPU.
+  get viewObjectWarnings(): readonly string[] {
+    return this.viewObjects.warnings;
+  }
+
+  // The DMX models' shapes for the frame now shown (show.fillDmx). The
+  // renderer keeps the geometry, which the caller fills again for each new
+  // frame and passes in again. Each model's shapes draw at its place in the
+  // model order (rebuildParts), so a new set of models plans again.
+  setDmx(g: DmxGeometry): void {
+    this.dmxGeometry = g;
+    const slots = g.models.map((m) => m.model);
+    if (slots.length !== this.dmxSlots.length || slots.some((s, i) => s !== this.dmxSlots[i])) {
+      this.dmxSlots = slots;
+      this.rebuildParts();
+    }
+    if (!this.lost && !this.gl.isContextLost() && this.dmxGpu) this.dmxGpu.upload(this.gl, g);
+  }
+
+  // The DMX models' pictures, by file as the layout names it.
+  setDmxImages(images: ReadonlyMap<string, MeshTexture>): void {
+    this.dmxImages = images;
+    if (!this.lost && !this.gl.isContextLost() && this.dmxGpu) this.dmxGpu.setImages(this.gl, images);
+  }
+
+  // Whether a DMX picture of setDmxImages is on the GPU: false for one too
+  // large for it, which the model then draws as xLights draws a servo
+  // without that picture.
+  // Decided by size against the GPU's limit, read when the context was made,
+  // so it holds while a lost context is waiting to be restored.
+  dmxImageReady(file: string): boolean {
+    const img = this.dmxImages.get(file);
+    return img !== undefined && fitsTexture(img, this.maxTextureSize);
+  }
+
+  // Warnings from the last upload of the DMX pictures: a picture too large for the GPU.
+  get dmxImageWarnings(): readonly string[] {
+    return this.dmxGpu ? this.dmxGpu.warnings : [];
   }
 
   private uploadMeshes(): void {
@@ -756,6 +1075,119 @@ export class Renderer implements LookRenderer {
     this.meshWarnings.length = 0;
     for (const mb of this.meshes) this.meshGpu.push(uploadMesh(gl, mb, this.meshWarnings));
     this.meshHasTransparent = this.meshGpu.some((m) => m.hasTransparent);
+    this.viewObjects.set(gl, this.sceneSteps ?? { solid: [], transparent: [] });
+    this.cinematicDrawn = this.viewObjects.cinematic.length > 0 ? this.meshGpu.concat(this.viewObjects.cinematic) : this.meshGpu;
+  }
+
+  // The Custom models' background images of the batch set last; [] for none.
+  // Drawn by the xLights look only.
+  setBackgrounds(list: BackgroundQuad[]): void {
+    this.backgrounds = list.filter((b) => b.vertices.length >= 30);
+    // Each as a picture step: positions and uvs from its six x, y, z, u, v.
+    this.backgroundSteps = this.backgrounds.map((b) => {
+      const positions = new Float32Array(18);
+      const uvs = new Float32Array(12);
+      for (let v = 0; v < 6; v++) {
+        positions.set(b.vertices.subarray(v * 5, v * 5 + 3), v * 3);
+        uvs.set(b.vertices.subarray(v * 5 + 3, v * 5 + 5), v * 2);
+      }
+      return { kind: 'texture', positions, uvs, brightness: b.brightness, alpha: b.alpha, image: b.image };
+    });
+    this.rebuildSlots();
+    if (!this.lost && !this.gl.isContextLost()) this.uploadBackgrounds();
+  }
+
+  // Warnings from the last upload of the backgrounds: a picture too large for the GPU.
+  get backgroundWarnings(): readonly string[] {
+    return this.backgroundGpu.warnings;
+  }
+
+  // The slots ModelPreview::Render orders (modelOrder): the batch's models,
+  // then each inactive model's background, which CustomModel adds to the
+  // solid program before Model::DisplayModelOnWindow returns for the model.
+  // Without the batch's centres every slot draws in slot order.
+  private rebuildSlots(): void {
+    const b = this.pixels;
+    const n = this.batchModels;
+    let slots = n;
+    const extra: number[] = [];
+    this.backgroundSlot = this.backgrounds.map((bg, i) => {
+      if (bg.model >= 0) return bg.model;
+      extra.push(i);
+      return slots++;
+    });
+    const centred = b !== null && b.modelCentre !== undefined && b.modelCentre.length >= n * 3;
+    const rank = new Uint32Array(slots);
+    const ranked = b !== null && b.modelRank !== undefined && b.modelRank.length >= n;
+    for (let m = 0; m < n; m++) rank[m] = ranked ? (b.modelRank as Uint32Array)[m] : m;
+    let centre: Float32Array | null = null;
+    if (centred) {
+      centre = new Float32Array(slots * 3);
+      centre.set((b.modelCentre as Float32Array).subarray(0, n * 3));
+    }
+    extra.forEach((i, k) => {
+      const bg = this.backgrounds[i];
+      rank[n + k] = bg.rank;
+      if (centre) centre.set(bg.centre, (n + k) * 3);
+    });
+    this.slotCentre = centre;
+    this.slotRank = rank;
+    this.modelOrder = Uint32Array.from({ length: slots }, (_, i) => i);
+    this.modelKeys = new Int32Array(slots);
+    this.slotPlace = new Uint32Array(slots);
+    this.orderFor = 'none';
+    this.orderVersion++;
+    this.rebuildParts();
+  }
+
+  // What each slot draws in each program (src/core/draw-order.ts parts), in
+  // the order the model adds it: a background (solid), an Image or Label
+  // item (its program), its points, its circles, a DMX model's shapes. An
+  // item whose model is out of range, or shares a model with one before it,
+  // is left out.
+  private rebuildParts(): void {
+    const slots = this.modelOrder.length;
+    const parts: [DrawPart[][], DrawPart[][]] = [[], []];
+    for (let p = 0; p < 2; p++) for (let s = 0; s < slots; s++) parts[p].push([]);
+    this.backgroundSlot.forEach((slot, i) => {
+      if (slot < slots) parts[0][slot].push(drawPart(PART_BACKGROUND, i));
+    });
+    const itemOf = new Set<number>();
+    this.surfaceItems.forEach((it, i) => {
+      if (!Number.isInteger(it.model) || it.model < 0 || it.model >= this.batchModels || itemOf.has(it.model)) return;
+      itemOf.add(it.model);
+      parts[it.transparent ? 1 : 0][it.model].push(drawPart(PART_ITEM, i));
+    });
+    this.segments.forEach((seg, i) => {
+      if (seg.model < slots) parts[seg.transparent ? 1 : 0][seg.model].push(drawPart(seg.circle ? PART_CIRCLES : PART_POINTS, i, seg.from, seg.to));
+    });
+    // A DMX model's shapes, in both programs: its nodes are not lights, so
+    // nothing else of it is in either.
+    for (const m of this.dmxSlots) {
+      if (!Number.isInteger(m) || m < 0 || m >= this.batchModels) continue;
+      for (let p = 0; p < 2; p++) parts[p][m].push(drawPart(PART_SHAPES, m));
+    }
+    this.slotParts = parts;
+    for (let p = 0; p < 2; p++) {
+      let total = 0;
+      for (const mine of parts[p]) total += mine.length;
+      const plan = this.plans[p];
+      while (plan.length < total) plan.push(drawPart(PART_POINTS, 0));
+    }
+    this.planned = false;
+  }
+
+  // Plans both programs for modelOrder (planProgram); nothing when neither
+  // the order nor the parts changed since the last plan.
+  private plan(): void {
+    if (this.planned) return;
+    const slots = this.modelOrder.length;
+    for (let p = 0; p < 2; p++) this.planCounts[p] = planProgram(this.modelOrder, slots, this.slotParts[p], this.plans[p]);
+    this.planned = true;
+  }
+
+  private uploadBackgrounds(): void {
+    this.backgroundGpu.set(this.gl, { solid: this.backgroundSteps, transparent: [] });
   }
 
   setColours(rgba: Uint8Array): void {
@@ -829,64 +1261,306 @@ export class Renderer implements LookRenderer {
     // ModelPreview::EndDrawing in 3D (src-ui-wx/layout/ModelPreview.cpp:1920):
     // solidViewObjectProgram, solidProgram, transparentViewObjectProgram,
     // transparentProgram.
-    // 1. The mesh's opaque submeshes (drawMeshSolids) or its wireframe.
-    if (this.faithfulMesh && this.meshGpu.length) {
-      this.faithfulMesh.draw(gl, this.meshGpu, view, proj, 'solid', this.faithfulSampler);
-    }
+    // 1. The view objects' solid steps in name order: each mesh's opaque
+    //    submeshes (drawMeshSolids) or wireframe, grid lines, opaque pictures.
+    this.drawViewObjects('solid', view, proj);
 
-    // 2. Lights of the solid program, 4. those of the transparent program
-    //    (blended circles); depth LESS_EQUAL with writes (the frame's default state).
-    const lights = this.pixelProg && this.colourTex && this.ranges.length;
-    if (lights) {
-      if (this.depthSort(view)) this.writeInstances();
-      this.drawFaithfulLights(view, proj, w, h, false);
-    }
-    // 3. The mesh's translucent submeshes (drawMeshTransparents).
-    if (this.faithfulMesh && this.meshHasTransparent) {
-      this.faithfulMesh.draw(gl, this.meshGpu, view, proj, 'transparent', this.faithfulSampler);
-    }
-    if (lights) this.drawFaithfulLights(view, proj, w, h, true);
+    // 2. The solid program, 4. the transparent program: each model's part of
+    //    it in the preview's model order (sortModels, plan), so its lights, a
+    //    Custom model's background, an Image or Label and a DMX model's
+    //    shapes go in together; depth LESS_EQUAL with writes (the frame's
+    //    default state).
+    // The order first, then the instance buffers laid out for it and depth
+    // sorted, written at most once. The layout waits for a frame whose order
+    // held: an orbit that changes the order every frame keeps drawing model
+    // by model rather than rewriting about 30 bytes a light each frame, and
+    // a still or playing camera gets the joined draws.
+    const reordered = this.sortModels(view, proj);
+    const relaid = !reordered && this.layoutVersion !== this.orderVersion && this.relayInstances();
+    const sorted = this.pixelProg !== null && this.colourTex !== null && this.ranges.length > 0 && this.depthSort(view);
+    if (relaid || sorted) this.writeInstances();
+    this.plan();
+    this.drawFaithfulProgram(view, proj, w, h, false);
+    // 3. The view objects' transparent steps: each mesh's translucent
+    //    submeshes (drawMeshTransparents), faded pictures, rulers.
+    this.drawViewObjects('transparent', view, proj);
+    this.drawFaithfulProgram(view, proj, w, h, true);
   }
 
-  private drawFaithfulLights(view: Float64Array, proj: Float64Array, w: number, h: number, transparent: boolean): void {
+  // The cinematic look's DMX shapes of one program, into its linear HDR
+  // target, in the preview's model order as the xLights look draws them;
+  // depth LESS_EQUAL with writes and the frame's blending, as the lights.
+  private drawDmxCinematic(view: Float64Array, proj: Float64Array, transparent: boolean): void {
     const gl = this.gl;
-    if (!this.pixelProg || !this.colourTex) return;
-    let any = false;
-    for (const r of this.ranges) if (r.first >= this.opaqueCount === transparent) any = true;
-    if (!any) return;
+    const dmx = this.dmxGpu;
+    if (!dmx || dmx.empty) return;
+    gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    gl.useProgram(this.pixelProg);
-    gl.uniformMatrix4fv(this.uPix.u_view, false, f32Into(this.scratchF1, view));
-    gl.uniformMatrix4fv(this.uPix.u_proj, false, f32Into(this.scratchF2, proj));
-    gl.uniform2f(this.uPix.u_viewport, w, h);
-    gl.uniform1i(this.uPix.u_texWidth, this.texWidth);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.colourTex);
-    gl.uniform1i(this.uPix.u_colors, 0);
-    for (const r of this.ranges) {
-      if (r.first >= this.opaqueCount !== transparent) continue;
-      gl.bindVertexArray(r.vao);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, r.count);
+    gl.depthMask(true);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    dmx.begin(view, proj, true);
+    for (const slot of this.modelOrder) {
+      for (const part of this.slotParts[transparent ? 1 : 0][slot] ?? []) {
+        if (part.kind === PART_SHAPES) dmx.drawModel(gl, part.index, transparent);
+      }
+    }
+  }
+
+  // Orders the models as ModelPreview::Render does before it draws them:
+  // back to front by their centres through this camera, or in 2D by minus
+  // their z (src/core/draw-order.ts). The order is kept while what it was
+  // worked out from holds: in 2D always, in 3D while the z row of
+  // projection * view is unchanged. A new order is planned again (plan).
+  // Returns whether the order changed.
+  private sortModels(view: Float64Array, proj: Float64Array): boolean {
+    const keys = this.modelKeys;
+    const centres = this.slotCentre;
+    if (keys.length < 2 || centres === null) return false;
+    let pv: Float64Array | null = null;
+    if (this.flat) {
+      if (this.orderFor === 'flat') return false;
+      this.orderFor = 'flat';
+    } else {
+      // Only the z row of projection * view is read.
+      pv = this.projView;
+      for (let c = 0; c < 4; c++) {
+        let z = 0;
+        for (let k = 0; k < 4; k++) z += proj[k * 4 + 2] * view[c * 4 + k];
+        pv[c * 4 + 2] = z;
+      }
+      const z = this.orderZ;
+      if (this.orderFor === '3d' && z[0] === pv[2] && z[1] === pv[6] && z[2] === pv[10] && z[3] === pv[14]) return false;
+      z[0] = pv[2];
+      z[1] = pv[6];
+      z[2] = pv[10];
+      z[3] = pv[14];
+      this.orderFor = '3d';
+    }
+    modelSortKeys(centres, pv, keys);
+    if (!modelDrawOrder(keys, this.modelOrder, this.slotRank)) return false;
+    this.planned = false;
+    this.orderVersion++;
+    return true;
+  }
+
+  // Lays the instance runs (segments) out in modelOrder (src/core/draw-order.ts
+  // runLayout), so that one program's points runs that follow each other in
+  // the plan lie together in the buffers and planProgram joins them into one
+  // draw: a show of point lights draws each program in a few draws, not one
+  // per model. Each run keeps its lights in their depth-sorted order, the
+  // solid program's runs stay before the transparent one's (the cinematic
+  // ranges), and the parts' from..to follow their runs. Returns whether any
+  // run moved, when the caller writes the instance buffers again. The order
+  // arrays swap with spares, so a new layout allocates none.
+  private relayInstances(): boolean {
+    this.layoutVersion = this.orderVersion;
+    const segs = this.segments;
+    const order = this.modelOrder;
+    const place = this.slotPlace;
+    if (segs.length < 2 || place.length !== order.length) return false;
+    for (let i = 0; i < order.length; i++) place[order[i]] = i;
+    const runs = this.runOrder;
+    if (!runLayout(segs, place, runs)) return false;
+    const base = this.baseOrder;
+    const cur = this.order;
+    const nextBase = this.spareBase;
+    const nextOrder = this.spareOrder;
+    let k = 0;
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[runs[i]];
+      const from = k;
+      for (let j = s.from; j < s.to; j++, k++) {
+        nextBase[k] = base[j];
+        nextOrder[k] = cur[j];
+      }
+      s.from = from;
+      s.to = k;
+    }
+    this.baseOrder = nextBase;
+    this.order = nextOrder;
+    this.spareBase = base;
+    this.spareOrder = cur;
+    for (const program of this.slotParts) {
+      for (const mine of program) {
+        for (const p of mine) {
+          if (p.kind !== PART_POINTS && p.kind !== PART_CIRCLES) continue;
+          const s = segs[p.index];
+          p.from = s.from;
+          p.to = s.to;
+        }
+      }
+    }
+    this.planned = false;
+    return true;
+  }
+
+  private drawViewObjects(pass: 'solid' | 'transparent', view: Float64Array, proj: Float64Array): void {
+    const gl = this.gl;
+    const mesh = this.faithfulMesh;
+    const steps = this.sceneSteps ? this.sceneSteps[pass] : null;
+    if (!steps) {
+      if (mesh && (pass === 'solid' ? this.meshGpu.length > 0 : this.meshHasTransparent)) {
+        mesh.draw(gl, this.meshGpu, view, proj, pass, this.faithfulSampler);
+      }
+      return;
+    }
+    for (const s of steps) {
+      if (s.kind !== 'mesh') {
+        this.viewObjects.draw(gl, s, view, proj);
+        continue;
+      }
+      const m = this.meshGpu[s.mesh];
+      if (!mesh || !m || (pass === 'transparent' && (m.wireframe || !m.hasTransparent))) continue;
+      this.oneMesh[0] = m;
+      mesh.draw(gl, this.oneMesh, view, proj, pass, this.faithfulSampler);
+    }
+  }
+
+  // One xLights program (ModelPreview's solidProgram or transparentProgram):
+  // its draws in plan order. Points go through the point program, a run of
+  // them that follows on in the instance buffers as one draw; each model's
+  // circles through the circle program with the model's disc axes; a
+  // background, an Image or a Label, or a DMX model's shapes through its own
+  // pass, after which the lights' texture, VAO and program are bound again.
+  private drawFaithfulProgram(view: Float64Array, proj: Float64Array, w: number, h: number, transparent: boolean): void {
+    const gl = this.gl;
+    const p = transparent ? 1 : 0;
+    const count = this.planCounts[p];
+    if (count === 0) return;
+    const plan = this.plans[p];
+    const b = this.pixels;
+    const pixelProg = this.pixelProg;
+    const circleProg = this.circleProg;
+    const lights = b !== null && pixelProg !== null && circleProg !== null && this.colourTex !== null && this.stepVao !== null;
+    if (lights) {
+      const viewF = f32Into(this.scratchF1, view);
+      const projF = f32Into(this.scratchF2, proj);
+      gl.useProgram(circleProg);
+      gl.uniformMatrix4fv(this.uCircle.u_view, false, viewF);
+      gl.uniformMatrix4fv(this.uCircle.u_proj, false, projF);
+      gl.uniform1i(this.uCircle.u_texWidth, this.texWidth);
+      gl.uniform1i(this.uCircle.u_colors, 0);
+      gl.useProgram(pixelProg);
+      gl.uniformMatrix4fv(this.uPix.u_view, false, viewF);
+      gl.uniformMatrix4fv(this.uPix.u_proj, false, projF);
+      gl.uniform2f(this.uPix.u_viewport, w, h);
+      gl.uniform1i(this.uPix.u_texWidth, this.texWidth);
+      gl.uniform1i(this.uPix.u_colors, 0);
+    }
+    const disc = b && b.modelDisc && b.modelDisc.length >= this.batchModels * 6 ? b.modelDisc : null;
+    // The program bound for the lights: null after another pass drew, which
+    // leaves texture unit 0, the VAO and the program its own.
+    let bound: WebGLProgram | null = null;
+    let dmxBegun = false;
+    for (let k = 0; k < count; k++) {
+      const s = plan[k];
+      if (s.kind === PART_BACKGROUND) {
+        const step = this.backgroundSteps[s.index];
+        if (step) this.backgroundGpu.draw(gl, step, view, proj);
+        bound = null;
+        continue;
+      }
+      if (s.kind === PART_ITEM) {
+        this.drawFaithfulSurface(s.index, view, proj);
+        bound = null;
+        continue;
+      }
+      if (s.kind === PART_SHAPES) {
+        // A DMX model's shapes (render/dmxgpu.ts): depth LESS_EQUAL with
+        // writes and the frame's blending, which render() turns on and
+        // nothing in this look turns off.
+        const dmx = this.dmxGpu;
+        if (!dmx) continue;
+        if (!dmxBegun) {
+          dmx.begin(view, proj, false);
+          dmxBegun = true;
+        }
+        gl.depthFunc(gl.LEQUAL);
+        gl.depthMask(true);
+        dmx.drawModel(gl, s.index, transparent);
+        bound = null;
+        continue;
+      }
+      if (!lights || s.to <= s.from) continue;
+      const want = s.kind === PART_CIRCLES ? circleProg : pixelProg;
+      if (bound === null) {
+        gl.depthFunc(gl.LEQUAL);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.colourTex);
+        gl.bindVertexArray(this.stepVao);
+      }
+      if (bound !== want) {
+        gl.useProgram(want);
+        bound = want;
+      }
+      this.pointInstancesAt(s.from);
+      if (s.kind === PART_POINTS) {
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, s.to - s.from);
+        continue;
+      }
+      const seg = this.segments[s.index];
+      const m = seg.model;
+      if (disc) {
+        gl.uniform3f(this.uCircle.u_axisU, disc[m * 6], disc[m * 6 + 1], disc[m * 6 + 2]);
+        gl.uniform3f(this.uCircle.u_axisV, disc[m * 6 + 3], disc[m * 6 + 4], disc[m * 6 + 5]);
+      } else {
+        gl.uniform3f(this.uCircle.u_axisU, 0.5, 0, 0);
+        gl.uniform3f(this.uCircle.u_axisV, 0, 0.5, 0);
+      }
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, seg.segments * 3, s.to - s.from);
     }
     gl.bindVertexArray(null);
   }
 
+  // One Image or Label model, in the frame's state (ModelPreview::StartDrawing
+  // enables blending for every draw; depth LESS_EQUAL with writes).
+  private drawFaithfulSurface(i: number, view: Float64Array, proj: Float64Array): void {
+    const gl = this.gl;
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.surfacePass?.draw(gl, i, view, proj, this.colourBytes, false);
+  }
+
+  // Points the step VAO's instance attributes (position, size, node, style)
+  // at instance first.
+  private pointInstancesAt(first: number): void {
+    const gl = this.gl;
+    const [posBuf, sizeBuf, nodeBuf, styleBuf] = this.instBufs;
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, first * 12);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sizeBuf);
+    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, first * 4);
+    gl.bindBuffer(gl.ARRAY_BUFFER, nodeBuf);
+    gl.vertexAttribIPointer(3, 1, gl.UNSIGNED_INT, 0, first * 4);
+    gl.bindBuffer(gl.ARRAY_BUFFER, styleBuf);
+    gl.vertexAttribIPointer(4, 1, gl.UNSIGNED_BYTE, 0, first);
+  }
+
   // ---------------------------------------------------------------- cinematic
 
-  // The scene extent: lights and meshes together.
+  // The scene extent: lights, meshes and the Image and Terrain pictures
+  // together. Grid and ruler lines are left out: the default grid spans
+  // 2,000 units and would spread the ground, fog and shadows thin.
   private sceneBox(): { min: [number, number, number]; max: [number, number, number] } | null {
     let box: { min: [number, number, number]; max: [number, number, number] } | null = this.lightBox
       ? { min: [...this.lightBox.min], max: [...this.lightBox.max] }
       : null;
-    for (const mb of this.meshBoxes) {
-      if (!mb) continue;
-      if (!box) box = { min: [...mb.min], max: [...mb.max] };
+    const add = (min: readonly number[], max: readonly number[]): void => {
+      if (!box) box = { min: [min[0], min[1], min[2]], max: [max[0], max[1], max[2]] };
       else
         for (let k = 0; k < 3; k++) {
-          box.min[k] = Math.min(box.min[k], mb.min[k]);
-          box.max[k] = Math.max(box.max[k], mb.max[k]);
+          box.min[k] = Math.min(box.min[k], min[k]);
+          box.max[k] = Math.max(box.max[k], max[k]);
         }
-    }
+    };
+    for (const mb of [...this.meshBoxes, ...this.pictureBoxes]) if (mb) add(mb.min, mb.max);
+    for (const s of this.surfaceItems) add(s.boxMin, s.boxMax);
     return box;
   }
 
@@ -947,7 +1621,7 @@ export class Renderer implements LookRenderer {
     return this.floodScene;
   }
 
-  // The ground under the scene (lights and meshes): its height, centre and
+  // The ground under the scene (lights, meshes, pictures): its height, centre and
   // the scene's radius across it, or null with nothing loaded or a 2D layout
   // (setFlat). The cinematic
   // look draws it and fogs it from GROUND_FOG_START to GROUND_FOG_END radii
@@ -963,8 +1637,31 @@ export class Renderer implements LookRenderer {
     return { y: box.min[1] - Math.max(0.5, radius * 0.002), cx, cz, radius };
   }
 
+  // The Image and Label models in the cinematic look, in the preview's model
+  // order as the xLights look draws them, with the view and projection of
+  // the frame being drawn.
+  private readonly cinematicFrame = { view: new Float64Array(16), proj: new Float64Array(16) };
+  private readonly cinematicSurfaces = (gl: WebGL2RenderingContext): void => {
+    const f = this.cinematicFrame;
+    for (const slot of this.modelOrder) {
+      for (let p = 0; p < 2; p++) {
+        for (const part of this.slotParts[p][slot] ?? []) {
+          if (part.kind === PART_ITEM) this.surfacePass?.draw(gl, part.index, f.view, f.proj, this.colourBytes, true);
+        }
+      }
+    }
+  };
+
+  private readonly cinematicShapes = (transparent: boolean): void => {
+    const f = this.cinematicFrame;
+    this.drawDmxCinematic(f.view, f.proj, transparent);
+  };
+
   private renderCinematic(view: Float64Array, proj: Float64Array): void {
     const gl = this.gl;
+    this.cinematicFrame.view.set(view);
+    this.cinematicFrame.proj.set(proj);
+    this.sortModels(view, proj);
     if (!this.cinematic) this.cinematic = new Cinematic(gl);
     const w = gl.drawingBufferWidth;
     const h = gl.drawingBufferHeight;
@@ -987,10 +1684,13 @@ export class Renderer implements LookRenderer {
         texWidth: this.texWidth,
         outputTex: this.outputTex,
         meshes: this.meshGpu,
+        drawn: this.cinematicDrawn,
         shading: this.shading,
         ground,
         sunShadow: this.sunShadowFor(ground),
         floods: this.floodsForScene(),
+        surfaces: this.surfaceItems.length > 0 ? this.cinematicSurfaces : undefined,
+        shapes: this.dmxSlots.length > 0 ? this.cinematicShapes : undefined,
       },
       this.drawnOptions,
     );
@@ -1028,19 +1728,36 @@ export class Renderer implements LookRenderer {
     if (!gl.isContextLost()) {
       this.releasePixels();
       this.releaseMeshes();
+      this.viewObjects.dispose(gl);
       if (this.cornerBuf) gl.deleteBuffer(this.cornerBuf);
       if (this.pixelProg) gl.deleteProgram(this.pixelProg);
+      if (this.circleProg) gl.deleteProgram(this.circleProg);
+      this.backgroundGpu.dispose(gl);
       if (this.faithfulMesh) this.faithfulMesh.dispose(gl);
       if (this.faithfulSampler) gl.deleteSampler(this.faithfulSampler);
       if (this.cinematic) this.cinematic.dispose(gl);
+      if (this.surfacePass) this.surfacePass.dispose(gl);
+      if (this.dmxGpu) this.dmxGpu.dispose(gl);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
+    this.surfacePass = null;
+    this.surfaceItems = [];
     this.cornerBuf = null;
+    this.stepVao = null;
     this.pixelProg = null;
+    this.circleProg = null;
+    this.backgrounds = [];
+    this.backgroundSteps = [];
+    this.slotParts = [[], []];
+    this.planCounts = [0, 0];
     this.faithfulMesh = null;
     this.faithfulSampler = null;
     this.cinematic = null;
+    this.dmxGpu = null;
     this.pixels = null;
     this.meshes = [];
+    this.sceneSteps = null;
+    this.dmxGeometry = null;
+    this.dmxSlots = [];
   }
 }

@@ -11,7 +11,7 @@ import { attrStr } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import type { ThreePointLocation, ThreePointOptions } from './threepoint.ts';
 import { prepareThreePoint, readThreePointLocation } from './threepoint.ts';
-import { readLightsPerNodeAttr, readPositiveAttrWithParmFallback, xmlAsFloat, xmlAsInt } from './twopoint.ts';
+import { readLightsPerNodeAttr, readPositiveAttrWithParmFallback, twoPointCentre, xmlAsFloat, xmlAsInt } from './twopoint.ts';
 import type { ModelCommon, WorkNode } from './singleline.ts';
 import {
   commonIndivStartChannelCount,
@@ -299,5 +299,5 @@ export const buildCandyCanes: ModelBuilder = (model: XmlElement, ctx: BuildConte
   }
   const { nodes, renderWi } = layout!;
   const prepared = prepareThreePoint(loc, renderWi, CANDY_CANE_LOCATION_OPTIONS);
-  return finishModel(nodes, prepared.matrix, common.nodeChannelCount, warnings.filter((w, i, a) => a.indexOf(w) === i));
+  return finishModel(nodes, prepared.matrix, common.nodeChannelCount, warnings.filter((w, i, a) => a.indexOf(w) === i), twoPointCentre(loc));
 };

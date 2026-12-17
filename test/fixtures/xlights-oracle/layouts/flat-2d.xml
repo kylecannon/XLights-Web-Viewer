@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- A 2D layout (LayoutMode3D 0): every type with depth or rotation out of the
      screen plane, the tree perspective and the deep custom model's and the
-     cube's tilt, which the 2D preview applies and the 3D one does not. -->
+     cube's tilt, which the 2D preview applies and the 3D one does not; and a
+     Gridlines and a Ruler, view objects the 2D preview does not draw. -->
 <xrgb>
   <settings>
     <LayoutMode3D value="0"/>
@@ -26,4 +27,8 @@
     <model name="Flat Spinner" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" NumStrings="1" NodesPerArm="5" ArmsPerString="4" WorldPosX="30" WorldPosY="40" WorldPosZ="-15" ScaleX="3" ScaleY="3" ScaleZ="3" RotateY="40" RotateX="-20"/>
     <model name="Flat Points" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1301" NumPoints="4" PointData="0,0,0,20,15,30,45,5,10,70,20,55" WorldPosX="-10" WorldPosY="0" WorldPosZ="12"/>
   </models>
+  <view_objects>
+    <view_object DisplayAs="Gridlines" LayoutGroup="Default" name="Flat Grid" GridLineSpacing="50" GridWidth="200" GridHeight="100"/>
+    <view_object DisplayAs="Ruler" LayoutGroup="Default" name="Flat Ruler" X2="100" Y2="0" Z2="0"/>
+  </view_objects>
 </xrgb>

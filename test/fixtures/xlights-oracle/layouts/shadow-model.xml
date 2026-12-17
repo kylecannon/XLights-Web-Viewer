@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ShadowModelFor: a prop that shadows another shares its channels. xLights
+     links the two only when the setting is picked in the layout panel (the
+     shadowed prop's start channel becomes "@<shadow>:1"); loading a layout
+     keeps both start channels as written and draws both props. Here the
+     shadowed prop carries that start channel, and a second shadow names a
+     prop that does not exist, which xLights clears on load. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Gate Shadow" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="40" ShadowModelFor="Gate Lights" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="50" Y2="0" Z2="0"/>
+    <model name="Gate Lights" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="@Gate Shadow:1" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="20" WorldPosZ="0" X2="50" Y2="20" Z2="0"/>
+    <model name="Lost Shadow" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="70" ShadowModelFor="No Such Prop" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="40" WorldPosZ="0" X2="40" Y2="40" Z2="0"/>
+  </models>
+</xrgb>

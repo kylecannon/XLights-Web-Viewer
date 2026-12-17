@@ -8,6 +8,7 @@ import type { Mat4, Vec3 } from '../core/math.ts';
 import { mat4Identity, mat4Rotate, mat4Scale, mat4Translate } from '../core/math.ts';
 import type { MeshBatch, MeshGroup, MeshMaterial, MeshTexture } from './renderer.ts';
 import type { FileResolver } from './types.ts';
+import { decodeAsStored } from './picture.ts';
 
 // A run of consecutive triangles that share one usemtl name, in file order.
 export interface ObjGroup {
@@ -527,13 +528,6 @@ export function textureCandidates(objPath: string, texname: string): string[] {
   return out;
 }
 
-// Decodes an image file to what the renderer uploads: straight (not
-// premultiplied) alpha and no colour-space conversion, so the bytes are the
-// file's, as xLights' xlImage loads them.
-export function decodeImageBlob(blob: Blob): Promise<MeshTexture> {
-  return createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'from-image' });
-}
-
 export interface ObjMaterials {
   materials: MeshMaterial[];
   groupMaterial: number[]; // per ParsedObj group: index into materials, -1 for none (drawn white)
@@ -545,13 +539,16 @@ export interface ObjMaterials {
 // (tinyobj's mtl_search_path is the OBJ's folder, xlMesh.cpp:89) and each
 // mtllib line loads the first of its files that exists
 // (tiny_obj_loader.h:2731). resolve should accept those relative paths the way
-// it accepts the OBJ's own path. A texture that is missing or does not decode
-// leaves its material on the Kd colour, as xLights does, with a warning.
+// it accepts the OBJ's own path. Textures are decoded as xlImage reads them
+// (src/web/picture.ts decodeAsStored: no EXIF turn, and a WebP or other kind
+// xLights cannot read does not decode). A texture that is missing or does
+// not decode leaves its material on the Kd colour, as xLights does, with a
+// warning.
 export async function loadObjMaterials(
   obj: ParsedObj,
   objPath: string,
   resolve: FileResolver,
-  decode: (blob: Blob) => Promise<MeshTexture> = decodeImageBlob,
+  decode: (blob: Blob) => Promise<MeshTexture> = decodeAsStored,
 ): Promise<ObjMaterials> {
   const warnings: string[] = [];
   const dir = dirName(objPath);

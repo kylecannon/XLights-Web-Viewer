@@ -11,14 +11,21 @@
 # The checkout only has to hold the pinned commit; what it has checked out does
 # not matter. A layout with test/fixtures/xlights-oracle/networks/<layout>.xml
 # loads that file as its xlights_networks.xml. A <layout>.json with no
-# layouts/<layout>.xml is deleted.
+# layouts/<layout>.xml is deleted. test/fixtures/xlights-oracle/images/ is
+# mounted at /images, so a layout can name a picture (a DMX servo's) as
+# /images/<file>.
 #
 # Needs git and Docker. The xLights repository is only read, through commit
 # objects: git archive exports the commit, git ls-tree reads its submodule
 # commits, and nothing reads or refreshes its index. Building xLights, and
 # fetching the submodules and system packages it needs, happen inside the
-# linux/arm64 image xlwv-oracle:<commit>, which Docker keeps cached. The dump
-# runs with no network, one throwaway container per layout.
+# linux/arm64 image xlwv-oracle:<commit>-<sources>, which Docker keeps cached.
+# <commit> is the first 12 hex digits of the xLights commit and <sources> the
+# first 12 of a sha256 over the files of this folder that go into the image
+# (Dockerfile, CMakeLists.txt, dump.cpp), so two checkouts with different
+# dump sources never build into, or run, each other's image.
+# XLWV_ORACLE_IMAGE names another repository than xlwv-oracle. The dump runs
+# with no network, one throwaway container per layout.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -89,7 +96,13 @@ done < <(git -C "$xl" ls-tree "$commit" dependencies/)
 mkdir "$ctx/oracle"
 cp "$here/CMakeLists.txt" "$here/dump.cpp" "$ctx/oracle/"
 
-image="xlwv-oracle:${commit:0:12}"
+# The tag names what the image holds: the xLights commit and the oracle's own
+# sources, each file's hash and name in a fixed order.
+sources="$(for file in Dockerfile CMakeLists.txt dump.cpp; do
+    echo "$(sha256 "$here/$file") $file"
+done | sha256 - | cut -c1-12)"
+image="${XLWV_ORACLE_IMAGE:-xlwv-oracle}:${commit:0:12}-$sources"
+echo "image $image"
 docker build --platform "$platform" -t "$image" -f "$here/Dockerfile" "$ctx"
 
 shopt -s nullglob
@@ -103,6 +116,9 @@ for xml in "${layouts[@]}"; do
     net="$fixtures/networks/$name.xml"
     args=("/layouts/$name.xml" "$commit" "$(sha256 "$xml")")
     mounts=(-v "$fixtures/layouts:/layouts:ro")
+    if [ -d "$fixtures/images" ]; then
+        mounts+=(-v "$fixtures/images:/images:ro")
+    fi
     if [ -f "$net" ]; then
         args+=("$(sha256 "$net")" /show)
         mounts+=(-v "$net:/show/xlights_networks.xml:ro")

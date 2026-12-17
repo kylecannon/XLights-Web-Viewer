@@ -58,13 +58,17 @@ export function lampOf(s: PropSettings): Lamp {
 // (PlayerLike.floodLampCount); aiming: the player's aiming state; flat: the
 // show is laid out in 2D, which has no house or ground for a flood to light.
 export function lampRow(
-  m: Pick<ModelInfo, 'name' | 'xlId' | 'nodeCount'>,
+  m: Pick<ModelInfo, 'name' | 'xlId' | 'nodeCount'> & { displayAs?: string },
   s: PropSettings,
   look: Look,
   count: FloodCount,
   aiming: AimingState | undefined,
   flat = false,
 ): LampRow {
+  // A DMX model draws its own shape (src/core/dmx/draw.ts): no bulbs, no lamps.
+  if (m.displayAs?.startsWith('Dmx')) {
+    return { lamp: 'bulb', blocked: 'A DMX model draws its own shape from its channels, as in xLights, so it has no bulbs to make floods.' };
+  }
   const lamp = lampOf(s);
   const blocked = m.xlId === '' ? 'This prop has no xLights id (its layout was saved by an older xLights), so it cannot keep settings.' : undefined;
   if (lamp !== 'flood') return { lamp, blocked };

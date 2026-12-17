@@ -181,14 +181,22 @@ function asciiCaseEqual(a: string, b: string): boolean {
 // is looked up exactly in NAME_MAP, then ignoring case in namedColours
 // (FindColourByName, Color.cpp:490), and anything else is black.
 export function parseXlColor(str: string): Rgb {
-  if (str.length === 0) return { r: 0, g: 0, b: 0 };
+  const { r, g, b } = parseXlColorRgba(str);
+  return { r, g, b };
+}
+
+// parseXlColor with the alpha SetFromString sets: the top byte of "#aarrggbb"
+// and "0xaarrggbb", the fourth value of "rgba(...)" times 255, else 255 (every
+// named colour is opaque).
+export function parseXlColorRgba(str: string): Rgb & { a: number } {
+  if (str.length === 0) return { r: 0, g: 0, b: 0, a: 255 };
   if (str[0] === '#' && (str.length === 7 || str.length === 9)) {
     const tmp = strtoulHex(str.slice(1));
-    return { r: (tmp >>> 16) & 0xff, g: (tmp >>> 8) & 0xff, b: tmp & 0xff };
+    return { r: (tmp >>> 16) & 0xff, g: (tmp >>> 8) & 0xff, b: tmp & 0xff, a: str.length === 9 ? (tmp >>> 24) & 0xff : 255 };
   }
   if (str[0] === '0' && str[1] === 'x' && (str.length === 8 || str.length === 10)) {
     const tmp = strtoulHex(str.slice(2));
-    return { r: (tmp >>> 16) & 0xff, g: (tmp >>> 8) & 0xff, b: tmp & 0xff };
+    return { r: (tmp >>> 16) & 0xff, g: (tmp >>> 8) & 0xff, b: tmp & 0xff, a: str.length === 10 ? (tmp >>> 24) & 0xff : 255 };
   }
   if (str.length > 5 && str[0] === 'r' && str[1] === 'g' && str[2] === 'b' && (str[3] === '(' || str[4] === '(')) {
     let val = str.slice(str[3] === 'a' ? 5 : 4);
@@ -205,14 +213,20 @@ export function parseXlColor(str: string): Rgb {
     const r = next();
     const g = next();
     const b = next();
-    return { r, g, b };
+    // alpha = std::strtof(val) * 255.0, stored in a uint8_t
+    let a = 255;
+    if (str[3] === 'a') {
+      const f = Math.fround(strtod(val)) * 255.0;
+      a = Number.isFinite(f) ? Math.min(255, Math.max(0, Math.trunc(f))) : 0;
+    }
+    return { r, g, b, a };
   }
   const exact = NAME_MAP.get(str);
-  if (exact !== undefined) return rgbOf(exact);
+  if (exact !== undefined) return { ...rgbOf(exact), a: 255 };
   for (const [name, v] of NAMED_COLOURS) {
-    if (asciiCaseEqual(str, name)) return rgbOf(v);
+    if (asciiCaseEqual(str, name)) return { ...rgbOf(v), a: 255 };
   }
-  return { r: 0, g: 0, b: 0 };
+  return { r: 0, g: 0, b: 0, a: 255 };
 }
 
 interface Hsv {
@@ -468,6 +482,36 @@ function chooseNodeClass(spec: NodeColourSpec, ncc: number, colours: Rgb[]): Nod
   return rgbwClass(rgbOrder, wLast, handling);
 }
 
+// A DMX model's nodes. DmxModel::InitModel sets the string type to Single
+// Color White and then calls SetNodeCount, but Model::Setup has already taken
+// SingleNode, the colour order and the RGBW handling from the file's string
+// type. So a file with a single-node type (or none: DeserializeDmxModel then
+// sets Single Color White) gets white nodes, and any other type gets RGBW
+// nodes in the file type's colour order with the white byte first, each node
+// reading the 4 bytes from its own channel (dmxNodeChannelCount).
+// port of src-core/models/DMX/DmxModel.cpp:80 InitModel (SetNodeCount at :85)
+// and src-core/models/Model.cpp:1148 Setup, src-core/models/Model.cpp:2355 SetNodeCount
+function chooseDmxNodeClass(spec: NodeColourSpec, ncc: number): NodeClass {
+  const st = spec.stringType;
+  if (dmxNodeChannelCount(st) === 1) return { kind: 'white' };
+  const rgbOrder = ncc === 4 && chr(st, 0) === 'W' ? st.substr(1, 4) : st.substr(0, 3);
+  let handling = RGBW_HANDLING.indexOf(spec.rgbwHandling);
+  if (handling < 0) handling = RGB_HANDLING_NORMAL;
+  if (ncc <= 3) handling = RGB_HANDLING_RGB;
+  return rgbwClass(rgbOrder, false, handling);
+}
+
+// The channel count (GetChanCount) of each node of a DMX model whose file says
+// fileStringType: 1 for the white nodes of a single-node type (or none), 4 for
+// the RGBW nodes of any other (NodeClassRGBW sets chanCnt NODE_RGBW_CHAN_CNT).
+// The nodes still step one channel apart, as InitModel places them by Single
+// Color White, so an RGBW model's last channel is 3 past its last node's and
+// a model chained after it with '>Model:1' starts there.
+// port of src-core/models/Node.h:592 NodeClassRGBW, src-core/models/Model.cpp:1633 GetLastChannel
+export function dmxNodeChannelCount(fileStringType: string): number {
+  return hasSingleNode(fileStringType) ? 1 : 4;
+}
+
 function readSpanOf(nc: NodeClass): number {
   switch (nc.kind) {
     case 'base': {
@@ -501,12 +545,17 @@ function readSpanOf(nc: NodeClass): number {
 // xLights' list each component is rewritten on every decode, so this decoder is
 // stateless. The exception is a malformed string type whose order lacks a
 // letter (offset 255) on an RGBW node in "R=G=B -> W" mode.
-export function makeNodeDecoder(spec: NodeColourSpec): NodeDecoder {
+//
+// dmx: the nodes of a DMX model whose file says spec.stringType
+// (chooseDmxNodeClass). They step one channel apart in the model's layout
+// (channelsPerNode 1), each reading readSpan bytes from its own channel.
+export function makeNodeDecoder(spec: NodeColourSpec, dmx = false): NodeDecoder {
   const colours = spec.superStringColours.map(parseXlColor);
-  const ncc = nodeChannelCount(spec.stringType, colours.length);
-  const nc = chooseNodeClass(spec, ncc, colours);
+  const fileNcc = nodeChannelCount(spec.stringType, colours.length);
+  const ncc = dmx ? 1 : fileNcc;
+  const nc = dmx ? chooseDmxNodeClass(spec, fileNcc) : chooseNodeClass(spec, ncc, colours);
   const readSpan = readSpanOf(nc);
-  const strobe = spec.stringType === 'Strobes White 3fps' || spec.stringType === 'Strobes';
+  const strobe = !dmx && (spec.stringType === 'Strobes White 3fps' || spec.stringType === 'Strobes');
   const pad = new Uint8Array(Math.max(readSpan, 1));
 
   let decodeAt: (b: Uint8Array, o: number, out: Uint8Array) => void;

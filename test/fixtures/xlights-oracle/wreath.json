@@ -4,7 +4,7 @@
   "networksSha256": "",
   "is3d": true,
   "models": [
-    {"name": "Wreath Base", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 0, "nodes": [
+    {"name": "Wreath Base", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 0, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 0, "coords": [[0, -30, 0, 10, 0]]},
       {"ch": 3, "coords": [[-9, -30, 0, 7, 0]]},
       {"ch": 6, "coords": [[-18, -24, 0, 4, 2]]},
@@ -26,7 +26,7 @@
       {"ch": 54, "coords": [[18, -24, 0, 16, 2]]},
       {"ch": 57, "coords": [[9, -30, 0, 13, 0]]}
     ]},
-    {"name": "Wreath Bottom Left", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 1200, "nodes": [
+    {"name": "Wreath Bottom Left", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 1200, "centre": [-30, 20, 0], "program": "solid", "nodes": [
       {"ch": 1200, "coords": [[-34, 10, 0, 4, 0]]},
       {"ch": 1203, "coords": [[-46, 12, 0, 1, 1]]},
       {"ch": 1206, "coords": [[-50, 16, 0, 0, 3]]},
@@ -37,7 +37,7 @@
       {"ch": 1221, "coords": [[-18, 16, 0, 8, 3]]},
       {"ch": 1224, "coords": [[-22, 12, 0, 7, 1]]}
     ]},
-    {"name": "Wreath Default Nodes", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 200, "nodes": [
+    {"name": "Wreath Default Nodes", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 200, "centre": [10, 0, 0], "program": "solid", "nodes": [
       {"ch": 200, "coords": [[10, -25, 0, 25, 0]]},
       {"ch": 203, "coords": [[7, -25, 0, 22, 0]]},
       {"ch": 206, "coords": [[4, -24, 0, 19, 1]]},
@@ -89,11 +89,11 @@
       {"ch": 344, "coords": [[16, -24, 0, 31, 1]]},
       {"ch": 347, "coords": [[13, -25, 0, 28, 0]]}
     ]},
-    {"name": "Wreath Dumb", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 1400, "nodes": [
+    {"name": "Wreath Dumb", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 1400, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 1400, "coords": [[0, -18, 0, 6, 0], [-9, -15, 0, 3, 1], [-15, -9, 0, 1, 3], [-18, 0, 0, 0, 6], [-15, 9, 0, 1, 9], [-9, 15, 0, 3, 11]]},
       {"ch": 1401, "coords": [[0, 18, 0, 6, 12], [9, 15, 0, 9, 11], [15, 9, 0, 11, 9], [18, 0, 0, 12, 6], [15, -9, 0, 11, 3], [9, -15, 0, 9, 1]]}
     ]},
-    {"name": "Wreath Parm", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 1600, "nodes": [
+    {"name": "Wreath Parm", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 1600, "centre": [0, -20, 10], "program": "solid", "nodes": [
       {"ch": 1600, "coords": [[0, -27.6604443, 3.57212448, 5, 0]]},
       {"ch": 1603, "coords": [[-6, -26.128355, 4.85769939, 2, 1]]},
       {"ch": 1606, "coords": [[-10, -23.0641785, 7.4288497, 0, 3]]},
@@ -105,7 +105,7 @@
       {"ch": 1624, "coords": [[10, -23.0641785, 7.4288497, 10, 3]]},
       {"ch": 1627, "coords": [[6, -26.128355, 4.85769939, 8, 1]]}
     ]},
-    {"name": "Wreath Right", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 800, "nodes": [
+    {"name": "Wreath Right", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 800, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 800, "coords": [[0, -18, 0, 6, 0]]},
       {"ch": 803, "coords": [[9, -15, 0, 9, 1]]},
       {"ch": 806, "coords": [[15, -9, 0, 11, 3]]},
@@ -119,7 +119,7 @@
       {"ch": 830, "coords": [[-15, -9, 0, 1, 3]]},
       {"ch": 833, "coords": [[-9, -15, 0, 3, 1]]}
     ]},
-    {"name": "Wreath Strings", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 400, "nodes": [
+    {"name": "Wreath Strings", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 400, "centre": [40, 10, -5], "program": "solid", "nodes": [
       {"ch": 400, "coords": [[45.4444923, -17.0112476, -4, 10, 0]]},
       {"ch": 403, "coords": [[40.4253922, -18.3561096, -1, 7, 0]]},
       {"ch": 406, "coords": [[34.1122017, -14.8713436, 2, 4, 2]]},
@@ -142,7 +142,7 @@
       {"ch": 457, "coords": [[54.188591, -9.49189186, -10, 16, 2]]},
       {"ch": 460, "coords": [[50.4635887, -15.6663837, -7, 13, 0]]}
     ]},
-    {"name": "Wreath Top", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 600, "nodes": [
+    {"name": "Wreath Top", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 600, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 600, "coords": [[0, 18, 0, 6, 12]]},
       {"ch": 603, "coords": [[-9, 15, 0, 3, 11]]},
       {"ch": 606, "coords": [[-15, 9, 0, 1, 9]]},
@@ -156,7 +156,7 @@
       {"ch": 630, "coords": [[15, 9, 0, 11, 9]]},
       {"ch": 633, "coords": [[9, 15, 0, 9, 11]]}
     ]},
-    {"name": "Wreath Top Right", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 1000, "nodes": [
+    {"name": "Wreath Top Right", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 1000, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 1000, "coords": [[0, 18, 0, 6, 12]]},
       {"ch": 1003, "coords": [[9, 15, 0, 9, 11]]},
       {"ch": 1006, "coords": [[15, 9, 0, 11, 9]]},
@@ -170,6 +170,8 @@
       {"ch": 1030, "coords": [[-15, 9, 0, 1, 9]]},
       {"ch": 1033, "coords": [[-9, 15, 0, 3, 11]]}
     ]}
+  ],
+  "viewObjects": [
   ],
   "notLoaded": []
 }

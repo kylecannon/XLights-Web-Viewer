@@ -65,11 +65,18 @@ export interface BulbInput {
   modelStart?: Uint32Array;
 }
 
-// World-space core radius per light.
-export function bulbRadii(b: BulbInput): { radii: Float32Array; spacing: number } {
+// World-space core radius per light. A model whose lights are all skipped
+// (skip[i] 1: a DMX model's nodes, drawn as its shape) has no bulbs and
+// leaves the spacing to the others.
+export function bulbRadii(b: BulbInput, skip?: Uint8Array): { radii: Float32Array; spacing: number } {
   const n = b.nodeIndex.length;
   const ranges = modelRanges(n, b.modelStart);
-  const spacings = modelSpacings(b.positions, ranges);
+  const spacings = modelSpacings(b.positions, ranges).map((s, m) => {
+    if (!skip) return s;
+    const [from, to] = ranges[m];
+    for (let i = from; i < to; i++) if (!skip[i]) return s;
+    return NaN;
+  });
   const known = spacings.filter((s) => Number.isFinite(s));
   const global = known.length ? median(known.slice()) : BULB.fallbackSpacing;
   const radii = new Float32Array(n);

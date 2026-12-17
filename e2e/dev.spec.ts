@@ -1,12 +1,14 @@
 // The viewer on the dev server (playwright.config.ts, project chromium; the
 // tests tagged @smoke also run in Firefox and WebKit when installed): the
-// render gate, the demo show, opening a show both ways, and the keys.
+// render gate, the demo show, opening a show both ways, an Image whose
+// picture is missing, and the keys.
 // Every test also fails on a console error or exception (helpers.ts).
 
 import path from 'node:path';
 import fs from 'node:fs';
 import { chooseFiles, expect, liveTime, playerState, test, waitReady } from './helpers.ts';
-import { SERVER_SHOW } from './paths.ts';
+import { GALLERY_DIR, SERVER_SHOW } from './paths.ts';
+import { GALLERY_PICTURE, gallerySlug } from './gallery.ts';
 
 const SHOW_NAME = 'E2E Fake Show';
 const SHOW_MODELS = 24; // tools/fake-show.ts at 2,000 nodes, seed 7 (e2e/shows.ts)
@@ -78,6 +80,106 @@ test('a show opens from Choose files @smoke', async ({ page }) => {
   ]);
   await expectShowLoaded(page);
 });
+
+// xLights draws a red box with a cross for an Image whose picture is not
+// there; the viewer does too, and names the file in Status.
+test('an Image whose picture is missing is named in Status', async ({ page }) => {
+  await page.goto('/');
+  const dir = path.join(GALLERY_DIR, gallerySlug('Image'));
+  await chooseFiles(
+    page,
+    fs
+      .readdirSync(dir)
+      .filter((f) => f !== GALLERY_PICTURE.file)
+      .map((f) => path.join(dir, f)),
+  );
+  await waitReady(page);
+  await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 1');
+  await page.getByRole('button', { name: /^Status/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Status' })).toContainText(`Image "E2E Image" needs ${GALLERY_PICTURE.file}, which is not in the show`);
+});
+
+// xLights' stb_image ignores EXIF; the browser turns a picture by it, JPEG and
+// PNG both. A 4 x 2 picture marked Orientation 6 (turn 90 degrees) decodes 2 x 4
+// as given and 4 x 2 through pictureAsStored, which the player decodes with
+// (src/core/exif-orientation.ts).
+test('a picture with an EXIF orientation decodes as stored', async ({ page }) => {
+  await page.goto('/');
+  // The module through the dev server, from outside its root (src/web).
+  const moduleUrl = `/@fs${path.resolve(import.meta.dirname, '../src/core/exif-orientation.ts')}`;
+  const sizes = await page.evaluate(async (url) => {
+    const { pictureAsStored } = (await import(url)) as typeof import('../src/core/exif-orientation.ts');
+    const canvas = new OffscreenCanvas(4, 2);
+    const g = canvas.getContext('2d');
+    if (!g) throw new Error('no 2D context');
+    g.fillStyle = '#c04020';
+    g.fillRect(0, 0, 4, 2);
+    // Big-endian TIFF, one IFD entry: Orientation (0x0112), SHORT, 1, value 6.
+    const tiff = [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
+    const bytes = async (type: string): Promise<Uint8Array<ArrayBuffer>> => new Uint8Array(await (await canvas.convertToBlob({ type })).arrayBuffer());
+    const jpeg = await bytes('image/jpeg');
+    const app1 = [0xff, 0xe1, 0, 2 + 6 + tiff.length, 0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
+    const turnedJpeg = Uint8Array.from([...jpeg.subarray(0, 2), ...app1, ...jpeg.subarray(2)]);
+    const png = await bytes('image/png');
+    const table = Array.from({ length: 256 }, (_, n) => {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      return c >>> 0;
+    });
+    const body = [0x65, 0x58, 0x49, 0x66, ...tiff]; // "eXIf" and its data
+    let crc = 0xffffffff;
+    for (const v of body) crc = table[(crc ^ v) & 255] ^ (crc >>> 8);
+    crc = (crc ^ 0xffffffff) >>> 0;
+    const chunk = [0, 0, 0, tiff.length, ...body, crc >>> 24, (crc >>> 16) & 255, (crc >>> 8) & 255, crc & 255];
+    const turnedPng = Uint8Array.from([...png.subarray(0, 33), ...chunk, ...png.subarray(33)]); // after IHDR
+    const size = async (b: Uint8Array<ArrayBuffer>): Promise<[number, number]> => {
+      const bmp = await createImageBitmap(new Blob([b]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      const s: [number, number] = [bmp.width, bmp.height];
+      bmp.close();
+      return s;
+    };
+    return {
+      jpeg: [await size(turnedJpeg), await size(pictureAsStored(turnedJpeg))],
+      png: [await size(turnedPng), await size(pictureAsStored(turnedPng))],
+    };
+  }, moduleUrl);
+  expect(sizes).toEqual({
+    jpeg: [
+      [2, 4],
+      [4, 2],
+    ],
+    png: [
+      [2, 4],
+      [4, 2],
+    ],
+  });
+});
+
+// The gallery's Image and Label shows (e2e/gallery.ts): each model, which has
+// no lights, is picked by its square, and a double-click selects it. Points
+// are in the 1280 x 720 page, on the square's middle in each baseline.
+for (const [type, x, y] of [
+  ['Image', 640, 355],
+  ['Label', 640, 355],
+] as const) {
+  test(`a lone ${type} model is picked and selected by its square`, async ({ page }) => {
+    await page.goto('/');
+    const dir = path.join(GALLERY_DIR, gallerySlug(type));
+    await chooseFiles(
+      page,
+      fs.readdirSync(dir).map((f) => path.join(dir, f)),
+    );
+    await waitReady(page);
+    const pick = (px: number, py: number): Promise<string | undefined> =>
+      page.evaluate(([a, b]) => (window as unknown as { __xlwv: { player: { pick(x: number, y: number): string | undefined } } }).__xlwv.player.pick(a, b), [px, py]);
+    expect(await pick(x, y)).toBe(`E2E ${type}`);
+    expect(await pick(80, 80)).toBeUndefined();
+    await page.mouse.dblclick(x, y);
+    await expect
+      .poll(async () => (await page.evaluate(() => (window as unknown as { __xlwv: { state(): { selectedModel?: string } } }).__xlwv.state())).selectedModel)
+      .toBe(`E2E ${type}`);
+  });
+}
 
 test('the server show opens @smoke', async ({ page }) => {
   await page.goto('/');

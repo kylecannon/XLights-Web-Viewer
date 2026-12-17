@@ -5,6 +5,7 @@
 // write goes to a temporary folder; none touches XLWV_SHOW.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mat4Identity } from '../src/core/math.ts';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -189,7 +190,7 @@ const fake: ModelBuilder = (el, ctx: BuildContext) => {
   const n = Number(el.attrs.TestNodes ?? '1');
   const nodes = [];
   for (let i = 0; i < n; i++) nodes.push({ offset: i * ctx.channelsPerNode, coords: [[i, 0, 0] as [number, number, number]] });
-  return { nodes, channelCount: n * ctx.channelsPerNode, warnings: [] };
+  return { nodes, channelCount: n * ctx.channelsPerNode, warnings: [], placement: { matrix: mat4Identity(), centre: [0, 0, 0], span: 2 } };
 };
 
 // Models in the Default layout group, the one the 3D preview draws.

@@ -1,10 +1,10 @@
 {
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
-  "layoutSha256": "646605b129751260f35edea4000c5388e7493b4789fde4d9424b7b80c6f32563",
+  "layoutSha256": "9a5a08f058af5e278512f1dfb650efc32ee55e30d9ee640b4dc816a2fb58fc25",
   "networksSha256": "",
   "is3d": false,
   "models": [
-    {"name": "Flat Arch", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 0, "nodes": [
+    {"name": "Flat Arch", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 0, "centre": [50, 25, 57.5], "program": "solid", "nodes": [
       {"ch": 0, "coords": [[14.4444447, 20.5555553, 0, 0, 0]]},
       {"ch": 3, "coords": [[9.44863033, 34.2961349, 0, 1, 0]]},
       {"ch": 6, "coords": [[17.7932777, 41.2894135, 0, 2, 0]]},
@@ -16,7 +16,7 @@
       {"ch": 24, "coords": [[74.5901947, 42.4388275, 0, 3, 1]]},
       {"ch": 27, "coords": [[89.9999924, 29.9999962, 0, 4, 1]]}
     ]},
-    {"name": "Flat Arch Reversed", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1000, "nodes": [
+    {"name": "Flat Arch Reversed", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1000, "centre": [55, 12.5, 25], "program": "solid", "nodes": [
       {"ch": 1000, "coords": [[83.6363678, 6.36363792, 0, 0, 0]]},
       {"ch": 1003, "coords": [[80.6399536, 26.9407291, 0, 1, 0]]},
       {"ch": 1006, "coords": [[66.6346054, 42.2623863, 0, 2, 0]]},
@@ -24,7 +24,7 @@
       {"ch": 1012, "coords": [[29.1570549, 37.9727898, 0, 4, 0]]},
       {"ch": 1015, "coords": [[20.0000076, 20.0000172, 0, 5, 0]]}
     ]},
-    {"name": "Flat Canes", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1100, "nodes": [
+    {"name": "Flat Canes", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1100, "centre": [40, 10, 42.5], "program": "solid", "nodes": [
       {"ch": 1100, "coords": [[10, 5, 0, 0, 0]]},
       {"ch": 1103, "coords": [[5.33845568, 10.9646282, 0, 0, 1]]},
       {"ch": 1106, "coords": [[0.676911354, 16.9292564, 0, 0, 2]]},
@@ -44,7 +44,7 @@
       {"ch": 1148, "coords": [[32.7966614, 55.3291283, 0, 1, 7]]},
       {"ch": 1151, "coords": [[43.7388191, 49.7500839, 0, 1, 8]]}
     ]},
-    {"name": "Flat Cube", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1100, "nodes": [
+    {"name": "Flat Cube", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 1100, "centre": [20, 10, 30], "program": "solid", "nodes": [
       {"ch": 1100, "coords": [[12.8284998, 4.52581167, 0, 0, 0]]},
       {"ch": 1103, "coords": [[10.7259645, 5.02497911, 0, 4, 0]]},
       {"ch": 1106, "coords": [[8.6234293, 5.52414656, 0, 8, 0]]},
@@ -82,14 +82,14 @@
       {"ch": 1202, "coords": [[24.3205814, 5.02497911, 0, 7, 0]]},
       {"ch": 1205, "coords": [[26.4231167, 4.52581167, 0, 3, 0]]}
     ]},
-    {"name": "Flat Custom", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 200, "nodes": [
+    {"name": "Flat Custom", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 200, "centre": [0, 0, 30], "program": "solid", "nodes": [
       {"ch": 200, "coords": [[-1, 0.383022219, 0, 0, 1]]},
       {"ch": 203, "coords": [[0, 0.383022219, 0, 1, 1]]},
       {"ch": 206, "coords": [[1, 0.383022219, 0, 2, 1]]},
       {"ch": 209, "coords": [[-1, -0.383022219, 0, 0, 0]]},
       {"ch": 212, "coords": [[1, -0.383022219, 0, 2, 0]]}
     ]},
-    {"name": "Flat Custom Deep", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 100, "nodes": [
+    {"name": "Flat Custom Deep", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 100, "centre": [0, 0, 30], "program": "solid", "nodes": [
       {"ch": 100, "coords": [[-2.36926389, 1.7903415, 0, 0, 1]]},
       {"ch": 103, "coords": [[1.09483755, 1.7903415, 0, 1, 1]]},
       {"ch": 106, "coords": [[4.55893898, 1.7903415, 0, 2, 1]]},
@@ -100,7 +100,7 @@
       {"ch": 121, "coords": [[-4.55893898, -1.7903415, 0, 3, 0]]},
       {"ch": 124, "coords": [[-1.09483755, -1.7903415, 0, 4, 0]]}
     ]},
-    {"name": "Flat Frame", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 900, "nodes": [
+    {"name": "Flat Frame", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 900, "centre": [0, 0, 25], "program": "solid", "nodes": [
       {"ch": 900, "coords": [[-15, -2.45745611, 0, 0, 0]]},
       {"ch": 903, "coords": [[-15, 0, 0, 0, 1]]},
       {"ch": 906, "coords": [[-15, 2.45745611, 0, 0, 2]]},
@@ -116,7 +116,7 @@
       {"ch": 936, "coords": [[-3.00000072, -2.45745611, 0, 2, 0]]},
       {"ch": 939, "coords": [[-9.00000095, -2.45745611, 0, 1, 0]]}
     ]},
-    {"name": "Flat Icicles", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1300, "nodes": [
+    {"name": "Flat Icicles", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1300, "centre": [40, 42.5, 35], "program": "solid", "nodes": [
       {"ch": 1300, "coords": [[0, 40, 0, 0, 4]]},
       {"ch": 1303, "coords": [[0.30252108, 20.4880562, 0, 0, 3]]},
       {"ch": 1306, "coords": [[0.60504216, 0.976112366, 0, 0, 2]]},
@@ -130,7 +130,7 @@
       {"ch": 1330, "coords": [[80.9075623, -13.5358315, 0, 2, 1]]},
       {"ch": 1333, "coords": [[81.210083, -33.0477753, 0, 2, 0]]}
     ]},
-    {"name": "Flat Line", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 500, "nodes": [
+    {"name": "Flat Line", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 500, "centre": [25, 15, 40], "program": "solid", "nodes": [
       {"ch": 500, "coords": [[0, 0, 0, 0, 0]]},
       {"ch": 503, "coords": [[10, 6, 0, 1, 0]]},
       {"ch": 506, "coords": [[20, 12, 0, 2, 0]]},
@@ -138,7 +138,7 @@
       {"ch": 512, "coords": [[40, 24, 0, 4, 0]]},
       {"ch": 515, "coords": [[50, 30, 0, 5, 0]]}
     ]},
-    {"name": "Flat Matrix", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 300, "nodes": [
+    {"name": "Flat Matrix", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 300, "centre": [50, 50, -20], "program": "solid", "nodes": [
       {"ch": 300, "coords": [[45.5070534, 47.176918, 0, 0, 0]]},
       {"ch": 303, "coords": [[47.9271736, 47.603653, 0, 1, 0]]},
       {"ch": 306, "coords": [[50.3472977, 48.0303841, 0, 2, 0]]},
@@ -152,13 +152,13 @@
       {"ch": 330, "coords": [[49.6527023, 51.9696159, 0, 2, 2]]},
       {"ch": 333, "coords": [[52.0728264, 52.396347, 0, 3, 2]]}
     ]},
-    {"name": "Flat Points", "displayAs": "MultiPoint", "type": "MultiPoint", "active": true, "startChannel": 1300, "nodes": [
+    {"name": "Flat Points", "displayAs": "MultiPoint", "type": "MultiPoint", "active": true, "startChannel": 1300, "centre": [25, 10, 39.5], "program": "solid", "nodes": [
       {"ch": 1300, "coords": [[-10, 0, 0, 0, 0]]},
       {"ch": 1303, "coords": [[10, 15, 0, 1, 0]]},
       {"ch": 1306, "coords": [[35, 5, 0, 2, 0]]},
       {"ch": 1309, "coords": [[60, 20, 0, 3, 0]]}
     ]},
-    {"name": "Flat Poly", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 400, "nodes": [
+    {"name": "Flat Poly", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 400, "centre": [30, 5, 40], "program": "solid", "nodes": [
       {"ch": 400, "coords": [[3.75, 1.25000012, 0, 0, 0]]},
       {"ch": 403, "coords": [[11.25, 3.75000048, 0, 1, 0]]},
       {"ch": 406, "coords": [[18.75, 6.25000048, 0, 2, 0]]},
@@ -168,7 +168,7 @@
       {"ch": 418, "coords": [[48.7499962, 3.75000048, 0, 6, 0]]},
       {"ch": 421, "coords": [[56.2499924, 1.2500006, 0, 7, 0]]}
     ]},
-    {"name": "Flat Sphere", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 1100, "nodes": [
+    {"name": "Flat Sphere", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 1100, "centre": [20, 10, 30], "program": "solid", "nodes": [
       {"ch": 1100, "coords": [[19.4879646, 1.23896503, 0, 0, 0]]},
       {"ch": 1103, "coords": [[18.298727, 2.65698957, 0, 0, 1]]},
       {"ch": 1106, "coords": [[17.4176121, 5.40492821, 0, 0, 2]]},
@@ -218,7 +218,7 @@
       {"ch": 1238, "coords": [[23.0125046, 17.9785137, 0, 5, 6]]},
       {"ch": 1241, "coords": [[20.7032871, 18.8537273, 0, 5, 7]]}
     ]},
-    {"name": "Flat Spinner", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 1200, "nodes": [
+    {"name": "Flat Spinner", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 1200, "centre": [30, 40, -15], "program": "solid", "nodes": [
       {"ch": 1200, "coords": [[34.2870026, 21.675993, 0, 0, 0]]},
       {"ch": 1203, "coords": [[33.6274643, 24.4950714, 0, 0, 1]]},
       {"ch": 1206, "coords": [[32.967926, 27.3141479, 0, 0, 2]]},
@@ -240,7 +240,7 @@
       {"ch": 1254, "coords": [[21.9565334, 40, 0, 3, 3]]},
       {"ch": 1257, "coords": [[24.2546673, 40, 0, 3, 4]]}
     ]},
-    {"name": "Flat Tree", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 600, "nodes": [
+    {"name": "Flat Tree", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 600, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 600, "coords": [[-0.654199481, -26.0953808, 0, 0, 0]]},
       {"ch": 603, "coords": [[-0.517907917, -12.0832605, 0, 0, 1]]},
       {"ch": 606, "coords": [[-0.381616354, 1.92886031, 0, 0, 2]]},
@@ -262,7 +262,7 @@
       {"ch": 654, "coords": [[4.68107605, 14.7659836, 0, 3, 3]]},
       {"ch": 657, "coords": [[2.08047819, 29.4308815, 0, 3, 4]]}
     ]},
-    {"name": "Flat Tree No Perspective", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 800, "nodes": [
+    {"name": "Flat Tree No Perspective", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 800, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 800, "coords": [[-0.218066484, -7.5, 0, 0, 0]]},
       {"ch": 803, "coords": [[-0.172635972, -3.75, 0, 0, 1]]},
       {"ch": 806, "coords": [[-0.127205446, 0, 0, 0, 2]]},
@@ -284,7 +284,7 @@
       {"ch": 854, "coords": [[1.56035864, 3.75, 0, 3, 3]]},
       {"ch": 857, "coords": [[0.693492711, 7.5, 0, 3, 4]]}
     ]},
-    {"name": "Flat Tree Perspective", "displayAs": "Tree 270", "type": "Tree", "active": true, "startChannel": 700, "nodes": [
+    {"name": "Flat Tree Perspective", "displayAs": "Tree 270", "type": "Tree", "active": true, "startChannel": 700, "centre": [40, 0, 10], "program": "solid", "nodes": [
       {"ch": 700, "coords": [[25.0710049, -20.9808388, 0, 0, 0]]},
       {"ch": 703, "coords": [[26.2530098, -16.8341503, 0, 0, 1]]},
       {"ch": 706, "coords": [[28.5967255, -12.5025167, 0, 0, 2]]},
@@ -306,7 +306,7 @@
       {"ch": 754, "coords": [[34.8756065, -1.20849562, 0, 3, 3]]},
       {"ch": 757, "coords": [[34.6786537, 4.03661489, 0, 3, 4]]}
     ]},
-    {"name": "Flat Wreath", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 1400, "nodes": [
+    {"name": "Flat Wreath", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 1400, "centre": [-20, 0, 25], "program": "solid", "nodes": [
       {"ch": 1400, "coords": [[-20, -12.9903803, 0, 5, 0]]},
       {"ch": 1403, "coords": [[-29, -10.3923044, 0, 2, 1]]},
       {"ch": 1406, "coords": [[-35, -5.19615221, 0, 0, 3]]},
@@ -318,6 +318,14 @@
       {"ch": 1424, "coords": [[-5, -5.19615221, 0, 10, 3]]},
       {"ch": 1427, "coords": [[-11, -10.3923044, 0, 8, 1]]}
     ]}
+  ],
+  "viewObjects": [
+    {"name": "Flat Grid", "displayAs": "Gridlines", "active": true, "drawn": false,
+      "solid": [],
+      "transparent": []},
+    {"name": "Flat Ruler", "displayAs": "Ruler", "active": true, "drawn": false,
+      "solid": [],
+      "transparent": []}
   ],
   "notLoaded": []
 }

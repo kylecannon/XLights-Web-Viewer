@@ -99,6 +99,8 @@ export interface Layout {
   skipped: { name: string; displayAs: string; reason: string }[];
   cameras: LayoutCamera[];
   viewObjects: ViewObject[];
+  // The xlights_networks.xml controllers' names, in file order (none without one).
+  controllerNames: string[];
   settings: Record<string, string>;
   is3d: boolean;
   xlightsVersion: string;
@@ -421,6 +423,13 @@ function getController(controllers: ControllerInfo[], name: string): ControllerI
   return controllers.find((c) => c.name === n);
 }
 
+// Whether the layout's networks hold a controller of this name, as
+// OutputManager::GetController (OutputManager.cpp:816) finds one.
+export function hasController(layout: Pick<Layout, 'controllerNames'>, name: string): boolean {
+  const n = xlTrim(name);
+  return layout.controllerNames.includes(n);
+}
+
 // port of src-core/outputs/OutputManager.cpp:833 OutputManager::GetController(absoluteChannel)
 // with Controller.cpp:478 GetStartChannel / :485 GetEndChannel and Output.h:173
 // GetEndChannel: the first controller whose channels, first output's start to
@@ -522,14 +531,66 @@ interface ModelRec {
   layoutGroup: string;
   controllerName: string;
   modelStartChannel: string;
-  subModels: Set<string>;
+  subModels: Map<string, SubModelDef>;
   built?: BuiltModel;
   failure?: string;
   // Model::CouldComputeStartChannel and the 1-based result of
   // Model::GetNumberFromChannelString for the model's start channel.
   couldCompute: boolean;
   start1: number;
+  // Model::UpdateChannels has run in this RecalcStartChannels.
+  updated: boolean;
   connection: ModelConnection;
+}
+
+// A <subModel> as XmlSerialize::ParseSubModelNode reads it: the parts that
+// decide which of its parent's nodes it holds.
+// port of src-core/XmlSerializer/XmlSerializeFunctions.cpp:360 ParseSubModelNode
+interface SubModelDef {
+  ranges: boolean; // type="ranges" (the default); otherwise a subbuffer
+  keepXY: boolean; // bufferstyle="Keep XY"
+  lines: string[]; // line0, line1, ... until the first missing one
+}
+
+function readSubModel(el: XmlElement): SubModelDef {
+  const lines: string[] = [];
+  for (let i = 0; Object.hasOwn(el.attrs, `line${i}`); i++) lines.push(el.attrs[`line${i}`]);
+  return {
+    ranges: pugiStr(el, 'type', 'ranges') === 'ranges',
+    keepXY: pugiStr(el, 'bufferstyle', 'Default') === 'Keep XY',
+    lines,
+  };
+}
+
+// The parent node indices a range submodel of the Default or Stacked Strands
+// buffer style holds, without repeats, in no particular order: what
+// SubModel::Setup clones.
+// port of src-core/models/SubModel.cpp:366 getRange and
+// src-core/models/SubModel.cpp:418 SubModel::initDefaultBuffer
+function subModelNodes(sm: SubModelDef, parentNodes: number): Set<number> {
+  const out = new Set<number>();
+  const getRange = (a: string): [number, number] => {
+    const pos = a.indexOf('-');
+    if (pos !== -1) return [strtol(a.substring(0, pos)), strtol(a.substring(pos + 1))];
+    const i = strtol(a);
+    return [i, i];
+  };
+  for (const line of sm.lines) {
+    for (const valstr of xlSplit(line, ',', false)) {
+      let [start, end] = getRange(valstr);
+      if (start === 0) continue;
+      start--;
+      end--;
+      // xLights walks start to end either way round and keeps the indices
+      // under the parent's node count; the set is the same walked over just
+      // the part inside the parent, so a range such as 1-4000000000 costs
+      // the parent's size, not four billion steps.
+      const lo = Math.max(0, Math.min(start, end));
+      const hi = Math.min(parentNodes - 1, Math.max(start, end));
+      for (let nn = lo; nn <= hi; nn++) out.add(nn);
+    }
+  }
+  return out;
 }
 
 // The LayoutModel fields read straight from the <model> element.
@@ -673,7 +734,7 @@ function chanCount(m: ModelRec): number {
   return max - min;
 }
 
-type Lookup = { kind: 'model'; rec: ModelRec } | { kind: 'submodel'; parent: ModelRec } | undefined;
+type Lookup = { kind: 'model'; rec: ModelRec } | { kind: 'submodel'; parent: ModelRec; sub: SubModelDef } | undefined;
 
 // port of src-core/models/ModelManager.cpp:257 ModelManager::GetModel
 // (models only; groups are looked up separately).
@@ -683,16 +744,83 @@ function getModel(models: Map<string, ModelRec>, name: string): Lookup {
   const pos = name.indexOf('/');
   if (pos !== -1) {
     const parent = getModel(models, xlTrim(name.substring(0, pos)));
-    if (parent !== undefined && parent.kind === 'model' && parent.rec.subModels.has(xlTrim(name.substring(pos + 1)))) {
-      return { kind: 'submodel', parent: parent.rec };
+    const sub = parent !== undefined && parent.kind === 'model' ? parent.rec.subModels.get(xlTrim(name.substring(pos + 1))) : undefined;
+    if (parent !== undefined && parent.kind === 'model' && sub !== undefined) {
+      return { kind: 'submodel', parent: parent.rec, sub };
     }
   }
   return undefined;
 }
 
+// What GetNumberFromChannelString reads from the model a chained start
+// channel names: whether its start channel could be computed, its controller,
+// and its first and last channels (0-based, as Model::GetFirstChannel and
+// Model::GetLastChannel give them).
+interface ChainTarget {
+  couldCompute: boolean;
+  controllerName: string;
+  first(): number;
+  last(): number;
+}
+
+function modelTarget(m: ModelRec): ChainTarget {
+  return { couldCompute: m.couldCompute, controllerName: m.controllerName, first: () => firstChannel0(m), last: () => lastChannel0(m) };
+}
+
+// A range submodel as a chain target. SubModel::Setup clones the parent's
+// nodes each time the parent's channels are updated, so the submodel's
+// channels are its nodes' channels in the parent. Its own controller name is
+// never set (''), whatever the parent's is, and its CouldComputeStartChannel
+// comes from the number its first node's channel gives (Model::UpdateChannels
+// on "<first channel + 1>"): false with no nodes. A Keep XY submodel writes
+// that number before CalcRangeXYBufferSize finds its first channel, so it is
+// always "0" and the submodel never computes. A subbuffer submodel needs
+// the parent's buffer coordinates, which the builders do not keep; it never
+// computes, and settleStartChannels skips what depends on it.
+// The parent's channels are those of its last UpdateChannels. When that has
+// not run yet in this pass (a parent chained to a model later in name order),
+// xLights still has the channels the parent kept from the pass before; in
+// LoadModels' pass, those it got as the layout loaded, which the viewer takes
+// to be what its start channel gives now.
+// port of src-core/models/SubModel.cpp:581 SubModel::Setup (ranges)
+// with src-core/models/Model.cpp:1633 Model::GetLastChannel and
+// src-core/models/Model.cpp:1650 Model::GetFirstChannel over the cloned nodes
+function subModelTarget(r: Resolver, parent: ModelRec, sub: SubModelDef, seen: Set<ModelRec>): ChainTarget {
+  const nodes = parent.built?.nodes ?? [];
+  const none: ChainTarget = { couldCompute: false, controllerName: '', first: () => -1, last: () => 0 };
+  // port of src-core/models/SubModel.cpp:385 initRangeXY (ModelStartChannel from the unset _startChannel)
+  if (!sub.ranges || sub.keepXY || nodes.length === 0) return none;
+  let base1 = parent.start1;
+  if (r.firstPass && !parent.updated && !seen.has(parent)) {
+    seen.add(parent);
+    base1 = getNumberFromChannelString(r, parent, parent.modelStartChannel, seen).value;
+  }
+  const base = base1 - 1;
+  const idx = [...subModelNodes(sub, nodes.length)].sort((a, b) => a - b);
+  if (idx.length === 0) return none;
+  // Every node of a model has the same channel count.
+  let maxOffset = -Infinity;
+  for (const n of nodes) if (n.absolute !== true) maxOffset = Math.max(maxOffset, n.offset);
+  const chanCount = maxOffset === -Infinity ? 1 : (parent.built as BuiltModel).channelCount - maxOffset;
+  const acts = idx.map((i) => nodeChannel(base, nodes[i]) >>> 0);
+  const first = acts.reduce((a, b) => Math.min(a, b), 0xffffffff);
+  const last = (): number => {
+    let lc = 0;
+    for (const a of acts) {
+      if (a === 0xffffffff) return (acts.length * chanCount - 1) >>> 0;
+      lc = Math.max(lc, (a + chanCount - 1) >>> 0);
+    }
+    return lc;
+  };
+  return { couldCompute: ((first + 1) | 0) >= 1, controllerName: '', first: () => first | 0, last };
+}
+
 interface Resolver {
   models: Map<string, ModelRec>;
   controllers: ControllerInfo[];
+  // In LoadModels' RecalcStartChannels, the first: no model has channels from
+  // an earlier pass.
+  firstPass: boolean;
 }
 
 // The model a chained start channel ("@M:n", ">M:n", "<M:n") refers to, parsed
@@ -709,7 +837,7 @@ function chainTarget(str: string): string | undefined {
 
 // port of src-core/models/Model.cpp:910 Model::GetNumberFromChannelString
 // Returns the 1-based channel and whether it could be computed.
-function getNumberFromChannelString(r: Resolver, self: ModelRec, str: string): { value: number; valid: boolean } {
+function getNumberFromChannelString(r: Resolver, self: ModelRec, str: string, seen: Set<ModelRec> = new Set()): { value: number; valid: boolean } {
   let sc = xlTrim(str);
   let valid = true;
   const colon = sc.indexOf(':');
@@ -726,10 +854,11 @@ function getNumberFromChannelString(r: Resolver, self: ModelRec, str: string): {
         valid = false;
       } else {
         const found = getModel(r.models, start);
-        const m = found !== undefined && found.kind === 'model' ? found.rec : undefined;
+        const m =
+          found === undefined ? undefined : found.kind === 'model' ? modelTarget(found.rec) : subModelTarget(r, found.parent, found.sub, seen);
         if (m !== undefined && m.couldCompute && (!chain || m.controllerName !== NO_CONTROLLER)) {
           if (fromStart) {
-            const i = firstChannel0(m);
+            const i = m.first();
             let res = i + returnChannel;
             if (res < 1) {
               valid = false;
@@ -738,7 +867,7 @@ function getNumberFromChannelString(r: Resolver, self: ModelRec, str: string): {
             return { value: res, valid };
           }
           // unsigned GetLastChannel() plus an int, stored in an int
-          let res = (lastChannel0(m) + returnChannel + 1) | 0;
+          let res = (m.last() + returnChannel + 1) | 0;
           if (res < 1) {
             valid = false;
             res = 1;
@@ -800,6 +929,7 @@ function updateChannels(r: Resolver, m: ModelRec): void {
   const { value, valid } = getNumberFromChannelString(r, m, m.modelStartChannel);
   m.couldCompute = valid;
   m.start1 = value;
+  m.updated = true;
 }
 
 function startChar(m: ModelRec): string {
@@ -815,7 +945,10 @@ function recalcStartChannels(r: Resolver, ordered: ModelRec[]): void {
   const live = ordered.filter((m) => m.failure === undefined);
   const modelsDone = new Set<string>();
   const modelsOnNoController = new Set<string>();
-  for (const m of ordered) m.couldCompute = false;
+  for (const m of ordered) {
+    m.couldCompute = false;
+    m.updated = false;
+  }
 
   // first go through all models whose start channels are not dependent on other models
   for (const m of live) {
@@ -859,14 +992,19 @@ function recalcStartChannels(r: Resolver, ordered: ModelRec[]): void {
 
 // Decides what happens to each model whose start channel could not be
 // computed: skipped when it sits in a chain cycle or depends on a model that is
-// missing, is a submodel, or is itself skipped; otherwise it keeps xLights'
-// fallback channel and a warning.
+// missing, is a subbuffer submodel, or is itself skipped (or is a submodel of
+// one); otherwise it keeps xLights' fallback channel and a warning. A chain
+// through a submodel goes on from its parent.
 function settleStartChannels(ordered: ModelRec[], models: Map<string, ModelRec>): void {
   const target = new Map<string, string>();
   for (const m of ordered) {
     const t = chainTarget(m.modelStartChannel);
     if (t !== undefined) target.set(m.name, t);
   }
+  const owner = (name: string): ModelRec | undefined => {
+    const found = getModel(models, name);
+    return found === undefined ? undefined : found.kind === 'model' ? found.rec : found.parent;
+  };
 
   // cycles: follow the chain from each unresolved model
   for (const m of ordered) {
@@ -874,7 +1012,9 @@ function settleStartChannels(ordered: ModelRec[], models: Map<string, ModelRec>)
     const path: string[] = [m.name];
     let cur = target.get(m.name) as string;
     for (;;) {
-      const at = path.indexOf(cur);
+      const next = owner(cur);
+      if (next === undefined) break;
+      const at = path.indexOf(next.name);
       if (at !== -1) {
         if (at === 0) {
           const cycle = [...path, cur].join(' -> ');
@@ -882,14 +1022,13 @@ function settleStartChannels(ordered: ModelRec[], models: Map<string, ModelRec>)
         }
         break;
       }
-      const next = models.get(cur);
-      if (next === undefined || !target.has(next.name)) break;
-      path.push(cur);
-      cur = target.get(cur) as string;
+      if (!target.has(next.name)) break;
+      path.push(next.name);
+      cur = target.get(next.name) as string;
     }
   }
 
-  // dependencies that are missing, submodels or skipped; repeat until settled
+  // dependencies that are missing, subbuffer submodels or skipped; repeat until settled
   let changed = true;
   while (changed) {
     changed = false;
@@ -897,12 +1036,13 @@ function settleStartChannels(ordered: ModelRec[], models: Map<string, ModelRec>)
       if (m.failure !== undefined || m.couldCompute || !target.has(m.name)) continue;
       const dep = target.get(m.name) as string;
       const found = getModel(models, dep);
+      const rec = found === undefined ? undefined : found.kind === 'model' ? found.rec : found.parent;
       if (found === undefined) {
         m.failure = `start channel "${m.modelStartChannel}" depends on model "${dep}", which does not exist`;
-      } else if (found.kind === 'submodel') {
-        m.failure = `start channel "${m.modelStartChannel}" depends on submodel "${dep}", which is not supported`;
-      } else if (found.rec.failure !== undefined) {
-        m.failure = `start channel "${m.modelStartChannel}" depends on skipped model "${found.rec.name}" (${found.rec.failure})`;
+      } else if (found.kind === 'submodel' && !found.sub.ranges) {
+        m.failure = `start channel "${m.modelStartChannel}" depends on "${dep}", a subbuffer submodel, which is not supported`;
+      } else if (rec !== undefined && rec.failure !== undefined) {
+        m.failure = `start channel "${m.modelStartChannel}" depends on skipped model "${rec.name}" (${rec.failure})`;
       }
       if (m.failure !== undefined) changed = true;
     }
@@ -1149,8 +1289,9 @@ export function loadLayout(
     }
     let controllerName = xlTrim(pugiStr(el, 'Controller', ''));
     if (controllerName === USE_START_CHANNEL) controllerName = '';
-    const subModels = new Set<string>();
-    for (const sm of children(el, 'subModel')) subModels.add(xlTrim(pugiStr(sm, 'name', '')));
+    // Model::AddSubmodel files each under its name; a later one of the same name replaces it.
+    const subModels = new Map<string, SubModelDef>();
+    for (const sm of children(el, 'subModel')) subModels.set(xlTrim(pugiStr(sm, 'name', '')), readSubModel(sm));
     const rec: ModelRec = {
       name,
       el,
@@ -1161,6 +1302,7 @@ export function loadLayout(
       subModels,
       couldCompute: false,
       start1: 1,
+      updated: false,
       connection: readControllerConnection(el),
     };
     const earlier = models.get(name);
@@ -1240,8 +1382,18 @@ export function loadLayout(
     }
   }
 
-  const resolver: Resolver = { models, controllers };
-  recalcStartChannels(resolver, ordered);
+  // Opening a show runs RecalcStartChannels three times: in LoadModels
+  // (ModelManager.cpp:563), as the immediate WORK_CALCULATE_START_CHANNELS
+  // (TabSetup.cpp:702, xLightsFrame::RecalcModels at xLightsMain.cpp:3085),
+  // and at TabSetup.cpp:727. Each pass starts from the channels the last one
+  // left, so a chain through a submodel whose parent comes later in a pass
+  // settles only in a later one. ReworkStartChannel (TabSetup.cpp:722), which
+  // can rewrite start channels on auto-layout controller ports, is not ported.
+  const resolver: Resolver = { models, controllers, firstPass: true };
+  for (let pass = 0; pass < 3; pass++) {
+    resolver.firstPass = pass === 0;
+    recalcStartChannels(resolver, ordered);
+  }
   settleStartChannels(ordered, models);
   const outputs = controllerOutputs(ordered, controllers);
 
@@ -1253,7 +1405,7 @@ export function loadLayout(
       continue;
     }
     const info = extra.get(m) as ModelProps;
-    // A model that forces its string type (Channel Block) draws with that
+    // A model that forces its string type (Channel Block, DMX) draws with that
     // type and its own colour per node, not what the file's StringType says.
     const forced = m.built.forcedString;
     const strings =
@@ -1261,7 +1413,7 @@ export function loadLayout(
         ? {}
         : {
             stringType: forced.stringType,
-            channelsPerNode: nodeChannelCount(forced.stringType, 0),
+            channelsPerNode: forced.channelsPerNode ?? nodeChannelCount(forced.stringType, 0),
             nodeColours: forced.nodeColours,
           };
     layoutModels.push({
@@ -1283,6 +1435,7 @@ export function loadLayout(
     skipped: [...visibleSkipped, ...skipped],
     cameras,
     viewObjects,
+    controllerNames: controllers.map((c) => c.name),
     settings,
     is3d,
     xlightsVersion,

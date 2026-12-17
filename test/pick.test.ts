@@ -86,6 +86,17 @@ test('each light maps to its model; empty models are skipped', () => {
   assert.ok(!(p.boxMin[3] <= p.boxMax[3]), 'the empty model has no box');
 });
 
+test('a model with no lights is picked by the box given for it (an Image or Label square)', () => {
+  const b = batch([[[-200, 0, 0]], [], [[200, 0, 0]]]);
+  const p = new Picker(b, null, [undefined, { min: [-50, -40, 0], max: [50, 40, 0] }]);
+  assert.ok(p.boxMin[3] <= p.boxMax[3], 'the square has a box');
+  const [x, y] = toScreen(FRONT, [10, 10, 0]);
+  assert.equal(pickAt(p, FRONT, x, y), 1);
+  assert.equal(p.lastVia, 'box');
+  const [x0, y0] = toScreen(FRONT, [-200, 0, 0]);
+  assert.equal(pickAt(p, FRONT, x0, y0), 0, 'a light still wins at its own spot');
+});
+
 test('a click on a light picks its model', () => {
   const b = batch([[[-200, 0, 0]], [[200, 50, 0]]]);
   const p = new Picker(b);
@@ -181,6 +192,31 @@ test('between the lights of a sparse prop, the padded box catches the click', ()
   // Well above the line: nothing.
   const [xa, ya] = toScreen(FRONT, [150, 80, 0]);
   assert.equal(pickAt(p, FRONT, xa, ya), -1);
+});
+
+test("a circle light is hit on its disc in its model's plane, not on a camera-facing one", () => {
+  // PixelSize 200 on a model scaled 1 across by 4 up (u = 0.125 x, v = 0.5 y):
+  // the disc is 25 world units to each side and 100 up and down, about 18 px
+  // and 72 px at depth 1000. The picker used to hit a round 72 px disc.
+  const b = { ...batch([[[0, 0, 0, 200, 2]]]), modelDisc: Float32Array.from([0.125, 0, 0, 0, 0.5, 0]) };
+  const p = new Picker(b);
+  const [x, y] = toScreen(FRONT, [0, 0, 0]);
+  const [, yUp] = toScreen(FRONT, [0, 90, 0]);
+  const [xSide] = toScreen(FRONT, [20, 0, 0]);
+  assert.equal(pickAt(p, FRONT, x, yUp), 0, 'inside the disc, along v');
+  assert.equal(p.lastVia, 'cover');
+  assert.equal(pickAt(p, FRONT, xSide, y), 0, 'inside the disc, along u');
+  assert.equal(p.lastVia, 'cover');
+  const [xOut] = toScreen(FRONT, [80, 0, 0]);
+  assert.ok(xOut - x > 40, 'outside the disc and the 12 px floor');
+  assert.equal(pickAt(p, FRONT, xOut, y), -1, 'beside the disc, where nothing is drawn');
+
+  // Turned 90 degrees about Y (u along -z): seen from the front the disc is
+  // edge-on, a line that covers nothing; only its centre's 12 px reach is left.
+  const edge = new Picker({ ...batch([[[0, 0, 0, 200, 2]]]), modelDisc: Float32Array.from([0, 0, -0.5, 0, 0.5, 0]) });
+  assert.equal(pickAt(edge, FRONT, x + 40, y), -1);
+  assert.equal(pickAt(edge, FRONT, x + 5, y), 0);
+  assert.equal(edge.lastVia, 'near');
 });
 
 test('box fallback: the nearest entry wins, and the smaller box when the ray starts inside both', () => {

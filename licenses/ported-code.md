@@ -17,6 +17,9 @@ its authors' copyright and licence, given here in full.
 
 Model geometry, colour handling, timing, the camera, the .fseq reader and the
 shaders are ported from xLights, https://github.com/xLightsSequencer/xLights.
+The Label fonts (assets/label-font-*.png and label-font-metrics.json) are
+xLights' bitmap fonts, include/fonts/font_*.xpm and include/fonts/fonts.h,
+converted to PNG.
 Copyright the xLights contributors; that project's commit history records who
 wrote what. Licensed under the GNU General Public License version 3, the
 licence of this whole program (LICENSE.txt).

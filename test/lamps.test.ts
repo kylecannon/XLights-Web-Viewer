@@ -24,6 +24,12 @@ test('a prop without an xlId cannot change its lamp, and says why', () => {
   assert.match(row.blocked ?? '', /no xLights id/);
 });
 
+test('a DMX model cannot change its lamp, and says why', () => {
+  const row = lampRow({ ...PROP, displayAs: 'DmxFloodlight' }, { lamp: 'flood' }, 'cinematic', lit(4), undefined);
+  assert.equal(row.lamp, 'bulb');
+  assert.match(row.blocked ?? '', /DMX model draws its own shape/);
+});
+
 test('a flood row: ready to aim in the cinematic look, saying how it is aimed', () => {
   const auto = lampRow(PROP, { lamp: 'flood' }, 'cinematic', lit(4), undefined);
   assert.equal(auto.aim?.status, 'ready');

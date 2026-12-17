@@ -2,7 +2,8 @@
 // own made-up show, opened through Choose files and drawn in the xLights look
 // from the saved camera, against its baseline in
 // e2e/__screenshots__/<platform>/<renderer>/gallery-<type>.png (renderer:
-// chromium or chrome, e2e/browsers.ts).
+// chromium or chrome, e2e/browsers.ts). The entries marked cinematic are also
+// drawn in the Cinematic look, against gallery-cinematic-<type>.png.
 //
 // The tolerance passes the few pixels a GPU may draw differently from run to
 // run and fails a light out of place. Measured in Google Chrome 159 (the
@@ -15,28 +16,74 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import type { Page } from '@playwright/test';
 import { chooseFiles, expect, playerState, test, waitReady } from './helpers.ts';
-import { GALLERY, GALLERY_CAMERA, gallerySlug } from './gallery.ts';
+import { GALLERY, GALLERY_CAMERA, gallerySlug, SCENE_CAMERA, SCENE_SLUG } from './gallery.ts';
 import { GALLERY_DIR } from './paths.ts';
 
 const MAX_DIFF_PIXELS = 10;
 const HIDE_UI = path.join(import.meta.dirname, 'screenshot.css');
 
-for (const { type } of GALLERY) {
+// Opens a type's show of models models and switches to a look, paused on its
+// saved camera.
+async function openIn(page: Page, type: string, models: number, button: string, look: string): Promise<void> {
+  const dir = path.join(GALLERY_DIR, gallerySlug(type));
+  await page.goto('/');
+  await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
+  await waitReady(page);
+  await expect(page.getByRole('button', { name: /^Models/ })).toHaveText(`Models ${models}`);
+  expect((await playerState(page)).skipped).toEqual([]);
+  await expect(page.getByRole('button', { name: `Camera: ${GALLERY_CAMERA}` })).toBeVisible();
+
+  await page.getByRole('button', { name: button, exact: true }).click();
+  await expect.poll(async () => (await playerState(page)).look).toBe(look);
+  expect((await playerState(page)).playing).toBe(false);
+}
+
+for (const { type, more, cinematic } of GALLERY) {
+  const models = 1 + (more?.().length ?? 0);
   test(`gallery ${type}`, async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'the baselines are drawn in Chromium');
-    const dir = path.join(GALLERY_DIR, gallerySlug(type));
-    await page.goto('/');
-    await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
-    await waitReady(page);
-    await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 1');
-    expect((await playerState(page)).skipped).toEqual([]);
-    await expect(page.getByRole('button', { name: `Camera: ${GALLERY_CAMERA}` })).toBeVisible();
-
-    await page.getByRole('button', { name: 'xLights', exact: true }).click();
-    await expect.poll(async () => (await playerState(page)).look).toBe('faithful');
-    expect((await playerState(page)).playing).toBe(false);
-
+    await openIn(page, type, models, 'xLights', 'faithful');
     await expect(page).toHaveScreenshot(`gallery-${gallerySlug(type)}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
   });
+
+  // The DMX shapes reach the Cinematic look by their own path
+  // (src/web/renderer.ts CinematicScene shapes), so it gets baselines too.
+  if (cinematic === true) {
+    test(`gallery cinematic ${type}`, async ({ page, browserName }) => {
+      test.skip(browserName !== 'chromium', 'the baselines are drawn in Chromium');
+      await openIn(page, type, models, 'Cinematic', 'cinematic');
+      await expect(page).toHaveScreenshot(`gallery-cinematic-${gallerySlug(type)}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
+    });
+  }
 }
+
+// The view objects besides meshes (e2e/gallery.ts SCENE_VIEW_OBJECTS), in
+// both looks: the xLights look as xLights draws them, the cinematic look with
+// the pictures as lit surfaces and the lines dimmed (docs/compatibility.md).
+test('gallery view objects', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the baselines are drawn in Chromium');
+  const dir = path.join(GALLERY_DIR, SCENE_SLUG);
+  await page.goto('/');
+  await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
+  await waitReady(page);
+  const state = await playerState(page);
+  expect(state.skipped).toEqual([]);
+  // Every object drawn, its picture found by name and decoded: nothing noted.
+  const report = await page.evaluate(() => (window as unknown as { __xlwv: { state(): { report?: { summary: string[]; notes: string[] } } } }).__xlwv.state().report);
+  expect(report?.summary[1]).toMatch(/, 1 mesh, 6 other view objects$/);
+  expect(report?.notes).toEqual([]);
+  await expect(page.getByRole('button', { name: `Camera: ${SCENE_CAMERA}` })).toBeVisible();
+
+  await page.getByRole('button', { name: 'xLights', exact: true }).click();
+  await expect.poll(async () => (await playerState(page)).look).toBe('faithful');
+  await expect(page).toHaveScreenshot(`gallery-${SCENE_SLUG}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
+
+  // At night the objects are lit only by the show's lights, as a house mesh
+  // is; by day the sun lights them all, so the shot shows every one drawn.
+  await page.getByRole('button', { name: 'Cinematic', exact: true }).click();
+  await expect.poll(async () => (await playerState(page)).look).toBe('cinematic');
+  await page.evaluate(() => (window as unknown as { __xlwv: { player: { setScene(c: { timeOfDay: number }): void } } }).__xlwv.player.setScene({ timeOfDay: 1 }));
+  await expect(page).toHaveScreenshot(`gallery-${SCENE_SLUG}-cinematic.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
+});
