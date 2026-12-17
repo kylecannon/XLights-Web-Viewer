@@ -190,6 +190,22 @@ export function buildClusters(positions: Float32Array, n: number, modelStart: Ui
   return { count: ranges.length, centre, ranges, counts: ranges.map(([a, b]) => keptCount(a, b, skip)), lights: n, skip };
 }
 
+// Puts each cluster holding a light of moved (first light, light count, in
+// pairs) where its lights are now in positions: centre and softening radius
+// worked out over the same lights as buildClusters does. The clusters keep
+// their lights; only where they are changes.
+export function moveClusters(cl: LightClusters, positions: Float32Array, spacing: number, moved: Uint32Array): void {
+  cl.ranges.forEach(([a, b], c) => {
+    let hit = false;
+    for (let r = 0; r + 1 < moved.length && !hit; r += 2) hit = moved[r] < b && moved[r] + moved[r + 1] > a;
+    if (!hit) return;
+    const box = rangeBox(positions, a, b, cl.skip);
+    if (!(box.min[0] <= box.max[0])) return; // every light skipped
+    for (let k = 0; k < 3; k++) cl.centre[c * 4 + k] = (box.min[k] + box.max[k]) / 2;
+    cl.centre[c * 4 + 3] = Math.max(box.diag * 0.35, spacing * 2, 1e-3);
+  });
+}
+
 // sRGB byte -> linear, for the CPU side.
 const SRGB_LUT = new Float32Array(256);
 for (let i = 0; i < 256; i++) {

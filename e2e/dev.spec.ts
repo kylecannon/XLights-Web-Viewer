@@ -6,6 +6,7 @@
 
 import path from 'node:path';
 import fs from 'node:fs';
+import type { Page } from '@playwright/test';
 import { chooseFiles, expect, liveTime, playerState, test, waitReady } from './helpers.ts';
 import { GALLERY_DIR, SERVER_SHOW } from './paths.ts';
 import { GALLERY_PICTURE, gallerySlug } from './gallery.ts';
@@ -180,6 +181,115 @@ for (const [type, x, y] of [
       .toBe(`E2E ${type}`);
   });
 }
+
+// The gallery's MotionParent shows (e2e/gallery.ts): the line of lights that
+// follows the servo is picked and boxed where it is drawn, at rest and with
+// the servo turned, never at the place it rests when it has moved, and its
+// lights made flood lamps stand where they are drawn. Every sixth pixel of
+// the 1280 x 720 page is tried. Then, in the turned show, the servo goes
+// back to rest and turns again, frame by frame as playback draws them
+// (Player's frame step: fillDmx, setMotion, followMotion), with the lamps
+// set before the frames change: each state comes back exactly.
+type MotionSeen = { box: number[][]; hits: string[]; lamps: { at: number[]; aim: number[] }[] };
+function motionSeen(page: Page, servo: number[] | null): Promise<MotionSeen> {
+  return page.evaluate((values) => {
+    type Info = { name: string; xlId: string; displayAs: string; bboxMin: number[]; bboxMax: number[] };
+    type Lamp = { position: number[]; direction: number[]; throw: number };
+    type ShowLike = { motion: unknown; fillDmx(f: Uint8Array, g: unknown, ready: unknown, ms: number, meshes: unknown): void };
+    const p = (
+      window as unknown as {
+        __xlwv: {
+          player: {
+            models(): Info[];
+            pick(x: number, y: number): string | undefined;
+            setPropSettings(s: (xlId: string) => { lamp?: string }): void;
+            debug(): { frame: number };
+            // the frame step's own parts, reached for this check
+            rendererImpl: { floods(): Lamp[]; setDmx(g: unknown): void; setMotion(m: unknown): void };
+            frames: { peek(n: number): Uint8Array | undefined };
+            loadedShow: ShowLike;
+            dmxGeometry: unknown;
+            dmxReady: unknown;
+            dmxMeshLookup: unknown;
+            followMotion(s: ShowLike): void;
+            dirty: boolean;
+          };
+        };
+      }
+    ).__xlwv.player;
+    const line = p.models().find((m) => m.displayAs === 'Single Line');
+    if (line === undefined) return { box: [], hits: [], lamps: [] };
+    if (values === null) {
+      // The line's lights as flood lamps.
+      p.setPropSettings((id) => (id === line.xlId ? { lamp: 'flood' } : {}));
+    } else {
+      const data = (p.frames.peek(p.debug().frame) as Uint8Array).slice();
+      data.set(values, 0); // the servo's two channels
+      const s = p.loadedShow;
+      s.fillDmx(data, p.dmxGeometry, p.dmxReady, 0, p.dmxMeshLookup);
+      p.rendererImpl.setDmx(p.dmxGeometry);
+      p.rendererImpl.setMotion(s.motion);
+      p.followMotion(s);
+      p.dirty = true;
+    }
+    const hits: string[] = [];
+    for (let y = 0; y < 720; y += 6) for (let x = 0; x < 1280; x += 6) if (p.pick(x, y) === line.name) hits.push(`${x},${y}`);
+    const lamps = p.rendererImpl.floods().map((f) => ({ at: f.position, aim: f.position.map((v, k) => v + f.direction[k] * f.throw) }));
+    return { box: [line.bboxMin, line.bboxMax], hits, lamps };
+  }, servo);
+}
+
+function expectNear(a: MotionSeen, b: MotionSeen): void {
+  expect(a.hits).toEqual(b.hits);
+  a.box.flat().forEach((v, i) => expect(Math.abs(v - b.box.flat()[i])).toBeLessThan(1e-3));
+  expect(a.lamps.length).toBe(b.lamps.length);
+  a.lamps.forEach((l, i) => [...l.at, ...l.aim].forEach((v, k) => expect(Math.abs(v - [...b.lamps[i].at, ...b.lamps[i].aim][k])).toBeLessThan(1e-3)));
+}
+
+// The view as drawn now, after two more animation frames, without the
+// interface over it (the show's name differs between the two shows).
+async function canvasShot(page: Page): Promise<Buffer> {
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  return page.locator('canvas').first().screenshot({ style: fs.readFileSync(path.join(import.meta.dirname, 'screenshot.css'), 'utf8') });
+}
+
+test('a follower of a moving part is picked, boxed and lit where the part has moved it', async ({ page }) => {
+  const seen: Record<string, MotionSeen> = {};
+  const shots: Record<string, Buffer> = {};
+  for (const state of ['rest', 'turned']) {
+    await page.goto('/');
+    const dir = path.join(GALLERY_DIR, gallerySlug(`Motion Parent ${state}`));
+    await chooseFiles(
+      page,
+      fs.readdirSync(dir).map((f) => path.join(dir, f)),
+    );
+    await waitReady(page);
+    seen[state] = await motionSeen(page, null);
+    shots[state] = await canvasShot(page);
+  }
+  const { rest, turned } = seen;
+  expect(shots.turned.equals(shots.rest)).toBe(false);
+  // In the turned show: back to rest, turned again (e2e/gallery.ts: channel 1
+  // the turn, channel 2 its low byte), drawn as the shows' own first frames.
+  expectNear(await motionSeen(page, [0, 1]), rest);
+  expect((await canvasShot(page)).equals(shots.rest)).toBe(true);
+  expectNear(await motionSeen(page, [192, 0]), turned);
+  expect((await canvasShot(page)).equals(shots.turned)).toBe(true);
+  expectNear(await motionSeen(page, [0, 1]), rest);
+  // The lamps stand where the moved lights are, still aimed at the same points.
+  expect(rest.lamps.length).toBeGreaterThan(0);
+  expect(turned.lamps.length).toBe(rest.lamps.length);
+  expect(turned.lamps.map((l) => l.at)).not.toEqual(rest.lamps.map((l) => l.at));
+  turned.lamps.forEach((l, i) => l.aim.forEach((v, k) => expect(Math.abs(v - rest.lamps[i].aim[k])).toBeLessThan(1e-3)));
+  expect(rest.hits.length).toBeGreaterThan(0);
+  expect(turned.hits.length).toBeGreaterThan(0);
+  expect(turned.box).not.toEqual(rest.box);
+  const restSet = new Set(rest.hits);
+  const turnedSet = new Set(turned.hits);
+  // The spot the line rests at no longer picks it, and where it is drawn now does.
+  expect(rest.hits.filter((h) => !turnedSet.has(h)).length).toBeGreaterThan(0);
+  expect(turned.hits.filter((h) => !restSet.has(h)).length).toBeGreaterThan(0);
+});
 
 test('the server show opens @smoke', async ({ page }) => {
   await page.goto('/');

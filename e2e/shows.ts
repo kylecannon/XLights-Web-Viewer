@@ -20,6 +20,10 @@
 //                         type drawn besides meshes (e2e/gallery.ts
 //                         SCENE_VIEW_OBJECTS), with the picture they name,
 //                         carrying the same EXIF turn
+// local/e2e/gallery/controller-objects/, controller-objects-2d/
+//                         two Single Lines among Controller view objects
+//                         (e2e/gallery.ts CONTROLLER_OBJECTS), in a 3D and
+//                         a 2D layout, with the controllers they name
 // local/e2e/drawing/<s>/  one show per scene of e2e/drawing.ts, made the
 //                         same way with the scene's models
 //
@@ -34,9 +38,11 @@ import { generateShow, writeFseq } from '../tools/fake-show.ts';
 import { encodePng } from '../tools/png.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import { ddpNetworksXml, hueTo, modelXml, nodeGeometry, rgbeffectsXml, singleLineShape } from '../src/core/show-writer.ts';
-import { sceneImagePaths, sceneObjects } from '../src/core/view-objects.ts';
+import { CONTROLLER_LABEL_FONT, sceneImagePaths, sceneObjects } from '../src/core/view-objects.ts';
+import type { LabelFont } from '../src/core/label-text.ts';
 import { GALLERY, GALLERY_CAMERA_XML, GALLERY_STEP_MS, galleryCameraXml, gallerySlug } from './gallery.ts';
 import { SCENE_CAMERA_XML, SCENE_MESH, SCENE_MESH_MTL, SCENE_PICTURE, SCENE_PICTURE_SIZE, SCENE_SLUG, SCENE_VIEW_OBJECTS } from './gallery.ts';
+import { CONTROLLER_NAMES, CONTROLLER_OBJECTS, CONTROLLER_SLUG, CONTROLLER_SLUG_2D } from './gallery.ts';
 import { SCENES, sceneSlug } from './drawing.ts';
 import type { SceneModel } from './drawing.ts';
 import { DRAWING_DIR, E2E_DIR, GALLERY_DIR, SERVER_SHOW } from './paths.ts';
@@ -133,6 +139,27 @@ export function writeViewObjectShow(dir: string): { nodes: number } {
   return r;
 }
 
+// The controller-object show (e2e/gallery.ts CONTROLLER_OBJECTS), in 3D or
+// 2D: two Single Lines, one across the top and one through the boxes, and
+// the controllers the objects are bound to.
+export function writeControllerShow(dir: string, is3d: boolean): { nodes: number } {
+  const type = is3d ? 'Controller Objects' : 'Controller Objects 2D';
+  const lines = [
+    { name: `E2E ${type} Top`, xlId: `e2e-${gallerySlug(type)}-top`, shape: singleLineShape(24, [-300, 340, 0], [300, 340, 0]), pixelSize: 8 },
+    { name: `E2E ${type} Low`, xlId: `e2e-${gallerySlug(type)}-low`, shape: singleLineShape(24, [-300, 150, 0], [300, 150, 0]), pixelSize: 8 },
+  ];
+  const r = writeShow(type, lines, dir, GALLERY_CAMERA_XML, CONTROLLER_OBJECTS, { is3d, controllers: CONTROLLER_NAMES });
+  // Two of the three are drawn, and nothing is noted.
+  const layout = loadShowLayout(fs.readFileSync(path.join(dir, 'xlights_rgbeffects.xml'), 'utf8'), fs.readFileSync(path.join(dir, 'xlights_networks.xml'), 'utf8'));
+  const metrics = path.join(import.meta.dirname, '..', 'src', 'web', 'label-fonts', 'label-font-metrics.json');
+  const labelFont = (JSON.parse(fs.readFileSync(metrics, 'utf8')) as { fonts: LabelFont[] }).fonts.find((f) => f.size === CONTROLLER_LABEL_FONT);
+  const scene = sceneObjects(layout, { labelFont });
+  if (layout.is3d !== is3d || scene.notes.length > 0 || scene.objects.length !== 2) {
+    throw new Error(`${type}: ${scene.objects.length} of 2 controller objects drawn; ${scene.notes.join('; ')}`);
+  }
+  return r;
+}
+
 // A unit cube standing on y = 0: five opaque faces and a translucent front.
 const SCENE_CUBE_OBJ = [
   `mtllib ${SCENE_MESH_MTL}`,
@@ -186,14 +213,16 @@ function scenePicture(w: number, h: number): Uint8Array {
 // camera and view objects given; its sequence is named after the first
 // model. A model's pixelStyle, when it has one, is its shape's Antialias.
 // extra.frame: the channels' bytes, in place of a colour per node;
-// extra.files: more files for the folder, by name.
+// extra.files: more files for the folder, by name; extra.is3d: false for a
+// 2D layout; extra.controllers: more controllers for the networks file, by
+// name, after the one the models are on.
 function writeShow(
   type: string,
   models: (SceneModel & { xlId: string })[],
   dir: string,
   camera: string,
   viewObjects: readonly string[],
-  extra: { frame?: number[]; files?: () => Record<string, Uint8Array> } = {},
+  extra: { frame?: number[]; files?: () => Record<string, Uint8Array>; is3d?: boolean; controllers?: readonly string[] } = {},
 ): { nodes: number } {
   const name = models[0].name;
   let next = 1;
@@ -213,8 +242,13 @@ function writeShow(
     next += m.shape.channels;
   }
   const channelCount = Math.ceil((next - 1) / 4) * 4;
-  const rgbeffects = rgbeffectsXml({ models: lines, viewObjects: [...viewObjects], camera });
-  const networks = ddpNetworksXml('e2e-gallery', 'E2E Controller', CONTROLLER_IP, channelCount);
+  const rgbeffects = rgbeffectsXml({ models: lines, viewObjects: [...viewObjects], camera, is3d: extra.is3d });
+  // Each further controller on its own address in TEST-NET-1, after CONTROLLER_IP.
+  const more = (extra.controllers ?? []).map((c, i) => {
+    const ip = `192.0.2.${11 + i}`;
+    return `\t<Controller Name="${c}" Type="Ethernet" Protocol="DDP" IP="${ip}" ActiveState="Active"><network NetworkType="DDP" ComPort="${ip}" MaxChannels="512"/></Controller>\n`;
+  });
+  const networks = ddpNetworksXml('e2e-gallery', 'E2E Controller', CONTROLLER_IP, channelCount).replace('</Networks>', `${more.join('')}</Networks>`);
 
   const layout = loadShowLayout(rgbeffects, networks);
   if (layout.skipped.length > 0) throw new Error(`${type}: the viewer skips it: ${layout.skipped.map((s) => s.reason).join('; ')}`);
@@ -262,6 +296,14 @@ if (import.meta.main) {
     const sceneDir = path.join(GALLERY_DIR, SCENE_SLUG);
     const { nodes } = writeViewObjectShow(sceneDir);
     console.log(`${sceneDir}: view objects, ${nodes} nodes`);
+    for (const [slug, is3d] of [
+      [CONTROLLER_SLUG, true],
+      [CONTROLLER_SLUG_2D, false],
+    ] as const) {
+      const dir = path.join(GALLERY_DIR, slug);
+      const { nodes } = writeControllerShow(dir, is3d);
+      console.log(`${dir}: controller objects, ${nodes} nodes`);
+    }
     for (const s of SCENES) {
       const dir = path.join(DRAWING_DIR, sceneSlug(s.name));
       const { nodes } = writeSceneShow(s.name, dir);

@@ -2,7 +2,8 @@
 // viewer ships too (src/web/meshobjects, the same bytes): the ones a DMX
 // Moving Head Adv draws, by default (SimpleMovingHead) and after a legacy
 // DmxMovingHead3D is migrated to one (MovingHead3D), and the DMX Skull's
-// (Skull, with the texture its head and jaw .mtl name). A layout names them by
+// (Skull, with the texture its head and jaw .mtl name), and the enclosure a
+// Controller view object draws (controller). A layout names them by
 // a path into the resources folder of the machine that saved it, so they are
 // found by that path's tail or, as a last resort, by file name, as xLights'
 // FixFile finds them.
@@ -30,7 +31,13 @@ export const BUILTIN_MESH_FILES: readonly string[] = [
   'Skull/SkullJaw/Stone_Brushed_Khaki.jpg',
   'Skull/Eyeball.obj',
   'Skull/Eyeball.mtl',
+  'controller/controller.obj',
+  'controller/controller.mtl',
 ];
+
+// The enclosure every Controller view object draws
+// (src-core/models/ControllerObject.cpp:139), under meshobjects/.
+export const CONTROLLER_MESH = 'controller/controller.obj';
 
 // xLights' resources folder as the viewer writes it into a path xLights
 // would build from FileUtils::GetResourcesDir(): the meshes a model makes

@@ -132,7 +132,7 @@ function drawGeneral(pen: Pen, d: DmxModelDraw, m: DmxDrawModel, spec: DmxGenera
 }
 
 // port of src-core/models/DMX/DmxServo.cpp:271 DmxServo::HasValidServoSetup
-function servoSetupValid(spec: DmxServoSpec, servos: Servo[], nodeCount: number): boolean {
+export function servoSetupValid(spec: DmxServoSpec, servos: Servo[], nodeCount: number): boolean {
   if (servos.length * (spec.is16Bit ? 2 : 1) > nodeCount) return false;
   return servos.every((s) => s.channel <= nodeCount);
 }
@@ -227,7 +227,8 @@ function drawServo(
 // runs on it); meshes gives the size of each mesh file loaded (a Moving Head
 // Adv's, a Servo 3D's or a Skull's; with none, its meshes draw nothing, or
 // the red cross a Servo 3D draws for one missing). An inactive model draws nothing
-// (DisplayModelOnWindow returns).
+// (DisplayModelOnWindow returns). motion is the model's preview motion when
+// it follows a moving part of another model (src/core/motion.ts), null when not.
 export function drawDmxModel(
   g: DmxGeometry,
   m: DmxDrawModel,
@@ -237,10 +238,11 @@ export function drawDmxModel(
   imageReady: (file: string) => boolean,
   ms: number,
   meshes: DmxMeshLookup | null = null,
+  motion: Mat4 | null = null,
 ): DmxModelDraw {
   const spec = m.spec;
   const d: DmxModelDraw = { name: m.name, model: m.model, solid: [], transparent: [] };
-  const pen = new Pen(g, !is3d);
+  const pen = new Pen(g, !is3d, motion);
   if (spec.kind === 'general') drawGeneral(pen, d, m, spec, nodes, is3d);
   else if (spec.kind === 'servo') drawServo(pen, d, spec, m.servos, nodes, is3d, imageReady);
   else if (spec.kind === 'servo3d') drawServo3d(pen, d, spec, m.servos, nodes, is3d, meshes);

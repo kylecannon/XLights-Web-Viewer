@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Controller view objects in a 2D layout (LayoutMode3D 0), with
+     networks/controller-objects-2d.xml as the networks file. A controller
+     object is not 3D-only, so the house preview draws it here too, flat at
+     z = 0: its body, outline, LED and label, never the mesh. The objects are
+     placed off z = 0 and turned about x and y, which the flattening hides
+     but the rotation does not. The Gridlines are 3D-only and not drawn. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="0"/>
+  </settings>
+  <models/>
+  <view_objects>
+    <view_object DisplayAs="Gridlines" LayoutGroup="Default" name="Gridlines" GridLineSpacing="50" GridWidth="400" GridHeight="200"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Plain" Controller="Ctrl Plain" Visibility="Always" WorldPosX="300" WorldPosY="250" WorldPosZ="-20"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Turned Box" Controller="Ctrl Turned" Visibility="Always" ShowLabel="1" WorldPosX="150" WorldPosY="380" WorldPosZ="40" ScaleX="1.5" ScaleY="0.8" ScaleZ="2" RotateX="20" RotateY="-35" RotateZ="10"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl With A Long Name For The Label" Controller="Ctrl With A Long Name For The Label" Visibility="Always" ShowLabel="1" LabelSize="999" WorldPosX="550" WorldPosY="300" ScaleX="2" ScaleY="2" ScaleZ="2"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Small" Controller="Ctrl Small" Visibility="Always" ShowLabel="1" LabelSize="10" WorldPosX="300" WorldPosY="120" WorldPosZ="10" RotateZ="30"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Café" Controller="Ctrl Café" Visibility="Always" ShowLabel="1" LabelSize="150" WorldPosX="100" WorldPosY="150" ScaleX="1.2" ScaleY="1.2" ScaleZ="1"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Clamped" Controller="Ctrl Clamped" Visibility="Always" ShowLabel="1" WorldPosX="700" WorldPosY="500" WorldPosZ="-60" ScaleX="-2" ScaleY="1.5" ScaleZ="1" RotateX="-200" RotateY="250" RotateZ="15"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Spaced" Controller=" Ctrl Spaced " Visibility="Always" WorldPosX="450" WorldPosY="500" WorldPosZ="30"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Hidden" Controller="Ctrl Hidden" Visibility="LayoutPanel" WorldPosX="50" WorldPosY="600"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Gone" Controller="Ctrl Gone" Visibility="Always" WorldPosX="300" WorldPosY="600"/>
+  </view_objects>
+</xrgb>

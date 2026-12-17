@@ -65,6 +65,11 @@ export interface LayoutModel {
   // its start channel lands on; a model whose start channel could not be
   // computed is on none.
   output: ControllerOutput;
+  // The model whose moving part this one follows in the house preview, and
+  // that part ('Servo 1', 'Mesh 2', 'Head'): '' for none, and '' for one
+  // that names itself, which xLights ignores (src/core/motion.ts).
+  motionParent: string;
+  motionParentPart: string;
   built: BuiltModel;
   element: XmlElement;
 }
@@ -96,6 +101,12 @@ export interface ViewObject {
 
 export interface Layout {
   models: LayoutModel[];
+  // Built models outside the house preview that a model of it follows,
+  // directly or up its MotionParent chain (src/core/motion.ts): xLights
+  // looks a MotionParent up among every model (Model::GetMotionTransform
+  // through ModelManager::GetModel), not only the preview's. The preview
+  // never sets their channels or draws them.
+  motionParents: LayoutModel[];
   skipped: { name: string; displayAs: string; reason: string }[];
   cameras: LayoutCamera[];
   viewObjects: ViewObject[];
@@ -116,7 +127,7 @@ const XLIGHTS_RGBEFFECTS_VERSION = '0007'; // include/globals.h:33
 
 // port of src-core/utils/string_utils.h:223 Trim
 // Only spaces and tabs are trimmed.
-function xlTrim(input: string): string {
+export function xlTrim(input: string): string {
   if (input === '') return '';
   let first = 0;
   while (first < input.length && (input[first] === ' ' || input[first] === '\t')) first++;
@@ -1150,7 +1161,11 @@ function loadViewObjects(node: XmlElement | undefined): ViewObject[] {
     if (!VIEW_OBJECT_TYPES.has(displayAs)) continue;
     const raw = e.attrs.name;
     const m = /^[ \t\r\n]*([\s\S]*?)[ \t\r\n]*$/.exec(raw);
-    const name = m === null ? '' : m[1];
+    // A controller object is named for its controller, whatever the file
+    // says: port of src-core/XmlSerializer/XmlDeserializingObjectFactory.cpp:139
+    // with src-core/models/ControllerObject.cpp:76 ObjectNameFor. Two on
+    // one controller share the name, and the later replaces the earlier.
+    const name = displayAs === 'Controller' ? `Controller: ${pugiStr(e, 'Controller', '')}` : m === null ? '' : m[1];
     byName.set(name, { name, displayAs, layoutGroup: 'Default', element: e });
   }
   return [...byName.values()].sort((a, b) => compareNames(a.name, b.name));
@@ -1339,7 +1354,15 @@ export function loadLayout(
     let pixelStyle = pugiInt(el, 'Antialias', 1);
     // TabSequence.cpp:369: before rgbeffects version 0005, Antialias="0" became "1"
     if (effectsVersion < '0005' && pugiStr(el, 'Antialias', '1') === '0') pixelStyle = 1;
+    // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:371 and
+    // src-core/models/Model.cpp:4711 Model::SetMotionParent: a model that
+    // names itself keeps no parent, and no parent keeps no part.
+    let motionParent = pugiStr(el, 'MotionParent', '');
+    if (motionParent === name) motionParent = '';
+    const motionParentPart = motionParent === '' ? '' : pugiStr(el, 'MotionParentPart', '');
     extra.set(rec, {
+      motionParent,
+      motionParentPart,
       active: pugiInt(el, 'Active', 1) !== 0,
       stringType,
       rgbwHandling: pugiStr(el, 'RGBWHandling', ''),
@@ -1412,17 +1435,11 @@ export function loadLayout(
   settleStartChannels(ordered, models);
   const outputs = controllerOutputs(ordered, controllers);
 
-  const layoutModels: LayoutModel[] = [];
-  const visibleSkipped: { name: string; displayAs: string; reason: string }[] = [];
-  for (const m of previewModels(ordered, groups, models)) {
-    if (m.failure !== undefined || m.built === undefined) {
-      visibleSkipped.push({ name: m.name, displayAs: m.displayAs, reason: m.failure ?? 'not built' });
-      continue;
-    }
+  const toLayoutModel = (m: ModelRec, built: BuiltModel): LayoutModel => {
     const info = extra.get(m) as ModelProps;
     // A model that forces its string type (Channel Block, DMX) draws with that
     // type and its own colour per node, not what the file's StringType says.
-    const forced = m.built.forcedString;
+    const forced = built.forcedString;
     const strings =
       forced === undefined
         ? {}
@@ -1431,7 +1448,7 @@ export function loadLayout(
             channelsPerNode: forced.channelsPerNode ?? nodeChannelCount(forced.stringType, 0),
             nodeColours: forced.nodeColours,
           };
-    layoutModels.push({
+    return {
       name: m.name,
       xlId: pugiStr(m.el, 'xlId', '').trim(),
       displayAs: m.displayAs,
@@ -1440,13 +1457,46 @@ export function loadLayout(
       ...strings,
       output: outputs.get(m) as ControllerOutput,
       startChannel: m.start1 - 1,
-      built: m.built,
+      built,
       element: m.el,
-    });
+    };
+  };
+
+  const layoutModels: LayoutModel[] = [];
+  const visibleSkipped: { name: string; displayAs: string; reason: string }[] = [];
+  const preview = previewModels(ordered, groups, models);
+  for (const m of preview) {
+    if (m.failure !== undefined || m.built === undefined) {
+      visibleSkipped.push({ name: m.name, displayAs: m.displayAs, reason: m.failure ?? 'not built' });
+      continue;
+    }
+    layoutModels.push(toLayoutModel(m, m.built));
+  }
+
+  // The models outside the preview that its models follow, up each chain.
+  // port of src-core/models/Model.cpp:4727 (GetModelManager().GetModel in
+  // Model::GetMotionTransform): every model is looked up, the exact name
+  // first, then trimmed (ModelManager.cpp:257). A model that failed to build
+  // is not in xLights' list, and a submodel or group moves nothing, so the
+  // chain ends at either. Each model is visited once.
+  const motionParents: LayoutModel[] = [];
+  const inPreview = new Set(preview);
+  const seen = new Set<ModelRec>();
+  const pending: ModelRec[] = preview.filter((m) => m.built !== undefined && m.failure === undefined);
+  while (pending.length > 0) {
+    const m = pending.pop() as ModelRec;
+    const parentName = (extra.get(m) as ModelProps).motionParent;
+    if (parentName === '') continue;
+    const p = models.get(parentName) ?? models.get(xlTrim(parentName));
+    if (p === undefined || p === m || seen.has(p) || p.failure !== undefined || p.built === undefined) continue;
+    seen.add(p);
+    if (!inPreview.has(p)) motionParents.push(toLayoutModel(p, p.built));
+    pending.push(p);
   }
 
   return {
     models: layoutModels,
+    motionParents,
     skipped: [...visibleSkipped, ...skipped],
     cameras,
     viewObjects,

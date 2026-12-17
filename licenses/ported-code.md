@@ -26,6 +26,9 @@ The Skull meshes (assets/SkullHead*, SkullJaw*, Eyeball* .obj and .mtl, and
 assets/Stone_Brushed_Khaki*.jpg) are xLights' resources/meshobjects/Skull
 files, unchanged. The DMX Servo 3D and Skull drawing is ported from
 src-core/models/DMX/DmxServo3D.cpp, DmxSkull.cpp, Mesh.cpp and Servo.cpp.
+The controller enclosure (assets/controller*.obj and .mtl) is xLights'
+resources/meshobjects/controller files, unchanged, and the Controller view
+object drawing is ported from src-core/models/ControllerObject.cpp.
 Copyright the xLights contributors; that project's commit history records who
 wrote what. Licensed under the GNU General Public License version 3, the
 licence of this whole program (LICENSE.txt).

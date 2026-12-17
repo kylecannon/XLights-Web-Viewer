@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MotionParent in 3D: models that follow a moving part of a DMX model, as
+     the house preview moves them each frame. Parents: a DMX Servo (a rotate
+     servo with a pivot and a translate servo), a DMX Servo 3D (a mesh linked
+     to another) and a DMX Skull (head and jaw). Followers: lights drawn as
+     points and as circles, Arches and a Poly Line (their own matrix), a
+     Circle (boxed), a Custom model's background (also of an inactive model),
+     an Image, a Label, a DMX General, and a DMX Servo that is itself a
+     parent (a chain of two). Also followers of an inactive DMX Servo,
+     Servo 3D and Skull (never drawn, so their meshes never size them), of a
+     model that does not exist, of a part its parent does not have, and one
+     that names itself. Channels at 0 hold a servo's frame before. The
+     Image's and Label's channels stay 0, as the static draws check them.
+     Models of another layout group ("Yard"), which the house preview never
+     draws or gives a channel (the frames set theirs all the same): a line a
+     follower follows that itself follows Arm, and a DMX Servo, a Servo 3D
+     and a Skull with a follower each, the Skull's head turned by its orient
+     angles with every channel at 0. Also a MotionParent written with a
+     trailing space, found trimmed, and one that is the model itself only
+     once trimmed. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Arm" DisplayAs="DmxServo" LayoutGroup="Default" StartChannel="1" DmxChannelCount="4" NumServos="2" Bits16="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="60" ScaleY="60" ScaleZ="60" RotateY="-20">
+      <Servo1 Channel="1" MinLimit="100" MaxLimit="60000" RangeOfMotion="90" ServoStyle="Rotate Z" PivotOffsetX="20" PivotOffsetY="-10"/>
+      <Servo2 Channel="3" RangeOfMotion="50" ServoStyle="Translate Y"/>
+      <StaticImage1 Image="/images/base.png" OffsetX="10" OffsetY="-5"/>
+      <MotionImage1 Image="/images/arm.png" OffsetY="20" RotateZ="10" ScaleX="0.5" ScaleY="0.25"/>
+      <MotionImage2 Image="/images/arm.png" OffsetX="30" ScaleY="0.5"/>
+    </model>
+    <model name="Arm Tip" DisplayAs="DmxServo" LayoutGroup="Default" StartChannel="51" DmxChannelCount="2" NumServos="1" Bits16="1" MotionParent="Arm" MotionParentPart="Servo 1" WorldPosX="30" WorldPosY="40" WorldPosZ="10" ScaleX="30" ScaleY="30" ScaleZ="30">
+      <Servo1 Channel="1" MinLimit="1" MaxLimit="65535" RangeOfMotion="120" ServoStyle="Rotate Z" PivotOffsetY="5"/>
+      <StaticImage1 Image="/images/base.png"/>
+      <MotionImage1 Image="/images/arm.png" OffsetY="10"/>
+    </model>
+    <model name="Off Arm" DisplayAs="DmxServo" LayoutGroup="Default" StartChannel="61" Active="0" DmxChannelCount="2" NumServos="1" Bits16="1" WorldPosX="0" WorldPosY="-150" WorldPosZ="0" ScaleX="40" ScaleY="40" ScaleZ="40">
+      <Servo1 Channel="1" MinLimit="1" MaxLimit="65535" RangeOfMotion="60" ServoStyle="Rotate Z"/>
+      <MotionImage1 Image="/images/arm.png"/>
+    </model>
+    <model name="Off Bot" DisplayAs="DmxServo3d" LayoutGroup="Default" StartChannel="71" Active="0" DmxChannelCount="4" NumServos="2" NumStatic="0" NumMotion="2" Bits16="1" Mesh2Linkage="Mesh 1" WorldPosX="200" WorldPosY="-150" WorldPosZ="0" ScaleX="2" ScaleY="2" ScaleZ="2">
+      <Servo1 Channel="1" MinLimit="1" MaxLimit="65535" RangeOfMotion="80" PivotOffsetX="5" ServoStyle="Rotate Z"/>
+      <Servo2 Channel="3" MinLimit="1" MaxLimit="65535" RangeOfMotion="20" ServoStyle="Translate Y"/>
+      <MotionMesh1 ObjFile="/images/wedge.obj" OffsetX="8"/>
+      <MotionMesh2 ObjFile="/images/prism.obj" OffsetY="12"/>
+    </model>
+    <model name="Off Head" DisplayAs="DmxSkull" LayoutGroup="Default" StartChannel="401" Active="0" DmxChannelCount="26" HasColor="0" Bits16="1" WorldPosX="-200" WorldPosY="-150" WorldPosZ="0" ScaleX="80" ScaleY="80" ScaleZ="80">
+      <JawServo Channel="1" MinLimit="500" MaxLimit="750" RangeOfMotion="-20" ServoStyle="Rotate X"/>
+      <PanServo Channel="3" MinLimit="400" MaxLimit="1100" RangeOfMotion="180" ServoStyle="Rotate Y"/>
+    </model>
+    <model name="Bot" DisplayAs="DmxServo3d" LayoutGroup="Default" StartChannel="11" DmxChannelCount="4" NumServos="2" NumStatic="1" NumMotion="2" Bits16="1" Mesh2Linkage="Mesh 1" WorldPosX="200" WorldPosY="0" WorldPosZ="-20" ScaleX="1.5" ScaleY="1.5" ScaleZ="1.5" RotateY="15">
+      <Servo1 Channel="1" MinLimit="1" MaxLimit="65535" RangeOfMotion="80" PivotOffsetX="5" ServoStyle="Rotate Z"/>
+      <Servo2 Channel="3" MinLimit="1" MaxLimit="65535" RangeOfMotion="20" ServoStyle="Translate Y"/>
+      <StaticMesh1 ObjFile="/images/prism.obj" Brightness="60"/>
+      <MotionMesh1 ObjFile="/images/wedge.obj" Brightness="80" OffsetX="8"/>
+      <MotionMesh2 ObjFile="/images/prism.obj" Brightness="100" OffsetY="12" ScaleX="0.5"/>
+    </model>
+    <model name="Head" DisplayAs="DmxSkull" LayoutGroup="Default" StartChannel="21" DmxChannelCount="26" DmxRedChannel="16" DmxGreenChannel="17" DmxBlueChannel="18" DmxEyeBrtChannel="15" HasJaw="1" HasPan="1" HasTilt="1" HasNod="1" HasEyeUD="1" HasEyeLR="1" HasColor="1" Bits16="1" DmxPanOrient="90" DmxTiltOrient="-20" DmxNodOrient="29" WorldPosX="-200" WorldPosY="0" WorldPosZ="20" ScaleX="100" ScaleY="90" ScaleZ="100" RotateY="-30">
+      <JawServo Channel="1" MinLimit="500" MaxLimit="750" RangeOfMotion="-20" ServoStyle="Rotate X"/>
+      <PanServo Channel="3" MinLimit="400" MaxLimit="1100" RangeOfMotion="180" ServoStyle="Rotate Y"/>
+      <TiltServo Channel="5" MinLimit="442" MaxLimit="836" RangeOfMotion="-40" ServoStyle="Rotate Z"/>
+      <NodServo Channel="7" MinLimit="452" MaxLimit="745" RangeOfMotion="58" ServoStyle="Rotate X"/>
+      <EyeUpDownServo Channel="9" MinLimit="575" MaxLimit="1000" RangeOfMotion="70" ServoStyle="Rotate X"/>
+      <EyeLeftRightServo Channel="11" MinLimit="499" MaxLimit="878" RangeOfMotion="-70" ServoStyle="Rotate Y"/>
+      <HeadMesh ObjFile="/Applications/xLights.app/Contents/Resources/meshobjects/Skull/SkullHead.obj" Brightness="85"/>
+      <JawMesh ObjFile="/Applications/xLights.app/Contents/Resources/meshobjects/Skull/SkullJaw.obj" Brightness="85"/>
+      <EyeMeshL ObjFile="/Applications/xLights.app/Contents/Resources/meshobjects/Skull/Eyeball.obj" Brightness="100"/>
+      <EyeMeshR ObjFile="/Applications/xLights.app/Contents/Resources/meshobjects/Skull/Eyeball.obj" Brightness="100"/>
+    </model>
+    <model name="Arm Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" MotionParent="Arm" MotionParentPart="Servo 1" Antialias="2" PixelSize="8" NumStrings="1" NodesPerString="5" WorldPosX="10" WorldPosY="30" WorldPosZ="0" X2="60" Y2="40" Z2="20"/>
+    <model name="Arm Arch" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="121" MotionParent="Arm" MotionParentPart="Servo 2" NumArches="1" NodesPerArch="6" WorldPosX="-40" WorldPosY="60" WorldPosZ="0" X2="40" Y2="0" Z2="0" Height="1"/>
+    <model name="Tip Circle" DisplayAs="Circle" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="141" MotionParent="Arm Tip" MotionParentPart="Servo 1" Antialias="3" PixelSize="6" NumStrings="1" NodesPerString="8" WorldPosX="40" WorldPosY="70" WorldPosZ="10" ScaleX="1" ScaleY="1" ScaleZ="1" RotateX="20"/>
+    <model name="Bot Poly" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="201" MotionParent="Bot" MotionParentPart="Mesh 2" NodesPerString="6" NumPoints="3" PointData="0,0,0,20,0,0,20,20,5" WorldPosX="190" WorldPosY="20" WorldPosZ="0"/>
+    <model name="Bot Panel" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="221" MotionParent="Bot" MotionParentPart="Mesh 1" CustomWidth="3" CustomHeight="2" CustomModel="1,,2;,3," CustomBkgImage="/layouts/custom-background.png" WorldPosX="230" WorldPosY="10" WorldPosZ="0" ScaleX="8" ScaleY="8" ScaleZ="8" RotateZ="10"/>
+    <model name="Off Panel" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" Active="0" MotionParent="Bot" MotionParentPart="Mesh 1" CustomWidth="2" CustomHeight="2" CustomModel="1,;,2" CustomBkgImage="/layouts/custom-background.png" CustomBkgBrightness="40" WorldPosX="230" WorldPosY="-30" WorldPosZ="0" ScaleX="10" ScaleY="10" ScaleZ="10"/>
+    <model name="Head Image" DisplayAs="Image" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="241" MotionParent="Head" MotionParentPart="Jaw" Image="/layouts/oracle-picture.png" WorldPosX="-200" WorldPosY="-40" WorldPosZ="40" ScaleX="30" ScaleY="20" ScaleZ="1"/>
+    <model name="Head Label" DisplayAs="Label" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="251" MotionParent="Head" MotionParentPart="Head" LabelText="Boo" LabelFontSize="30" WorldPosX="-200" WorldPosY="70" WorldPosZ="0" ScaleX="20" ScaleY="20" ScaleZ="1"/>
+    <model name="Head Lamp" DisplayAs="DmxGeneral" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="261" MotionParent="Head" MotionParentPart="Head" DmxChannelCount="3" WorldPosX="-160" WorldPosY="40" WorldPosZ="0" ScaleX="20" ScaleY="20" ScaleZ="20"/>
+    <model name="Off Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="311" MotionParent="Off Arm" MotionParentPart="Servo 1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="-120" WorldPosZ="0" X2="40" Y2="0" Z2="0"/>
+    <model name="Off Bot Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="351" MotionParent="Off Bot" MotionParentPart="Mesh 2" NumStrings="1" NodesPerString="3" WorldPosX="200" WorldPosY="-120" WorldPosZ="0" X2="40" Y2="0" Z2="0"/>
+    <model name="Off Head Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="361" MotionParent="Off Head" MotionParentPart="Jaw" NumStrings="1" NodesPerString="3" WorldPosX="-200" WorldPosY="-120" WorldPosZ="0" X2="40" Y2="0" Z2="0"/>
+    <model name="Lost Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="321" MotionParent="Nobody" MotionParentPart="Servo 1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="150" WorldPosZ="0" X2="40" Y2="0" Z2="0"/>
+    <model name="Odd Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="331" MotionParent="Arm" MotionParentPart="Servo 9" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="170" WorldPosZ="0" X2="40" Y2="0" Z2="0"/>
+    <model name="Self Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="341" MotionParent="Self Line" MotionParentPart="Servo 1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="190" WorldPosZ="0" X2="40" Y2="0" Z2="0"/>
+    <model name="Spaced Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="371" MotionParent="Arm " MotionParentPart="Servo 1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="210" WorldPosZ="0" X2="40" Y2="0" Z2="10"/>
+    <model name="Trim Self" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="381" MotionParent=" Trim Self" MotionParentPart="Servo 1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="230" WorldPosZ="0" X2="40" Y2="0" Z2="0"/>
+    <model name="Yard Bracket" DisplayAs="Single Line" LayoutGroup="Yard" StringType="RGB Nodes" StartChannel="501" MotionParent="Arm" MotionParentPart="Servo 1" NumStrings="1" NodesPerString="2" WorldPosX="0" WorldPosY="250" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+    <model name="Bracket Lamp" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="511" MotionParent="Yard Bracket" MotionParentPart="" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="0" WorldPosZ="10" X2="20" Y2="0" Z2="10"/>
+    <model name="Yard Arm" DisplayAs="DmxServo" LayoutGroup="Yard" StartChannel="601" DmxChannelCount="2" NumServos="1" Bits16="1" WorldPosX="0" WorldPosY="-300" WorldPosZ="0" ScaleX="40" ScaleY="40" ScaleZ="40">
+      <Servo1 Channel="1" MinLimit="100" MaxLimit="60000" RangeOfMotion="60" ServoStyle="Rotate Z" PivotOffsetX="5"/>
+      <MotionImage1 Image="/images/arm.png"/>
+    </model>
+    <model name="Yard Bot" DisplayAs="DmxServo3d" LayoutGroup="Yard" StartChannel="611" DmxChannelCount="4" NumServos="2" NumStatic="0" NumMotion="2" Bits16="1" Mesh2Linkage="Mesh 1" WorldPosX="200" WorldPosY="-300" WorldPosZ="0" ScaleX="2" ScaleY="2" ScaleZ="2">
+      <Servo1 Channel="1" MinLimit="100" MaxLimit="65535" RangeOfMotion="80" PivotOffsetX="5" ServoStyle="Rotate Z"/>
+      <Servo2 Channel="3" MinLimit="100" MaxLimit="65535" RangeOfMotion="20" ServoStyle="Translate Y"/>
+      <MotionMesh1 ObjFile="/images/wedge.obj" OffsetX="8"/>
+      <MotionMesh2 ObjFile="/images/prism.obj" OffsetY="12"/>
+    </model>
+    <model name="Yard Head" DisplayAs="DmxSkull" LayoutGroup="Yard" StartChannel="621" DmxChannelCount="26" HasColor="0" Bits16="1" DmxPanOrient="90" DmxTiltOrient="-20" DmxNodOrient="29" WorldPosX="-200" WorldPosY="-300" WorldPosZ="0" ScaleX="80" ScaleY="80" ScaleZ="80">
+      <JawServo Channel="1" MinLimit="500" MaxLimit="750" RangeOfMotion="-20" ServoStyle="Rotate X"/>
+      <PanServo Channel="3" MinLimit="400" MaxLimit="1100" RangeOfMotion="180" ServoStyle="Rotate Y"/>
+      <TiltServo Channel="5" MinLimit="442" MaxLimit="836" RangeOfMotion="-40" ServoStyle="Rotate Z"/>
+      <NodServo Channel="7" MinLimit="452" MaxLimit="745" RangeOfMotion="58" ServoStyle="Rotate X"/>
+    </model>
+    <model name="Yard Arm Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="531" MotionParent="Yard Arm" MotionParentPart="Servo 1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="-270" WorldPosZ="0" X2="40" Y2="0" Z2="0"/>
+    <model name="Yard Bot Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="541" MotionParent="Yard Bot" MotionParentPart="Mesh 2" NumStrings="1" NodesPerString="3" WorldPosX="200" WorldPosY="-270" WorldPosZ="0" X2="40" Y2="0" Z2="0"/>
+    <model name="Yard Head Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="551" MotionParent="Yard Head" MotionParentPart="Head" NumStrings="1" NodesPerString="3" WorldPosX="-200" WorldPosY="-270" WorldPosZ="10" X2="40" Y2="0" Z2="10"/>
+    <model name="Yard Jaw Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="561" MotionParent="Yard Head" MotionParentPart="Jaw" NumStrings="1" NodesPerString="3" WorldPosX="-200" WorldPosY="-250" WorldPosZ="10" X2="40" Y2="0" Z2="10"/>
+  </models>
+  <oracleFrames>
+    <frame ms="1000">
+      <set ch="1" values="128,0,100,0"/>
+      <set ch="11" values="64,0,200,0"/>
+      <set ch="21" values="2,128,3,0,2,100,2,50,3,50,2,200"/>
+      <set ch="51" values="200,0"/>
+      <set ch="61" values="150,0"/>
+      <set ch="71" values="64,0,200,0"/>
+      <set ch="401" values="2,128,3,0"/>
+      <set ch="101" values="255,0,0,0,255,0,0,0,255,255,255,0,0,255,255"/>
+      <set ch="261" values="255,128,0"/>
+      <set ch="601" values="200,0"/>
+      <set ch="611" values="64,0,200,0"/>
+      <set ch="621" values="2,128,3,0,2,100,2,50"/>
+    </frame>
+    <frame ms="1025">
+      <set ch="1" values="20,0,250,0"/>
+      <set ch="11" values="250,0,10,0"/>
+      <set ch="21" values="2,250,4,0,1,200,2,100,3,0,2,0"/>
+      <set ch="51" values="10,0"/>
+      <set ch="61" values="30,0"/>
+      <set ch="71" values="250,0,10,0"/>
+      <set ch="401" values="2,250,4,0"/>
+    </frame>
+    <frame ms="1050">
+      <set ch="1" values="0,0,0,0"/>
+      <set ch="11" values="0,0,0,0"/>
+      <set ch="21" values="0,0,0,0,0,0,0,0,0,0,0,0"/>
+      <set ch="51" values="0,0"/>
+    </frame>
+    <frame ms="1075">
+      <set ch="1" values="1,0,1,0"/>
+      <set ch="11" values="1,0,1,0"/>
+      <set ch="21" values="1,244,1,144,1,186,1,196,2,63,1,243"/>
+      <set ch="51" values="1,0"/>
+    </frame>
+  </oracleFrames>
+</xrgb>

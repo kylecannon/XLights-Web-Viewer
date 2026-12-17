@@ -8,8 +8,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { loadShowLayout } from '../src/core/show.ts';
-import { programSteps, sceneImagePaths, sceneObjects } from '../src/core/view-objects.ts';
-import type { ImageState, LineDraw, TextureDraw, ViewDraw } from '../src/core/view-objects.ts';
+import { CONTROLLER_LABEL_FONT, controllerLabelWanted, controllerMeshWanted, programSteps, sceneImagePaths, sceneMeshDraws, sceneObjects } from '../src/core/view-objects.ts';
+import type { ImageState, LineDraw, MeshDraw, TextDraw, TextureDraw, TriangleDraw, ViewDraw } from '../src/core/view-objects.ts';
+import type { LabelFont } from '../src/core/label-text.ts';
 
 const ORACLE_LAYOUT = join(import.meta.dirname, 'fixtures', 'xlights-oracle', 'layouts', 'view-objects.xml');
 const PICTURE: ImageState = { kind: 'image', width: 8, height: 4 };
@@ -40,7 +41,7 @@ test('Terrain is drawn flat whatever heights the file stores, as xLights at the 
   for (const y of ys) assert.ok(Math.abs(y - ys[0]) < 1e-4, `a vertex at height ${y}, the terrain at ${ys[0]}`);
 });
 
-test('nothing is drawn in a 2D layout, and nothing is noted', () => {
+test('no 3D-only object is drawn in a 2D layout, and nothing is noted', () => {
   const layout = layoutWith('<view_object DisplayAs="Gridlines" name="Grid"/><view_object DisplayAs="Image" name="Pic" Image="a.png"/>', false);
   assert.deepEqual(sceneObjects(layout, { image: () => PICTURE }), { objects: [], notes: [] });
   assert.deepEqual(sceneImagePaths(layout), []);
@@ -99,13 +100,19 @@ test('pictures: one not among the files, one that does not decode, and none name
   ]);
 });
 
-test('a controller object the house preview shows is noted, in 3D and in 2D', () => {
-  const networks = `<?xml version="1.0" encoding="UTF-8"?>
+const CONTROLLER_NETWORKS = `<?xml version="1.0" encoding="UTF-8"?>
 <Networks>${['A', 'B', 'C']
-    .map((n, i) => `<Controller Name="${n}" Type="Ethernet" IP="192.0.2.${i + 1}" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.${i + 1}" MaxChannels="512"/></Controller>`)
-    .join('')}</Networks>`;
+  .map((n, i) => `<Controller Name="${n}" Type="Ethernet" IP="192.0.2.${i + 1}" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.${i + 1}" MaxChannels="512"/></Controller>`)
+  .join('')}</Networks>`;
+
+const FONT_20 = (
+  JSON.parse(readFileSync(join(import.meta.dirname, '..', 'src', 'web', 'label-fonts', 'label-font-metrics.json'), 'utf8')) as { fonts: LabelFont[] }
+).fonts.find((f) => f.size === CONTROLLER_LABEL_FONT);
+
+test('a controller object is drawn when the house preview shows it, in 3D and in 2D, and named for its controller', () => {
   const objects = [
-    '<view_object DisplayAs="Controller" name="Controller: A" Controller=" A " Visibility="Always"/>',
+    // Named otherwise in the file: xLights names it for its controller.
+    '<view_object DisplayAs="Controller" name="Box" Controller=" A " Visibility="Always"/>',
     // Shown only in the layout editor.
     '<view_object DisplayAs="Controller" name="Controller: B" Controller="B" Visibility="LayoutPanel"/>',
     // Inactive: ControllerObject::Draw draws nothing.
@@ -113,11 +120,106 @@ test('a controller object the house preview shows is noted, in 3D and in 2D', ()
     // An orphan: the networks hold no controller D.
     '<view_object DisplayAs="Controller" name="Controller: D" Controller="D" Visibility="Always"/>',
   ].join('');
-  const want = { objects: [], notes: ['The controller object for "A" is not drawn: the viewer does not draw controller objects.'] };
-  assert.deepEqual(sceneObjects(layoutWith(objects, true, networks)), want);
-  assert.deepEqual(sceneObjects(layoutWith(objects, false, networks)), want);
+  const l3 = layoutWith(objects, true, CONTROLLER_NETWORKS);
+  assert.deepEqual(
+    l3.viewObjects.map((v) => v.name),
+    ['Controller:  A ', 'Controller: B', 'Controller: C', 'Controller: D'],
+  );
+  const s3 = sceneObjects(l3);
+  assert.deepEqual(s3.notes, []);
+  assert.deepEqual(
+    s3.objects.map((o) => [o.name, o.solid.map((d) => d.kind), o.transparent.length]),
+    [['Controller:  A ', ['mesh', 'triangles'], 0]],
+  );
+  assert.equal(controllerMeshWanted(l3), true);
+  const s2 = sceneObjects(layoutWith(objects, false, CONTROLLER_NETWORKS));
+  // 2D: the flat body, its outline and the LED, all at z = 0.
+  assert.deepEqual(
+    s2.objects.map((o) => [o.name, o.solid.map((d) => d.kind)]),
+    [['Controller:  A ', ['triangles', 'lines', 'triangles']]],
+  );
+  for (const d of s2.objects[0].solid) if (d.kind === 'lines' || d.kind === 'triangles') for (let k = 2; k < d.positions.length; k += 3) assert.equal(d.positions[k], 0);
+  assert.equal(controllerMeshWanted(layoutWith(objects, false, CONTROLLER_NETWORKS)), false);
   // No networks file: every one is an orphan.
   assert.deepEqual(sceneObjects(layoutWith(objects)), { objects: [], notes: [] });
+  // Two on one controller: the later replaces the earlier, as ViewObjectManager::AddViewObject does.
+  const twice = layoutWith(
+    '<view_object DisplayAs="Controller" name="One" Controller="A" Visibility="Always"/><view_object DisplayAs="Controller" name="Two" Controller="A" Visibility="Off"/>',
+    true,
+    CONTROLLER_NETWORKS,
+  );
+  assert.deepEqual(twice.viewObjects.length, 1);
+  assert.deepEqual(sceneObjects(twice).objects, []);
+});
+
+test('a controller object without its mesh draws xLights\' fallback box, and without its font no label', () => {
+  const layout = layoutWith('<view_object DisplayAs="Controller" name="x" Controller="A" Visibility="Always" ShowLabel="1"/>', true, CONTROLLER_NETWORKS);
+  assert.equal(controllerLabelWanted(layout), true);
+  const s = sceneObjects(layout, { controllerMesh: false });
+  assert.deepEqual(s.notes, ['The controller object for "A" is drawn as a plain box: the enclosure mesh could not be loaded.']);
+  const [box, led] = s.objects[0].solid as TriangleDraw[];
+  assert.equal(box.positions.length / 3, 36);
+  // Each face shaded from the status grey (96, 96, 104): front 1.0, back
+  // 0.55, left and right 0.75, top 0.9, bottom 0.45.
+  const faceColours = [0, 6, 12, 18, 24, 30].map((v) => [...box.colours.subarray(v * 4, v * 4 + 4)]);
+  assert.deepEqual(faceColours, [
+    [96, 96, 104, 255],
+    [53, 53, 57, 255],
+    [72, 72, 78, 255],
+    [72, 72, 78, 255],
+    [86, 86, 94, 255],
+    [43, 43, 47, 255],
+  ]);
+  assert.equal(led.positions.length / 3, 6);
+  // The label waits for its font; given it, it is drawn.
+  assert.equal(s.objects[0].solid.length, 2);
+  const withFont = sceneObjects(layout, { labelFont: FONT_20 });
+  assert.deepEqual(withFont.objects[0].solid.map((d) => d.kind), ['mesh', 'triangles', 'text']);
+  assert.deepEqual(
+    sceneObjects(layout).notes,
+    ['The controller object for "A" is drawn without its label: the font could not be loaded.'],
+  );
+});
+
+test('absurd controller object values are bounded: a huge name, LabelSize and placement', () => {
+  const name = 'N'.repeat(700_000);
+  const networks = `<Networks><Controller Name="${name}" Type="Ethernet" IP="192.0.2.9" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.9" MaxChannels="512"/></Controller></Networks>`;
+  const layout = layoutWith(
+    `<view_object DisplayAs="Controller" name="x" Controller="${name}" Visibility="Always" ShowLabel="1" LabelSize="2000000000" WorldPosX="1e39" ScaleX="-1e39" RotateY="1e39"/>`,
+    true,
+    networks,
+  );
+  const s = sceneObjects(layout, { labelFont: FONT_20 });
+  // 700,000 glyphs would be 4.2 million vertices: past MAX_OBJECT_VERTICES, the label is left out.
+  assert.equal(s.notes.length, 1);
+  assert.match(s.notes[0], /is drawn without its label: its name is 700,000 characters long\.$/);
+  assert.deepEqual(s.objects[0].solid.map((d) => d.kind), ['mesh', 'triangles']);
+  // Init clears the infinite position and the negative scale; the mesh's
+  // angle past 180 is cleared too.
+  const mesh = s.objects[0].solid[0] as MeshDraw;
+  assert.ok(Array.from(mesh.matrix).every(Number.isFinite));
+  // A LabelSize past 400 is 400: the same label as at 400.
+  const big = (size: string): Float32Array =>
+    (sceneObjects(layoutWith(`<view_object DisplayAs="Controller" name="x" Controller="A" Visibility="Always" ShowLabel="1" LabelSize="${size}"/>`, true, CONTROLLER_NETWORKS), { labelFont: FONT_20 }).objects[0].solid[2] as TextDraw).positions;
+  assert.deepEqual(big('2000000000'), big('400'));
+  assert.deepEqual(big('-5'), big('25'));
+});
+
+test('a controller object\'s enclosure is slotted in the solid program by its name, before its LED', () => {
+  const layout = layoutWith(
+    '<view_object DisplayAs="Controller" name="x" Controller="B" Visibility="Always"/><view_object DisplayAs="Ruler" name="Z Ruler" X2="10"/>',
+    true,
+    CONTROLLER_NETWORKS,
+  );
+  const { objects } = sceneObjects(layout);
+  assert.deepEqual(sceneMeshDraws(objects).map((d) => d.name), ['Controller: B']);
+  const steps = programSteps(objects, (name) => (name === 'Controller: B' ? 3 : -1), (d) => d);
+  assert.deepEqual(steps.solid.map((d) => d.kind), ['mesh', 'triangles']);
+  assert.deepEqual(steps.solid[0], { kind: 'mesh', mesh: 3 });
+  assert.deepEqual(steps.transparent.map((d) => d.kind), ['lines']);
+  assert.equal(steps.others, 2);
+  // Not built: left out.
+  assert.deepEqual(programSteps(objects, () => -1, (d) => d).solid.map((d) => d.kind), ['triangles']);
 });
 
 test('the programs hold every draw in name order, each mesh in its place in both', () => {

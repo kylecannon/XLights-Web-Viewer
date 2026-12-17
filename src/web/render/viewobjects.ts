@@ -1,6 +1,7 @@
-// The view objects besides meshes (Gridlines, Image, Terrain, Ruler;
-// src/core/view-objects.ts) on the GPU, and the two passes the faithful look
-// draws them with: coloured lines and textured triangles.
+// The view objects besides meshes (Gridlines, Image, Terrain, Ruler, and a
+// Controller's body, LED and label; src/core/view-objects.ts) on the GPU, and
+// the passes the faithful look draws them with: coloured lines and
+// triangles, textured triangles and tinted text.
 //
 // Sources (xLights / xLights-macOS):
 // - src-apple-core/Shaders/MetalShaders.metal:33 multiColorVertexShader and :63
@@ -23,7 +24,7 @@ import type { MeshSlot } from '../../core/view-objects.ts';
 import { program } from './gl.ts';
 import type { Program } from './gl.ts';
 import { mulInto, uploadTexture } from './meshgpu.ts';
-import { TEXTURED_A_POS, TEXTURED_A_UV, TEXTURED_PICTURE, texturedProgram } from './textured.ts';
+import { TEXTURED_A_POS, TEXTURED_A_UV, TEXTURED_PICTURE, TEXTURED_TINT, texturedProgram } from './textured.ts';
 import type { GpuMaterial, MeshGpu, MeshGroup, MeshTexture } from './meshgpu.ts';
 
 export interface SceneLineStep {
@@ -41,11 +42,29 @@ export interface SceneTextureStep {
   image: MeshTexture;
 }
 
+// Coloured triangles (a controller object's body, fallback box and LED).
+export interface SceneTriangleStep {
+  kind: 'triangles';
+  positions: Float32Array; // xyz per vertex, world space, three per triangle
+  colours: Uint8Array; // rgba per vertex
+}
+
+// Tinted text (a controller object's label): the colour, at the alpha of
+// the image's texels. The image is the font's atlas as white with its alpha.
+export interface SceneTextStep {
+  kind: 'text';
+  positions: Float32Array; // xyz per vertex, world space, three per triangle
+  uvs: Float32Array; // uv per vertex, v = 0 the atlas's top row
+  colour: [number, number, number, number]; // bytes
+  image: MeshTexture;
+}
+
 // The draws of mesh i of setMeshes: its solids (or wireframe) in the solid
 // list, its translucent submeshes in the transparent one.
 export type SceneMeshStep = MeshSlot;
 
-export type SceneStep = SceneLineStep | SceneTextureStep | SceneMeshStep;
+export type SceneDrawStep = SceneLineStep | SceneTextureStep | SceneTriangleStep | SceneTextStep;
+export type SceneStep = SceneDrawStep | SceneMeshStep;
 
 // The steps of xLights' solidViewObjectProgram and transparentViewObjectProgram,
 // in the order they run.
@@ -54,14 +73,17 @@ export interface SceneSteps {
   transparent: SceneStep[];
 }
 
-// One line or texture step on the GPU; meshes stay with the mesh code.
+// One step on the GPU; meshes stay with the mesh code.
 interface StepGpu {
-  kind: 'lines' | 'texture';
+  kind: SceneDrawStep['kind'];
   vao: WebGLVertexArrayObject;
+  positions: WebGLBuffer; // the step's xyz per vertex (movePositions)
+  normals: WebGLBuffer | null; // its face normals; null for lines, which face up
   count: number;
-  texture: WebGLTexture | null; // texture steps; null when it could not be uploaded
+  texture: WebGLTexture | null; // texture and text steps; null when it could not be uploaded
   brightness: number;
   alpha: number;
+  colour: [number, number, number, number]; // a text step's, bytes
   cinematic: MeshGpu; // the same draw for the cinematic mesh program
 }
 
@@ -95,20 +117,21 @@ void main() {
 
 const IDENTITY: Mat4 = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
-// Runs of equal colour in a line list, as mesh groups over line vertices.
-function colourRuns(colours: Uint8Array, count: number): { groups: MeshGroup[]; materials: GpuMaterial[] } {
+// Runs of equal colour in a line list (per 2 vertices) or a triangle list
+// (per 3), as mesh groups over its vertices.
+function colourRuns(colours: Uint8Array, count: number, per: 2 | 3): { groups: MeshGroup[]; materials: GpuMaterial[] } {
   const groups: MeshGroup[] = [];
   const materials: GpuMaterial[] = [];
   const key = (v: number): number => ((colours[v * 4] << 24) | (colours[v * 4 + 1] << 16) | (colours[v * 4 + 2] << 8) | colours[v * 4 + 3]) >>> 0;
-  for (let v = 0; v + 1 < count; v += 2) {
+  for (let v = 0; v + per <= count; v += per) {
     const k = key(v);
     const last = groups[groups.length - 1];
     if (last && key(last.first) === k) {
-      last.count += 2;
+      last.count += per;
       continue;
     }
     materials.push({ color: [colours[v * 4] / 255, colours[v * 4 + 1] / 255, colours[v * 4 + 2] / 255, colours[v * 4 + 3] / 255], texture: null, opaque: true });
-    groups.push({ first: v, count: 2, material: materials.length - 1 });
+    groups.push({ first: v, count: per, material: materials.length - 1 });
   }
   return { groups, materials };
 }
@@ -195,7 +218,7 @@ export class ViewObjectsGpu {
       const vao = gl.createVertexArray();
       if (!vao) throw new Error('createVertexArray failed');
       gl.bindVertexArray(vao);
-      const attr = (loc: number, size: number, data: Float32Array | Uint8Array): void => {
+      const attr = (loc: number, size: number, data: Float32Array | Uint8Array): WebGLBuffer => {
         const b = gl.createBuffer();
         if (!b) throw new Error('createBuffer failed');
         gl.bindBuffer(gl.ARRAY_BUFFER, b);
@@ -204,47 +227,70 @@ export class ViewObjectsGpu {
         if (data instanceof Uint8Array) gl.vertexAttribPointer(loc, size, gl.UNSIGNED_BYTE, true, 0, 0);
         else gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
         this.buffers.push(b);
+        return b;
       };
       const count = Math.floor(s.positions.length / 3);
-      attr(A_POS, 3, s.positions);
+      const positions = attr(A_POS, 3, s.positions);
       let texture: WebGLTexture | null = null;
+      let normals: WebGLBuffer | null = null;
       let cinematic: MeshGpu;
-      if (s.kind === 'lines') {
+      if (s.kind === 'lines' || s.kind === 'triangles') {
         attr(A_COLOUR, 4, s.colours);
-        // Lines face up for the cinematic light.
-        const up = new Float32Array(count * 3);
-        for (let i = 0; i < count; i++) up[i * 3 + 1] = 1;
-        attr(A_NORMAL, 3, up);
+        // Lines face up for the cinematic light; triangles face out.
+        if (s.kind === 'lines') {
+          const up = new Float32Array(count * 3);
+          for (let i = 0; i < count; i++) up[i * 3 + 1] = 1;
+          attr(A_NORMAL, 3, up);
+        } else {
+          normals = attr(A_NORMAL, 3, faceNormals(s.positions));
+        }
         gl.disableVertexAttribArray(A_UV);
         gl.vertexAttrib2f(A_UV, 0, 0);
-        const { groups, materials } = colourRuns(s.colours, count);
-        cinematic = { vao, buffers: [], count, wireframe: true, lineColours: true, model: IDENTITY, brightness: 100, groups, materials, textures: [], hasTransparent: false };
+        const lines = s.kind === 'lines';
+        const { groups, materials } = colourRuns(s.colours, count, lines ? 2 : 3);
+        cinematic = { vao, buffers: [], count, wireframe: lines, lineColours: lines, model: IDENTITY, brightness: 100, groups, materials, textures: [], hasTransparent: false, depthEqual: true };
       } else {
         attr(A_UV, 2, s.uvs);
-        attr(A_NORMAL, 3, faceNormals(s.positions));
+        normals = attr(A_NORMAL, 3, faceNormals(s.positions));
         if (!this.textures.has(s.image)) {
           const t = uploadTexture(gl, s.image, maxSize);
           this.textures.set(s.image, t);
           if (!t) this.warnings.push(`a ${s.image.width}x${s.image.height} picture exceeds this GPU's ${maxSize} limit and is not drawn`);
         }
         texture = this.textures.get(s.image) ?? null;
-        const opaque = s.alpha === 255;
-        const material: GpuMaterial = { color: [1, 1, 1, s.alpha / 255], texture, opaque, surfaceAlpha: s.alpha / 255 };
+        // Text is its colour at the atlas's alpha: a lit white surface cut
+        // out by the glyphs, as a picture with transparent parts is.
+        const alpha = s.kind === 'texture' ? s.alpha : s.colour[3];
+        const tint: [number, number, number, number] = s.kind === 'texture' ? [1, 1, 1, alpha / 255] : [s.colour[0] / 255, s.colour[1] / 255, s.colour[2] / 255, alpha / 255];
+        const opaque = alpha === 255;
+        const material: GpuMaterial = { color: tint, texture, opaque, surfaceAlpha: alpha / 255 };
         cinematic = {
           vao,
           buffers: [],
           count,
           wireframe: false,
           model: IDENTITY,
-          brightness: s.brightness,
+          brightness: s.kind === 'texture' ? s.brightness : 100,
           groups: texture ? [{ first: 0, count, material: 0 }] : [],
           materials: [material],
           textures: [],
           hasTransparent: texture !== null && !opaque,
+          depthEqual: true,
         };
       }
       gl.bindVertexArray(null);
-      this.gpu.set(s, { kind: s.kind, vao, count, texture, brightness: s.kind === 'texture' ? s.brightness : 100, alpha: s.kind === 'texture' ? s.alpha : 255, cinematic });
+      this.gpu.set(s, {
+        kind: s.kind,
+        vao,
+        positions,
+        normals,
+        count,
+        texture,
+        brightness: s.kind === 'texture' ? s.brightness : 100,
+        alpha: s.kind === 'texture' ? s.alpha : 255,
+        colour: s.kind === 'text' ? s.colour : [255, 255, 255, 255],
+        cinematic,
+      });
     }
     this.cinematic = [...this.steps.solid, ...this.steps.transparent].flatMap((s) => {
       const g = s.kind === 'mesh' ? undefined : this.gpu.get(s);
@@ -252,28 +298,53 @@ export class ViewObjectsGpu {
     });
   }
 
-  // Draws one line or texture step in the faithful look. Mesh steps are the
-  // caller's. Leaves the program, VAO, texture unit 0 and sampler unbound.
-  draw(gl: WebGL2RenderingContext, step: SceneLineStep | SceneTextureStep, view: Float64Array, proj: Float64Array): void {
+  // Uploads step's positions again, after its owner moved them in place (a
+  // Custom background that follows a moving part): the same vertex count,
+  // its face normals turned with it, its other attributes as they were.
+  movePositions(gl: WebGL2RenderingContext, step: SceneDrawStep): void {
+    const g = this.gpu.get(step);
+    if (!g || step.positions.length !== g.count * 3) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, g.positions);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, step.positions);
+    if (g.normals) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, g.normals);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, faceNormals(step.positions));
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+  }
+
+  // Draws one step other than a mesh in the faithful look. Mesh steps are
+  // the caller's. Leaves the program, VAO, texture unit 0 and sampler unbound.
+  draw(gl: WebGL2RenderingContext, step: SceneDrawStep, view: Float64Array, proj: Float64Array): void {
     const g = this.gpu.get(step);
     if (!g) return;
     mulInto(this.pv, proj, view);
     this.f1.set(this.pv);
     gl.depthFunc(gl.LEQUAL);
-    if (g.kind === 'lines') {
+    if (g.kind === 'lines' || g.kind === 'triangles') {
+      // xlMetalGraphicsContext.mm:1540 drawLines and drawTriangles: the
+      // same colour-per-vertex program.
       if (!this.lineProg) return;
       gl.useProgram(this.lineProg.prog);
       gl.uniformMatrix4fv(this.lineProg.u.u_mvp, false, this.f1);
       gl.bindVertexArray(g.vao);
-      gl.drawArrays(gl.LINES, 0, g.count);
+      gl.drawArrays(g.kind === 'lines' ? gl.LINES : gl.TRIANGLES, 0, g.count);
     } else {
       if (!this.texProg || !g.texture) return;
       gl.useProgram(this.texProg.prog);
       gl.uniformMatrix4fv(this.texProg.u.u_mvp, false, this.f1);
-      // xlMetalGraphicsContext.mm:1726: colour (b, b, b, a), b = brightness / 100.
-      const b = g.brightness / 100;
-      gl.uniform1i(this.texProg.u.u_mode, TEXTURED_PICTURE);
-      gl.uniform4f(this.texProg.u.u_color, b, b, b, g.alpha / 255);
+      if (g.kind === 'text') {
+        // xlMetalGraphicsContext.mm:1759 drawTexture with a colour
+        // (textureColorFragmentShader): the colour at the texel's alpha.
+        const c = g.colour;
+        gl.uniform1i(this.texProg.u.u_mode, TEXTURED_TINT);
+        gl.uniform4f(this.texProg.u.u_color, c[0] / 255, c[1] / 255, c[2] / 255, c[3] / 255);
+      } else {
+        // xlMetalGraphicsContext.mm:1726: colour (b, b, b, a), b = brightness / 100.
+        const b = g.brightness / 100;
+        gl.uniform1i(this.texProg.u.u_mode, TEXTURED_PICTURE);
+        gl.uniform4f(this.texProg.u.u_color, b, b, b, g.alpha / 255);
+      }
       gl.uniform1i(this.texProg.u.u_linear, 0);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, g.texture);

@@ -121,6 +121,37 @@ const SERVO_FILES = (): Record<string, Uint8Array> => ({
   'servo-arm.png': framedBox(64, 16, [40, 170, 230], [250, 250, 250], [230, 30, 30]),
 });
 const servo = (): Shape => dmxServoShape('servo-base.png', 'servo-arm.png', 180, [0, 200, 0], [380, 380, 380]);
+
+// MotionParent: the DMX Servo above with a line of lights, a label and a
+// Custom star with a background picture that follow its servo
+// (MotionParent "E2E Motion Parent <state>", part "Servo 1"), at rest and
+// with the servo turned as in 'DMX Servo turned'. The followers take the
+// arm's own motion, as in xLights: a turn inside the arm picture's
+// 0.5 by 0.12 scale, so turned they come out sheared and nearly flat, as
+// the arm does.
+const MOTION_PARENT_STATES: readonly [string, number][] = [
+  ['rest', 0],
+  ['turned', 192],
+];
+const MOTION_PARENT_LIGHTS = 12;
+function motionParentEntry(state: string, turn: number): GalleryEntry {
+  const type = `Motion Parent ${state}`;
+  const follow = (shape: Shape, more: [string, string][] = []): Shape => ({
+    ...shape,
+    attrs: [...shape.attrs, ...more, ['MotionParent', `E2E ${type}`], ['MotionParentPart', 'Servo 1']],
+  });
+  const star = (): Shape => follow(customShape(12, starPath(5), 20, [-110, 330, 30], 110), [['CustomBkgImage', 'servo-base.png']]);
+  const lit = (n: number): number[] => Array.from({ length: n }, (_, i) => (i % 2 === 0 ? [255, 190, 60] : [60, 200, 255])).flat();
+  return {
+    type,
+    shape: servo,
+    more: () => [follow(singleLineShape(MOTION_PARENT_LIGHTS, [60, 200, 30], [320, 200, 30])), follow(labelShape('Follow me', 40, '#FFD040', [150, 290, 30], 60, 60)), star()],
+    frame: [turn, turn === 0 ? 1 : 0, ...lit(MOTION_PARENT_LIGHTS), 255, ...lit(star().nodes)],
+    files: SERVO_FILES,
+    // The Cinematic look draws the moved lights' bulbs and glow from the same instances.
+    ...(turn === 0 ? {} : { cinematic: true as const }),
+  };
+}
 const servo3d = (): Shape => dmxServo3dShape([0, 60, 0], 8);
 const skull = (): Shape => dmxSkullShape([0, 200, 0], 400);
 
@@ -217,6 +248,7 @@ export const GALLERY: readonly GalleryEntry[] = [
   },
   { type: 'Label', shape: () => labelShape('Happy Holidays!', 40, '#FFD040', [0, 200, 0], 76, 76) },
   { type: 'Matrix', shape: () => matrixShape(24, 16, true, 24, [0, 200, 0]) },
+  ...MOTION_PARENT_STATES.map(([state, turn]) => motionParentEntry(state, turn)),
   { type: 'MultiPoint', shape: () => multiPointShape(Array.from({ length: 25 }, (_, i) => [-300 + 25 * i, 200 + 150 * Math.sin(i / 2), 0])) },
   { type: 'Poly Line', shape: () => polyLineShape(50, [[-300, 0, 0], [-150, 400, 0], [0, 100, 0], [150, 400, 0], [300, 0, 0]]) },
   { type: 'Single Line', shape: () => singleLineShape(40, [-300, 40, 0], [300, 360, 0]) },
@@ -269,6 +301,24 @@ export const SCENE_VIEW_OBJECTS: readonly string[] = [
   `<view_object DisplayAs="Image" LayoutGroup="Default" name="Picture Solid" Image="${PICTURE_PATH}" Brightness="60" WorldPosX="0" WorldPosY="300" WorldPosZ="20" ScaleX="5" ScaleY="5" ScaleZ="1"/>`,
   `<view_object DisplayAs="Terrain" LayoutGroup="Default" name="Terrain Hill" Image="${PICTURE_PATH}" Brightness="80" TerrianLineSpacing="50" TerrianWidth="400" TerrianDepth="300" gridColor="#FF8000" PointData="9.000000,7.000000,0.000000,20.000000,15.000000,30.000000,25.000000,0.000000,6.000000,20.000000,45.000000,60.000000,40.000000,0.000000,6.000000,10.000000,30.000000,35.000000,20.000000,0.000000,20.000000" WorldPosX="150" WorldPosY="1" WorldPosZ="220"/>`,
   '<view_object DisplayAs="Ruler" LayoutGroup="Default" name="Ruler" Units="1" Length="20" WorldPosX="-350" WorldPosY="5" WorldPosZ="320" X2="300" Y2="0" Z2="-40"/>',
+];
+
+// The controller-object shows (e2e/shows.ts writeControllerShow; their tests
+// in e2e/gallery.spec.ts), one 3D and one 2D, each with two Single Lines
+// and three Controller view objects: one labelled, turned and scaled, bound
+// to the models' controller; one on a second controller, turned another
+// way; and one on a third, shown only in xLights' layout tab (Visibility
+// LayoutPanel), which the house preview does not draw. The 3D show opens on
+// GALLERY_CAMERA; the 2D one is framed by its lights, which run past and
+// through the boxes, so the shot shows the 2D order: a box covers the
+// lights under it.
+export const CONTROLLER_SLUG = 'controller-objects';
+export const CONTROLLER_SLUG_2D = 'controller-objects-2d';
+export const CONTROLLER_NAMES: readonly string[] = ['Garage Controller', 'Porch Controller'];
+export const CONTROLLER_OBJECTS: readonly string[] = [
+  '<view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: E2E Controller" Controller="E2E Controller" Visibility="Always" ShowLabel="1" WorldPosX="-150" WorldPosY="180" WorldPosZ="0" ScaleX="2" ScaleY="2" ScaleZ="2" RotateY="20"/>',
+  '<view_object DisplayAs="Controller" LayoutGroup="Default" name="Garage" Controller="Garage Controller" Visibility="Always" WorldPosX="170" WorldPosY="120" WorldPosZ="60" ScaleX="1.6" ScaleY="1.6" ScaleZ="1.6" RotateX="15" RotateY="-30" RotateZ="10"/>',
+  '<view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Porch Controller" Controller="Porch Controller" Visibility="LayoutPanel" WorldPosX="0" WorldPosY="60" WorldPosZ="0"/>',
 ];
 
 // The folder name for a type: lowercase, words joined by dashes.

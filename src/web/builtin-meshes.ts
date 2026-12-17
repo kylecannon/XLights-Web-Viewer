@@ -1,8 +1,9 @@
-// xLights' own moving head and Skull meshes (src/web/meshobjects, copied
-// byte for byte from xLights' resources/meshobjects; src/core/dmx/
+// xLights' own moving head, Skull and controller meshes (src/web/meshobjects,
+// copied byte for byte from xLights' resources/meshobjects; src/core/dmx/
 // mesh-files.ts lists them): each a file of its own in the build, fetched
-// only when a show's Moving Head Adv, Servo 3D or Skull draws it. The home
-// page and the demo never ask for one (e2e/preview.spec.ts checks).
+// only when a show's Moving Head Adv, Servo 3D or Skull draws it, or a
+// Controller view object in a 3D layout. The home page and the demo never
+// ask for one (e2e/preview.spec.ts checks).
 
 import { BUILTIN_MESH_FILES, meshPlaces } from '../core/dmx/mesh-files.ts';
 import type { DmxMeshBounds } from '../core/dmx/draw.ts';
@@ -32,6 +33,8 @@ const URLS: Readonly<Record<string, URL>> = {
   'Skull/SkullJaw/Stone_Brushed_Khaki.jpg': new URL('./meshobjects/Skull/SkullJaw/Stone_Brushed_Khaki.jpg', import.meta.url),
   'Skull/Eyeball.obj': new URL('./meshobjects/Skull/Eyeball.obj', import.meta.url),
   'Skull/Eyeball.mtl': new URL('./meshobjects/Skull/Eyeball.mtl', import.meta.url),
+  'controller/controller.obj': new URL('./meshobjects/controller/controller.obj', import.meta.url),
+  'controller/controller.mtl': new URL('./meshobjects/controller/controller.mtl', import.meta.url),
 };
 
 // Every file the core lists has its URL here (test/dmx-adv.test.ts checks).

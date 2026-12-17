@@ -13,8 +13,9 @@ The built-in demo show, one frame in each look.
 
 It is a viewer. It does not edit layouts, sequences or effects, and it does
 not render: it plays what xLights has already rendered. It draws every model
-type and every view object xLights draws, except Controller view objects;
-the Status drawer names each model it skipped, and
+type and every view object xLights draws, and moves a model that follows a
+DMX model's servo, mesh or skull part (`MotionParent`) as xLights' preview
+does; the Status drawer names each model it skipped, and
 [docs/compatibility.md](docs/compatibility.md#model-types) has the full list.
 
 ## Try it

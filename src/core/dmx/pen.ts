@@ -16,6 +16,9 @@
 // draws the mesh's own triangles through it (src/web/render/dmxgpu.ts), with
 // the view objects' mesh program (src/web/render/meshgpu.ts).
 //
+// A model that follows a moving part of another (MotionParent) draws with
+// that part's motion ahead of its placement (Pen.motion, applyModelView).
+//
 // Browser-safe: no node: imports.
 
 import type { Mat4, Vec3 } from '../math.ts';
@@ -125,10 +128,16 @@ export class Pen {
 
   private readonly g: DmxGeometry;
   private readonly flat: boolean;
+  // The model's preview motion (ModelScreenLocation::SetPreviewMotion): the
+  // world-space move of the part it follows (src/core/motion.ts), which
+  // applyModelView applies ahead of the model's own placement; null when
+  // it follows none, or its part has not moved.
+  readonly motion: Mat4 | null;
 
-  constructor(g: DmxGeometry, flat: boolean) {
+  constructor(g: DmxGeometry, flat: boolean, motion: Mat4 | null = null) {
     this.g = g;
     this.flat = flat;
+    this.motion = motion;
   }
 
   push(): void {
@@ -253,8 +262,9 @@ export class Pen {
 }
 
 // port of src-core/models/BoxedScreenLocation.cpp:126 BoxedScreenLocation::ApplyModelViewMatrices
-// (no preview motion: a MotionParent is warned about and ignored; no 2D perspective).
+// (the pen's preview motion first; no 2D perspective).
 export function applyModelView(pen: Pen, loc: BoxedLocation, is3d: boolean): void {
+  if (pen.motion !== null) pen.apply(pen.motion);
   pen.translate(loc.worldPos[0], loc.worldPos[1], is3d ? loc.worldPos[2] : 0);
   pen.rotate(loc.rotate[2], [0, 0, 1]);
   pen.rotate(loc.rotate[1], [0, 1, 0]);

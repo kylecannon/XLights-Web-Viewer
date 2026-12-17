@@ -214,7 +214,14 @@ export class Picker {
   // Lights projected since construction (to check the projection is lazy).
   projectedLights = 0;
 
-  private readonly positions: Float32Array;
+  // The batch's positions until moveModel first moves a model, then a copy.
+  private positions: Float32Array;
+  private ownPositions = false;
+  // Per model, its first light, the light after its last, and its first
+  // chunk (modelCount + 1 entries, the last the chunk count).
+  private readonly modelBegin: Int32Array;
+  private readonly modelEnd: Int32Array;
+  private readonly modelChunk: Int32Array;
   private readonly sizePx: Float32Array;
   // Lights are culled and projected in chunks: runs of at most CHUNK_LIGHTS
   // consecutive lights of one model (consecutive lights are neighbours on the
@@ -272,6 +279,9 @@ export class Picker {
     this.modelCount = models;
     const modelBegin = (m: number): number => Math.min(starts[m], n);
     const modelEnd = (m: number): number => Math.max(modelBegin(m), m + 1 < models ? Math.min(starts[m + 1], n) : n);
+    this.modelBegin = Int32Array.from({ length: models }, (_, m) => modelBegin(m));
+    this.modelEnd = Int32Array.from({ length: models }, (_, m) => modelEnd(m));
+    this.modelChunk = new Int32Array(models + 1);
 
     this.modelOfLight = new Uint32Array(n);
     for (let m = 0; m < models; m++) this.modelOfLight.fill(m, modelBegin(m), modelEnd(m));
@@ -301,11 +311,13 @@ export class Picker {
     this.start = new Int32Array(chunks + 1);
     const chunkEnd = new Int32Array(chunks);
     for (let m = 0, c = 0; m < models; m++) {
+      this.modelChunk[m] = c;
       for (let b = modelBegin(m), e = modelEnd(m); b < e; b += CHUNK_LIGHTS, c++) {
         this.start[c] = b;
         chunkEnd[c] = Math.min(e, b + CHUNK_LIGHTS);
       }
     }
+    this.modelChunk[models] = chunks;
     this.start[chunks] = n;
     this.end = chunkEnd;
     this.lightMin = new Float64Array(chunks * 3);
@@ -331,35 +343,72 @@ export class Picker {
     // Per model: the padded box of the ray pass.
     this.boxMin = new Float64Array(models * 3).fill(Infinity);
     this.boxMax = new Float64Array(models * 3).fill(-Infinity);
-    const lo = [0, 0, 0];
-    const hi = [0, 0, 0];
     for (let m = 0; m < models; m++) {
-      const begin = modelBegin(m);
-      const end = modelEnd(m);
       // A DMX model's fixed box joins its lights' bounds; a model with no
       // lights and no fixed box (an Image or Label) takes its surface box.
-      const fixed = lights.modelBox?.[m] ?? (end <= begin ? boxes[m] : undefined);
-      if (end <= begin && fixed === undefined) continue;
-      if (end > begin) bounds(p, begin, end, b6);
-      for (let k = 0; k < 3; k++) {
-        lo[k] = end > begin ? b6[k] : Infinity;
-        hi[k] = end > begin ? b6[3 + k] : -Infinity;
-        if (fixed !== undefined) {
-          lo[k] = Math.min(lo[k], fixed.min[k]);
-          hi[k] = Math.max(hi[k], fixed.max[k]);
-        }
-      }
-      padBox(lo, hi, lo, hi);
-      for (let k = 0; k < 3; k++) {
-        this.boxMin[m * 3 + k] = lo[k];
-        this.boxMax[m * 3 + k] = hi[k];
-      }
+      this.setModelBox(m, lights.modelBox?.[m] ?? (modelEnd(m) <= modelBegin(m) ? boxes[m] : undefined), b6);
     }
     this.sx = new Float32Array(n);
     this.sy = new Float32Array(n);
     this.sw = new Float32Array(n);
     this.sr = new Float32Array(n);
     this.stamp = new Uint32Array(chunks);
+  }
+
+  // Model m's padded box of the ray pass: its lights' bounds joined with
+  // fixed; none for a model with neither.
+  private setModelBox(m: number, fixed: { min: ArrayLike<number>; max: ArrayLike<number> } | undefined, b6: Float64Array): void {
+    const begin = this.modelBegin[m];
+    const end = this.modelEnd[m];
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    if (end <= begin && fixed === undefined) {
+      for (let k = 0; k < 3; k++) {
+        this.boxMin[m * 3 + k] = Infinity;
+        this.boxMax[m * 3 + k] = -Infinity;
+      }
+      return;
+    }
+    if (end > begin) bounds(this.positions, begin, end, b6);
+    for (let k = 0; k < 3; k++) {
+      lo[k] = end > begin ? b6[k] : Infinity;
+      hi[k] = end > begin ? b6[3 + k] : -Infinity;
+      if (fixed !== undefined) {
+        lo[k] = Math.min(lo[k], fixed.min[k]);
+        hi[k] = Math.max(hi[k], fixed.max[k]);
+      }
+    }
+    padBox(lo, hi, lo, hi);
+    for (let k = 0; k < 3; k++) {
+      this.boxMin[m * 3 + k] = lo[k];
+      this.boxMax[m * 3 + k] = hi[k];
+    }
+  }
+
+  // Moves model m to where it is drawn now: its lights to xyz (x, y, z per
+  // light, in its light order; null keeps them) and its fixed box to fixed
+  // (the box it was built with, moved; undefined for none). For a model
+  // that follows a moving part (src/core/show.ts ShowMotion). Its chunks
+  // are projected again on the next pick; nothing else changes.
+  moveModel(m: number, xyz: ArrayLike<number> | null, fixed: { min: ArrayLike<number>; max: ArrayLike<number> } | undefined): void {
+    if (!(m >= 0 && m < this.modelCount)) return;
+    const begin = this.modelBegin[m];
+    const end = this.modelEnd[m];
+    const b6 = new Float64Array(6);
+    if (xyz !== null && end > begin && xyz.length >= (end - begin) * 3) {
+      if (!this.ownPositions) {
+        this.positions = this.positions.slice();
+        this.ownPositions = true;
+      }
+      for (let i = begin * 3, j = 0; i < end * 3; i++, j++) this.positions[i] = xyz[j];
+      for (let c = this.modelChunk[m]; c < this.modelChunk[m + 1]; c++) {
+        bounds(this.positions, this.start[c], this.end[c], b6);
+        this.lightMin.set(b6.subarray(0, 3), c * 3);
+        this.lightMax.set(b6.subarray(3, 6), c * 3);
+        this.stamp[c] = 0; // never a camera's version: projected again
+      }
+    }
+    this.setModelBox(m, fixed, b6);
   }
 
   // Drops every model's projection (the matrices are also compared on every

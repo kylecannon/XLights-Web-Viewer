@@ -146,14 +146,16 @@ export class SurfacePass {
 
   // Draws item i with the frame's view and projection; colours is the node
   // colour buffer (RGBA per node). The caller has set the depth and blend
-  // state of the pass (LEQUAL with writes, alpha blending).
-  draw(gl: WebGL2RenderingContext, i: number, view: Float64Array, proj: Float64Array, colours: Uint8Array, linear: boolean): void {
+  // state of the pass (LEQUAL with writes, alpha blending). matrix, when
+  // given, stands in for the item's own: where a model that follows a
+  // moving part is drawn on this frame.
+  draw(gl: WebGL2RenderingContext, i: number, view: Float64Array, proj: Float64Array, colours: Uint8Array, linear: boolean, matrix?: Mat4): void {
     const g = this.items[i];
     if (!g || !g.vao || g.count === 0) return;
     const it = g.item;
     const u = this.prog.u;
     gl.useProgram(this.prog.prog);
-    this.mvp.set(mat4Multiply(mat4Multiply(proj, view), it.matrix));
+    this.mvp.set(mat4Multiply(mat4Multiply(proj, view), matrix ?? it.matrix));
     gl.uniformMatrix4fv(u.u_mvp, false, this.mvp);
     gl.uniform1i(u.u_linear, linear ? 1 : 0);
     gl.uniform1i(u.u_tex, 0);

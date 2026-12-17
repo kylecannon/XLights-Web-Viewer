@@ -1,27 +1,33 @@
-// The view objects xLights' 3D preview draws besides the house mesh:
-// Gridlines, Image, Terrain and Ruler, as the draw calls each queues.
+// The view objects xLights' preview draws besides the house mesh:
+// Gridlines, Image, Terrain, Ruler and Controller, as the draw calls each
+// queues.
 //
 // ModelPreview::Render (src-ui-wx/layout/ModelPreview.cpp:1268) calls every
 // view object's Draw in name order with two programs, solidViewObjectProgram
 // and transparentViewObjectProgram; each Draw adds steps to them, and
 // ModelPreview::EndDrawing (:1912) runs in 3D: the solid view-object steps,
 // the models' solid steps, the transparent view-object steps, the models'
-// transparent steps. A SceneObject here is one object's steps, per program,
-// in the order it adds them, with every vertex in world space.
+// transparent steps; in 2D the models' solid steps, the solid view-object
+// steps, the models' transparent steps, the transparent view-object steps.
+// A SceneObject here is one object's steps, per program, in the order it
+// adds them, with every vertex in world space.
 //
-// Only a 3D layout draws them: they are 3D-only (src-core/models/ViewObject.h:54
+// All but Controller objects are 3D-only (src-core/models/ViewObject.h:54
 // only_3d), and ModelPreview::ShouldDrawViewObject (:1280) skips those in 2D.
 // Meshes are built elsewhere (src/web/mesh.ts); a Mesh is listed here with no
-// steps so the caller can slot its own in by name. Controller objects are
-// not 3D-only: the house preview draws one in either layout when its
-// Visibility is Always, it is active and its controller is in the networks
-// file. The viewer does not draw them; such an object is noted.
+// steps so the caller can slot its own in by name. A Controller object is
+// drawn in either layout when its Visibility is Always, it is active and its
+// controller is in the networks file: in 3D xLights' enclosure mesh (a
+// MeshDraw, the caller's to load) with its status LED and label, in 2D its
+// flat footprint.
 //
 // The geometry is checked against xLights' own Draw calls by
 // test/xlights-oracle.test.ts (tools/xlights-oracle/dump.cpp records them).
 
 import type { Layout } from './layout.ts';
 import { hasController } from './layout.ts';
+import type { LabelFont } from './label-text.ts';
+import { labelBytes, labelTextWidth, populate } from './label-text.ts';
 import type { Mat4, Vec3 } from './math.ts';
 import { mat4Identity, mat4Rotate, mat4Scale, mat4Translate, radians, transformPoint } from './math.ts';
 import { parseXlColor } from './color.ts';
@@ -50,7 +56,32 @@ export interface TextureDraw {
   image: string; // the image's path as the layout names it
 }
 
-export type ViewDraw = LineDraw | TextureDraw;
+// Triangles, three vertices each, coloured per vertex (drawTriangles).
+export interface TriangleDraw {
+  kind: 'triangles';
+  positions: Float32Array; // xyz per vertex, world space
+  colours: Uint8Array; // rgba per vertex
+}
+
+// A controller object's enclosure: xLights' resources/meshobjects/controller/
+// controller.obj (the caller's to load) through drawMeshSolids at brightness
+// 100, its solids only, under this matrix.
+export interface MeshDraw {
+  kind: 'mesh';
+  matrix: Mat4; // the mesh's local space to world
+}
+
+// Text through the font atlas, tinted (drawTexture with a colour): the
+// atlas's alpha times the colour's, in the colour.
+export interface TextDraw {
+  kind: 'text';
+  positions: Float32Array; // xyz per vertex, world space, three per triangle
+  uvs: Float32Array; // uv per vertex into the font's atlas, v = 0 its top row
+  colour: [number, number, number, number];
+  fontSize: number; // the font whose atlas the uvs index
+}
+
+export type ViewDraw = LineDraw | TextureDraw | TriangleDraw | MeshDraw | TextDraw;
 
 export interface SceneObject {
   name: string;
@@ -67,6 +98,12 @@ export type ImageState = { kind: 'image'; width: number; height: number } | { ki
 
 export interface SceneOptions {
   image?: (path: string) => ImageState;
+  // Whether the controller enclosure mesh loaded (default true); without it
+  // a controller object in 3D draws xLights' fallback box.
+  controllerMesh?: boolean;
+  // The font a controller object's label is drawn in (CONTROLLER_LABEL_FONT);
+  // without it the labels are left out, with a note.
+  labelFont?: LabelFont;
 }
 
 export interface SceneObjects {
@@ -99,16 +136,16 @@ export function sceneObjects(layout: Pick<Layout, 'viewObjects' | 'is3d' | 'cont
   const image = options.image ?? ((): ImageState => ({ kind: 'unknown' }));
   for (const vo of layout.viewObjects) {
     const el = vo.element;
+    const o: SceneObject = { name: vo.name, displayAs: vo.displayAs === 'Terrian' ? 'Terrain' : vo.displayAs, solid: [], transparent: [] };
     if (vo.displayAs === 'Controller') {
-      // Not 3D-only (ControllerObject.cpp:66), so noted in a 2D layout too.
-      const controller = pugiStr(el, 'Controller', '');
-      if (controllerShown(layout, el, controller)) {
-        notes.push(`The controller object for "${controller.trim()}" is not drawn: the viewer does not draw controller objects.`);
-      }
+      // Not 3D-only (ControllerObject.cpp:66): drawn in a 2D layout too.
+      if (!controllerShown(layout, el)) continue;
+      const why = controllerObject(el, o, layout.is3d, options);
+      if (why !== null) notes.push(`The controller object for "${pugiStr(el, 'Controller', '').trim()}" ${why}`);
+      objects.push(o);
       continue;
     }
     if (!layout.is3d) continue;
-    const o: SceneObject = { name: vo.name, displayAs: vo.displayAs === 'Terrian' ? 'Terrain' : vo.displayAs, solid: [], transparent: [] };
     if (!isActive(el)) continue;
     let why: string | null = null;
     if (vo.displayAs === 'Gridlines') why = gridlinesObject(el, o);
@@ -134,8 +171,214 @@ function isActive(el: XmlElement): boolean {
 // house preview shows Visibility Always only, ControllerObject.cpp:100
 // ShouldDraw; an orphan, whose controller the networks do not hold, is
 // skipped) and ControllerObject.cpp:131 Draw (nothing for an inactive one).
-function controllerShown(layout: Pick<Layout, 'controllerNames'>, el: XmlElement, controller: string): boolean {
-  return pugiStr(el, 'Visibility', '') === 'Always' && hasController(layout, controller) && isActive(el);
+function controllerShown(layout: Pick<Layout, 'controllerNames'>, el: XmlElement): boolean {
+  return pugiStr(el, 'Visibility', '') === 'Always' && hasController(layout, pugiStr(el, 'Controller', '')) && isActive(el);
+}
+
+// Whether the layout draws a controller object's enclosure mesh (one shown
+// in a 3D layout), for the caller to load it before sceneObjects.
+export function controllerMeshWanted(layout: Pick<Layout, 'viewObjects' | 'is3d' | 'controllerNames'>): boolean {
+  return layout.is3d && layout.viewObjects.some((vo) => vo.displayAs === 'Controller' && controllerShown(layout, vo.element));
+}
+
+// Whether the layout draws a controller object's label, for the caller to
+// load CONTROLLER_LABEL_FONT before sceneObjects.
+export function controllerLabelWanted(layout: Pick<Layout, 'viewObjects' | 'controllerNames'>): boolean {
+  return layout.viewObjects.some((vo) => vo.displayAs === 'Controller' && controllerShown(layout, vo.element) && controllerLabelShown(vo.element));
+}
+
+// port of src-core/models/ControllerObject.cpp:337 (a label is drawn when
+// ShowLabel is set, XmlDeserializingObjectFactory.cpp:132, and the
+// controller's name, as written, is not empty)
+function controllerLabelShown(el: XmlElement): boolean {
+  return pugiStr(el, 'ShowLabel', '0') === '1' && pugiStr(el, 'Controller', '') !== '';
+}
+
+// The font a controller object's label is drawn in
+// (ControllerObject.cpp:340 xlFontInfo::FindFont(20)).
+export const CONTROLLER_LABEL_FONT = 20;
+
+// port of src-core/models/ControllerObject.cpp:27 (the enclosure's nominal size)
+const BOX_WIDTH = 100;
+const BOX_HEIGHT = 60;
+const BOX_DEPTH = 25;
+// port of src-core/models/ControllerObject.cpp:35 (FRONT_SURFACE_Z + FRONT_DECAL_OFFSET)
+const FRONT_DECAL_Z = f32(f32(BOX_DEPTH * 0.5 + 1.2) + 0.8);
+// port of src-core/models/ControllerObject.h:76 (MIN_LABEL_SIZE, MAX_LABEL_SIZE)
+const MIN_LABEL_SIZE = 25;
+const MAX_LABEL_SIZE = 400;
+// The body's tint, ControllerObject.h:118 _statusColor: the colour of a
+// controller whose ping state is not known. xLights' layout tab tints it green
+// or red as its controllers answer pings (ControllerListPanel.cpp:686); the
+// viewer pings nothing.
+const STATUS_COLOUR = [96, 96, 104, 255];
+// The degree-to-radian factor xlMetalGraphicsContext::Rotate uses (3.14159f / 180).
+const METAL_DEG = f32(3.14159) / 180;
+
+// port of src-core/models/ControllerObject.cpp:44 shade
+function shade(c: readonly number[], factor: number): number[] {
+  const ch = (v: number): number => {
+    let r = f32(v * factor);
+    if (r < 0) r = 0;
+    if (r > 255) r = 255;
+    return Math.trunc(f32(r + 0.5));
+  };
+  return [ch(c[0]), ch(c[1]), ch(c[2]), 255];
+}
+
+// Coloured triangles through a point mapping.
+function triangles(points: readonly Vec3[], order: readonly number[], colour: (i: number) => readonly number[]): TriangleDraw {
+  const positions = new Float32Array(order.length * 3);
+  const colours = new Uint8Array(order.length * 4);
+  order.forEach((k, i) => {
+    positions.set(points[k], i * 3);
+    colours.set(colour(i).slice(0, 4), i * 4);
+  });
+  return { kind: 'triangles', positions, colours };
+}
+
+// port of src-core/models/ControllerObject.cpp:129 ControllerObject::Draw
+// with src-core/XmlSerializer/XmlDeserializingObjectFactory.cpp:127
+// DeserializeController, as the house preview draws it: never highlighted
+// (IsControllerHighlighted is false outside the layout tab), never selected.
+// Every draw goes into the solid program. Returns what the caller should note,
+// or null.
+function controllerObject(el: XmlElement, o: SceneObject, is3d: boolean, options: SceneOptions): string | null {
+  const raw = readBoxedLocationAttrs(el);
+  const init = initBoxedLocation(raw);
+  // TranslatePoint (BoxedScreenLocation.cpp:104): the location after Init,
+  // turned by rotate_quat, which holds the angles as read. In 2D draw_3d is
+  // false and the perspective tilt is 0, so it adds nothing.
+  const tp = translateMatrix({ worldPos: init.worldPos, scale: init.scale, rotate: raw.rotate });
+  const translatePoint = (x: number, y: number, z: number, flat: boolean): Vec3 => {
+    const p = transformPoint(tp, [f32(x), f32(y), f32(z)]);
+    return [p[0], p[1], flat ? 0 : p[2]];
+  };
+  let why: string | null = null;
+  if (!is3d) {
+    flatBody(o, translatePoint);
+  } else if (options.controllerMesh ?? true) {
+    // The mesh, as MeshObject's: the H/V/D centre (the position after
+    // Init), the angles after Init through xlMetalGraphicsContext::Rotate,
+    // the scale after Init.
+    let m = mat4Translate(mat4Identity(), init.worldPos);
+    m = mat4Rotate(m, init.rotate[2] * METAL_DEG, [0, 0, 1]);
+    m = mat4Rotate(m, init.rotate[1] * METAL_DEG, [0, 1, 0]);
+    m = mat4Rotate(m, init.rotate[0] * METAL_DEG, [1, 0, 0]);
+    o.solid.push({ kind: 'mesh', matrix: mat4Scale(m, init.scale) });
+  } else {
+    fallbackBox(o, translatePoint);
+    why = 'is drawn as a plain box: the enclosure mesh could not be loaded.';
+  }
+  statusLed(o, translatePoint, !is3d);
+  const label = controllerLabel(el, o, translatePoint, !is3d, options.labelFont);
+  return why ?? label;
+}
+
+type PointMap = (x: number, y: number, z: number, flat: boolean) => Vec3;
+
+// port of src-core/models/ControllerObject.cpp:204 ControllerObject::DrawFlatBody
+// (2D): the footprint flat at z = 0, then its outline.
+function flatBody(o: SceneObject, tp: PointMap): void {
+  const hw = BOX_WIDTH * 0.5;
+  const hh = BOX_HEIGHT * 0.5;
+  const c: Vec3[] = [tp(-hw, -hh, 0, true), tp(hw, -hh, 0, true), tp(hw, hh, 0, true), tp(-hw, hh, 0, true)];
+  const body = shade(STATUS_COLOUR, 0.9);
+  o.solid.push(triangles(c, [0, 1, 2, 2, 3, 0], () => body));
+  const edge = shade(STATUS_COLOUR, 1.6);
+  const g = new LineBuilder(mat4Identity());
+  for (let i = 0; i < 4; i++) {
+    const a = c[i];
+    const b = c[(i + 1) % 4];
+    g.add(a[0], a[1], a[2], edge);
+    g.add(b[0], b[1], b[2], edge);
+  }
+  o.solid.push(g.build());
+}
+
+// port of src-core/models/ControllerObject.cpp:254 ControllerObject::DrawFallbackBox
+function fallbackBox(o: SceneObject, tp: PointMap): void {
+  const hw = BOX_WIDTH * 0.5;
+  const hh = BOX_HEIGHT * 0.5;
+  const hd = BOX_DEPTH * 0.5;
+  const cx = [-hw, hw, hw, -hw, -hw, hw, hw, -hw];
+  const cy = [-hh, -hh, hh, hh, -hh, -hh, hh, hh];
+  const cz = [hd, hd, hd, hd, -hd, -hd, -hd, -hd];
+  const corners = cx.map((x, i) => tp(x, cy[i], cz[i], false));
+  const faces: [number, number, number, number, number][] = [
+    [0, 1, 2, 3, 1.0], // front
+    [5, 4, 7, 6, 0.55], // back
+    [4, 0, 3, 7, 0.75], // left
+    [1, 5, 6, 2, 0.75], // right
+    [3, 2, 6, 7, 0.9], // top
+    [4, 5, 1, 0, 0.45], // bottom
+  ];
+  const order: number[] = [];
+  const colours: number[][] = [];
+  for (const [a, b, c, d, s] of faces) {
+    order.push(a, b, c, c, d, a);
+    const fc = shade(STATUS_COLOUR, f32(s));
+    for (let k = 0; k < 6; k++) colours.push(fc);
+  }
+  o.solid.push(triangles(corners, order, (i) => colours[i]));
+}
+
+// port of src-core/models/ControllerObject.cpp:300 ControllerObject::DrawStatusLed
+function statusLed(o: SceneObject, tp: PointMap, flat: boolean): void {
+  const cx0 = BOX_WIDTH * 0.5 - 12;
+  const cy0 = BOX_HEIGHT * 0.5 - 8;
+  const r = 3.5;
+  const z = flat ? 0 : FRONT_DECAL_Z;
+  const p: Vec3[] = [tp(cx0 - r, cy0 - r, z, flat), tp(cx0 + r, cy0 - r, z, flat), tp(cx0 + r, cy0 + r, z, flat), tp(cx0 - r, cy0 + r, z, flat)];
+  o.solid.push(triangles(p, [0, 1, 2, 2, 3, 0], () => STATUS_COLOUR));
+}
+
+// port of src-core/models/ControllerObject.cpp:335 ControllerObject::DrawLabel:
+// the controller's name on the front face, white, fitted to the face and then
+// sized by LabelSize. Returns what the caller should note, or null.
+function controllerLabel(el: XmlElement, o: SceneObject, tp: PointMap, flat: boolean, font: LabelFont | undefined): string | null {
+  if (!controllerLabelShown(el)) return null;
+  const name = pugiStr(el, 'Controller', '');
+  if (font === undefined) return 'is drawn without its label: the font could not be loaded.';
+  const bytes = labelBytes(name);
+  if (bytes.length * 6 > MAX_OBJECT_VERTICES) return `is drawn without its label: its name is ${bytes.length.toLocaleString('en-US')} characters long.`;
+  // LabelSize as int, clamped (ControllerObject.h:78 SetLabelSize).
+  const labelSize = Math.min(MAX_LABEL_SIZE, Math.max(MIN_LABEL_SIZE, pugiInt(el, 'LabelSize', 100)));
+  const size = font.size;
+  let charH = f32(BOX_HEIGHT * f32(0.16));
+  let factor = f32(size / charH);
+  let textW = labelTextWidth(font, bytes, factor);
+  const maxW = f32(BOX_WIDTH * f32(0.86));
+  if (textW > maxW && textW > 0) charH = f32(charH * f32(maxW / textW));
+  charH = f32(charH * f32(labelSize / 100));
+  factor = f32(size / charH);
+  textW = labelTextWidth(font, bytes, factor);
+
+  // The text-space to world transform from three probe points.
+  const faceZ = flat ? 0 : FRONT_DECAL_Z;
+  const origin = tp(f32(-textW * 0.5), f32(charH * 0.5), faceZ, flat);
+  const base = tp(0, 0, faceZ, flat);
+  const ax = tp(1, 0, faceZ, flat);
+  const ay = tp(0, 1, faceZ, flat);
+  const axisX = [f32(ax[0] - base[0]), f32(ax[1] - base[1]), f32(ax[2] - base[2])];
+  const axisY = [f32(ay[0] - base[0]), f32(ay[1] - base[1]), f32(ay[2] - base[2])];
+
+  const glyphs: number[] = [];
+  populate(font, 0, charH, bytes, factor, glyphs);
+  const n = glyphs.length / 4;
+  if (n === 0) return null;
+  const positions = new Float32Array(n * 3);
+  const uvs = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const x = glyphs[i * 4];
+    const y = glyphs[i * 4 + 1];
+    // toWorld's columns: axisX, -axisY, 0, origin.
+    for (let k = 0; k < 3; k++) positions[i * 3 + k] = origin[k] + x * axisX[k] - y * axisY[k];
+    uvs[i * 2] = glyphs[i * 4 + 2];
+    uvs[i * 2 + 1] = glyphs[i * 4 + 3];
+  }
+  o.solid.push({ kind: 'text', positions, uvs, colour: [255, 255, 255, 255], fontSize: size });
+  return null;
 }
 
 // xlColor::SetFromString (src-core/utils/Color.cpp:115) with its alpha: 255,
@@ -486,9 +729,15 @@ export interface ProgramSteps<S> {
 }
 
 // meshIndex gives the caller's number for a mesh it built, or -1 for one it
-// did not (that mesh is left out); step turns a draw into the caller's step,
-// or null to leave the draw out.
-export function programSteps<S>(objects: readonly SceneObject[], meshIndex: (name: string) => number, step: (d: ViewDraw) => S | null): ProgramSteps<S> {
+// did not (that mesh is left out): a Mesh object's, or the one a MeshDraw
+// asks for, by the object's name (a controller object's enclosure, which the
+// caller builds at the draw's matrix). step turns any other draw into the
+// caller's step, or null to leave the draw out.
+export function programSteps<S>(
+  objects: readonly SceneObject[],
+  meshIndex: (name: string) => number,
+  step: (d: Exclude<ViewDraw, MeshDraw>) => S | null,
+): ProgramSteps<S> {
   const out: ProgramSteps<S> = { solid: [], transparent: [], others: 0 };
   for (const o of objects) {
     if (o.displayAs === 'Mesh') {
@@ -500,15 +749,27 @@ export function programSteps<S>(objects: readonly SceneObject[], meshIndex: (nam
       continue;
     }
     if (o.solid.length + o.transparent.length > 0) out.others++;
-    for (const d of o.solid) {
+    const add = (list: (S | MeshSlot)[], d: ViewDraw): void => {
+      if (d.kind === 'mesh') {
+        const mesh = meshIndex(o.name);
+        if (mesh >= 0) list.push({ kind: 'mesh', mesh });
+        return;
+      }
       const s = step(d);
-      if (s !== null) out.solid.push(s);
-    }
-    for (const d of o.transparent) {
-      const s = step(d);
-      if (s !== null) out.transparent.push(s);
-    }
+      if (s !== null) list.push(s);
+    };
+    for (const d of o.solid) add(out.solid, d);
+    for (const d of o.transparent) add(out.transparent, d);
   }
+  return out;
+}
+
+// The controller objects' enclosures a scene draws: each object's name and
+// the matrix its mesh is drawn at, for the caller to build the meshes
+// programSteps slots in.
+export function sceneMeshDraws(objects: readonly SceneObject[]): { name: string; matrix: Mat4 }[] {
+  const out: { name: string; matrix: Mat4 }[] = [];
+  for (const o of objects) for (const d of o.solid) if (d.kind === 'mesh') out.push({ name: o.name, matrix: d.matrix });
   return out;
 }
 

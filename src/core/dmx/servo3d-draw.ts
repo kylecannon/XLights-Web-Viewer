@@ -71,7 +71,7 @@ export function servo3dScale(spec: DmxServo3dSpec, meshes: DmxMeshLookup | null)
 // ComputeMotionMatrices that gives each motion mesh its own motion: its
 // servo's, unless Servo Linkage sends that elsewhere, times each servo linked
 // to it, its own first.
-function ownMotions(spec: DmxServo3dSpec, servoMatrix: Mat4[]): Mat4[] {
+export function ownMotions(spec: DmxServo3dSpec, servoMatrix: Mat4[]): Mat4[] {
   const n = servoMatrix.length;
   const own: Mat4[] = [];
   for (let i = 0; i < n; i++) {
@@ -88,7 +88,7 @@ function ownMotions(spec: DmxServo3dSpec, servoMatrix: Mat4[]): Mat4[] {
 // port of src-core/models/DMX/DmxServo3D.cpp:432 DmxServo3d::MeshMotion: the
 // motion one mesh gives the meshes linked to it, about its servo's pivot
 // when that servo turns, about the mesh's offset.
-function meshMotion(spec: DmxServo3dSpec, servos: readonly Servo[], mesh: number, own: Mat4): Mat4 {
+export function meshMotion(spec: DmxServo3dSpec, servos: readonly Servo[], mesh: number, own: Mat4): Mat4 {
   if (mesh < 0 || mesh >= spec.motions.length) return mat4Identity();
   const m = spec.motions[mesh];
   let motion = own;
@@ -106,7 +106,7 @@ function meshMotion(spec: DmxServo3dSpec, servos: readonly Servo[], mesh: number
 // at a mesh with no link, after as many links as there are motion meshes (a
 // loop), or, where xLights would read past its arrays, at a link past the
 // 24 it keeps.
-function carriedMotions(spec: DmxServo3dSpec, servos: readonly Servo[], own: Mat4[]): Mat4[] {
+export function carriedMotions(spec: DmxServo3dSpec, servos: readonly Servo[], own: Mat4[]): Mat4[] {
   const out: Mat4[] = [];
   const ownOf = (k: number): Mat4 => own[k] ?? mat4Identity();
   for (let i = 0; i < spec.motions.length; i++) {

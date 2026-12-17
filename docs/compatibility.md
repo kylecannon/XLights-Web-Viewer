@@ -166,6 +166,23 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
   transparency, or black with its black transparency when the Skull has no
   colour. The eye brightness channel is only checked against the channel
   count, as in xLights. The Skull keeps the model's box for clicking.
+- A model with a `MotionParent` moves with the part of the DMX model it
+  names, on every frame, as xLights' house preview moves it: a DMX Servo's
+  Servo N, a Servo 3D's Mesh N (one per servo with a motion mesh), a
+  Skull's Head or Jaw. Any model can follow: its lights and circle discs, an
+  Image's picture, a Label's text, a Custom model's background (an inactive
+  model's too) and a DMX model's shapes all move, and a DMX model that
+  follows can be followed in turn, up to eight models up, as in xLights. The
+  parent moves its followers whether or not it is active. The parent is
+  found by its name as written, then trimmed of spaces and tabs, among every
+  model of the layout, as xLights finds it: one in another layout group
+  moves its followers too. The house preview never sets that model's
+  channels, so its parts move as every channel at 0 moves them (a Skull's
+  head still turns by its orient angles), and the frame's values on its
+  channels do nothing. A part the parent does not have moves nothing, a
+  parent the layout does not have leaves the model where it is, and a model
+  that names itself, as written or once trimmed, is ignored, as in xLights;
+  the Status drawer names each, and a chain cut at eight.
 - A Skull servo the file does not have, on an 8-bit Skull, has both its
   limits held to 255, so xLights divides by zero and draws nothing of what
   that servo moves: the whole skull for the pan, tilt or nod servo, the jaw
@@ -207,13 +224,11 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
 
 ## View objects
 
-Drawn in 3D layouts, as xLights' 3D preview draws them and in the same order:
-Mesh, Gridlines, Image (the view object, not the Image model), Terrain and
-Ruler. That is every view object xLights draws but one: Controller objects
-are not drawn, in 2D or 3D, and the Status drawer names each one xLights
-would show: active, Visibility Always, and bound to a controller in
-`xlights_networks.xml`. xLights draws none of the others in a 2D layout,
-and neither does the viewer. An inactive object is not drawn.
+Every view object xLights draws is drawn, as its house preview draws it and
+in the same order: Mesh, Gridlines, Image (the view object, not the Image
+model), Terrain and Ruler in 3D layouts, and Controller objects in 2D and 3D
+layouts. xLights draws none but Controller objects in a 2D layout, and
+neither does the viewer. An inactive object is not drawn.
 
 - Gridlines: the lines, their colour, the centre axis lines and the arrow
   pointing to the front. xLights adds a 2,000 by 1,000 green grid to every new
@@ -226,14 +241,38 @@ and neither does the viewer. An inactive object is not drawn.
   xLights' red box.
 - Terrain: its grid in the grid colour and its picture, each unless hidden.
 - Ruler: the magenta line between its two ends.
+- Controller: drawn when its Visibility is Always, it is active and its
+  controller is in `xlights_networks.xml`. The house preview shows no other
+  Visibility; xLights' layout tab does. The object is named for its
+  controller, as xLights names it, so two objects on one controller are one,
+  the later in the file. In 3D it is xLights' own enclosure mesh, shipped
+  with the viewer and fetched only for a show that draws one, placed, turned
+  and scaled as the object is. If the mesh cannot be loaded, xLights' plain
+  shaded box is drawn instead, with a note. In 2D it is the box's flat
+  footprint with a lighter outline, drawn over the lights it covers, as in
+  xLights, except a model with the blended circle pixel style, Transparency
+  or Black Transparency, which xLights draws after it. In both, a small lamp sits at the top right of the front. With
+  Show Label on, the controller's name is written across the front in white
+  in xLights' size 20 bitmap font (a character outside ASCII is question
+  marks, as on a Label), fitted to the face and then sized by Label Size (25
+  to 400 percent). The font is fetched only for a show that draws a label.
+  xLights tints the body and the lamp by whether the controller answers a
+  ping. The viewer pings nothing, so both are always the grey xLights uses
+  before it knows.
 
 In the Cinematic look the pictures are lit surfaces, as a house mesh is: lit
 by the show's lights at night and by the sun by day, casting no shadow. Their
 own alpha blends as in the xLights look, so a soft or cut-out edge stays soft
 at transparency 0 too. The
 grid and ruler lines are lit and dimmed as a MeshOnly mesh's wireframe is, so
-at night they all but disappear. The ground sits under the lights, meshes and
-pictures, so a grid or ruler below all of them is hidden under it.
+at night they all but disappear. A controller's enclosure is lit and casts a
+shadow as a house mesh does, and its label is lit as a picture is. In a 2D
+layout its flat body, lamp and label are lit the same way, and the lights
+draw over the body, since the Cinematic look draws every light after the
+house. A view object drawn in the plane of one drawn before it covers it, as
+in the xLights look: a Terrain's grid shows on its picture. The ground
+sits under the lights, meshes, enclosures and pictures, so a grid or ruler
+below all of them is hidden under it.
 
 Individual start channels (`Advanced="1"`) are drawn only for a model with one
 string whose `String1` is written the same as its `StartChannel`. Icicles,
@@ -324,11 +363,18 @@ interface on a stand-in player, and with test doubles.
   commit the viewer is checked against (`tools/xlights-oracle/XLIGHTS_COMMIT`)
   zeroes them when it loads the layout, so its preview shows the terrain flat
   until it is edited there, and the viewer draws it as loaded.
-- A model with a `MotionParent` stays at its saved position. xLights' house
-  preview moves it with the part of a DMX model it names: a Skull's Head or
-  Jaw, a Servo 3D's Mesh N, a DMX Servo's Servo N. The Status drawer names
-  each such model except an Arches, Candy Canes, Channel Block, Icicles,
-  MultiPoint, Poly Line or Single Line, which gets no note.
+- A `MotionParent` chain that comes back round (a model that follows itself
+  through others, or follows a model in such a loop) is refused: every model
+  in it or leading into it stays at its saved position, and the Status
+  drawer names the loop. xLights follows the loop round eight times and
+  draws the result.
+- A model that follows a moving part is drawn, picked, outlined and flown
+  to where the part has moved it on the frame shown, and a flood lamp made
+  of its lights moves with them, still aimed at the point it was aimed at.
+  The preview sorts it by its saved position, as xLights sorts it
+  (`ModelPreview::Render`). A moved DMX shape, picture or text is picked
+  and outlined by its saved box moved by the part, so the box can be looser
+  than the shape; a circle light's click reach keeps its saved size.
 - Picking a light ignores the house mesh, so a light behind a wall can be
   picked through it.
 - A fly-to frames the model in the whole window, so the bottom of a low prop
