@@ -1,7 +1,8 @@
 // The geometry a DMX model draws on one frame and the pen that writes it:
-// coloured triangles, coloured lines (the red cross of DmxModel::DrawInvalid)
-// and textured quads (a servo's images), each call in the program xLights
-// draws it in, solid or transparent.
+// coloured triangles, coloured lines (the red cross of DmxModel::DrawInvalid),
+// textured quads (a servo's images) and lit meshes (the Moving Head Adv's,
+// the Servo 3D's and the Skull's),
+// each call in the program xLights draws it in, solid or transparent.
 //
 // Each model's draw pushes matrices on xLights' graphics context; the Pen
 // keeps the same stack and applies it to each vertex as it is added, which is
@@ -10,10 +11,10 @@
 // used here. A 2D layout's geometry goes to z = 0, as show.ts puts every light
 // there: xLights draws 2D through an orthographic projection that drops z.
 //
-// The three call kinds are all a DMX model draws today. A lit mesh (the
-// Moving Head Adv's, Servo 3D's and Skull's Mesh::Draw) would be a fourth
-// kind beside them, carrying its mesh and matrix rather than vertices, with a
-// renderer path of its own in src/web/render/dmxgpu.ts.
+// A mesh call carries no vertices: it names the mesh file and the matrix in
+// force (Mesh::Draw's ApplyMatrix on top of the stack), and the renderer
+// draws the mesh's own triangles through it (src/web/render/dmxgpu.ts), with
+// the view objects' mesh program (src/web/render/meshgpu.ts).
 //
 // Browser-safe: no node: imports.
 
@@ -27,18 +28,40 @@ const f32 = Math.fround;
 export const DMX_TRIANGLES = 0;
 export const DMX_LINES = 1;
 export const DMX_TEXTURE = 2;
+export const DMX_MESH = 3;
 
 // One draw call: vertices [first, first + count) of the geometry's arrays.
 // A texture call is 6 vertices (two triangles) carrying uv, drawn with the
 // image's texels times (bright / 100, bright / 100, bright / 100, alpha / 255)
-// (xlMetalGraphicsContext.mm:1669 drawTexture).
+// (xlMetalGraphicsContext.mm:1669 drawTexture). A mesh call has no vertices
+// (count 0): in the solid program it is drawMeshSolids, or drawMeshWireframe
+// when wire is set; in the transparent program drawMeshTransparents.
 export interface DmxCall {
-  kind: number; // DMX_TRIANGLES, DMX_LINES or DMX_TEXTURE
+  kind: number; // DMX_TRIANGLES, DMX_LINES, DMX_TEXTURE or DMX_MESH
   first: number;
   count: number;
-  image: string; // DMX_TEXTURE: the Image attribute as written
-  bright: number; // DMX_TEXTURE: percent, 0..100
+  image: string; // DMX_TEXTURE: the Image attribute as written; DMX_MESH: the ObjFile
+  bright: number; // DMX_TEXTURE, DMX_MESH: percent, 0..100
   alpha: number; // DMX_TEXTURE: 0..255
+  // DMX_MESH: the mesh's model-to-world matrix; the matrix its normals turn
+  // by when that is not the camera's view times it (a 2D layout's
+  // drawMeshSolids(..., useViewMatrix false) turns them by the model's
+  // alone); and whether it is drawn as a wireframe.
+  matrix?: Mat4;
+  normal?: Mat4 | null;
+  wire?: boolean;
+  // DMX_MESH: the materials whose colour the model forces, by name
+  // (xlMesh::SetMaterialColor), when there are any.
+  colors?: MeshColor[];
+}
+
+// A material colour a model forces on its mesh (xlMesh::SetMaterialColor:
+// the Skull's eye colour on the eyeball's EyeColor material). In the solid
+// pass the material draws this colour even over a texture; its alpha says
+// which pass it is drawn in (255: solid).
+export interface MeshColor {
+  material: string;
+  rgba: Rgba;
 }
 
 // One model's calls, in each program's order. model is the model's index in
@@ -186,6 +209,26 @@ export class Pen {
       this.vertex(f32(x + cx), f32(y + cy), f32(cz + z), edge);
       this.vertex(cx, cy, cz, centre);
     }
+  }
+
+  // A mesh drawn through the matrix in force times local (Mesh::Draw's
+  // PushMatrix, ApplyMatrix(m), drawMeshSolids/Wireframe/Transparents). In
+  // 2D the matrix keeps its 0.001 z scale, so the mesh's own faces still
+  // hide one another, but not the plane the model's flattening moves z to
+  // (the Adv's 0.5; 0 for a model that moves it nowhere), so it draws at z
+  // about 0 as every other 2D vertex does; its normals turn by the model's
+  // matrix alone (drawMeshSolids(..., is3d false)), without the 0.001.
+  // colors are the material colours the model forces on it, if any.
+  mesh(list: DmxCall[], file: string, bright: number, wire: boolean, local: Mat4, plane: number, colors: MeshColor[] | null = null): void {
+    let matrix = mat4Multiply(this.m, local);
+    let normal: Mat4 | null = null;
+    if (this.flat) {
+      if (plane !== 0) matrix = mat4Multiply(mat4Translate(mat4Identity(), [0, 0, -plane]), matrix);
+      normal = mat4Multiply(mat4Scale(mat4Identity(), [1, 1, 1000]), matrix);
+    }
+    const call: DmxCall = { kind: DMX_MESH, first: this.g.count, count: 0, image: file, bright, alpha: 255, matrix, normal, wire };
+    if (colors !== null && colors.length > 0) call.colors = colors;
+    list.push(call);
   }
 
   // port of src-core/graphics/metal/xlMetalGraphicsContext.mm:1669 drawTexture

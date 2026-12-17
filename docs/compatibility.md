@@ -24,8 +24,11 @@ plays.
 
 ## Model types
 
-Drawn: Arches, Candy Canes, Channel Block, Circle, Cube (also the cylinder
-shape), Custom, DMX Floodlight, DMX Flood Area, DMX General, DMX Moving Head, DMX Servo,
+Every model type xLights draws is drawn (`src-core/models/DisplayAsType.cpp`;
+a Model Group is drawn as its models): Arches, Candy Canes, Channel Block,
+Circle, Cube (also the cylinder shape), Custom, DMX Floodlight, DMX Flood
+Area, DMX General, DMX Moving Head, DMX Moving Head Adv, DMX Servo, DMX
+Servo 3D (also the legacy `DmxServo3Axis`), DMX Skull,
 Icicles, Image, Label, Matrix (also Horiz Matrix and Vert Matrix),
 MultiPoint, Poly Line, Single Line, Sphere, Spinner, Star, Tree (Tree, 360,
 270, 180, 90, Flat, Ribbon), Window Frame and Wreath. A Sphere with
@@ -61,26 +64,29 @@ lights:
 - In the Cinematic look both are drawn unlit: the sun and flood lamps do not
   shade them, and their bright parts bloom as the lights do.
 
-Not supported yet: the DMX Moving Head Adv, Servo 3D and Skull,
-and the legacy `DmxMovingHead3D` type, which xLights converts to a Moving
-Head Adv as it loads it. They are skipped, and the Status drawer lists each one with the
-reason. In 2D layouts the layout's own background image, which xLights' 2D
-preview draws behind everything, is not drawn.
+A model the viewer cannot build (a setting it refuses, such as a Servo 3D
+with a negative servo count) is skipped, and the Status drawer lists each
+one with the reason. In 2D layouts the layout's own background image, which
+xLights' 2D preview draws behind everything, is not drawn.
 
 ### DMX models
 
-The five DMX models draw what xLights' house preview draws from their
+The eight DMX models draw what xLights' house preview draws from their
 channels, in place of lights: a Floodlight a disc (a cone in a 3D layout), a
 Flood Area a rectangle (a pyramid in 3D), a General a white frame with a bar
-per channel, a Servo its pictures, moved by each servo's channel, and a
+per channel, a Servo its pictures, moved by each servo's channel, a
 Moving Head its `DmxStyle`: a head seen from above (Top) or the side (Side)
 with a flat beam, a frame of channel bars (Bars), a head beside its bars
-(TopBars, SideBars), or a small head on a yoke with a four-sided beam (3D). A
+(TopBars, SideBars), or a small head on a yoke with a four-sided beam (3D),
+a Moving Head Adv its base, yoke and head meshes with a four-sided beam, a
+Servo 3D its static meshes and the meshes its servos move, and a Skull
+xLights' skull, its jaw and its eyes, moved by its servos, the eyes in the
+colour of its RGB channels. A
 channel setting that names a channel the model does not have draws xLights'
 red cross. A pre-2020 model saved as `DisplayAs="DMX"` is drawn as the type
 its `DmxStyle` names, as xLights converts it: `Flood Light` a Floodlight,
 any moving-head style (or none) a Moving Head, and `Skulltronix Skull` a
-Skull, which is skipped. Each type is checked against xLights' own drawing code, vertex by
+Skull. Each type is checked against xLights' own drawing code, vertex by
 vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
 
 - In 3D a Floodlight's or Flood Area's beam is `DmxBeamLength` times the
@@ -108,6 +114,75 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
   orientation and reversed when set. The motors' limits, home orientation and
   upside-down settings, and the beam's orientation and Y offset, are read but
   move nothing: the plain Moving Head's preview does not use them.
+- A Moving Head Adv draws the `.obj` files its base, yoke and head name,
+  found as xLights finds them: a path that holds `/meshobjects/` names one of
+  xLights' own meshes, and any other file is looked for in the show folder
+  and then among xLights' own by its name. The viewer ships the two sets of
+  moving head meshes xLights has (SimpleMovingHead and MovingHead3D) and
+  fetches them only for a show that draws them. A head with no mesh settings
+  gets the SimpleMovingHead meshes, as a new one does in xLights. A file the
+  viewer cannot find draws nothing, as in xLights, and the Status drawer
+  names it. Each mesh's scale, offsets, rotations, brightness and MeshOnly
+  (a wireframe) apply; its Width, Height and Depth do nothing, as xLights
+  overwrites them when it loads the file.
+- The Adv's beam is `DmxBeamLength` times the largest side of the mesh that
+  sets the model's size, `DmxBeamWidth` degrees wide, turned by
+  `DmxBeamOrient` and raised by `DmxBeamYOffset`. Until that mesh has
+  loaded the beam has no length, as in xLights. Its colour, dimmer, shutter
+  and motors read as a Moving Head's, and its position zones set a channel
+  to a value while the head points inside a pan and tilt range, as the house
+  preview does. The orange ring xLights draws at the yoke while a zone
+  applies is not drawn: xLights draws it only with its Show Zone Indicator
+  view setting on, which is off until a user turns it on.
+- A Servo 3D draws the `.obj` files its static and motion meshes name,
+  found as an Adv's are. Each servo moves its own motion mesh, turning it
+  about the servo's pivot or sliding it along an axis, unless Servo Linkage
+  sends it to another mesh; Mesh Linkage makes a mesh ride on the motion of
+  the mesh it names, up a chain of links (a loop stops after as many links
+  as there are motion meshes). Where a static mesh and the motion mesh of
+  the same number are both missing, each draws xLights' red cross in its
+  place; one missing beside one that has loaded draws nothing. A Servo 3D
+  whose servos need more channels than the model has draws only the red
+  cross. The channel count rises to two per servo (one at 8 bits), as
+  xLights raises it, and at 8 bits every servo's limits are held to 255.
+  More than 24 servos are held to 24. A negative servo, static or motion
+  count is skipped, and so is a Servo 3D with more than 1,024 static
+  meshes, which xLights would draw (its settings stop at 24; a hand-edited
+  file can hold more).
+- Each mesh that sets a Servo 3D's size sets it again every time it draws,
+  so when two such meshes of different sizes have loaded, xLights resets
+  the model's scale to 1 on every frame and the viewer draws it at scale 1
+  too. A Servo 3D is clicked by the box of the last mesh that sets its
+  size, as an Adv is.
+- A Skull with no mesh settings draws xLights' own Skull meshes (head, jaw
+  and two eyeballs, about 11.5 MB with the head's texture), which the viewer
+  ships and fetches only for a show with a Skull. Mesh settings it does
+  have are found as an Adv's are, and keep their brightness, scale and
+  rotation as written, as xLights keeps them. Once the head has loaded,
+  every mesh is scaled so the head is one unit wide and the eyes sit at
+  xLights' fixed places on it. The jaw, pan, tilt, nod and eye servos each
+  apply only while their Has setting is on, each turned by its
+  orientation; the eyes take the RGB channels' colour with the model's
+  transparency, or black with its black transparency when the Skull has no
+  colour. The eye brightness channel is only checked against the channel
+  count, as in xLights. The Skull keeps the model's box for clicking.
+- A Skull servo the file does not have, on an 8-bit Skull, has both its
+  limits held to 255, so xLights divides by zero and draws nothing of what
+  that servo moves: the whole skull for the pan, tilt or nod servo, the jaw
+  for the jaw servo, both eyes for an eye servo. The viewer draws the same
+  parts, and frames the Skull round them.
+- The lines of a mesh's `.obj` (`l` records), the Adv's and a house Mesh's
+  alike, are drawn as thin black lines in the xLights look, as xLights draws
+  them with the mesh's faces; SimpleMovingHead's meshes have them. The
+  Cinematic look leaves them out.
+- In the Cinematic look the meshes of an Adv, a Servo 3D and a Skull are
+  lit as a house mesh is but cast no shadow. In a 2D layout their Cinematic
+  shading only approximates the xLights look's, which lights them by the
+  model's turn alone.
+- A legacy `DmxMovingHead3D` is drawn as a Moving Head Adv, as xLights
+  converts it when it loads it: its base mesh becomes the yoke, its head
+  takes xLights' MovingHead3D head mesh, and its beam is 1.275 times as long
+  and starts from the head's middle.
 - A Moving Head with `DmxColorType` 3 (no colour) in a bars style crashes
   xLights; the viewer draws its bars in the pan, tilt and white colours.
 - A DMX model whose `StringType` is a multi-channel type such as `RGB Nodes`
@@ -116,7 +191,15 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
   4-channel RGBW node. A model chained after it with `>Model:1` starts there.
 - Clicking, the selection outline and flying to a DMX model use its whole
   box, as xLights selects it, so a model with one channel or none is found
-  where it is drawn.
+  where it is drawn. A Moving Head Adv is clicked, as in xLights, by the
+  box of the mesh that sets its size, that mesh's own size times the
+  model's scale at the model's centre, once the mesh has loaded (before
+  that, and while it draws its red cross, by the fixed box). In a 3D layout
+  the box turns with the model; in 2D it does not. The selection outline,
+  flying to it, the opening camera and the Cinematic ground take in the
+  whole space its meshes can turn through. For a Servo 3D and a Skull they
+  take in its meshes with every channel at 0 and at 255; a servo whose
+  travel swings a mesh further between those ends can leave that box.
 - In the xLights look the shapes draw in the preview's model order with
   everything else (see below). In the Cinematic look they are drawn at their
   own brightness, the bloom spreading the bright ones, and they do not light
@@ -126,10 +209,11 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
 
 Drawn in 3D layouts, as xLights' 3D preview draws them and in the same order:
 Mesh, Gridlines, Image (the view object, not the Image model), Terrain and
-Ruler. xLights draws none of them in a 2D layout, and neither does the viewer.
-An inactive object is not drawn. Controller objects are not drawn, in 2D or
-3D; the Status drawer names each one xLights would show: active, Visibility
-Always, and bound to a controller in `xlights_networks.xml`.
+Ruler. That is every view object xLights draws but one: Controller objects
+are not drawn, in 2D or 3D, and the Status drawer names each one xLights
+would show: active, Visibility Always, and bound to a controller in
+`xlights_networks.xml`. xLights draws none of the others in a 2D layout,
+and neither does the viewer. An inactive object is not drawn.
 
 - Gridlines: the lines, their colour, the centre axis lines and the arrow
   pointing to the front. xLights adds a 2,000 by 1,000 green grid to every new
@@ -240,6 +324,11 @@ interface on a stand-in player, and with test doubles.
   commit the viewer is checked against (`tools/xlights-oracle/XLIGHTS_COMMIT`)
   zeroes them when it loads the layout, so its preview shows the terrain flat
   until it is edited there, and the viewer draws it as loaded.
+- A model with a `MotionParent` stays at its saved position. xLights' house
+  preview moves it with the part of a DMX model it names: a Skull's Head or
+  Jaw, a Servo 3D's Mesh N, a DMX Servo's Servo N. The Status drawer names
+  each such model except an Arches, Candy Canes, Channel Block, Icicles,
+  MultiPoint, Poly Line or Single Line, which gets no note.
 - Picking a light ignores the house mesh, so a light behind a wall can be
   picked through it.
 - A fly-to frames the model in the whole window, so the bottom of a low prop

@@ -33,10 +33,13 @@ import { msOf } from './timing.ts';
 import { discAxes, drawsTransparent } from './draw-order.ts';
 import { outputTableRow } from './controller-output.ts';
 import type { ControllerOutput } from './controller-output.ts';
-import type { DmxDrawModel, DmxGeometry } from './dmx/draw.ts';
-import { drawDmxModel } from './dmx/draw.ts';
-import { dmxImageFiles } from './dmx/model.ts';
+import type { DmxDrawModel, DmxMeshLookup } from './dmx/draw.ts';
+import { DmxGeometry, drawDmxModel } from './dmx/draw.ts';
+import { dmxImageFiles, dmxMeshFiles, dmxServos } from './dmx/model.ts';
 import { PanTiltState } from './dmx/movinghead.ts';
+import { advHitBox, advMeshReach } from './dmx/movinghead-adv-draw.ts';
+import { meshCallsReach } from './dmx/mesh-draw.ts';
+import { servo3dHitBox } from './dmx/servo3d-draw.ts';
 
 // A model's box as its lights are placed: z 0 in a 2D layout.
 function flatBox(b: { min: Vec3; max: Vec3 }, flat: boolean): { min: Vec3; max: Vec3 } {
@@ -177,12 +180,23 @@ export interface Show {
   dmxModels: string[];
   // The image files the DMX models draw, as the layout writes them.
   dmxImages: string[];
+  // The mesh files the DMX models draw (a Moving Head Adv's), as the layout
+  // writes them.
+  dmxMeshes: string[];
   // Draws every DMX model for one stored frame into g (emptied first).
   // imageReady says whether an image file was found and decoded; ms is the
-  // frame's time, as the house preview is given it. A servo's channel at 0
-  // holds the position of the frame drawn before, and a moving head turns
-  // from where the draw before left it, as in xLights.
-  fillDmx(frame: Uint8Array, g: DmxGeometry, imageReady: (file: string) => boolean, ms: number): void;
+  // frame's time, as the house preview is given it; meshes gives each mesh
+  // file's size once it has loaded. A servo's channel at 0 holds the position
+  // of the frame drawn before, and a moving head turns from where the draw
+  // before left it, as in xLights.
+  fillDmx(frame: Uint8Array, g: DmxGeometry, imageReady: (file: string) => boolean, ms: number, meshes?: DmxMeshLookup | null): void;
+  // Per model (as models), the world box a Moving Head Adv's loaded meshes
+  // stay inside at any pan and tilt (advMeshReach); undefined for the rest.
+  dmxMeshReach(meshes: DmxMeshLookup): ({ min: Vec3; max: Vec3 } | undefined)[];
+  // Per model (as models), the world box a Moving Head Adv is clicked by
+  // once its size mesh has loaded (advHitBox), which xLights puts in place
+  // of its fixed box (ShowModel.box); undefined for the rest.
+  dmxHitBoxes(meshes: DmxMeshLookup): ({ min: Vec3; max: Vec3 } | undefined)[];
 }
 
 // Parses the two layout files and loads them through the registered builders.
@@ -414,9 +428,8 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
           transparency: m.transparency,
           blackTransparency: m.blackTransparency,
           pixelStyle: m.pixelStyle,
-          servos: spec.kind === 'servo' ? spec.servos.map((sv) => sv.fresh()) : [],
-          // a Moving Head Adv's spec kind (XLR-73) needs its state here too
-          panTilt: spec.kind === 'movingHead' ? new PanTiltState() : null,
+          servos: dmxServos(spec).map((sv) => sv.fresh()),
+          panTilt: spec.kind === 'movingHead' || spec.kind === 'movingHeadAdv' ? new PanTiltState() : null,
         },
         decoder,
         at,
@@ -489,7 +502,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   // DisplayModelOnWindow with no override colour.
   const dmxBytes = new Uint8Array(Math.max(1, ...dmx.map((d) => d.decoder.readSpan)));
   const dmxColour = new Uint8Array(3);
-  function fillDmx(frame: Uint8Array, g: DmxGeometry, imageReady: (file: string) => boolean, ms: number): void {
+  function fillDmx(frame: Uint8Array, g: DmxGeometry, imageReady: (file: string) => boolean, ms: number, meshes: DmxMeshLookup | null = null): void {
     g.reset();
     for (const d of dmx) {
       const span = d.decoder.readSpan;
@@ -504,10 +517,46 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
         d.rgb[k * 3 + 2] = dmxColour[2];
         d.red[k] = dmxColour[0];
       }
-      drawDmxModel(g, d.model, d.red, d.rgb, layout.is3d, imageReady, ms);
+      drawDmxModel(g, d.model, d.red, d.rgb, layout.is3d, imageReady, ms, meshes);
     }
   }
   const dmxImages = [...new Set(dmx.flatMap((d) => dmxImageFiles(d.model.spec)))];
+  const dmxMeshes = [...new Set(dmx.flatMap((d) => dmxMeshFiles(d.model.spec)))];
+  const dmxMeshReach = (meshes: DmxMeshLookup): ({ min: Vec3; max: Vec3 } | undefined)[] => {
+    const out: ({ min: Vec3; max: Vec3 } | undefined)[] = models.map(() => undefined);
+    for (const d of dmx) {
+      const spec = d.model.spec;
+      let reach: { min: Vec3; max: Vec3 } | null = null;
+      if (spec.kind === 'movingHeadAdv') reach = advMeshReach(spec, meshes, layout.is3d);
+      else if (spec.kind === 'servo3d' || spec.kind === 'skull') {
+        // Where its meshes sit with every channel at 0 and with every
+        // channel at 255 (each servo at either end of its travel), drawn
+        // with servos of its own so the show's are not moved. A servo
+        // between the ends can reach past both.
+        for (const value of [0, 255]) {
+          const own: DmxDrawModel = { ...d.model, servos: dmxServos(spec).map((sv) => sv.fresh()) };
+          const nodes = new Uint8Array(d.red.length).fill(value);
+          const drawn = drawDmxModel(new DmxGeometry(), own, nodes, new Uint8Array(d.rgb.length).fill(value), layout.is3d, () => false, 0, meshes);
+          const r = meshCallsReach(drawn.solid, meshes);
+          if (r === null) continue;
+          reach = reach === null ? r : { min: r.min.map((v, k) => Math.min(v, (reach as { min: Vec3 }).min[k])) as Vec3, max: r.max.map((v, k) => Math.max(v, (reach as { max: Vec3 }).max[k])) as Vec3 };
+        }
+      }
+      if (reach !== null) out[d.model.model] = flatBox(reach, !layout.is3d);
+    }
+    return out;
+  };
+  const dmxHitBoxes = (meshes: DmxMeshLookup): ({ min: Vec3; max: Vec3 } | undefined)[] => {
+    const out: ({ min: Vec3; max: Vec3 } | undefined)[] = models.map(() => undefined);
+    for (const d of dmx) {
+      const spec = d.model.spec;
+      let hit: { min: Vec3; max: Vec3 } | null = null;
+      if (spec.kind === 'movingHeadAdv') hit = advHitBox(spec, meshes, d.red.length, layout.is3d);
+      else if (spec.kind === 'servo3d') hit = servo3dHitBox(spec, meshes, d.red.length, layout.is3d);
+      if (hit !== null) out[d.model.model] = flatBox(hit, !layout.is3d);
+    }
+    return out;
+  };
 
   return {
     layout,
@@ -523,7 +572,10 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     fillColours,
     dmxModels: dmx.map((d) => d.model.name),
     dmxImages,
+    dmxMeshes,
     fillDmx,
+    dmxMeshReach,
+    dmxHitBoxes,
   };
 }
 

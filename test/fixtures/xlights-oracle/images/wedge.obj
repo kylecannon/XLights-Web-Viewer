@@ -1,0 +1,19 @@
+# A made-up wedge for the oracle fixtures, a different size from the prism:
+# triangle and quad faces, two materials, normals on some corners only.
+mtllib wedge.mtl
+o Wedge
+v -4 0 -6
+v 4 0 -6
+v 4 0 6
+v -4 0 6
+v -4 9 6
+v 4 9 6
+vn 0 -1 0
+vn 0 0 1
+usemtl Steel
+f 1//1 2//1 3//1 4//1
+f 4//2 3//2 6//2 5//2
+usemtl Paint
+f 1 5 6 2
+f 1 4 5
+f 2 6 3

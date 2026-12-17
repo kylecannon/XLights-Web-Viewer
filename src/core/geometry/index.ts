@@ -17,7 +17,7 @@ import { buildChannelBlock } from './channelblock.ts';
 import { buildCircle } from './circle.ts';
 import { buildCube } from './cube.ts';
 import { buildCustom } from './custom.ts';
-import { buildDmxFloodArea, buildDmxFloodlight, buildDmxGeneral, buildDmxMovingHead, buildDmxServo } from './dmx.ts';
+import { buildDmxFloodArea, buildDmxFloodlight, buildDmxGeneral, buildDmxMovingHead, buildDmxMovingHeadAdv, buildDmxServo, buildDmxServo3d, buildDmxSkull } from './dmx.ts';
 import { buildIcicles } from './icicles.ts';
 import { buildImage, buildLabel } from './image.ts';
 import { buildMatrix } from './matrix.ts';
@@ -42,7 +42,10 @@ export const BUILDERS: Record<string, ModelBuilder> = Object.freeze({
   DmxFloodlight: buildDmxFloodlight,
   DmxGeneral: buildDmxGeneral,
   DmxMovingHead: buildDmxMovingHead,
+  DmxMovingHeadAdv: buildDmxMovingHeadAdv,
   DmxServo: buildDmxServo,
+  DmxServo3d: buildDmxServo3d,
+  DmxSkull: buildDmxSkull,
   Icicles: buildIcicles,
   Image: buildImage,
   Label: buildLabel,

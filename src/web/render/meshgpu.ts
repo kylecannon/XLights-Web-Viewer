@@ -48,6 +48,10 @@ export interface MeshBatch {
   uvs?: Float32Array;
   groups?: MeshGroup[];
   materials?: MeshMaterial[];
+  // Optional line ends (xyz, two per line), the file's l records, which the
+  // xLights look draws black after the solid faces (src/web/mesh.ts
+  // ParsedObj.lines). A MeshOnly mesh leaves them out, as xLights' wireframe does.
+  lines?: Float32Array;
 }
 
 export interface GpuMaterial {
@@ -58,6 +62,12 @@ export interface GpuMaterial {
   // look only: its texture's alpha is multiplied by this, and a texel whose
   // alpha comes to 0 is discarded, as xLights' texture program discards it.
   surfaceAlpha?: number;
+  name?: string; // the .mtl's newmtl name
+  // A colour the model forces on the material (xlMesh::SetMaterialColor, a
+  // DMX Skull's eyes): the solid pass draws it even over a texture
+  // (xlMetalGraphicsContext.mm:1321 drawMeshSolids); the transparent pass
+  // still draws the texture.
+  forceColor?: boolean;
 }
 
 export interface MeshGpu {
@@ -68,7 +78,15 @@ export interface MeshGpu {
   // (render/viewobjects.ts), which colour their groups by material.
   wireframe: boolean;
   lineColours?: boolean;
+  // MeshBatch.lines, after the triangles in the same buffers: the first
+  // vertex and the vertex count (0 for none).
+  edgeFirst?: number;
+  edgeCount?: number;
   model: Mat4;
+  // The faithful look's normal matrix when it is not view * model: a DMX
+  // mesh in a 2D layout, which xLights draws with useViewMatrix false
+  // (src/core/dmx/pen.ts Pen.mesh).
+  normalModel?: Mat4 | null;
   brightness: number;
   groups: MeshGroup[];
   materials: GpuMaterial[];
@@ -147,6 +165,24 @@ export function uploadMesh(gl: WebGL2RenderingContext, mb: MeshBatch, warnings: 
     uvs = null;
     count = tris * 6;
   }
+  // The l records' lines go after the triangles, with no normal and uv (0, 0).
+  let edgeCount = 0;
+  if (!wireframe && mb.lines && mb.lines.length >= 6) {
+    edgeCount = Math.floor(mb.lines.length / 6) * 2;
+    const tri = count * 3;
+    const lp = new Float32Array(tri + edgeCount * 3);
+    lp.set(positions.subarray(0, tri));
+    lp.set(mb.lines.subarray(0, edgeCount * 3), tri);
+    const ln = new Float32Array(lp.length);
+    if (normals.length >= tri) ln.set(normals.subarray(0, tri));
+    if (uvs) {
+      const lu = new Float32Array(lp.length / 3 * 2);
+      lu.set(uvs.subarray(0, count * 2));
+      uvs = lu;
+    }
+    positions = lp;
+    normals = ln;
+  }
   const attr = (loc: number, size: number, data: Float32Array): void => {
     const b = gl.createBuffer();
     if (!b) throw new Error('createBuffer failed');
@@ -177,12 +213,12 @@ export function uploadMesh(gl: WebGL2RenderingContext, mb: MeshBatch, warnings: 
         else warnings.push(`material "${m.name}": its ${m.texture.width}x${m.texture.height} texture exceeds this GPU's ${maxSize} limit; drawn in its Kd colour`);
       }
     }
-    return { color: [m.color[0] / 255, m.color[1] / 255, m.color[2] / 255, m.color[3] / 255], texture: tex, opaque: m.color[3] === 255 };
+    return { color: [m.color[0] / 255, m.color[1] / 255, m.color[2] / 255, m.color[3] / 255], texture: tex, opaque: m.color[3] === 255, name: m.name };
   });
   const groups: MeshGroup[] = mb.groups && mb.groups.length && !wireframe ? mb.groups.slice() : [{ first: 0, count, material: -1 }];
   for (const g of groups) if (g.material >= materials.length) g.material = -1;
   const hasTransparent = groups.some((g) => g.material >= 0 && !materials[g.material].opaque);
-  return { vao, buffers, count, wireframe, model: mb.model, brightness: mb.brightness, groups, materials, textures, hasTransparent };
+  return { vao, buffers, count, wireframe, edgeFirst: count, edgeCount, model: mb.model, brightness: mb.brightness, groups, materials, textures, hasTransparent };
 }
 
 export function releaseMesh(gl: WebGL2RenderingContext, m: MeshGpu): void {
@@ -298,7 +334,7 @@ export class FaithfulMeshProgram {
       if (pass === 'transparent' && (m.wireframe || !m.hasTransparent)) continue;
       this.f1.set(mulInto(this.scratchM, pv, m.model));
       gl.uniformMatrix4fv(u.u_mvp, false, this.f1);
-      this.f2.set(mulInto(this.scratchM, view, m.model));
+      this.f2.set(m.normalModel ?? mulInto(this.scratchM, view, m.model));
       gl.uniformMatrix4fv(u.u_normalMatrix, false, this.f2);
       gl.uniform1f(u.u_brightness, m.brightness / 100);
       gl.bindVertexArray(m.vao);
@@ -317,7 +353,7 @@ export class FaithfulMeshProgram {
         const mat = g.material >= 0 ? m.materials[g.material] : null;
         const opaque = !mat || mat.opaque;
         if (opaque !== (pass === 'solid')) continue;
-        if (mat && mat.texture) {
+        if (mat && mat.texture && !(pass === 'solid' && mat.forceColor === true)) {
           gl.bindTexture(gl.TEXTURE_2D, mat.texture);
           gl.uniform1i(u.u_textured, 1);
           gl.uniform4f(u.u_color, 1, 1, 1, 1);
@@ -327,6 +363,14 @@ export class FaithfulMeshProgram {
           else gl.uniform4f(u.u_color, 1, 1, 1, 1); // no material: xlWHITE
         }
         gl.drawArrays(gl.TRIANGLES, g.first, g.count);
+      }
+      if (pass === 'solid' && m.edgeCount) {
+        // The file's lines, black, after the faces at the same depth test.
+        // port of src-core/graphics/metal/xlMetalGraphicsContext.mm:1358
+        gl.uniform1i(u.u_lit, 0);
+        gl.uniform1i(u.u_textured, 0);
+        gl.uniform4f(u.u_color, 0, 0, 0, 1);
+        gl.drawArrays(gl.LINES, m.edgeFirst ?? 0, m.edgeCount);
       }
     }
     gl.bindVertexArray(null);
@@ -703,7 +747,7 @@ export class CinematicMeshProgram {
         // the band bilinear filtering makes at a cut-out) in either pass, as
         // xLights' texture program does; in the solid pass it still writes depth.
         const picture = mat !== null && mat.texture !== null && mat.surfaceAlpha !== undefined;
-        if (mat && mat.texture) {
+        if (mat && mat.texture && !(pass === 'solid' && mat.forceColor === true)) {
           gl.bindTexture(gl.TEXTURE_2D, mat.texture);
           gl.uniform1i(u.u_textured, 1);
           gl.uniform1f(u.u_surfaceAlpha, mat.surfaceAlpha ?? -1);

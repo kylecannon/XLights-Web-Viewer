@@ -46,7 +46,9 @@ import { surfaceItems } from './image-label.ts';
 import { loadLabelFonts } from './label-fonts.ts';
 import type { SurfaceItem } from './render/surfaces.ts';
 import { DmxGeometry } from '../core/dmx/draw.ts';
-import { dmxImageFiles } from '../core/dmx/model.ts';
+import type { DmxMeshBounds, DmxMeshLookup } from '../core/dmx/draw.ts';
+import { dmxImageFiles, dmxMeshFiles } from '../core/dmx/model.ts';
+import { readDmxMeshes } from './builtin-meshes.ts';
 import type { ObjMaterials } from './mesh.ts';
 import { Picker } from './pick.ts';
 import type { PickViewport } from './pick.ts';
@@ -205,6 +207,13 @@ async function resolveFirst(resolve: FileResolver | undefined, p: string): Promi
   return undefined;
 }
 
+// The DMX models' meshes that loaded, by file as the layout names it: what
+// the renderer draws, and each file's size (src/core/dmx/draw.ts DmxMeshLookup).
+interface DmxMeshFiles {
+  batches: Map<string, MeshBatch>;
+  bounds: Map<string, DmxMeshBounds>;
+}
+
 interface NamedMesh {
   name: string; // the Mesh view object's
   batch: MeshBatch;
@@ -359,6 +368,9 @@ export class Player {
   // and is on the GPU (one too large for it is not).
   private readonly dmxGeometry = new DmxGeometry();
   private readonly dmxReady = (file: string): boolean => this.rendererImpl.dmxImageReady(file);
+  // The size of each DMX mesh file that loaded, by file as the layout names it.
+  private dmxMeshBounds: ReadonlyMap<string, DmxMeshBounds> = new Map();
+  private readonly dmxMeshLookup: DmxMeshLookup = (file) => this.dmxMeshBounds.get(file) ?? null;
   private liveWant = 0;
   private seekedAt = -Infinity; // performance.now() of the last seek
   private renders = 0;
@@ -591,6 +603,8 @@ export class Player {
       if (stale()) return false;
       const dmxImages = await this.dmxImages(s, inputs.resolve, notes);
       if (stale()) return false;
+      const dmxMeshes = await this.dmxMeshFiles(s, inputs.resolve, notes);
+      if (stale()) return false;
       const tracks = await this.timingTracks(f, inputs.xsq, notes);
       if (stale()) return false;
 
@@ -618,7 +632,7 @@ export class Player {
         if (song) song.dispose();
         return false;
       }
-      this.start(inputs.label, f, s, scene, pictures, backgrounds, dmxImages, tracks, clock, song, notes, point, keep);
+      this.start(inputs.label, f, s, scene, pictures, backgrounds, dmxImages, dmxMeshes, tracks, clock, song, notes, point, keep);
       return true;
     } catch (err) {
       if (song) song.dispose();
@@ -769,6 +783,46 @@ export class Player {
     return out;
   }
 
+  // The DMX models' meshes (a Moving Head Adv's, a Servo 3D's, a Skull's),
+  // by file as the layout names it, found as xLights' FixFile finds them
+  // (src-core/utils/FileUtils.cpp:308 FixFileImpl): a path with
+  // "/meshobjects/" in it is that file of xLights' resources, which the
+  // viewer ships for the moving heads' and the Skull's own meshes (src/web/builtin-meshes.ts);
+  // any other is looked up in the show folder, and an .obj found nowhere
+  // there is the built-in of that name, if there is one (findDmxMesh,
+  // src/core/dmx/mesh-files.ts meshPlaces). The .mtl files an
+  // .obj names are looked up beside it in the same place. A mesh not found
+  // draws nothing, as in xLights (Mesh::Draw before the file has loaded), or
+  // the red cross a Servo 3D draws in its place when the mesh paired with it
+  // is not found either, and Status says so; a head
+  // whose size mesh is not found has no beam.
+  private async dmxMeshFiles(s: Show, resolve: FileResolver | undefined, notes: string[]): Promise<DmxMeshFiles> {
+    const out: DmxMeshFiles = { batches: new Map(), bounds: new Map() };
+    if (s.dmxMeshes.length === 0) return out;
+    const users = new Map<string, string[]>();
+    for (const m of s.layout.models) {
+      if (m.built.dmx === undefined) continue;
+      for (const file of dmxMeshFiles(m.built.dmx)) users.set(file, [...(users.get(file) ?? []), m.name]);
+    }
+    const results = await readDmxMeshes(s.dmxMeshes, (p) => resolveFirst(resolve, p));
+    s.dmxMeshes.forEach((file, i) => {
+      const who = (users.get(file) ?? []).map((n) => `"${n}"`).join(', ');
+      const res = results[i];
+      if ('err' in res) {
+        notes.push(`DMX model ${who}: ${baseName(file)} could not be read (${errorText(res.err)}); that mesh is not drawn.`);
+        return;
+      }
+      if (res.read === null) {
+        notes.push(`DMX model ${who} needs ${baseName(file) || 'its mesh'}; that mesh is not drawn.`);
+        return;
+      }
+      for (const w of res.read.warnings) notes.push(`DMX model ${who}, ${baseName(file)}: ${w}`);
+      out.batches.set(file, res.read.batch);
+      out.bounds.set(file, res.read.bounds);
+    });
+    return out;
+  }
+
   private start(
     label: string,
     f: FseqFile,
@@ -777,6 +831,7 @@ export class Player {
     pictures: SurfaceItem[],
     backgrounds: BackgroundQuad[],
     dmxImages: Map<string, MeshTexture>,
+    dmxMeshes: DmxMeshFiles,
     tracks: TimingTrack[],
     clock: Clock,
     song: AudioClock | null,
@@ -855,11 +910,15 @@ export class Player {
     this.rendererImpl.setColours(this.colours);
     this.rendererImpl.setDmxImages(dmxImages);
     for (const w of this.rendererImpl.dmxImageWarnings) notes.push(`DMX servo picture ${w}; a red cross where a servo has neither picture.`);
+    this.dmxMeshBounds = dmxMeshes.bounds;
+    const meshReach = s.dmxMeshReach(this.dmxMeshLookup);
+    this.rendererImpl.setDmxMeshes(dmxMeshes.batches, meshReach);
+    for (const w of this.rendererImpl.dmxMeshWarnings) notes.push(`DMX model mesh ${w}`);
     this.dmxGeometry.reset();
     this.rendererImpl.setDmx(this.dmxGeometry);
     this.lookNotesRead = false;
 
-    this.modelInfos = modelInfo(s);
+    this.modelInfos = modelInfo(s, meshReach);
     this.selectedInfo = selected === undefined ? undefined : this.modelInfos.find((x) => x.name === selected);
     this.outlineDirty = true;
     // The renderer has the lights and meshes by now, so its ground is this
@@ -867,7 +926,10 @@ export class Player {
     this.rendererImpl.setFlat(!s.layout.is3d);
     const ground = this.rendererImpl.groundPlane();
     const surfaces = new SurfaceHits([...scene.meshes, ...scene.surfaces], ground ? { y: ground.y, cx: ground.cx, cz: ground.cz, reach: ground.radius * GROUND_FOG_END } : null);
-    this.picker = new Picker({ ...s.pixels, modelBox: s.models.map((m) => m.box) }, surfaces, surfaceBoxes(s));
+    // A Moving Head Adv or Servo 3D is clicked by its size mesh's box once
+    // that has loaded, as xLights selects it; every other DMX model by its fixed box.
+    const hitBoxes = s.dmxHitBoxes(this.dmxMeshLookup);
+    this.picker = new Picker({ ...s.pixels, modelBox: s.models.map((m, mi) => hitBoxes[mi] ?? m.box) }, surfaces, surfaceBoxes(s));
     this.autoAims = new Map();
     this.endAim();
     this.applyPropSettings();
@@ -1549,7 +1611,7 @@ export class Player {
         this.rendererImpl.setColours(this.colours);
         if (show.dmxModels.length > 0) {
           // the frame's time, as xLights' house preview draws it (ModelPreview::Render)
-          show.fillDmx(data, this.dmxGeometry, this.dmxReady, shown * fseq.info.stepMs);
+          show.fillDmx(data, this.dmxGeometry, this.dmxReady, shown * fseq.info.stepMs, this.dmxMeshLookup);
           this.rendererImpl.setDmx(this.dmxGeometry);
         }
         this.liveFrame = shown;
@@ -1672,8 +1734,27 @@ function surfaceBoxes(s: Pick<Show, 'models'> & Partial<Pick<Show, 'surfaces'>>)
 
 // Per drawn model: name, type, node count and the world bounding box of its
 // lights and its fixed box (ShowModel.box), or of its square for an Image or
-// Label. Exported for test/player.test.ts.
-export function modelInfo(s: Pick<Show, 'pixels' | 'models'> & Partial<Pick<Show, 'surfaces'>>): ModelInfo[] {
+// Label, and grown to take in a Moving Head Adv's, Servo 3D's or Skull's
+// meshes (reach, per model, Show.dmxMeshReach), so framing and flying to it
+// show the whole head at any pan and tilt (a Servo 3D or Skull with its
+// servos at either end); a click picks it by the box xLights selects it by
+// (Show.dmxHitBoxes). Exported for test/player.test.ts.
+export function modelInfo(
+  s: Pick<Show, 'pixels' | 'models'> & Partial<Pick<Show, 'surfaces'>>,
+  reach: readonly ({ min: Vec3; max: Vec3 } | undefined)[] = [],
+): ModelInfo[] {
+  return modelBoxes(s).map((info, mi) => {
+    const r = reach[mi];
+    if (r === undefined) return info;
+    for (let k = 0; k < 3; k++) {
+      info.bboxMin[k] = Math.min(info.bboxMin[k], r.min[k]);
+      info.bboxMax[k] = Math.max(info.bboxMax[k], r.max[k]);
+    }
+    return info;
+  });
+}
+
+function modelBoxes(s: Pick<Show, 'pixels' | 'models'> & Partial<Pick<Show, 'surfaces'>>): ModelInfo[] {
   const p = s.pixels.positions;
   const squares = surfaceBoxes(s);
   return s.models.map((m, mi) => {

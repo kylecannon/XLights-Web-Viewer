@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The DMX Moving Head Adv in a 2D layout (LayoutMode3D 0): the meshes and
+     beam flattened to the 0.5 plane with the model's depth and out-of-screen
+     rotation applied as the 2D preview applies them, a wireframe mesh, a
+     legacy DmxMovingHead3D, and the red cross for a colour channel past the
+     model's last. Channels as in dmx-moving-head-adv.xml. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="0"/>
+  </settings>
+  <models>
+    <model name="Flat Adv" DisplayAs="DmxMovingHeadAdv" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" MhDimmerChannel="5" DmxShutterChannel="6" DmxShutterOpen="100" WorldPosX="0" WorldPosY="0" WorldPosZ="50" ScaleX="2" ScaleY="1.5" ScaleZ="3" RotateX="30" RotateZ="20">
+      <PanMotor ChannelCoarse="1" ChannelFine="2" RangeOfMotion="540"/>
+      <TiltMotor ChannelCoarse="3" ChannelFine="4" RangeOfMotion="180"/>
+    </model>
+    <model name="Flat Adv Wire" DisplayAs="DmxMovingHeadAdv" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxBeamOrient="300" WorldPosX="150" WorldPosY="0" WorldPosZ="-40" ScaleX="1" ScaleY="2" ScaleZ="1" RotateY="35">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="720" OrientZero="200"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180"/>
+      <BaseMesh ObjFile="/images/prism.obj" MeshOnly="1" Brightness="55" RotateX="-45"/>
+      <HeadMesh ObjFile="MovingHead.obj" Brightness="85" RotateX="90" RotateY="90" OffsetY="17" ScaleZ="1.5"/>
+    </model>
+    <model name="Flat Old 3D" DisplayAs="DmxMovingHead3D" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxBeamLength="2" WorldPosX="0" WorldPosY="150" WorldPosZ="10" ScaleX="1.2" ScaleY="1.2" ScaleZ="1.2" RotateY="-20">
+      <BaseMesh ObjFile="/home/someone/xLights/resources/meshobjects/MovingHead3D/MovingHead3D_Base.obj"/>
+      <HeadMesh ObjFile="/home/someone/xLights/resources/meshobjects/MovingHead3D/MovingHead3D_Head.obj"/>
+    </model>
+    <model name="Flat Adv Bad" DisplayAs="DmxMovingHeadAdv" LayoutGroup="Default" StartChannel="1" DmxChannelCount="8" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" WorldPosX="-100" WorldPosY="50" WorldPosZ="10" ScaleX="20" ScaleY="20" ScaleZ="20" RotateX="45"/>
+  </models>
+  <oracleFrames>
+    <frame ms="1000">
+      <set ch="1" values="40,0,200,0,255,255,255,128,0,0"/>
+    </frame>
+    <frame ms="3000">
+      <set ch="1" values="180,90,60,30,128,255,20,90,255,0"/>
+    </frame>
+  </oracleFrames>
+</xrgb>

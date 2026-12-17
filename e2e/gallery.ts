@@ -28,8 +28,11 @@ import {
   customShape,
   dmxFloodShape,
   dmxGeneralShape,
+  dmxMovingHeadAdvShape,
   dmxMovingHeadShape,
+  dmxServo3dShape,
   dmxServoShape,
+  dmxSkullShape,
   iciclesShape,
   imageShape,
   labelShape,
@@ -118,6 +121,8 @@ const SERVO_FILES = (): Record<string, Uint8Array> => ({
   'servo-arm.png': framedBox(64, 16, [40, 170, 230], [250, 250, 250], [230, 30, 30]),
 });
 const servo = (): Shape => dmxServoShape('servo-base.png', 'servo-arm.png', 180, [0, 200, 0], [380, 380, 380]);
+const servo3d = (): Shape => dmxServo3dShape([0, 60, 0], 8);
+const skull = (): Shape => dmxSkullShape([0, 200, 0], 400);
 
 // Each DmxStyle of the moving head (show-writer dmxMovingHeadShape) in two
 // states, half a second in: aimed up and to the right in amber at full, and
@@ -163,8 +168,25 @@ export const GALLERY: readonly GalleryEntry[] = [
   { type: 'DMX General bars', shape: () => dmxGeneralShape(6, [0, 200, 0], [360, 360, 50]), frame: [255, 128, 40, 0, 200, 60], cinematic: true },
   { type: 'DMX General full', shape: () => dmxGeneralShape(6, [0, 200, 0], [360, 360, 50]), frame: [0, 255, 255, 255, 10, 255] },
   ...MOVING_HEADS,
+  // The Moving Head Adv in the same two states, its meshes xLights' own, in
+  // both looks: its meshes take the Cinematic look's lighting.
+  ...MOVING_HEAD_STATES.map(([state, frame]) => ({
+    type: `DMX Moving Head Adv ${state}`,
+    shape: () => dmxMovingHeadAdvShape([0, 60, 0], 8, 1.5, 10),
+    frame,
+    seconds: 0.5,
+    cinematic: true as const,
+  })),
   { type: 'DMX Servo rest', shape: servo, frame: [0, 1], files: SERVO_FILES },
   { type: 'DMX Servo turned', shape: servo, frame: [192, 0], files: SERVO_FILES, cinematic: true },
+  // The Servo 3D, xLights' moving head meshes on two servos: at rest, and
+  // its yoke turned 135 degrees with its head tilted 35 on top of that.
+  { type: 'DMX Servo 3D rest', shape: servo3d, frame: [0, 1, 0, 1] },
+  { type: 'DMX Servo 3D turned', shape: servo3d, frame: [192, 0, 100, 0], cinematic: true },
+  // The Skull, xLights' own meshes: at rest with green eyes, and its jaw
+  // open, head turned, tilted and nodding, eyes turned, eyes red.
+  { type: 'DMX Skull rest', shape: skull, frame: [1, 244, 2, 238, 2, 128, 2, 88, 3, 32, 2, 188, 0, 0, 255, 30, 220, 60] },
+  { type: 'DMX Skull turned', shape: skull, frame: [2, 238, 3, 132, 2, 20, 2, 200, 2, 200, 3, 80, 0, 0, 255, 255, 30, 0], cinematic: true },
   { type: 'Icicles', shape: () => iciclesShape(64, '3,4,5,4', [-300, 380, 0], [300, 380, 0], -2) },
   { type: 'Image', shape: () => imageShape(GALLERY_PICTURE.file, [0, 200, 0], 540, 360), picture: GALLERY_PICTURE },
   {

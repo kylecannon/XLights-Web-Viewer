@@ -140,6 +140,35 @@ test('the checks pin the Label fonts: each file of src/web/label-fonts once, byt
   assert.match(copy((dir) => fs.copyFileSync(path.join(dir, atlas), path.join(dir, 'assets/label-font-99-abcdefgh.png'))), /the Label fonts: shipped/);
 });
 
+test('the checks pin the meshes: each file name of src/web/meshobjects once, byte for byte, none inlined in a script', () => {
+  const src = path.join(ROOT, 'src', 'web', 'meshobjects');
+  const all = (fs.readdirSync(src, { recursive: true }) as string[]).filter((f) => fs.statSync(path.join(src, f)).isFile());
+  const want = [...new Set(all.map((f) => path.basename(f)))].sort();
+  // The Skull's head and jaw textures are one file's bytes, under one name: one asset.
+  assert.ok(all.length > want.length, 'two mesh files share a name');
+  const meshes = dist.files.filter((f) => /^assets\/[A-Za-z0-9_]+-[A-Za-z0-9_-]{8}\.(obj|mtl|jpg)$/.test(f));
+  assert.deepEqual(meshes.map((f) => f.replace(/^assets\/([A-Za-z0-9_]+)-[A-Za-z0-9_-]{8}(\.obj|\.mtl|\.jpg)$/, '$1$2')).sort(), want);
+  // Fetched, never inlined: no data: URL of theirs in the bundle (Vite gives
+  // .obj and .mtl the model/ types, or none, and a .jpg image/jpeg).
+  assert.ok(!/data:(model\/|application\/octet-stream|image\/jpeg)/.test(dist.bundle()), 'a mesh file is inlined in the bundle');
+  const copy = (change: (dir: string) => void): string => {
+    const bad = fs.mkdtempSync(path.join(TMP, 'xlwv-meshes-'));
+    temps.push(bad);
+    fs.cpSync(dist.dir, bad, { recursive: true });
+    change(bad);
+    return checkDist(bad, opts).join('\n');
+  };
+  const obj = meshes.find((f) => f.endsWith('.obj')) as string;
+  assert.match(copy((dir) => fs.appendFileSync(path.join(dir, obj), 'x')), /is not src\/web\/meshobjects\/\w+\/\w+\.obj/);
+  assert.match(copy((dir) => fs.rmSync(path.join(dir, obj))), /the meshes: shipped/);
+  assert.match(copy((dir) => fs.copyFileSync(path.join(dir, obj), path.join(dir, 'assets/Other-abcdefgh.obj'))), /the meshes: shipped/);
+  // A texture changed is not either file of its name.
+  const jpg = meshes.find((f) => f.endsWith('.jpg')) as string;
+  const problems = copy((dir) => fs.appendFileSync(path.join(dir, jpg), 'x'));
+  assert.match(problems, /is not src\/web\/meshobjects\/Skull\/SkullHead\/Stone_Brushed_Khaki\.jpg/);
+  assert.match(problems, /is not src\/web\/meshobjects\/Skull\/SkullJaw\/Stone_Brushed_Khaki\.jpg/);
+});
+
 // A copy of the good build with one change, and the source check's problems
 // for it.
 function sourceProblems(change: (dir: string) => void, o: DistOptions = opts): string[] {

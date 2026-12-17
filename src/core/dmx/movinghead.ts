@@ -2,8 +2,9 @@
 // head reads from its <model> element, the settings that draw the red cross
 // instead, the beam colour through the dimmer, and the pan and tilt a frame
 // moves the head to, slew limited from the frame before. The DmxMovingHead
-// draw (src/core/dmx/movinghead-draw.ts) uses them; DmxMovingHeadAdv repeats
-// the same blocks (DmxMovingHeadAdv.cpp:437-560) with its own angle signs.
+// draw (src/core/dmx/movinghead-draw.ts) and the DmxMovingHeadAdv draw
+// (src/core/dmx/movinghead-adv-draw.ts) use them: xLights repeats the same
+// blocks in DmxMovingHeadAdv.cpp:437-560 with its own angle signs.
 //
 // Browser-safe: no node: imports.
 
@@ -149,6 +150,27 @@ export function movingHeadValid(a: MovingHeadAbilities, nodeCount: number): bool
   if (a.color !== null && !a.color.isValid(nodeCount)) return false;
   if (!presetsValid(a.presets, nodeCount)) return false;
   return a.shutter.channel <= nodeCount && a.dimmerChannel <= nodeCount;
+}
+
+// port of src-core/models/DMX/DmxMovingHeadAdv.cpp:389 GetMinChannels: one
+// channel per motor, two for a 16-bit one (a fine channel set), each colour
+// channel set, and the shutter's. More than the model has draws the red
+// cross (:440).
+export function advMinChannels(a: MovingHeadAbilities): number {
+  let n = (a.pan.channelFine > 0 ? 2 : 1) + (a.tilt.channelFine > 0 ? 2 : 1);
+  if (a.color !== null) n += a.color.numChannels();
+  return n + (a.shutter.channel > 0 ? 1 : 0);
+}
+
+// xLights' `while (angle > 360) angle -= 360` (DmxMovingHead.cpp:638,
+// DmxMovingHeadAdv.cpp:655) as one remainder: the same angle for every value
+// the loop finishes on (each float subtraction of 360 there is exact), and no
+// loop that never ends on a huge or infinite angle from the layout's range of
+// motion. An angle that is not a finite number is taken as 0.
+export function wrap360(angle: number): number {
+  if (!Number.isFinite(angle)) return 0;
+  if (angle > 360) return f32(angle % 360 || 360);
+  return angle;
 }
 
 // port of src-core/models/DMX/DmxMovingHead.cpp:360-370: the colour

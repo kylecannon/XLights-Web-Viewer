@@ -16,3 +16,12 @@ node_modules/
 # The one audio file that ships: the demo show's song, CC BY 4.0
 # (licenses/demo-song.md), which the build checks byte for byte.
 !/src/web/demo/jingle-bells.mp3
+# The meshes that ship: xLights' own moving head and Skull meshes, GPL-3.0
+# (licenses/ported-code.md), which the build checks byte for byte, and the
+# oracle fixtures' made-up box and wedge.
+!/src/web/meshobjects/*/*.obj
+!/src/web/meshobjects/*/*.mtl
+!/test/fixtures/xlights-oracle/images/prism.obj
+!/test/fixtures/xlights-oracle/images/prism.mtl
+!/test/fixtures/xlights-oracle/images/wedge.obj
+!/test/fixtures/xlights-oracle/images/wedge.mtl

@@ -11,7 +11,7 @@
 
 import { isShutterOpen, withTransparency } from './abilities.ts';
 import type { Rgba } from './abilities.ts';
-import { movePanTilt, movingHeadBeamColor, movingHeadValid } from './movinghead.ts';
+import { movePanTilt, movingHeadBeamColor, movingHeadValid, wrap360 } from './movinghead.ts';
 import type { PanTiltState } from './movinghead.ts';
 import { MH_3D, MH_BARS, MH_SIDE, MH_SIDE_BARS, MH_TOP, MH_TOP_BARS } from './model.ts';
 import type { DmxMovingHeadSpec } from './model.ts';
@@ -236,13 +236,7 @@ function drawModel(
   }
   let facingRight = true;
   if (style === MH_3D) {
-    // xLights subtracts 360 in a loop while panRaw > 360. One remainder gives
-    // the same angle (each float subtraction of 360 there is exact) without
-    // looping forever on a huge or infinite pan from the layout's range of
-    // motion; a pan that is not a number draws at 0.
-    if (!Number.isFinite(panRaw)) panRaw = 0;
-    else if (panRaw > 360) panRaw = f32(panRaw % 360 || 360);
-    panRaw = f32(360 - panRaw);
+    panRaw = f32(360 - wrap360(panRaw));
     facingRight = panRaw <= 90 || panRaw >= 270;
     draw3DBeam(pen, beam, spec.beam.width, length, panRaw, tilt, shutterOpen);
   }
