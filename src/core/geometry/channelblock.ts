@@ -6,7 +6,7 @@ import { attrStr } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import type { WorkNode } from './singleline.ts';
 import { finishModel, readModelCommon } from './singleline.ts';
-import { prepareTwoPoint, readPositiveAttrWithParmFallback, readTwoPointLocation } from './twopoint.ts';
+import { prepareTwoPoint, readPositiveAttrWithParmFallback, readTwoPointLocation, twoPointCentre } from './twopoint.ts';
 
 const f32 = Math.fround;
 
@@ -51,7 +51,7 @@ export const buildChannelBlock: ModelBuilder = (el: XmlElement, ctx: BuildContex
 
   // SetBufferSize(1, _numChannels), then SetRenderSize(BufferWi, 1).
   const prepared = prepareTwoPoint(loc, numChannels);
-  const built = finishModel(nodes, prepared.matrix, 1, warnings);
+  const built = finishModel(nodes, prepared.matrix, 1, warnings, twoPointCentre(loc));
   built.forcedString = { stringType: CHANNEL_BLOCK_STRING_TYPE, nodeColours };
   return built;
 };

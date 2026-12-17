@@ -4,7 +4,7 @@
   "networksSha256": "",
   "is3d": true,
   "models": [
-    {"name": "Circle After Dumb", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 4, "nodes": [
+    {"name": "Circle After Dumb", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 4, "centre": [0, 40, 0], "program": "solid", "nodes": [
       {"ch": 4, "coords": [[0, 47, 0, 0, 0]]},
       {"ch": 7, "coords": [[5.47282028, 44.3644295, 0, 1, 0]]},
       {"ch": 10, "coords": [[6.82449532, 38.4423523, 0, 2, 0]]},
@@ -13,7 +13,7 @@
       {"ch": 19, "coords": [[-6.82449532, 38.4423523, 0, 5, 0]]},
       {"ch": 22, "coords": [[-5.47282028, 44.3644295, 0, 6, 0]]}
     ]},
-    {"name": "Circle After Short", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 1430, "nodes": [
+    {"name": "Circle After Short", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 1430, "centre": [0, -40, 0], "program": "solid", "nodes": [
       {"ch": 1430, "coords": [[0, -31, 0, 0, 0]]},
       {"ch": 1433, "coords": [[5.78508854, -33.1055984, 0, 1, 0]]},
       {"ch": 1436, "coords": [[8.86326981, -38.4371681, 0, 2, 0]]},
@@ -24,7 +24,7 @@
       {"ch": 1451, "coords": [[-8.86326981, -38.4371681, 0, 7, 0]]},
       {"ch": 1454, "coords": [[-5.78508854, -33.1055984, 0, 8, 0]]}
     ]},
-    {"name": "Circle Base", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 0, "nodes": [
+    {"name": "Circle Base", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 0, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 0, "coords": [[0, 24, 0, 0, 0]]},
       {"ch": 3, "coords": [[9.18440247, 22.1731071, 0, 1, 0]]},
       {"ch": 6, "coords": [[16.970562, 16.970562, 0, 2, 0]]},
@@ -42,7 +42,7 @@
       {"ch": 42, "coords": [[-16.970562, 16.970562, 0, 14, 0]]},
       {"ch": 45, "coords": [[-9.18440247, 22.1731071, 0, 15, 0]]}
     ]},
-    {"name": "Circle Bottom", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 100, "nodes": [
+    {"name": "Circle Bottom", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 100, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 100, "coords": [[-2.93915245e-15, -24, 0, 0, 0]]},
       {"ch": 103, "coords": [[-9.18440247, -22.1731071, 0, 1, 0]]},
       {"ch": 106, "coords": [[-16.970562, -16.970562, 0, 2, 0]]},
@@ -60,7 +60,7 @@
       {"ch": 142, "coords": [[16.970562, -16.970562, 0, 14, 0]]},
       {"ch": 145, "coords": [[9.18440247, -22.1731071, 0, 15, 0]]}
     ]},
-    {"name": "Circle Center Point", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 800, "nodes": [
+    {"name": "Circle Center Point", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 800, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 800, "coords": [[0, 18, 0, 0, 0]]},
       {"ch": 803, "coords": [[9, 15.5884571, 0, 1, 0]]},
       {"ch": 806, "coords": [[15.5884571, 9, 0, 2, 0]]},
@@ -81,7 +81,7 @@
       {"ch": 851, "coords": [[-7.79422855, 4.5, 0, 10, 1]]},
       {"ch": 854, "coords": [[0, 0, 0, 0, 2]]}
     ]},
-    {"name": "Circle Clamp Equal", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 700, "nodes": [
+    {"name": "Circle Clamp Equal", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 700, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 700, "coords": [[0, 15, 0, 0, 0]]},
       {"ch": 703, "coords": [[12.9903812, 7.5, 0, 1, 0]]},
       {"ch": 706, "coords": [[12.9903812, -7.5, 0, 3, 0]]},
@@ -101,7 +101,7 @@
       {"ch": 748, "coords": [[0, 3, 0, 0, 2]]},
       {"ch": 751, "coords": [[3.67394056e-16, -3, 0, 9, 2]]}
     ]},
-    {"name": "Circle Clamped", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 600, "nodes": [
+    {"name": "Circle Clamped", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 600, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 600, "coords": [[0, 15, 0, 0, 0]]},
       {"ch": 603, "coords": [[1.83697009e-15, -15, 0, 5, 0]]},
       {"ch": 606, "coords": [[0, 9, 0, 0, 1]]},
@@ -123,20 +123,20 @@
       {"ch": 654, "coords": [[-3, -5.5109107e-16, 0, 7, 2]]},
       {"ch": 657, "coords": [[-2.12132025, 2.12132025, 0, 9, 2]]}
     ]},
-    {"name": "Circle Dumb Layers", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 1000, "nodes": [
+    {"name": "Circle Dumb Layers", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 1000, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 1000, "coords": [[0, 7.5, 0, 0, 0], [7.1329236, 2.31762743, 0, 0, 0], [4.40838909, -6.06762743, 0, 0, 0], [-4.40838909, -6.06762743, 0, 0, 0], [-7.1329236, 2.31762743, 0, 0, 0]]},
       {"ch": 1001, "coords": [[0, 4.6875, 0, 0, 1], [4.45807743, 1.44851708, 0, 0, 1], [2.7552433, -3.79226732, 0, 0, 1], [-2.7552433, -3.79226732, 0, 0, 1], [-4.45807743, 1.44851708, 0, 0, 1]]},
       {"ch": 1002, "coords": [[0, 1.875, 0, 0, 2], [1.7832309, 0.579406857, 0, 0, 2], [1.10209727, -1.51690686, 0, 0, 2], [-1.10209727, -1.51690686, 0, 0, 2], [-1.7832309, 0.579406857, 0, 0, 2]]}
     ]},
-    {"name": "Circle Dumb Multi", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 0, "nodes": [
+    {"name": "Circle Dumb Multi", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 0, "centre": [40, 20, -10], "program": "solid", "nodes": [
       {"ch": 1300, "coords": [[40, 65, -10, 0, 0], [66.4503326, 56.4057655, -10, 0, 0], [82.7975464, 33.9057655, -10, 0, 0], [82.7975464, 6.09423542, -10, 0, 0], [66.4503326, -16.4057655, -10, 0, 0], [40, -25, -10, 0, 0], [13.5496635, -16.4057655, -10, 0, 0], [-2.79754639, 6.09423542, -10, 0, 0], [-2.79754639, 33.9057655, -10, 0, 0], [13.5496635, 56.4057655, -10, 0, 0]]},
       {"ch": 0, "coords": [[40, 20, -10, 0, 0], [40, 20, -10, 0, 0], [40, 20, -10, 0, 0], [40, 20, -10, 0, 0], [40, 20, -10, 0, 0], [40, 20, -10, 0, 0], [40, 20, -10, 0, 0], [40, 20, -10, 0, 0], [40, 20, -10, 0, 0], [40, 20, -10, 0, 0]]},
       {"ch": 0, "coords": [[40, 20, -10, 0, 0], [40, 20, -10, 0, 0], [40, 20, -10, 0, 0], [40, 20, -10, 0, 0], [40, 20, -10, 0, 0], [40, 20, -10, 0, 0], [40, 20, -10, 0, 0], [40, 20, -10, 0, 0], [40, 20, -10, 0, 0], [40, 20, -10, 0, 0]]}
     ]},
-    {"name": "Circle Dumb One", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 1100, "nodes": [
+    {"name": "Circle Dumb One", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 1100, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 1100, "coords": [[0, 18, 0, 0, 0], [9, 15.5884571, 0, 0, 0], [15.5884571, 9, 0, 0, 0], [18, 1.10218214e-15, 0, 0, 0], [15.5884571, -9, 0, 0, 0], [9, -15.5884571, 0, 0, 0], [2.20436428e-15, -18, 0, 0, 0], [-9, -15.5884571, 0, 0, 0], [-15.5884571, -9, 0, 0, 0], [-18, -3.30654642e-15, 0, 0, 0], [-15.5884571, 9, 0, 0, 0], [-9, 15.5884571, 0, 0, 0]]}
     ]},
-    {"name": "Circle Inside Out", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 400, "nodes": [
+    {"name": "Circle Inside Out", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 400, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 400, "coords": [[5.5109107e-16, -4.5, 0, 0, 2]]},
       {"ch": 403, "coords": [[3.89711428, -2.25, 0, 1, 2]]},
       {"ch": 406, "coords": [[3.89711428, 2.25, 0, 3, 2]]},
@@ -162,7 +162,7 @@
       {"ch": 466, "coords": [[-14.2658472, -4.63525486, 0, 8, 0]]},
       {"ch": 469, "coords": [[-8.81677818, -12.1352549, 0, 9, 0]]}
     ]},
-    {"name": "Circle Layers", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 300, "nodes": [
+    {"name": "Circle Layers", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 300, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 300, "coords": [[0, 15, 0, 0, 0]]},
       {"ch": 303, "coords": [[8.81677818, 12.1352549, 0, 1, 0]]},
       {"ch": 306, "coords": [[14.2658472, 4.63525486, 0, 2, 0]]},
@@ -188,7 +188,7 @@
       {"ch": 366, "coords": [[-3.89711428, -2.25, 0, 7, 2]]},
       {"ch": 369, "coords": [[-3.89711428, 2.25, 0, 9, 2]]}
     ]},
-    {"name": "Circle Legacy Sizes", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 500, "nodes": [
+    {"name": "Circle Legacy Sizes", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 500, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 500, "coords": [[0, 18, 0, 0, 0]]},
       {"ch": 503, "coords": [[9, 15.5884571, 0, 1, 0]]},
       {"ch": 506, "coords": [[15.5884571, 9, 0, 2, 0]]},
@@ -214,7 +214,7 @@
       {"ch": 566, "coords": [[1.10218214e-15, -9, 0, 6, 2]]},
       {"ch": 569, "coords": [[-9, -1.65327321e-15, 0, 9, 2]]}
     ]},
-    {"name": "Circle Parm", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 1200, "nodes": [
+    {"name": "Circle Parm", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 1200, "centre": [0, -20, 10], "program": "solid", "nodes": [
       {"ch": 1200, "coords": [[0, -13.871645, 15.1423006, 0, 0]]},
       {"ch": 1203, "coords": [[5.65685415, -15.6665983, 13.6361561, 1, 0]]},
       {"ch": 1206, "coords": [[8, -20, 10, 2, 0]]},
@@ -228,7 +228,7 @@
       {"ch": 1230, "coords": [[3.91886966e-16, -22.4513416, 7.94307995, 4, 1]]},
       {"ch": 1233, "coords": [[-3.20000005, -20, 10, 6, 1]]}
     ]},
-    {"name": "Circle Right", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 200, "nodes": [
+    {"name": "Circle Right", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 200, "centre": [0, 0, 0], "program": "solid", "nodes": [
       {"ch": 200, "coords": [[0, 24, 0, 0, 0]]},
       {"ch": 203, "coords": [[-9.18440247, 22.1731071, 0, 1, 0]]},
       {"ch": 206, "coords": [[-16.970562, 16.970562, 0, 2, 0]]},
@@ -246,7 +246,7 @@
       {"ch": 242, "coords": [[16.970562, 16.970562, 0, 14, 0]]},
       {"ch": 245, "coords": [[9.18440247, 22.1731071, 0, 15, 0]]}
     ]},
-    {"name": "Circle Short Layers", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 0, "nodes": [
+    {"name": "Circle Short Layers", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 0, "centre": [-30, 10, 5], "program": "solid", "nodes": [
       {"ch": 1400, "coords": [[-30, 16, 5, 0, 0]]},
       {"ch": 1403, "coords": [[-24.8038483, 13, 5, 1, 0]]},
       {"ch": 1406, "coords": [[-24.8038483, 7, 5, 2, 0]]},
@@ -268,7 +268,7 @@
       {"ch": 0, "coords": [[-30, 10, 5, 0, 0]]},
       {"ch": 0, "coords": [[-30, 10, 5, 0, 0]]}
     ]},
-    {"name": "Circle Strings", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 900, "nodes": [
+    {"name": "Circle Strings", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 900, "centre": [30, 15, -10], "program": "solid", "nodes": [
       {"ch": 900, "coords": [[32.6047211, 29.7721176, -10, 0, 0]]},
       {"ch": 903, "coords": [[37.6109886, 26.8487549, -12.5357094, 1, 0]]},
       {"ch": 906, "coords": [[40.5778961, 20.7505302, -14.3919773, 2, 0]]},

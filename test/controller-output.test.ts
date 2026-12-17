@@ -3,6 +3,7 @@
 // light a pixel gives, the output table the renderer reads, and the switch.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mat4Identity } from '../src/core/math.ts';
 import { parseXml } from '../src/core/xml.ts';
 import type { XmlElement } from '../src/core/xml.ts';
 import type { BuildContext, ModelBuilder } from '../src/core/geometry/types.ts';
@@ -19,7 +20,7 @@ const fake: ModelBuilder = (el, ctx: BuildContext) => {
   const n = Number(el.attrs.TestNodes ?? '1');
   const nodes = [];
   for (let i = 0; i < n; i++) nodes.push({ offset: i * ctx.channelsPerNode, coords: [[i, 0, 0] as [number, number, number]] });
-  return { nodes, channelCount: n * ctx.channelsPerNode, warnings: [] };
+  return { nodes, channelCount: n * ctx.channelsPerNode, warnings: [], placement: { matrix: mat4Identity(), centre: [0, 0, 0], span: 2 } };
 };
 const builders: Record<string, ModelBuilder> = { 'Single Line': fake };
 

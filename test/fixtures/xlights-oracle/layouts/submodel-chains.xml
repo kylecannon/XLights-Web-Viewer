@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Start channels chained to a submodel: ">Model/Submodel:n" (after the
+     submodel's last channel) and "@Model/Submodel:n" (from its first). The
+     parents carry range submodels of each buffer style, one with its ranges
+     reversed, one empty, one past the parent's last node and one subbuffer
+     submodel. Parents: a plain one, one chained to another model, and one
+     on No Controller. Two models chain after a model that chains to a
+     submodel, one named before it and one after. No networks file: no start
+     channel here names a controller. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Rail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="61" NumStrings="1" NodesPerString="10" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="90" Y2="0" Z2="0">
+      <subModel name="Left" layout="horizontal" type="ranges" line0="1-4"/>
+      <subModel name="Middle Back" layout="horizontal" type="ranges" line0="8-5"/>
+      <subModel name="Two Lines" layout="vertical" type="ranges" bufferstyle="Stacked Strands" line0="2,9" line1="3-3"/>
+      <subModel name="Kept" layout="horizontal" type="ranges" bufferstyle="Keep XY" line0="7-3"/>
+      <subModel name="Nothing" layout="horizontal" type="ranges" line0="0"/>
+      <subModel name="Past End" layout="horizontal" type="ranges" line0="20-30"/>
+      <subModel name="Half" type="subbuffer" subBuffer="0x0x50x100"/>
+    </model>
+    <model name="Chain Left" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">Rail/Left:1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="10" WorldPosZ="0" X2="30" Y2="10" Z2="0"/>
+    <model name="Chain Middle" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">Rail/Middle Back:1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="20" WorldPosZ="0" X2="30" Y2="20" Z2="0"/>
+    <model name="Chain Two" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">Rail/Two Lines:4" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="30" WorldPosZ="0" X2="30" Y2="30" Z2="0"/>
+    <model name="Chain Kept" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="> Rail / Kept :1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="40" WorldPosZ="0" X2="30" Y2="40" Z2="0"/>
+    <model name="Chain Nothing" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">Rail/Nothing:1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="50" WorldPosZ="0" X2="30" Y2="50" Z2="0"/>
+    <model name="Chain Past End" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">Rail/Past End:1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="60" WorldPosZ="0" X2="30" Y2="60" Z2="0"/>
+    <model name="From Middle" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="@Rail/Middle Back:3" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="70" WorldPosZ="0" X2="30" Y2="70" Z2="0"/>
+    <model name="Before Left" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">Chain Left:1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="80" WorldPosZ="0" X2="30" Y2="80" Z2="0"/>
+    <model name="Zone After Left" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">Chain Left:1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="90" WorldPosZ="0" X2="30" Y2="90" Z2="0"/>
+    <model name="Chain Half" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">Rail/Half:1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="100" WorldPosZ="0" X2="30" Y2="100" Z2="0"/>
+    <model name="Hung Rail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">Chain Middle:1" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="110" WorldPosZ="0" X2="50" Y2="110" Z2="0">
+      <subModel name="Tail" layout="horizontal" type="ranges" line0="3-5"/>
+    </model>
+    <model name="After Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">Hung Rail/Tail:1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="120" WorldPosZ="0" X2="30" Y2="120" Z2="0"/>
+    <model name="Loose Rail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="No Controller" StartChannel="301" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="130" WorldPosZ="0" X2="40" Y2="130" Z2="0">
+      <subModel name="Pair" layout="horizontal" type="ranges" line0="1-2"/>
+    </model>
+    <model name="After Loose" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">Loose Rail/Pair:1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="140" WorldPosZ="0" X2="30" Y2="140" Z2="0"/>
+  </models>
+</xrgb>

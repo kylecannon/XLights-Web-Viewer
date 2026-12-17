@@ -4,7 +4,7 @@
   "networksSha256": "",
   "is3d": true,
   "models": [
-    {"name": "Icicles Advanced", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1300, "nodes": [
+    {"name": "Icicles Advanced", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1300, "centre": [35, 25, 0], "program": "solid", "nodes": [
       {"ch": 1300, "coords": [[-10, 25, 0, 0, 3]]},
       {"ch": 1303, "coords": [[-10, 17.7999992, 0, 0, 2]]},
       {"ch": 1306, "coords": [[8, 25, 0, 1, 3]]},
@@ -20,7 +20,7 @@
       {"ch": 1336, "coords": [[62, 3.39999962, 0, 4, 0]]},
       {"ch": 1339, "coords": [[80, 25, 0, 5, 3]]}
     ]},
-    {"name": "Icicles Alternate", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 400, "nodes": [
+    {"name": "Icicles Alternate", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 400, "centre": [50, 0, 0], "program": "solid", "nodes": [
       {"ch": 400, "coords": [[0, 0, 0, 0, 5]]},
       {"ch": 403, "coords": [[0, -20, 0, 0, 3]]},
       {"ch": 406, "coords": [[0, -30, 0, 0, 2]]},
@@ -52,7 +52,7 @@
       {"ch": 484, "coords": [[100, -30, 0, 5, 2]]},
       {"ch": 487, "coords": [[100, -10, 0, 5, 4]]}
     ]},
-    {"name": "Icicles Base", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 0, "nodes": [
+    {"name": "Icicles Base", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 0, "centre": [50, 0, 0], "program": "solid", "nodes": [
       {"ch": 0, "coords": [[0, 0, 0, 0, 4]]},
       {"ch": 3, "coords": [[0, 16.666666, 0, 0, 3]]},
       {"ch": 6, "coords": [[0, 33.3333321, 0, 0, 2]]},
@@ -78,11 +78,11 @@
       {"ch": 66, "coords": [[83.3333282, 50, 0, 5, 1]]},
       {"ch": 69, "coords": [[100, 0, 0, 6, 4]]}
     ]},
-    {"name": "Icicles Dumb", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1100, "nodes": [
+    {"name": "Icicles Dumb", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1100, "centre": [50, 0, 0], "program": "solid", "nodes": [
       {"ch": 1100, "coords": [[0, 0, 0, 0, 4], [0, -10, 0, 0, 3], [0, -20, 0, 0, 2], [20, 0, 0, 1, 4], [20, -10, 0, 1, 3], [20, -20, 0, 1, 2], [20, -30, 0, 1, 1], [40, 0, 0, 2, 4], [40, -10, 0, 2, 3]]},
       {"ch": 1101, "coords": [[60, 0, 0, 3, 4], [60, -10, 0, 3, 3], [60, -20, 0, 3, 2], [80, 0, 0, 4, 4], [80, -10, 0, 4, 3], [80, -20, 0, 4, 2], [80, -30, 0, 4, 1], [100, 0, 0, 5, 4], [100, -10, 0, 5, 3]]}
     ]},
-    {"name": "Icicles Height", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 100, "nodes": [
+    {"name": "Icicles Height", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 100, "centre": [50, 0, 0], "program": "solid", "nodes": [
       {"ch": 100, "coords": [[0, 0, 0, 0, 4]]},
       {"ch": 103, "coords": [[0, -20, 0, 0, 3]]},
       {"ch": 106, "coords": [[0, -40, 0, 0, 2]]},
@@ -108,7 +108,7 @@
       {"ch": 166, "coords": [[83.3333282, -60, 0, 5, 1]]},
       {"ch": 169, "coords": [[100, 0, 0, 6, 4]]}
     ]},
-    {"name": "Icicles Odd Pattern", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 600, "nodes": [
+    {"name": "Icicles Odd Pattern", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 600, "centre": [50, 0, 0], "program": "solid", "nodes": [
       {"ch": 600, "coords": [[14.2857141, 0, 0, 1, 3]]},
       {"ch": 603, "coords": [[14.2857141, -7.14285707, 0, 1, 2]]},
       {"ch": 606, "coords": [[14.2857141, -14.2857141, 0, 1, 1]]},
@@ -125,7 +125,7 @@
       {"ch": 639, "coords": [[71.4285736, -21.4285717, 0, 5, 0]]},
       {"ch": 642, "coords": [[100, 0, 0, 7, 3]]}
     ]},
-    {"name": "Icicles Parm", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1200, "nodes": [
+    {"name": "Icicles Parm", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1200, "centre": [40, -20, 0], "program": "solid", "nodes": [
       {"ch": 1200, "coords": [[0, -20, 0, 0, 3]]},
       {"ch": 1203, "coords": [[0, -33.3333321, 0, 0, 2]]},
       {"ch": 1206, "coords": [[0, -46.6666641, 0, 0, 1]]},
@@ -143,7 +143,7 @@
       {"ch": 1242, "coords": [[80, -46.6666641, 0, 3, 1]]},
       {"ch": 1245, "coords": [[80, -60, 0, 3, 0]]}
     ]},
-    {"name": "Icicles Reversed", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 900, "nodes": [
+    {"name": "Icicles Reversed", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 900, "centre": [50, 15, 2.5], "program": "solid", "nodes": [
       {"ch": 900, "coords": [[100, 10, 0, 0, 4]]},
       {"ch": 903, "coords": [[98.9219513, -5.19613647, 8.83138466, 0, 3]]},
       {"ch": 906, "coords": [[97.8439102, -20.3922729, 17.6627693, 0, 2]]},
@@ -163,7 +163,7 @@
       {"ch": 948, "coords": [[0, 20.0000153, 5.00001669, 4, 4]]},
       {"ch": 951, "coords": [[-1.07804871, 4.80387974, 13.8314018, 4, 3]]}
     ]},
-    {"name": "Icicles Right", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 300, "nodes": [
+    {"name": "Icicles Right", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 300, "centre": [50, 0, 0], "program": "solid", "nodes": [
       {"ch": 300, "coords": [[100, 0, 0, 7, 4]]},
       {"ch": 303, "coords": [[100, -7.14285707, 0, 7, 3]]},
       {"ch": 306, "coords": [[100, -14.2857141, 0, 7, 2]]},
@@ -189,7 +189,7 @@
       {"ch": 366, "coords": [[14.2857141, -14.2857141, 0, 1, 2]]},
       {"ch": 369, "coords": [[0, 0, 0, 0, 4]]}
     ]},
-    {"name": "Icicles Shear", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 800, "nodes": [
+    {"name": "Icicles Shear", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 800, "centre": [50, 0, 0], "program": "solid", "nodes": [
       {"ch": 800, "coords": [[0, 0, 0, 0, 4]]},
       {"ch": 803, "coords": [[-4.80000019, -16, 0, 0, 3]]},
       {"ch": 806, "coords": [[-9.60000038, -32, 0, 0, 2]]},
@@ -211,13 +211,13 @@
       {"ch": 854, "coords": [[70.4000015, -32, 0, 4, 2]]},
       {"ch": 857, "coords": [[100, 0, 0, 5, 4]]}
     ]},
-    {"name": "Icicles Single", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 700, "nodes": [
+    {"name": "Icicles Single", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 700, "centre": [30, 0, 0], "program": "solid", "nodes": [
       {"ch": 700, "coords": [[30, 0, 0, 0, 5]]},
       {"ch": 703, "coords": [[30, -20, 0, 0, 4]]},
       {"ch": 706, "coords": [[30, -40, 0, 0, 3]]},
       {"ch": 709, "coords": [[30, -60, 0, 0, 2]]}
     ]},
-    {"name": "Icicles Strings", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 200, "nodes": [
+    {"name": "Icicles Strings", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 200, "centre": [40, 30, 5], "program": "solid", "nodes": [
       {"ch": 200, "coords": [[-20, 30, 5, 0, 2]]},
       {"ch": 203, "coords": [[-20, 23.4545441, 5, 0, 1]]},
       {"ch": 206, "coords": [[-9.090909, 30, 5, 1, 2]]},
@@ -249,7 +249,7 @@
       {"ch": 284, "coords": [[100, 23.4545441, 5, 11, 1]]},
       {"ch": 287, "coords": [[100, 16.90909, 5, 11, 0]]}
     ]},
-    {"name": "Icicles Tilted", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1000, "nodes": [
+    {"name": "Icicles Tilted", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1000, "centre": [55, 7.5, 5], "program": "solid", "nodes": [
       {"ch": 1000, "coords": [[25, -10, 15, 0, 4]]},
       {"ch": 1003, "coords": [[27.3259678, -18.6134033, 6.90444374, 0, 3]]},
       {"ch": 1006, "coords": [[29.6519356, -27.2268085, -1.19111252, 0, 2]]},
@@ -267,7 +267,7 @@
       {"ch": 1042, "coords": [[89.6519394, 7.77320099, -21.1911163, 3, 2]]},
       {"ch": 1045, "coords": [[91.9779053, -0.840204239, -29.2866745, 3, 1]]}
     ]},
-    {"name": "Icicles Zero Drop", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 500, "nodes": [
+    {"name": "Icicles Zero Drop", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 500, "centre": [50, 0, 0], "program": "solid", "nodes": [
       {"ch": 500, "coords": [[0, 0, 0, 0, 3]]},
       {"ch": 503, "coords": [[0, -6.25, 0, 0, 2]]},
       {"ch": 506, "coords": [[0, -12.5, 0, 0, 1]]},

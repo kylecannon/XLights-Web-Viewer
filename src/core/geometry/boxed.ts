@@ -16,7 +16,7 @@
 import type { XmlElement } from '../xml.ts';
 import { child } from '../xml.ts';
 import type { Mat4, Vec3 } from '../math.ts';
-import { mat4Identity, mat4Rotate, mat4Scale, mat4Translate, radians, transformPoint } from '../math.ts';
+import { mat4Identity, mat4Multiply, mat4Rotate, mat4Scale, mat4Translate, radians, transformPoint } from '../math.ts';
 import type { BuildContext, BuiltModel, BuiltNode } from './types.ts';
 import { UnsupportedModelError } from './types.ts';
 
@@ -259,6 +259,22 @@ export function commonWarnings(el: XmlElement): string[] {
   return w;
 }
 
+// The span (types.ts ModelPlacement) of a boxed model. Its TranslatePoint is
+// not the drawn matrix: it scales, turns by rotate_quat, which
+// DeserializeModelScreenLocationAttributes builds from the Euler angles as
+// the file gives them (before Init zeroes one outside -180..180), and in 2D
+// tilts by the perspective after turning, where the drawn matrix tilts first.
+// port of src-core/models/BoxedScreenLocation.cpp:104 BoxedScreenLocation::TranslatePoint
+// with src-core/XmlSerializer/XmlSerializeFunctions.cpp:27 DeserializeModelScreenLocationAttributes (SetRotation)
+export function boxedSpan(loc: BoxedLocation, rotateAsRead: Vec3, is3d: boolean, perspective: number): number {
+  let r = mat4Rotate(mat4Identity(), radians(rotateAsRead[2]), [0, 0, 1]);
+  r = mat4Rotate(r, radians(rotateAsRead[1]), [0, 1, 0]);
+  r = mat4Rotate(r, radians(rotateAsRead[0]), [1, 0, 0]);
+  if (!is3d) r = mat4Multiply(mat4Rotate(mat4Identity(), perspective, [1, 0, 0]), r);
+  const a = transformPoint(r, [2 * loc.scale[0], 2 * loc.scale[1], 2 * loc.scale[2]]);
+  return Math.max(Math.abs(a[0]), Math.abs(a[1]), Math.abs(a[2]));
+}
+
 // Applies the boxed transform to every node and produces the contract's
 // BuiltModel. Local screen coordinates are float in xLights (CoordStruct), so
 // they are rounded to float32 before the transform.
@@ -269,18 +285,21 @@ export function finishBoxedModel(
   perspective: number,
   warnings: string[],
 ): BuiltModel {
-  return finishBoxedModelAt(readBoxedLocation(el), ctx, nodes, perspective, warnings);
+  return finishBoxedModelAt(readBoxedLocation(el), ctx, nodes, perspective, warnings, readBoxedLocationAttrs(el).rotate);
 }
 
 // finishBoxedModel with the location given rather than read from the element.
+// rotateAsRead: the Euler angles as the file gives them (boxedSpan).
 export function finishBoxedModelAt(
   loc: BoxedLocation,
   ctx: BuildContext,
   nodes: LocalNode[],
   perspective: number,
   warnings: string[],
+  rotateAsRead: Vec3 = loc.rotate,
 ): BuiltModel {
   const m = boxedMatrix(loc, ctx.is3d, perspective);
+  const placement = { matrix: m, centre: loc.worldPos, span: boxedSpan(loc, rotateAsRead, ctx.is3d, perspective) };
   const built: BuiltNode[] = [];
   let channelCount = 0;
   for (const n of nodes) {
@@ -292,5 +311,5 @@ export function finishBoxedModelAt(
     built.push({ offset: n.actChan, coords });
     channelCount = Math.max(channelCount, n.actChan + n.chanCnt);
   }
-  return { nodes: built, channelCount, warnings };
+  return { nodes: built, channelCount, warnings, placement };
 }

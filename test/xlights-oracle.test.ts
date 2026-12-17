@@ -8,7 +8,8 @@
 // oracle"). This test loads the same files with loadShowLayout, builds the
 // light batch the renderer draws with buildShow, and compares, model by model
 // and node by node: whether the model is drawn, the start channel of each node,
-// and each light's position in the batch.
+// and each light's position in the batch; and per model the centre the preview
+// sorts models by.
 //
 // A position matches within 1e-4 of the model's size (its largest extent in
 // the oracle, at least 1).
@@ -39,6 +40,15 @@ interface OracleModel {
   active: boolean;
   startChannel: number;
   nodes: { ch: number; coords: OracleCoord[] }[];
+  // GetHcenterPos, GetVcenterPos, GetDcenterPos: what ModelPreview sorts by
+  centre: [number, number, number];
+  // the program DisplayModelOnWindow drew into ('none' for no lights)
+  program: 'solid' | 'transparent' | 'none';
+  // Circle styles only: per node, every vertex of its triangles (xyz, three
+  // per triangle) in world space, and the rim vertices' colour index less the
+  // centre's (0 solid, the node count blended: alpha 0).
+  rimColour?: number;
+  circles?: number[][];
 }
 
 interface Oracle {
@@ -78,7 +88,10 @@ const TODO: Record<string, string> = {};
 
 // "<layout>: <model>" -> why the viewer does not build the model as lights.
 // Each one must be in the viewer's layout.skipped; its comparison is skipped.
-const NOT_BUILT: Record<string, string> = {};
+const NOT_BUILT: Record<string, string> = {
+  'submodel-chains: Chain Half':
+    'chained to a subbuffer submodel, whose nodes come from the parent buffer coordinates the builders do not keep (SubModel::initSubbufferRange)',
+};
 
 function sha256(text: string): string {
   return createHash('sha256').update(text).digest('hex');
@@ -132,6 +145,10 @@ function compareModel(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Sho
     }
   }
   assert.equal(sm.lightCount, light - sm.firstLight, `${where}: ${sm.lightCount} lights drawn, xLights has ${light - sm.firstLight}`);
+
+  const centre = vm.built.placement.centre;
+  const centreOff = Math.max(...centre.map((v, k) => Math.abs(v - om.centre[k])));
+  assert.ok(centreOff <= tol, `${where}: centre [${centre.join(', ')}], xLights [${om.centre.join(', ')}]`);
 }
 
 const pin = readFileSync(PIN_FILE, 'utf8').trim();

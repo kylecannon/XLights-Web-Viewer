@@ -43,6 +43,18 @@ condition. Poly Line also draws one string that starts elsewhere. Arches and
 Single Line skip any model that has them. Every other model with them is
 skipped and listed in the Status drawer.
 
+A start channel chained to another model (`>Model:1`, `@Model:1`) resolves
+as xLights resolves it, also when it names a submodel (`>Model/Sub:1`). A
+range submodel of the Default or Stacked Strands buffer style counts as the
+channels its nodes have in its parent. xLights never computes the start
+channel of a Keep XY submodel, so a model chained to one is drawn on xLights'
+fallback channel, with a warning, as in xLights. A model chained to a
+subbuffer submodel is skipped and listed: that submodel's nodes come from the
+parent's buffer coordinates, which the viewer does not keep.
+
+`ShadowModelFor` changes nothing that is drawn. xLights reads it only in its
+layout panel and controller tree, and the viewer ignores it.
+
 ## Checked on a real show
 
 In Chromium on an Apple M1 Max:

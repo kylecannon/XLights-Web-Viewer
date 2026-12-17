@@ -126,11 +126,15 @@ there is one, is that layout's `xlights_networks.xml`, for start channels
 written against controllers. `test/fixtures/xlights-oracle/<name>.json` is
 what xLights draws for the layout: per model, whether it is active, and per
 node the node's start channel and each light's world position as
-`[x, y, z, bufX, bufY]`. It also records the xLights commit and the sha256 of
-the layout and networks files it was made from. The test loads the same files
-with `loadShowLayout`, builds the light batch with `buildShow`, and compares
-every node's channel and every drawn light's position within 1e-4 of the
-model's size. It fails when a dump is missing, when a layout or networks file
+`[x, y, z, bufX, bufY]`. Per model it also has the centre the house preview
+sorts models by and, from drawing the model through the fake graphics
+context of xLights' unit tests (`tests/unit/core/test_modelcore_fakegfx.h`),
+the program it went to (solid or transparent) and, for the circle pixel
+styles, every triangle vertex of every node. It also records the xLights
+commit and the sha256 of the layout and networks files it was made from. The
+test loads the same files with `loadShowLayout`, builds the light batch with
+`buildShow`, and compares every node's channel, every drawn light's position
+and the model's centre within 1e-4 of the model's size. It fails when a dump is missing, when a layout or networks file
 changed since its dump, or when a dump is from another commit than the pin. It
 reads only the committed JSON, so `pnpm test` needs neither Docker nor
 xLights.
