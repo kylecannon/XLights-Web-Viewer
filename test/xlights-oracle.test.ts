@@ -481,7 +481,8 @@ function compareViewDraws(where: string, want: OracleViewDraw[], got: ViewDraw[]
 
 // The frames of a layout's <oracleFrames>: per frame, every channel from 0,
 // as tools/xlights-oracle/dump.cpp builds them.
-function oracleFrames(xml: string): Uint8Array[] {
+// Each <frame>'s channel bytes and the frame time it is drawn at (ms, 0 when absent).
+function oracleFrames(xml: string): { data: Uint8Array; ms: number }[] {
   const frames = child(parseXml(xml), 'oracleFrames');
   if (frames === undefined) return [];
   return children(frames, 'frame').map((f) => {
@@ -490,7 +491,7 @@ function oracleFrames(xml: string): Uint8Array[] {
       let ch = Number(set.attrs.ch) - 1;
       for (const v of (set.attrs.values ?? '').split(',')) data[ch++] = Number(v);
     }
-    return data;
+    return { data, ms: Number(f.attrs.ms ?? '0') };
   });
 }
 
@@ -619,11 +620,11 @@ for (const file of layouts) {
   if (frames.length > 0 || dmxOracle.length > 0) {
     test(`${name}: every DMX model draws what xLights draws, frame by frame`, () => {
       assert.ok(dmxOracle.length > 0, 'the dump has no draws: regenerate it');
-      // Each model is drawn once with every channel 0 first, as the dump does.
+      // Each model is drawn once with every channel 0 first, at time 0, as the dump does.
       const g = new DmxGeometry();
-      show.fillDmx(new Uint8Array(1 << 16), g, imageReady);
+      show.fillDmx(new Uint8Array(1 << 16), g, imageReady, 0);
       for (let f = 0; f < frames.length; f++) {
-        show.fillDmx(frames[f], g, imageReady);
+        show.fillDmx(frames[f].data, g, imageReady, frames[f].ms);
         for (const om of dmxOracle) {
           const want = (om.draws as OracleDmxFrame[])[f];
           const d = g.models.find((m) => m.name === om.name);

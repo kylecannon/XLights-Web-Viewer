@@ -80,7 +80,11 @@
 // z = 0 in 2D. Each model is drawn once with every channel 0 before the
 // frames, so images are loaded as they are on every draw after xLights'
 // first, and the frames are then drawn in order on the same model, as
-// playback does (a servo at 0 holds the frame before). These "draws" are a
+// playback does (a servo at 0 holds the frame before). A <frame ms="..."> is
+// drawn at that frame time (ModelPreview::Render's frameTime, 0 when absent,
+// and 0 for the draw before the frames), which a moving head's pan and tilt
+// follow: DmxMovingHead::DrawModel limits their slew by the time since the
+// draw before and holds them on a draw at the same time. These "draws" are a
 // list of frames, each {"solid": [...], "transparent": [...]}; an Image's or
 // Label's are a list of calls.
 
@@ -469,11 +473,13 @@ struct MatrixContext : fakegfx::FakeContext {
     }
 };
 
-// fakegfx::FakePreview drawing through a MatrixContext.
+// fakegfx::FakePreview drawing through a MatrixContext at a frame time.
 struct MatrixPreview : fakegfx::FakePreview {
     MatrixContext mctx;
-    MatrixPreview(bool is3d) : fakegfx::FakePreview(1000, 1000, is3d) { mctx.flat = !is3d; }
+    uint32_t frameTime;
+    MatrixPreview(bool is3d, uint32_t ms) : fakegfx::FakePreview(1000, 1000, is3d), frameTime(ms) { mctx.flat = !is3d; }
     xlGraphicsContext* getCurrentGraphicsContext() override { return &mctx; }
+    uint32_t getCurrentFrameTime() const override { return frameTime; }
 };
 
 std::string CallsJson(const std::vector<Call>& calls) {
@@ -495,15 +501,15 @@ std::string CallsJson(const std::vector<Call>& calls) {
     return out + "]";
 }
 
-// What the house preview draws for model m with the channels in data.
-std::string DrawJson(Model* m, const std::vector<unsigned char>& data, bool is3d) {
+// What the house preview draws for model m with the channels in data, at frame time ms.
+std::string DrawJson(Model* m, const std::vector<unsigned char>& data, bool is3d, uint32_t ms) {
     for (uint32_t n = 0; n < m->GetNodeCount(); ++n) {
         int32_t start = m->NodeStartChannel(n);
         unsigned char zero[4] = { 0, 0, 0, 0 };
         m->SetNodeChannelValues(n, start >= 0 && (size_t)start < data.size() ? &data[start] : zero);
     }
     std::vector<Call> solid, transparent;
-    MatrixPreview preview(is3d);
+    MatrixPreview preview(is3d, ms);
     m->DisplayModelOnWindow(&preview, &preview.mctx, preview.solid.get(), preview.transparent.get(), is3d);
     preview.mctx.out = &solid;
     preview.solid->runSteps(&preview.mctx);
@@ -564,7 +570,9 @@ int main(int argc, char** argv) {
 
     // <oracleFrames>: the channel data of each frame drawn for the DMX models.
     std::vector<std::vector<unsigned char>> frames;
+    std::vector<uint32_t> frameTimes;
     for (pugi::xml_node f : root.child("oracleFrames").children("frame")) {
+        frameTimes.push_back(f.attribute("ms").as_uint(0));
         std::vector<unsigned char> data(1 << 16, 0);
         for (pugi::xml_node set : f.children("set")) {
             size_t ch = (size_t)set.attribute("ch").as_int(1) - 1;
@@ -694,10 +702,10 @@ int main(int argc, char** argv) {
             out += ",\n     \"draws\": " + Draws(m, is3d);
         }
         if (m->IsDMXModel() && !frames.empty()) {
-            DrawJson(m, std::vector<unsigned char>(1 << 16, 0), is3d);
+            DrawJson(m, std::vector<unsigned char>(1 << 16, 0), is3d, 0);
             out += ", \"draws\": [";
             for (size_t f = 0; f < frames.size(); ++f) {
-                out += (f == 0 ? "\n      " : ",\n      ") + DrawJson(m, frames[f], is3d);
+                out += (f == 0 ? "\n      " : ",\n      ") + DrawJson(m, frames[f], is3d, frameTimes[f]);
             }
             out += "]";
         }

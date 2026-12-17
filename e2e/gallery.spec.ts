@@ -18,15 +18,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { chooseFiles, expect, playerState, test, waitReady } from './helpers.ts';
-import { GALLERY, GALLERY_CAMERA, gallerySlug, SCENE_CAMERA, SCENE_SLUG } from './gallery.ts';
+import { GALLERY, GALLERY_CAMERA, GALLERY_STEP_MS, gallerySlug, SCENE_CAMERA, SCENE_SLUG } from './gallery.ts';
 import { GALLERY_DIR } from './paths.ts';
 
 const MAX_DIFF_PIXELS = 10;
 const HIDE_UI = path.join(import.meta.dirname, 'screenshot.css');
 
 // Opens a type's show of models models and switches to a look, paused on its
-// saved camera.
-async function openIn(page: Page, type: string, models: number, button: string, look: string): Promise<void> {
+// saved camera, at seconds into the sequence when given.
+async function openIn(page: Page, type: string, models: number, button: string, look: string, seconds?: number): Promise<void> {
   const dir = path.join(GALLERY_DIR, gallerySlug(type));
   await page.goto('/');
   await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
@@ -38,13 +38,20 @@ async function openIn(page: Page, type: string, models: number, button: string, 
   await page.getByRole('button', { name: button, exact: true }).click();
   await expect.poll(async () => (await playerState(page)).look).toBe(look);
   expect((await playerState(page)).playing).toBe(false);
+  if (seconds !== undefined) {
+    type Seek = { __xlwv: { player: { seek(s: number): void }; live(): { frame: number } } };
+    await page.evaluate((s) => (window as unknown as Seek).__xlwv.player.seek(s), seconds);
+    // The frame at that time is on screen: the player draws it in the tick that shows it.
+    const frame = Math.round((seconds * 1000) / GALLERY_STEP_MS);
+    await expect.poll(() => page.evaluate(() => (window as unknown as Seek).__xlwv.live().frame)).toBe(frame);
+  }
 }
 
-for (const { type, more, cinematic } of GALLERY) {
+for (const { type, more, cinematic, seconds } of GALLERY) {
   const models = 1 + (more?.().length ?? 0);
   test(`gallery ${type}`, async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'the baselines are drawn in Chromium');
-    await openIn(page, type, models, 'xLights', 'faithful');
+    await openIn(page, type, models, 'xLights', 'faithful', seconds);
     await expect(page).toHaveScreenshot(`gallery-${gallerySlug(type)}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
   });
 
@@ -53,7 +60,7 @@ for (const { type, more, cinematic } of GALLERY) {
   if (cinematic === true) {
     test(`gallery cinematic ${type}`, async ({ page, browserName }) => {
       test.skip(browserName !== 'chromium', 'the baselines are drawn in Chromium');
-      await openIn(page, type, models, 'Cinematic', 'cinematic');
+      await openIn(page, type, models, 'Cinematic', 'cinematic', seconds);
       await expect(page).toHaveScreenshot(`gallery-cinematic-${gallerySlug(type)}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
     });
   }

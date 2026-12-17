@@ -8,6 +8,7 @@
 import type { BoxedLocation } from '../geometry/boxed.ts';
 import type { DmxColorAbility, DmxShutter } from './abilities.ts';
 import type { DmxImage, Servo } from './servo.ts';
+import type { MovingHeadAbilities } from './movinghead.ts';
 
 interface DmxCommon {
   loc: BoxedLocation; // after BoxedScreenLocation::Init
@@ -44,7 +45,33 @@ export interface DmxServoSpec extends DmxCommon {
   motions: DmxImage[];
 }
 
-export type DmxSpec = DmxFloodSpec | DmxGeneralSpec | DmxServoSpec;
+// port of src-core/models/DMX/DmxMovingHead.cpp:121 DMX_STYLE, as InitModel
+// (:142) reads DmxStyle: anything it does not name is Moving Head Top.
+export const MH_TOP = 0;
+export const MH_SIDE = 1;
+export const MH_BARS = 2;
+export const MH_TOP_BARS = 3;
+export const MH_SIDE_BARS = 4;
+export const MH_3D = 5;
+
+export function movingHeadStyle(dmxStyle: string): number {
+  if (dmxStyle === 'Moving Head Side') return MH_SIDE;
+  if (dmxStyle === 'Moving Head Bars') return MH_BARS;
+  if (dmxStyle === 'Moving Head TopBars') return MH_TOP_BARS;
+  if (dmxStyle === 'Moving Head SideBars') return MH_SIDE_BARS;
+  if (dmxStyle === 'Moving Head 3D') return MH_3D;
+  return MH_TOP;
+}
+
+// DmxMovingHead: a head seen from above or the side, channel bars, or both,
+// or a small 3D head, with its beam.
+export interface DmxMovingHeadSpec extends DmxCommon, MovingHeadAbilities {
+  kind: 'movingHead';
+  style: number; // MH_*
+  hideBody: boolean;
+}
+
+export type DmxSpec = DmxFloodSpec | DmxGeneralSpec | DmxServoSpec | DmxMovingHeadSpec;
 
 // The image files a spec draws, as written in the layout, without repeats.
 export function dmxImageFiles(spec: DmxSpec): string[] {

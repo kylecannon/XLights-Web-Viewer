@@ -1,4 +1,4 @@
-// The DMX Floodlight, Flood Area, General and Servo models: their nodes, one
+// The DMX Floodlight, Flood Area, General, Servo and Moving Head models: their nodes, one
 // per channel, and what they draw (src/core/dmx/model.ts DmxSpec), which the
 // house preview draws in place of the nodes (src/core/dmx/draw.ts).
 //
@@ -14,7 +14,7 @@
 // (BuiltModel.box). The nodes are never drawn as lights: DisplayModelOnWindow
 // is overridden by each type.
 //
-// The moving heads, Servo 3D and Skull are not built here.
+// The Moving Head Adv, Servo 3D and Skull are not built here.
 
 import type { XmlElement } from '../xml.ts';
 import { attrStr, children } from '../xml.ts';
@@ -25,8 +25,10 @@ import { boxedMatrix, commonWarnings, finishBoxedModelAt, newCoord, pugiInt, pug
 import type { Vec3 } from '../math.ts';
 import { transformPoint } from '../math.ts';
 import { dmxNodeChannelCount } from '../color.ts';
-import { DmxColorAbilityRGB, readBeamLength, readDmxChannelCount, readPresetChannels, readShutter } from '../dmx/abilities.ts';
+import { DmxColorAbilityRGB, readBeamLength, readDmxChannelCount, readDynamicColorAbility, readPresetChannels, readShutter } from '../dmx/abilities.ts';
 import type { DmxSpec } from '../dmx/model.ts';
+import { movingHeadStyle } from '../dmx/model.ts';
+import { DmxMotor, readBeam, readMotors } from '../dmx/movinghead.ts';
 import { Servo, initDmxImage, newDmxImage, readDmxImage } from '../dmx/servo.ts';
 import type { DmxImage } from '../dmx/servo.ts';
 
@@ -144,6 +146,36 @@ export const buildDmxGeneral: ModelBuilder = (el: XmlElement, ctx: BuildContext)
     blue: color.blue,
     white: color.white,
     color,
+  };
+  return dmxModel(ctx, channels, spec, warnings);
+};
+
+// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:1568 DeserializeDmxMovingHead
+// (src-core/models/DMX/DmxMovingHead.cpp:35 for what the file does not set,
+// :130 InitModel): the colour ability its DmxColorType names, the shutter,
+// MhDimmerChannel, a beam 4 long and 30 degrees wide by default, the pan and
+// tilt motors, the style and HideBody. InitModel raises a ScaleZ below 1 to 1.
+export const buildDmxMovingHead: ModelBuilder = (el: XmlElement, ctx: BuildContext): BuiltModel => {
+  const { warnings, channels } = start(el);
+  const loc = readBoxedLocation(el);
+  if (loc.scale[2] < 1) loc.scale[2] = 1;
+  const { pan, tilt } = readMotors(el, {
+    pan: () => Object.assign(new DmxMotor(), { channelCoarse: 1, rangeOfMotion: 540, orientHome: 90, slewLimit: 180 }),
+    tilt: () => Object.assign(new DmxMotor(), { channelCoarse: 3, orientHome: 90, slewLimit: 180 }),
+  });
+  const spec: DmxSpec = {
+    kind: 'movingHead',
+    loc,
+    presets: readPresetChannels(el),
+    stringType: fileStringType(el),
+    style: movingHeadStyle(pugiStr(el, 'DmxStyle', 'Moving Head Top')),
+    hideBody: pugiStr(el, 'HideBody', 'False') === 'True',
+    pan,
+    tilt,
+    color: readDynamicColorAbility(el),
+    shutter: readShutter(el),
+    dimmerChannel: pugiInt(el, 'MhDimmerChannel', 0),
+    beam: readBeam(el, { length: 4, width: 30, yOffset: 0 }),
   };
   return dmxModel(ctx, channels, spec, warnings);
 };

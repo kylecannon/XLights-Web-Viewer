@@ -1,15 +1,17 @@
-// The DMX Floodlight, Flood Area, General and Servo models: the colour and
-// servo arithmetic, worked by hand from xLights' code, and the show's per
+// The DMX Floodlight, Flood Area, General, Servo and Moving Head models: the
+// colour, servo and motor arithmetic, worked by hand from xLights' code, and the show's per
 // frame drawing. test/xlights-oracle.test.ts compares whole frames with what
 // xLights draws; these name the rules one at a time.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DmxColorAbilityRGB, getChannelValue, isShutterOpen } from '../src/core/dmx/abilities.ts';
+import { DmxColorAbilityCMY, DmxColorAbilityRGB, DmxColorAbilityWheel, getChannelValue, isShutterOpen } from '../src/core/dmx/abilities.ts';
+import { DmxMotor, movePanTilt, PanTiltState, readMotors } from '../src/core/dmx/movinghead.ts';
+import { parseXml } from '../src/core/xml.ts';
 import { Servo } from '../src/core/dmx/servo.ts';
 import { DMX_LINES, DMX_TEXTURE, DMX_TRIANGLES, DmxGeometry } from '../src/core/dmx/draw.ts';
 import { makeNodeDecoder } from '../src/core/color.ts';
 import { buildShow, LIGHT_SHAPE, loadShowLayout } from '../src/core/show.ts';
-import { modelXml, rgbeffectsXml, dmxFloodShape, dmxGeneralShape, dmxServoShape } from '../src/core/show-writer.ts';
+import { modelXml, rgbeffectsXml, dmxFloodShape, dmxGeneralShape, dmxMovingHeadShape, dmxServoShape } from '../src/core/show-writer.ts';
 import type { LayoutCamera } from '../src/core/layout.ts';
 import { mat4Multiply, mat4MulVec4 } from '../src/core/math.ts';
 import { cameraMatrices } from '../src/web/camera.ts';
@@ -96,6 +98,78 @@ test('servo position: limits, range, a 0 that holds the last value, and 8 bit cl
   assert.deepEqual([s.minLimit, s.maxLimit], [100, 255]);
 });
 
+test('motor position: 16 bits over the range of motion, negative unless reversed', () => {
+  const m = new DmxMotor();
+  m.rangeOfMotion = 540;
+  // DmxMotor::GetPosition: (1 - v / 65535) * range - range.
+  assert.equal(m.getPosition(0), 0);
+  assert.equal(m.getPosition(65535), -540);
+  m.reverse = true;
+  assert.equal(m.getPosition(65535), 540);
+  // Coarse then fine, from their own channels.
+  m.channelCoarse = 3;
+  m.channelFine = 1;
+  assert.equal(m.channelValue(Uint8Array.of(0x34, 0, 0x12)), 0x1234);
+});
+
+test('motors: flat attributes become both motors, one child leaves the other as built, an empty child is all defaults', () => {
+  const ctor = {
+    pan: () => Object.assign(new DmxMotor(), { channelCoarse: 1, rangeOfMotion: 540, slewLimit: 180 }),
+    tilt: () => Object.assign(new DmxMotor(), { channelCoarse: 3, slewLimit: 180 }),
+  };
+  // MigrateFlatDmxMotors: a negative range reverses, the orientation is 360 less it, channels default to 1.
+  const flat = readMotors(parseXml('<model DmxPanDegOfRot="-360" DmxPanOrient="90" DmxTiltSlewLimit="45"/>'), ctor);
+  assert.deepEqual(
+    [flat.pan.channelCoarse, flat.pan.rangeOfMotion, flat.pan.reverse, flat.pan.orientZero, flat.pan.slewLimit],
+    [1, 360, true, 270, 180],
+  );
+  assert.deepEqual([flat.tilt.channelCoarse, flat.tilt.rangeOfMotion, flat.tilt.orientZero, flat.tilt.slewLimit], [1, 180, 0, 45]);
+  const one = readMotors(parseXml('<model><PanMotor ChannelCoarse="5"/></model>'), ctor);
+  assert.deepEqual([one.pan.channelCoarse, one.pan.rangeOfMotion, one.pan.slewLimit], [5, 180, 0]);
+  assert.deepEqual([one.tilt.channelCoarse, one.tilt.slewLimit], [3, 180]);
+});
+
+test('pan and tilt: held at the same time, slewed within half a second, jumping past it', () => {
+  const pan = Object.assign(new DmxMotor(), { slewLimit: 100 });
+  const tilt = Object.assign(new DmxMotor(), { slewLimit: 0, speedChannel: 1 });
+  const a = { pan, tilt, color: null, shutter: { channel: 0, threshold: 1, onValue: 0 }, dimmerChannel: 0, beam: { length: 4, width: 30, orient: 0, yOffset: 0 }, presets: [] };
+  const st = new PanTiltState();
+  const full = Uint8Array.of(255);
+  // The first draw at 0 holds the state it starts with.
+  assert.deepEqual(movePanTilt(st, a, full, 0, -90, -45), { pan: 0, tilt: 0 });
+  // A second later is a jump: straight there.
+  assert.deepEqual(movePanTilt(st, a, full, 1000, -90, -45), { pan: -90, tilt: -45 });
+  // 100 ms later the pan moves 10 degrees of 90; the tilt's speed channel at
+  // 255 gives its limit of 0 degrees a second: it stays.
+  assert.deepEqual(movePanTilt(st, a, full, 1100, 0, 45), { pan: -80, tilt: -45 });
+  // The same time again holds whatever the channels say.
+  assert.deepEqual(movePanTilt(st, a, full, 1100, 50, 50), { pan: -80, tilt: -45 });
+  // Back in time is a jump too.
+  assert.deepEqual(movePanTilt(st, a, full, 500, 20, 30), { pan: 20, tilt: 30 });
+});
+
+test('colour wheel: the colour at or below with one at 0, at or above with one at 255, else the nearest', () => {
+  const c = (color: number[], dmx: number) => ({ color: color as [number, number, number, number], dmx });
+  const W = [255, 255, 255, 255];
+  const R = [255, 0, 0, 255];
+  const G = [0, 255, 0, 255];
+  const B = [0, 0, 255, 255];
+  const low = new DmxColorAbilityWheel(1, 0, [c(W, 0), c(R, 40), c(G, 90)]);
+  assert.deepEqual([low.colorFor(39), low.colorFor(40), low.colorFor(255)], [W, R, G]);
+  const high = new DmxColorAbilityWheel(1, 0, [c(G, 255), c(R, 100), c(B, 30)]);
+  assert.deepEqual([high.colorFor(20), high.colorFor(31), high.colorFor(101)], [B, R, G]);
+  const near = new DmxColorAbilityWheel(1, 0, [c(W, 10), c(R, 60), c(B, 120)]);
+  assert.deepEqual([near.colorFor(5), near.colorFor(35), near.colorFor(36), near.colorFor(200)], [W, W, R, B]);
+  // No colours: the beam is white.
+  assert.deepEqual(new DmxColorAbilityWheel(1, 0, []).getBeamColor(Uint8Array.of(50), rgb([50])), W);
+});
+
+test('CMY colour: 255 * (1 - c / 255) in double, truncated, and grey when all three match', () => {
+  // 255 - 43 is 212, but 255 * (1 - 43 / 255) comes out just under it.
+  assert.deepEqual(DmxColorAbilityCMY.rgbOf(43, 0, 255), [211, 255, 0]);
+  assert.deepEqual(DmxColorAbilityCMY.rgbOf(70, 70, 70), [70, 70, 70]);
+});
+
 function layoutOf(shapes: ReturnType<typeof dmxGeneralShape>[], is3d = true) {
   const models = shapes.flatMap((shape, i) => modelXml({ shape, name: `M${i}`, xlId: `m${i}`, pixelSize: 2, startChannel: String(1 + i * 10) }));
   let xml = rgbeffectsXml({ models });
@@ -113,7 +187,7 @@ test('a show draws its DMX models from raw frame bytes, never as lights', () => 
   const frame = new Uint8Array(64);
   frame.set([255, 0, 128], 0);
   frame.set([10, 20, 30], 10);
-  show.fillDmx(frame, g, () => true);
+  show.fillDmx(frame, g, () => true, 0);
   const [general, flood] = g.models;
   // DmxGeneral::DrawModel: the frame (4 rects) and one bar per channel, 6 vertices each.
   assert.deepEqual(general.solid.map((c) => [c.kind, c.count]), [[DMX_TRIANGLES, 7 * 6]]);
@@ -124,6 +198,50 @@ test('a show draws its DMX models from raw frame bytes, never as lights', () => 
   const colours = new Set<string>();
   for (let v = first; v < first + count; v++) colours.add(g.col.subarray(v * 4, v * 4 + 4).join(','));
   assert.deepEqual([...colours].sort(), ['10,20,30,0', '10,20,30,255']);
+});
+
+test('a show draws a moving head per style, its beam only with the shutter open, and turns it from the draw before', () => {
+  const styles = ['Moving Head Top', 'Moving Head Side', 'Moving Head Bars', 'Moving Head 3D'];
+  const layout = layoutOf(styles.map((s, i) => dmxMovingHeadShape(s, [i * 200, 0, 0], [100, 100, 100])));
+  assert.deepEqual(layout.skipped, []);
+  const show = buildShow(layout, { storedOffset: (abs) => abs });
+  assert.deepEqual(show.dmxModels, ['M0', 'M1', 'M2', 'M3']);
+  const g = new DmxGeometry();
+  const frame = new Uint8Array(64);
+  // Each head 10 channels apart: pan and tilt halfway, dimmer full, shutter
+  // open, red.
+  for (let i = 0; i < 4; i++) frame.set([128, 0, 128, 0, 255, 255, 255, 0, 0, 0], i * 10);
+  const shape = (): string[] =>
+    g.models.map((m) => [...m.solid, ...m.transparent].map((c) => `${m.solid.includes(c) ? 's' : 't'}${c.kind}x${c.count}`).join(' '));
+  show.fillDmx(frame, g, () => true, 1000);
+  // Top: a 48-segment disc, the angle bar and two 16-segment tilt markers;
+  // Side: the head, a 32-segment base, its post and the pan marker; Bars: a
+  // frame and a bar per channel, no beam; 3D: both yoke sides and the head,
+  // and a four-sided beam.
+  assert.deepEqual(shape(), [`s0x${48 * 3 + 6 + 16 * 3 * 2} t0x3`, `s0x${12 + 32 * 3 + 6 + 3} t0x3`, `s0x${4 * 6 + 10 * 6}`, 's0x180 t0x12']);
+  const beam = (m: number): number[] => {
+    const c = g.models[m].transparent[0];
+    return [...g.col.subarray(c.first * 4, c.first * 4 + 4)];
+  };
+  assert.deepEqual(beam(0), [255, 0, 0, 255]);
+  // The shutter below 128 closes every beam.
+  for (let i = 0; i < 4; i++) frame[i * 10 + 5] = 127;
+  show.fillDmx(frame, g, () => true, 2000);
+  assert.deepEqual(shape(), [`s0x${48 * 3 + 6 + 16 * 3 * 2}`, `s0x${12 + 32 * 3 + 6 + 3}`, `s0x${4 * 6 + 10 * 6}`, 's0x180']);
+  // The same frame time again holds the angles: moving the pan channel moves
+  // no head (the Bars head's pan bar grows, as it shows the channel).
+  const heads = (): number[][] =>
+    [0, 1, 3].map((m) => {
+      const c = g.models[m].solid[0];
+      return [...g.pos.subarray(c.first * 3, (c.first + c.count) * 3)];
+    });
+  const before = heads();
+  for (let i = 0; i < 4; i++) frame[i * 10] = 10;
+  show.fillDmx(frame, g, () => true, 2000);
+  assert.deepEqual(heads(), before);
+  // A frame 25 ms on turns them: no slew limit is set.
+  show.fillDmx(frame, g, () => true, 2025);
+  assert.notDeepEqual(heads()[0], before[0]);
 });
 
 test('a DMX model whose file names a multi-channel string type ends 3 channels past its last node', () => {
@@ -214,13 +332,13 @@ test('a servo whose pictures are not loaded draws the red cross in their place',
   const show = buildShow(layout, { storedOffset: (abs) => abs });
   assert.deepEqual(show.dmxImages, ['base.png', 'arm.png']);
   const g = new DmxGeometry();
-  show.fillDmx(new Uint8Array(8), g, (f) => f === 'base.png');
+  show.fillDmx(new Uint8Array(8), g, (f) => f === 'base.png', 0);
   assert.deepEqual(
     g.models[0].transparent.map((c) => c.kind),
     [DMX_TEXTURE],
     'DmxImage::Draw: a missing picture whose pair loaded draws nothing',
   );
-  show.fillDmx(new Uint8Array(8), g, () => false);
+  show.fillDmx(new Uint8Array(8), g, () => false, 25);
   const kinds = g.models[0].transparent.map((c) => c.kind);
   assert.ok(kinds.length > 0 && kinds.every((k) => k === DMX_LINES), `drawn: ${kinds}`);
 });
@@ -243,10 +361,11 @@ test('the legacy DMX types and the DMX types not drawn yet are skipped, each wit
   const reasons = Object.fromEntries(layout.skipped.map((s) => [s.name, s.reason]));
   assert.match(reasons['Old Dmx'], /legacy DisplayAs "DMX"/);
   assert.match(reasons['Old Head'], /legacy DisplayAs "DmxMovingHead3D"/);
-  for (const name of ['Head', 'Head Adv', 'Servo 3D', 'Skull']) assert.match(reasons[name], /no builder/, name);
+  for (const name of ['Head Adv', 'Servo 3D', 'Skull']) assert.match(reasons[name], /no builder/, name);
   assert.equal(reasons.Flood, undefined);
+  assert.equal(reasons.Head, undefined);
   assert.deepEqual(
     layout.models.map((m) => m.name),
-    ['Flood'],
+    ['Flood', 'Head'],
   );
 });
