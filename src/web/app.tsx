@@ -51,7 +51,7 @@ import type { HeldBy } from './hot-reload.ts';
 import { LastOpen } from './retry.ts';
 import { Opens } from './opens.ts';
 import type { Turn } from './opens.ts';
-import type { DemoShow } from './demo/index.ts'; // the module itself loads on the click
+import type { DemoCamera, DemoShow } from './demo/index.ts'; // the module itself loads on the click
 import { PropSettingsStore, SETTINGS_FILE, SettingsOwner, SettingsSaver } from './prop-settings.ts';
 import type { PropSettings, SaveState } from './prop-settings.ts';
 import { LiveLink } from './live.ts';
@@ -593,6 +593,7 @@ async function openFolder(folder: ShowFolder, from: { picks?: boolean; addingPic
       return false;
     }
     catalogue = cat;
+    if (demoFit && folder !== demoFit.folder) demoFit = null;
     settings.adopt(saver);
     settingsFolder = kept ? settingsFolder : folder; // a kept saver writes where it always did
     pickedSaver = from.picks === true ? saver : null;
@@ -615,6 +616,12 @@ let tourRequests = 0;
 // The demo show being made, while it is: its turn, and whether to start the
 // tour once it plays.
 let demoBuild: { turn: Turn; tour: boolean } | null = null;
+// The demo's folder and the fit of its saved camera, while that folder is
+// the one open: every load of it on screen (the first, and choosing it again
+// from Sequences) hands the fit to the player, which refits the camera
+// whenever the window changes shape until another show loads. Forgotten
+// when another folder opens. fit holds only the yard's corner points.
+let demoFit: { folder: ShowFolder; name: string; fit: (aspect: number) => DemoCamera | null } | null = null;
 
 // Makes the demo show (src/web/demo, loaded only now) in web workers, saying
 // how far it has got in tenths (the busy text is a live region, read out at
@@ -674,14 +681,11 @@ function openDemo(tour: boolean): void {
     }
     if (!turn.latest) return;
     const { folder } = show;
+    demoFit = { folder, name: cameraName, fit: show.camera };
     const newest = await openFolder(folder);
     // Only when this open is the one on screen, and nothing newer began.
     const onScreen = newest && catalogue?.folder === folder && shownEntry !== null && catalogue.sequences.includes(shownEntry);
     if (!onScreen || player.getState().status !== 'ready') return;
-    // The camera fits the window as it is now, and again whenever it
-    // changes shape, until another show loads. show.camera holds only the
-    // yard's corner points, never the files.
-    player.fitCamera(cameraName, show.camera);
     player.play();
     if (build.tour) ui.update({ tourRequest: ++tourRequests });
   })();
@@ -766,6 +770,7 @@ async function openEntry(
           ui.update({ currentId: entry.path });
         }
         shownEntry = entry;
+        if (demoFit && shown.folder === demoFit.folder) player.fitCamera(demoFit.name, demoFit.fit);
         // Only the dev server's own show can be read by the server to send it.
         live?.setSequence(shown.folder.kind === 'http' ? entry.path : null);
         shownRetry = shown.folder.kind === 'files' ? null : () => openEntry(entry, undefined, true, shown, 'retry');

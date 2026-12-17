@@ -33,6 +33,7 @@ import type { DemoCamera, YardFiles } from './yard.ts';
 
 export { SONG_FILE };
 export { DEMO_CAMERA } from './yard.ts';
+export type { DemoCamera } from './yard.ts';
 export const DEMO_TITLE = 'Demo show';
 
 export interface DemoOptions {

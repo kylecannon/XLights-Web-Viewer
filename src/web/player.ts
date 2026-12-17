@@ -99,6 +99,10 @@ const DEFAULT_LOOK: Look = 'cinematic';
 // The name of the camera made when a layout saves no 3D camera.
 const ALL_MODELS_CAMERA = 'All models';
 
+// How long the canvas keeps one size before a fitted camera (Player.fitCamera)
+// is fitted to it.
+const REFIT_WAIT_MS = 120;
+
 const CAMERA_FIELDS = ['posX', 'posY', 'posZ', 'angleX', 'angleY', 'angleZ', 'distance', 'zoom', 'panX', 'panY', 'panZ'] as const;
 
 function sameCamera(a: LayoutCamera, b: LayoutCamera): boolean {
@@ -213,6 +217,7 @@ export class Player {
   // A saved camera fitted to the canvas's shape (fitCamera), until the next
   // show loads.
   private cameraFit: { name: string; fit: (aspect: number) => Partial<LayoutCamera> | null } | null = null;
+  private refitTimer: ReturnType<typeof setTimeout> | undefined;
   // Where the sequence stood when reading it failed; kept until a load that
   // is not Try again, or one that put the viewer back.
   private resumePoint: ResumePoint | null = null;
@@ -319,7 +324,12 @@ export class Player {
 
   private readonly onResize = (): void => {
     this.resize();
-    this.refitCamera();
+    // A fit costs about 12 ms (the demo's), so a window dragged to a new
+    // size is fitted once it rests, not at every frame of the drag.
+    if (this.cameraFit) {
+      clearTimeout(this.refitTimer);
+      this.refitTimer = setTimeout(() => this.refitCamera(), REFIT_WAIT_MS);
+    }
   };
 
   constructor(canvas: HTMLCanvasElement, options: PlayerOptions = {}) {
@@ -966,7 +976,8 @@ export class Player {
   }
 
   // Fits the show's saved camera of this name to the canvas, now and each
-  // time the canvas changes shape, until another show loads: fit(width /
+  // time the canvas rests at a new shape (REFIT_WAIT_MS), until another show
+  // loads: fit(width /
   // height) gives the fields that change, null to leave it. The view goes
   // with it while it is on that camera; moved off it, it stays, and Back to
   // camera and choosing that camera again land on the new fit. The demo
@@ -1450,6 +1461,8 @@ export class Player {
     this.loadToken++;
     cancelAnimationFrame(this.rafId);
     this.resizeObserver.disconnect();
+    clearTimeout(this.refitTimer);
+    this.cameraFit = null;
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     this.flight.dispose();
     this.controller.onDoubleClick = null;
