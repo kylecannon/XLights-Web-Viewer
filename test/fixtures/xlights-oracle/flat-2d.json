@@ -1,5 +1,7 @@
 {
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "d51e470543e22ef3106b418c00e6338b1b055a5df1262663f2afa933cf1bad43",
+  "networksSha256": "",
   "is3d": false,
   "models": [
     {"name": "Flat Arch", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 0, "nodes": [
@@ -13,6 +15,14 @@
       {"ch": 21, "coords": [[57.7932777, 46.2894135, 0, 2, 1]]},
       {"ch": 24, "coords": [[74.5901947, 42.4388275, 0, 3, 1]]},
       {"ch": 27, "coords": [[89.9999924, 29.9999962, 0, 4, 1]]}
+    ]},
+    {"name": "Flat Arch Reversed", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 1000, "nodes": [
+      {"ch": 1000, "coords": [[83.6363678, 6.36363792, 0, 0, 0]]},
+      {"ch": 1003, "coords": [[80.6399536, 26.9407291, 0, 1, 0]]},
+      {"ch": 1006, "coords": [[66.6346054, 42.2623863, 0, 2, 0]]},
+      {"ch": 1009, "coords": [[46.9698868, 46.4762611, 0, 3, 0]]},
+      {"ch": 1012, "coords": [[29.1570549, 37.9727898, 0, 4, 0]]},
+      {"ch": 1015, "coords": [[20.0000076, 20.0000172, 0, 5, 0]]}
     ]},
     {"name": "Flat Custom", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 200, "nodes": [
       {"ch": 200, "coords": [[-1, 0.383022219, 0, 0, 1]]},

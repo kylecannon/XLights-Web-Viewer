@@ -17,6 +17,8 @@
     <model name="Frame Top Right" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="701" TopNodes="5" SideNodes="3" BottomNodes="4" StartSide="T" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
     <model name="Frame Bottom Right" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="801" TopNodes="5" SideNodes="3" BottomNodes="4" StartSide="B" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
     <model name="Frame CCW Top Right" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="901" TopNodes="5" SideNodes="3" BottomNodes="4" Rotation="CCW" StartSide="T" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Frame CCW Top Left" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" TopNodes="5" SideNodes="3" BottomNodes="4" Rotation="CCW" StartSide="T" Dir="L" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Frame CCW Bottom Right" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1301" TopNodes="5" SideNodes="3" BottomNodes="4" Rotation="CCW" StartSide="B" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
     <model name="Frame Placed" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1001" TopNodes="5" SideNodes="3" BottomNodes="5" WorldPosX="80" WorldPosY="120" WorldPosZ="-20" ScaleX="6" ScaleY="4" ScaleZ="1"/>
     <model name="Frame Rotated" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1101" TopNodes="4" SideNodes="3" BottomNodes="4" WorldPosX="-60" WorldPosY="10" WorldPosZ="30" ScaleX="5" ScaleY="3" ScaleZ="2" RotateX="25" RotateY="40" RotateZ="-15"/>
   </models>

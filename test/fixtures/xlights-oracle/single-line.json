@@ -1,5 +1,7 @@
 {
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "75d0a80a4c74300ed25d174fc0d55a075af7d2b9ad48caea18532fb310301a99",
+  "networksSha256": "",
   "is3d": true,
   "models": [
     {"name": "Line Backwards", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 700, "nodes": [
@@ -40,6 +42,11 @@
       {"ch": 1000, "coords": [[0, 0, 0, 0, 0], [9.090909, 0, 0, 0, 0], [18.181818, 0, 0, 0, 0], [27.272728, 0, 0, 0, 0]]},
       {"ch": 1001, "coords": [[36.363636, 0, 0, 1, 0], [45.4545441, 0, 0, 1, 0], [54.5454521, 0, 0, 1, 0], [63.6363602, 0, 0, 1, 0]]},
       {"ch": 1002, "coords": [[72.727272, 0, 0, 2, 0], [81.8181839, 0, 0, 2, 0], [90.9090881, 0, 0, 2, 0], [100, 0, 0, 2, 0]]}
+    ]},
+    {"name": "Line Inactive", "displayAs": "Single Line", "type": "Single Line", "active": false, "startChannel": 1100, "nodes": [
+      {"ch": 1100, "coords": [[10, 50, 0, 0, 0]]},
+      {"ch": 1103, "coords": [[30, 50, 0, 1, 0]]},
+      {"ch": 1106, "coords": [[50, 50, 0, 2, 0]]}
     ]},
     {"name": "Line Lights", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 200, "nodes": [
       {"ch": 200, "coords": [[0, 0, 0, 0, 0], [9.090909, 0, 0, 0, 0], [18.181818, 0, 0, 0, 0]]},

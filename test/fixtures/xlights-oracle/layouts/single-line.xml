@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Single Line: strings, lights per node, direction, dumb strings, and the
-     TwoPoint location in any direction, with RotateX. -->
+     TwoPoint location in any direction, with RotateX. "Line Inactive" has
+     Active="0": xLights loads it and does not draw it. -->
 <xrgb>
   <settings>
     <LayoutMode3D value="1"/>
@@ -17,5 +18,6 @@
     <model name="Line Depth Only" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="801" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="0" Y2="0" Z2="90"/>
     <model name="Line Rolled" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="901" NumStrings="1" NodesPerString="6" LightsPerNode="2" RotateX="45" WorldPosX="5" WorldPosY="5" WorldPosZ="5" X2="70" Y2="20" Z2="30"/>
     <model name="Line Dumb" DisplayAs="Single Line" LayoutGroup="Default" StringType="Single Color Blue" StartChannel="1001" NumStrings="3" NodesPerString="4" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Line Inactive" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1101" Active="0" NumStrings="1" NodesPerString="3" WorldPosX="10" WorldPosY="50" WorldPosZ="0" X2="40" Y2="0" Z2="0"/>
   </models>
 </xrgb>

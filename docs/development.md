@@ -121,37 +121,53 @@ Tests that save the settings file (`test/prop-settings.test.ts`,
 
 `test/xlights-oracle.test.ts` checks every light the viewer places against
 xLights' own model code. Each `test/fixtures/xlights-oracle/layouts/<name>.xml`
-is a made-up layout; `test/fixtures/xlights-oracle/<name>.json` is what xLights
-draws for it: per model, per node, the node's start channel and each light's
-world position as `[x, y, z, bufX, bufY]`, plus the xLights commit it came
-from. The test loads the same XML with `loadLayout` and compares every node's
-channel and every light's position within 1e-4 of the model's size. It reads
-only the committed JSON, so `pnpm test` needs neither Docker nor xLights.
+is a made-up layout. `test/fixtures/xlights-oracle/networks/<name>.xml`, when
+there is one, is that layout's `xlights_networks.xml`, for start channels
+written against controllers. `test/fixtures/xlights-oracle/<name>.json` is
+what xLights draws for the layout: per model, whether it is active, and per
+node the node's start channel and each light's world position as
+`[x, y, z, bufX, bufY]`. It also records the xLights commit and the sha256 of
+the layout and networks files it was made from. The test loads the same files
+with `loadShowLayout`, builds the light batch with `buildShow`, and compares
+every node's channel and every drawn light's position within 1e-4 of the
+model's size. It fails when a dump is missing, when a layout or networks file
+changed since its dump, or when a dump is from another commit than the pin. It
+reads only the committed JSON, so `pnpm test` needs neither Docker nor
+xLights.
 
-After adding or changing a layout, regenerate the JSON from an xLights
-checkout:
+The xLights commit is pinned in `tools/xlights-oracle/XLIGHTS_COMMIT`. After
+adding or changing a layout, regenerate the JSON from an xLights checkout that
+has that commit (what it has checked out does not matter):
 
 ```sh
 tools/xlights-oracle/run.sh /path/to/xLights
 ```
 
-The script needs git and Docker (Linux arm64 images; tested under OrbStack).
-It exports the checkout's HEAD with `git archive` and reads its submodule
-commits, and changes nothing there. The image `xlwv-oracle:<commit>` fetches
-the submodules, Ubuntu's packages and ISPC, builds xLights' `src-core` as
-`tests/unit` does with `-DXL_TEST_FULL_CORE=ON`, and links
-`tools/xlights-oracle/dump.cpp` against it. The first build of a commit took
-8 minutes on a 10-core Mac; later runs reuse the image and take about 7
-seconds. Each layout
-then runs in its own container with no network, which is removed when it
-exits. The image is about 3 GB; `docker images xlwv-oracle` lists them and
-`docker image rm xlwv-oracle:<tag>` removes one.
+To move the oracle to a newer xLights, check that commit out and run the same
+command with `--bump`, which writes HEAD to the pin, then regenerates every
+layout. Do that in its own change, so moved reference positions are not mixed
+into a new model type.
+
+The script needs git and Docker; it builds and runs `linux/arm64` images
+(tested under OrbStack). It exports the pinned commit with `git archive` and
+reads its submodule commits with `git ls-tree`, and changes nothing in the
+checkout. The image `xlwv-oracle:<commit>` fetches every submodule under
+`dependencies/` but Catch2 and pybind11, Ubuntu's packages and ISPC, builds
+xLights' `src-core` as `tests/unit` does with `-DXL_TEST_FULL_CORE=ON`, and
+links `tools/xlights-oracle/dump.cpp` against it. The first build of a commit
+took 8 minutes on a 10-core Mac; later runs reuse the image and take about 7
+seconds. Each layout then runs in its own container with no network, which is
+removed when it exits. The script deletes any `<name>.json` with no
+`layouts/<name>.xml`. The image is about 3 GB; `docker images xlwv-oracle`
+lists them and `docker image rm xlwv-oracle:<tag>` removes one.
 
 A new model type gets its own `layouts/<type>.xml`, with one model per option
 that moves a light. Within a layout no two models may come out with the same
 lights, unless `SAME_ON_PURPOSE` in the test lists them: an attribute that
 does nothing in xLights is usually misspelt. A model the viewer does not match
-yet goes in the test's `TODO` with the reason.
+yet goes in the test's `TODO` with the reason. A model the viewer does not
+build as lights at all (it lands in `layout.skipped`) goes in `NOT_BUILT` with
+the reason.
 
 `local/` holds show data and screenshots and is gitignored, as are `.fseq`,
 `.xsq`, audio and mesh files, all but `src/web/demo/jingle-bells.mp3`, the

@@ -1,5 +1,7 @@
 {
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "c6a4ac054779cb977a463ccd77762417f8869fbf7a74a88c736767e885580717",
+  "networksSha256": "",
   "is3d": true,
   "models": [
     {"name": "Mx Dumb Strings", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 1300, "nodes": [
@@ -203,6 +205,11 @@
       {"ch": 827, "coords": [[1, -1, 0, 2, 1]]},
       {"ch": 830, "coords": [[1, 0, 0, 2, 2]]},
       {"ch": 833, "coords": [[1, 1, 0, 2, 3]]}
+    ]},
+    {"name": "Mx Vert Dumb Strings", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 1700, "nodes": [
+      {"ch": 1700, "coords": [[-1, -2.5, 0, 0, 0], [-1, -1.5, 0, 0, 0], [-1, -0.5, 0, 0, 0], [-1, 0.5, 0, 0, 0], [-1, 1.5, 0, 0, 0]]},
+      {"ch": 1701, "coords": [[0, -2.5, 0, 1, 0], [0, -1.5, 0, 1, 0], [0, -0.5, 0, 1, 0], [0, 0.5, 0, 1, 0], [0, 1.5, 0, 1, 0]]},
+      {"ch": 1702, "coords": [[1, -2.5, 0, 2, 0], [1, -1.5, 0, 2, 0], [1, -0.5, 0, 2, 0], [1, 0.5, 0, 2, 0], [1, 1.5, 0, 2, 0]]}
     ]},
     {"name": "Mx Vert NoZig", "displayAs": "Matrix", "type": "Matrix", "active": true, "startChannel": 1600, "nodes": [
       {"ch": 1600, "coords": [[-1, -2, 0, 0, 0]]},

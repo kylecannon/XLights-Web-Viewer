@@ -1,5 +1,7 @@
 {
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "32ca3649a6cea3e775995c6cdfaf51e30321d990a6c26cab3e28fcc9bb5bd2bd",
+  "networksSha256": "",
   "is3d": true,
   "models": [
     {"name": "Poly 3D", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1500, "nodes": [

@@ -23,7 +23,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # ISPC from its own release: Ubuntu 24.04's 1.22 has no fmod, which the
 # effect kernels call. The download is the aarch64 build, so the image is
-# linux/arm64 only.
+# linux/arm64 only; run.sh asks for that platform on build and run, so an
+# x86_64 host emulates it or stops at once rather than failing in CMake.
 ARG ISPC_VERSION=1.32.0
 ARG ISPC_SHA256=ddb892a25ffb2f212a63c59540262556e50cc72b1b0c89bed7735d66da69626d
 RUN set -eu; \

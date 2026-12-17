@@ -1,7 +1,14 @@
 // Loads an xlights_rgbeffects.xml with xLights' own ModelManager and prints,
 // as JSON on stdout, where the house preview draws every light.
 //
-//   xlights_oracle_dump <xlights_rgbeffects.xml> <xLights commit>
+//   xlights_oracle_dump <xlights_rgbeffects.xml> <xLights commit> <layout sha256>
+//                       [<networks sha256> <show folder>]
+//
+// The commit and the sha256 of the layout (and of the networks file) are
+// copied into the JSON, so the test can tell a stale dump from a mismatch.
+// With a show folder, its xlights_networks.xml is loaded first, as xLights
+// loads a show (OutputManager::Load), so controller-relative start channels
+// resolve.
 //
 // Per model (sorted by name, as ModelManager keeps them): name, DisplayAs as
 // written in the file, the type xLights resolved it to, the 0-based start
@@ -21,14 +28,21 @@
 #include <string>
 
 #include <pugixml.hpp>
+#include <spdlog/sinks/stdout_sinks.h>
+#include <spdlog/spdlog.h>
 
 #include "models/BoxedScreenLocation.h"
 #include "models/Model.h"
 #include "models/ModelManager.h"
 #include "models/Node.h"
 #include "outputs/OutputManager.h"
+#include "utils/FileUtils.h"
 
 namespace {
+
+// Where the Dockerfile unpacks the xLights commit; its resources/ holds the
+// controller definitions (resources/controllers) a networks file refers to.
+constexpr const char* XLIGHTS_RESOURCES = "/xlights/resources";
 
 std::string Json(const std::string& s) {
     std::string out = "\"";
@@ -57,10 +71,23 @@ std::string Num(float v) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 3) {
-        fprintf(stderr, "usage: %s <xlights_rgbeffects.xml> <xLights commit>\n", argv[0]);
+    if (argc != 4 && argc != 6) {
+        fprintf(stderr,
+                "usage: %s <xlights_rgbeffects.xml> <xLights commit> <layout sha256> "
+                "[<networks sha256> <show folder>]\n",
+                argv[0]);
         return 2;
     }
+    const std::string networksSha = argc == 6 ? argv[4] : "";
+    // xLights logs through spdlog's default logger, which writes to stdout
+    // (stdout is the JSON), and through named loggers it expects the app to
+    // register: loading an Ethernet controller pings it on a thread that logs
+    // to "curl", and a missing logger is a null pointer there. All go to stderr.
+    spdlog::set_default_logger(spdlog::stderr_logger_mt("oracle"));
+    for (const char* name : { "curl", "job", "opengl", "render", "work" }) {
+        spdlog::stderr_logger_mt(name);
+    }
+    FileUtils::SetResourcesDir(XLIGHTS_RESOURCES);
     pugi::xml_document doc;
     if (!doc.load_file(argv[1])) {
         fprintf(stderr, "cannot read %s\n", argv[1]);
@@ -75,11 +102,17 @@ int main(int argc, char** argv) {
     }
 
     OutputManager om;
+    if (argc == 6 && !om.Load(argv[5])) {
+        fprintf(stderr, "cannot load the xlights_networks.xml in %s\n", argv[5]);
+        return 1;
+    }
     ModelManager mm(&om);
     mm.LoadModels(root.child("models"), 1000, 1000);
 
     std::set<std::string> loaded;
-    std::string out = "{\n  \"xlightsCommit\": " + Json(argv[2]) + ",\n  \"is3d\": " + (is3d ? "true" : "false") + ",\n  \"models\": [";
+    std::string out = "{\n  \"xlightsCommit\": " + Json(argv[2]) + ",\n  \"layoutSha256\": " + Json(argv[3]) +
+                      ",\n  \"networksSha256\": " + Json(networksSha) + ",\n  \"is3d\": " + (is3d ? "true" : "false") +
+                      ",\n  \"models\": [";
     bool firstModel = true;
     for (const auto& [name, m] : mm) {
         if (m == nullptr || m->GetDisplayAs() == DisplayAsType::ModelGroup) continue;

@@ -17,5 +17,6 @@
     <model name="Flat Tree Perspective" DisplayAs="Tree 270" TreePerspective="0.5" TreeSpiralRotations="0.5" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="701" NumStrings="4" NodesPerString="5" StrandsPerString="1" WorldPosX="40" WorldPosY="0" WorldPosZ="10" ScaleX="3" ScaleY="4" ScaleZ="3" RotateY="20"/>
     <model name="Flat Tree No Perspective" DisplayAs="Tree 360" TreePerspective="0" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="801" NumStrings="4" NodesPerString="5" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
     <model name="Flat Frame" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="901" TopNodes="4" SideNodes="3" BottomNodes="4" WorldPosX="0" WorldPosY="0" WorldPosZ="25" ScaleX="5" ScaleY="3" ScaleZ="1" RotateX="35"/>
+    <model name="Flat Arch Reversed" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1001" NumArches="1" NodesPerArch="6" RotateX="20" Height="0.9" WorldPosX="90" WorldPosY="5" WorldPosZ="20" X2="-70" Y2="15" Z2="10"/>
   </models>
 </xrgb>

@@ -1,5 +1,7 @@
 {
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "516a9fa1e2e5d7f8a397ff634b07400783614576c0d9596bbe24719195469c97",
+  "networksSha256": "",
   "is3d": true,
   "models": [
     {"name": "Frame Base", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 0, "nodes": [
@@ -53,6 +55,40 @@
       {"ch": 436, "coords": [[-2.33333302, 1, 0, 1, 2]]},
       {"ch": 439, "coords": [[-3.49999952, 1, 0, 0, 2]]},
       {"ch": 442, "coords": [[-3.5, 0, 0, 0, 1]]}
+    ]},
+    {"name": "Frame CCW Bottom Right", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 1300, "nodes": [
+      {"ch": 1300, "coords": [[3.5, -1, 0, 6, 0]]},
+      {"ch": 1303, "coords": [[3.5, 0, 0, 6, 1]]},
+      {"ch": 1306, "coords": [[3.5, 1, 0, 6, 2]]},
+      {"ch": 1309, "coords": [[2.33333349, 1, 0, 5, 2]]},
+      {"ch": 1312, "coords": [[1.16666687, 1, 0, 4, 2]]},
+      {"ch": 1315, "coords": [[2.38418579e-07, 1, 0, 3, 2]]},
+      {"ch": 1318, "coords": [[-1.16666639, 1, 0, 2, 2]]},
+      {"ch": 1321, "coords": [[-2.33333302, 1, 0, 1, 2]]},
+      {"ch": 1324, "coords": [[-3.5, 1, 0, 0, 2]]},
+      {"ch": 1327, "coords": [[-3.5, 0, 0, 0, 1]]},
+      {"ch": 1330, "coords": [[-3.5, -1, 0, 0, 0]]},
+      {"ch": 1333, "coords": [[-2.0999999, -1, 0, 1, 0]]},
+      {"ch": 1336, "coords": [[-0.699999928, -1, 0, 2, 0]]},
+      {"ch": 1339, "coords": [[0.700000048, -1, 0, 3, 0]]},
+      {"ch": 1342, "coords": [[2.0999999, -1, 0, 5, 0]]}
+    ]},
+    {"name": "Frame CCW Top Left", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 1200, "nodes": [
+      {"ch": 1200, "coords": [[-3.5, 1, 0, 0, 2]]},
+      {"ch": 1203, "coords": [[-3.5, 0, 0, 0, 1]]},
+      {"ch": 1206, "coords": [[-3.5, -1, 0, 0, 0]]},
+      {"ch": 1209, "coords": [[-2.0999999, -1, 0, 1, 0]]},
+      {"ch": 1212, "coords": [[-0.699999928, -1, 0, 2, 0]]},
+      {"ch": 1215, "coords": [[0.700000048, -1, 0, 3, 0]]},
+      {"ch": 1218, "coords": [[2.0999999, -1, 0, 5, 0]]},
+      {"ch": 1221, "coords": [[3.5, -1, 0, 6, 0]]},
+      {"ch": 1224, "coords": [[3.5, 0, 0, 6, 1]]},
+      {"ch": 1227, "coords": [[3.5, 1, 0, 6, 2]]},
+      {"ch": 1230, "coords": [[2.33333349, 1, 0, 5, 2]]},
+      {"ch": 1233, "coords": [[1.16666687, 1, 0, 4, 2]]},
+      {"ch": 1236, "coords": [[2.38418579e-07, 1, 0, 3, 2]]},
+      {"ch": 1239, "coords": [[-1.16666639, 1, 0, 2, 2]]},
+      {"ch": 1242, "coords": [[-2.33333302, 1, 0, 1, 2]]}
     ]},
     {"name": "Frame CCW Top Right", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 900, "nodes": [
       {"ch": 900, "coords": [[3.5, 1, 0, 6, 2]]},
