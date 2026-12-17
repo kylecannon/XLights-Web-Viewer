@@ -71,7 +71,8 @@ export const GALLERY_CAMERA_XML = `<Camera name="${GALLERY_CAMERA}" posX="0" pos
 
 // The view-object show (e2e/shows.ts writeSceneShow; its test in
 // e2e/gallery.spec.ts): one Single Line among every view object type the
-// viewer draws besides meshes, seen from above and in front. Two Gridlines
+// viewer draws, seen from above and in front. A mesh cube with one
+// translucent face, named to draw between the grids and the pictures; two Gridlines
 // (xLights' default ground grid, and an upright one with axis lines, a
 // colour and the front arrow), a faded and a solid Image, a Terrain with
 // heights, its picture and a coloured grid, and a Ruler. The picture is a
@@ -80,12 +81,15 @@ export const GALLERY_CAMERA_XML = `<Camera name="${GALLERY_CAMERA}" posX="0" pos
 export const SCENE_SLUG = 'view-objects';
 export const SCENE_PICTURE = 'scene-picture.png';
 export const SCENE_PICTURE_SIZE: [number, number] = [32, 16];
+export const SCENE_MESH = 'scene-cube.obj';
+export const SCENE_MESH_MTL = 'scene-cube.mtl';
 export const SCENE_CAMERA = 'Scene';
 export const SCENE_CAMERA_XML = `<Camera name="${SCENE_CAMERA}" posX="0" posY="0" posZ="0" angleX="25" angleY="-20" angleZ="0" distance="-1500" zoom="1" panx="0" pany="-150" panz="0" is_3d="1"/>`;
 const PICTURE_PATH = `D:\\Shows\\Made Up Show\\Pictures\\${SCENE_PICTURE}`;
 export const SCENE_VIEW_OBJECTS: readonly string[] = [
   '<view_object DisplayAs="Gridlines" LayoutGroup="Default" name="Gridlines" GridLineSpacing="50" GridWidth="2000.0" GridHeight="1000.0" WorldPosX="0.0000" WorldPosY="0.0000" WorldPosZ="0.0000" ScaleX="1.0000" ScaleY="1.0000" ScaleZ="1.0000" RotateX="90.0" RotateY="0" RotateZ="0" versionNumber="3" Active="1"/>',
   '<view_object DisplayAs="Gridlines" LayoutGroup="Default" name="Grid Wall" GridLineSpacing="40" GridWidth="320" GridHeight="200" GridColor="#4080C0" GridAxis="1" PointToFront="1" WorldPosX="-380" WorldPosY="120" WorldPosZ="-250"/>',
+  `<view_object DisplayAs="Mesh" LayoutGroup="Default" name="House Cube" ObjFile="D:\\Shows\\Made Up Show\\Meshes\\${SCENE_MESH}" Brightness="100" MeshOnly="0" WorldPosX="-170" WorldPosY="0" WorldPosZ="60" ScaleX="90" ScaleY="90" ScaleZ="90" RotateY="30"/>`,
   `<view_object DisplayAs="Image" LayoutGroup="Default" name="Picture Faded" Image="${PICTURE_PATH}" Transparency="35" Brightness="90" WorldPosX="330" WorldPosY="150" WorldPosZ="-200" ScaleX="9" ScaleY="9" ScaleZ="1" RotateY="-20"/>`,
   `<view_object DisplayAs="Image" LayoutGroup="Default" name="Picture Solid" Image="${PICTURE_PATH}" WorldPosX="0" WorldPosY="130" WorldPosZ="-120" ScaleX="5" ScaleY="5" ScaleZ="1"/>`,
   `<view_object DisplayAs="Terrain" LayoutGroup="Default" name="Terrain Hill" Image="${PICTURE_PATH}" Brightness="80" TerrianLineSpacing="50" TerrianWidth="400" TerrianDepth="300" gridColor="#FF8000" PointData="9.000000,7.000000,0.000000,20.000000,15.000000,30.000000,25.000000,0.000000,6.000000,20.000000,45.000000,60.000000,40.000000,0.000000,6.000000,10.000000,30.000000,35.000000,20.000000,0.000000,20.000000" WorldPosX="150" WorldPosY="1" WorldPosZ="220"/>`,

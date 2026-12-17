@@ -227,12 +227,8 @@ async function viewScene(s: Show, meshes: NamedMesh[], resolve: FileResolver | u
       pictures.set(path, { state: { kind: 'unknown' } });
       continue;
     }
-    try {
-      const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'none' });
-      pictures.set(path, { state: { kind: 'image', width: bitmap.width, height: bitmap.height }, bitmap });
-    } catch {
-      pictures.set(path, { state: { kind: 'none' } });
-    }
+    const bitmap = await decodePicture(blob);
+    pictures.set(path, bitmap ? { state: { kind: 'image', width: bitmap.width, height: bitmap.height }, bitmap } : { state: { kind: 'none' } });
   }
   const built = sceneObjects(s.layout, { image: (p) => pictures.get(p)?.state ?? { kind: 'unknown' } });
   notes.push(...built.notes);
@@ -264,6 +260,23 @@ async function viewScene(s: Show, meshes: NamedMesh[], resolve: FileResolver | u
   }
   const surfaces = surfaceDraws(built.objects).map((d) => ({ positions: d.positions, model: IDENTITY }));
   return { meshes: meshes.map((m) => m.batch), steps, surfaces, others };
+}
+
+// A picture decoded, or null when the browser cannot read it. A browser that
+// rejects an option (imageOrientation 'none' is newer than the others) throws
+// a TypeError; it gets a second try with the options it has.
+async function decodePicture(blob: Blob): Promise<ImageBitmap | null> {
+  const plain: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+  try {
+    return await createImageBitmap(blob, { ...plain, imageOrientation: 'none' });
+  } catch (e) {
+    if (!(e instanceof TypeError)) return null;
+  }
+  try {
+    return await createImageBitmap(blob, plain);
+  } catch {
+    return null;
+  }
 }
 
 function formatChannels(start: number, count: number): string {

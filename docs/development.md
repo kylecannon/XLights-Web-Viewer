@@ -195,7 +195,7 @@ different ports, for example `E2E_PORT=5372 pnpm e2e`.
 | project | runs | what it checks |
 | --- | --- | --- |
 | `chromium` | `e2e/dev.spec.ts` | the render gate reads `PASS exact 252/252`; the demo show plays, its clock moves, its sections show, the volume slider and `M` work and Status carries the song's credit; the server's show opens from Choose files and from its button, with every model listed and none skipped; `Space`, `L`, `M` and the arrows |
-| `chromium` | `e2e/gallery.spec.ts` | one screenshot per drawn model type, below |
+| `chromium` | `e2e/gallery.spec.ts` | one screenshot per drawn model type, and the view objects in both looks, below |
 | `chromium-preview` | `e2e/preview.spec.ts` | the open screen's buttons, the Source code and licence links, the demo show under the production policy at 1x and at 2x (the song as a `blob:` URL), and a show opened from Choose files |
 | `firefox`, `webkit` | the `@smoke` tests of `e2e/dev.spec.ts` | the same, in that browser |
 
@@ -229,6 +229,12 @@ interface hidden. It then compares the view with
 renderer is `chrome` or `chromium` (`e2e/browsers.ts`). The tolerance is 10
 pixels. Between runs the baselines differed by 0 pixels; two neighbouring
 lights swapped differed by 41, and one Matrix strand drawn in reverse by 296.
+
+`gallery view objects` opens one more show (`SCENE_VIEW_OBJECTS` in
+`e2e/gallery.ts`): a Single Line among a mesh cube and every other view
+object type the viewer draws, with a made-up picture. It checks that Status
+notes nothing, then compares `gallery-view-objects.png` in the xLights look
+and `gallery-view-objects-cinematic.png` in the Cinematic look by day.
 
 A missing baseline fails the test and writes nothing. Only
 `pnpm e2e:update` writes baselines. To add a type, add its line to `GALLERY`

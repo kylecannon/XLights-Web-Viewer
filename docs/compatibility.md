@@ -99,8 +99,6 @@ interface on a stand-in player, and with test doubles.
   the viewer is checked against (`tools/xlights-oracle/XLIGHTS_COMMIT`) zeroes
   them when it loads the layout and draws the terrain flat until it is edited;
   the oracle test compares the viewer's flat terrain with that.
-- A JPEG's EXIF rotation is ignored, as xLights ignores it, so a phone photo
-  can come out on its side in both.
 - Picking a light ignores the house mesh, so a light behind a wall can be
   picked through it.
 - A fly-to frames the model in the whole window, so the bottom of a low prop
@@ -139,6 +137,10 @@ interface on a stand-in player, and with test doubles.
 
 ## Not checked yet
 
+- View-object pictures were drawn in Chromium only, from a made-up PNG. The
+  viewer asks the browser to ignore a JPEG's EXIF rotation, as xLights' image
+  loader does; no rotated photo has been tried, and a browser without that
+  option turns the photo upright.
 - Checked against test doubles only, not in a browser run: the folder picker,
   the folder-input fallback, a real folder or file drop, touch, the Status
   drawer, drag scrubbing on the timeline and the bar's auto-hide. The keys, the Models drawer and `F` were run on `/dev/ui.html`, not on

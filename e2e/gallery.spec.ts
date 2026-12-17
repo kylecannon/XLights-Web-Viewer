@@ -54,7 +54,7 @@ test('gallery view objects', async ({ page, browserName }) => {
   expect(state.skipped).toEqual([]);
   // Every object drawn, its picture found by name and decoded: nothing noted.
   const report = await page.evaluate(() => (window as unknown as { __xlwv: { state(): { report?: { summary: string[]; notes: string[] } } } }).__xlwv.state().report);
-  expect(report?.summary[1]).toMatch(/, 0 meshes, 6 other view objects$/);
+  expect(report?.summary[1]).toMatch(/, 1 mesh, 6 other view objects$/);
   expect(report?.notes).toEqual([]);
   await expect(page.getByRole('button', { name: `Camera: ${SCENE_CAMERA}` })).toBeVisible();
 

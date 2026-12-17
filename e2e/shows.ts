@@ -29,7 +29,7 @@ import { ddpNetworksXml, hueTo, modelXml, nodeGeometry, rgbeffectsXml, singleLin
 import type { Shape } from '../src/core/show-writer.ts';
 import { sceneImagePaths, sceneObjects } from '../src/core/view-objects.ts';
 import { GALLERY, GALLERY_CAMERA_XML, gallerySlug } from './gallery.ts';
-import { SCENE_CAMERA_XML, SCENE_PICTURE, SCENE_PICTURE_SIZE, SCENE_SLUG, SCENE_VIEW_OBJECTS } from './gallery.ts';
+import { SCENE_CAMERA_XML, SCENE_MESH, SCENE_MESH_MTL, SCENE_PICTURE, SCENE_PICTURE_SIZE, SCENE_SLUG, SCENE_VIEW_OBJECTS } from './gallery.ts';
 import { E2E_DIR, GALLERY_DIR, SERVER_SHOW } from './paths.ts';
 
 const STEP_MS = 25;
@@ -51,6 +51,8 @@ export function writeSceneShow(dir: string): { nodes: number } {
   const r = writeOneModelShow(singleLineShape(24, [-300, 300, 0], [300, 300, 0]), 'View Objects', dir, SCENE_CAMERA_XML, SCENE_VIEW_OBJECTS);
   const [w, h] = SCENE_PICTURE_SIZE;
   fs.writeFileSync(path.join(dir, SCENE_PICTURE), encodePng(w, h, scenePicture(w, h)));
+  fs.writeFileSync(path.join(dir, SCENE_MESH), SCENE_CUBE_OBJ);
+  fs.writeFileSync(path.join(dir, SCENE_MESH_MTL), SCENE_CUBE_MTL);
   // Every object draws, and draws its picture: nothing is noted.
   const layout = loadShowLayout(fs.readFileSync(path.join(dir, 'xlights_rgbeffects.xml'), 'utf8'));
   const paths = sceneImagePaths(layout);
@@ -60,6 +62,35 @@ export function writeSceneShow(dir: string): { nodes: number } {
   }
   return r;
 }
+
+// A unit cube standing on y = 0: five opaque faces and a translucent front.
+const SCENE_CUBE_OBJ = [
+  `mtllib ${SCENE_MESH_MTL}`,
+  'v -0.5 0 -0.5',
+  'v 0.5 0 -0.5',
+  'v 0.5 1 -0.5',
+  'v -0.5 1 -0.5',
+  'v -0.5 0 0.5',
+  'v 0.5 0 0.5',
+  'v 0.5 1 0.5',
+  'v -0.5 1 0.5',
+  'vn 0 0 -1',
+  'vn -1 0 0',
+  'vn 1 0 0',
+  'vn 0 1 0',
+  'vn 0 -1 0',
+  'vn 0 0 1',
+  'usemtl Wall',
+  'f 1//1 4//1 3//1 2//1',
+  'f 1//2 5//2 8//2 4//2',
+  'f 2//3 3//3 7//3 6//3',
+  'f 4//4 8//4 7//4 3//4',
+  'f 1//5 2//5 6//5 5//5',
+  'usemtl Glass',
+  'f 5//6 6//6 7//6 8//6',
+  '',
+].join('\n');
+const SCENE_CUBE_MTL = ['newmtl Wall', 'Kd 0.80 0.55 0.35', 'd 1', 'newmtl Glass', 'Kd 0.30 0.60 0.95', 'd 0.4', ''].join('\n');
 
 // A picture with four coloured quarters, a light frame and a transparent
 // right-hand column, so its orientation, edges and alpha show.
