@@ -55,12 +55,13 @@ import type { ParsedObj } from '../src/web/mesh.ts';
 import { child, children, parseXml } from '../src/core/xml.ts';
 
 const DIR = join(import.meta.dirname, 'fixtures', 'xlights-oracle');
-const PIN_FILE = join(import.meta.dirname, '..', 'tools', 'xlights-oracle', 'XLIGHTS_COMMIT');
+const ORACLE_TOOL_DIR = join(import.meta.dirname, '..', 'tools', 'xlights-oracle');
+const PIN_FILE = join(ORACLE_TOOL_DIR, 'XLIGHTS_COMMIT');
 const REGENERATE = 'regenerate with tools/xlights-oracle/run.sh';
 const REL_TOLERANCE = 1e-4;
 
-// [x, y, z, bufX, bufY]
-type OracleCoord = [number, number, number, number, number];
+// [x, y, z]
+type OracleCoord = [number, number, number];
 
 interface OracleCall {
   kind: 'lines' | 'triangles' | 'texture' | 'meshSolids' | 'meshWireframe' | 'meshTransparents';
@@ -152,6 +153,7 @@ interface OracleViewObject {
 }
 
 interface Oracle {
+  dumpSources?: string;
   xlightsCommit: string;
   layoutSha256: string;
   networksSha256: string; // '' when the layout has no networks file
@@ -697,6 +699,13 @@ function compareCalls(where: string, want: OracleCall[], got: DmxCall[], g: DmxG
 }
 
 const pin = readFileSync(PIN_FILE, 'utf8').trim();
+// run.sh's "sources": the first 12 hex digits of the sha256 of one line per
+// file, "<sha256 of the file> <name>\n", in this order.
+const dumpSources = sha256(
+  ['Dockerfile', 'CMakeLists.txt', 'dump.cpp']
+    .map((f) => `${sha256(readFileSync(join(ORACLE_TOOL_DIR, f), 'utf8'))} ${f}\n`)
+    .join(''),
+).slice(0, 12);
 const layouts = readdirSync(join(DIR, 'layouts'))
   .filter((f) => f.endsWith('.xml'))
   .sort();
@@ -734,6 +743,11 @@ for (const file of layouts) {
     .sort();
 
   test(`${name}: the dump is of this layout, from the pinned xLights commit`, () => {
+    assert.equal(
+      oracle.dumpSources,
+      dumpSources,
+      `${name}.json was made by ${oracle.dumpSources ?? 'a dump that did not record its sources'}, the oracle sources are ${dumpSources}; ${REGENERATE}`,
+    );
     assert.equal(oracle.xlightsCommit, pin, `${name}.json is from xLights ${oracle.xlightsCommit}, the pin is ${pin}; ${REGENERATE}`);
     assert.equal(oracle.layoutSha256, sha256(xml), `layouts/${file} changed since ${name}.json was made; ${REGENERATE}`);
     assert.equal(

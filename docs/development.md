@@ -128,7 +128,12 @@ what xLights draws for the layout once it has loaded the models and run the
 two more start channel passes the app runs when it opens a show folder: per
 model, whether it is active, the centre the house preview sorts the models on
 every frame, and per node the node's start channel and each light's world
-position as `[x, y, z, bufX, bufY]`. From drawing each model through the fake
+position as `[x, y, z]` (a coord's `bufX` and `bufY` are not dumped: past the
+first coord they are uninitialised memory for nodes a model's own code never
+reaches, so they differ from run to run). Each file also carries
+`dumpSources`, the hash of `Dockerfile`, `CMakeLists.txt` and `dump.cpp` that
+names the image, and the test fails a fixture whose `dumpSources` is not the
+current one. From drawing each model through the fake
 graphics context of xLights' unit tests
 (`tests/unit/core/test_modelcore_fakegfx.h`) it also has the program the
 model's lights went to (solid or transparent) and, for the circle pixel

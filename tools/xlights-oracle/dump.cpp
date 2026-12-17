@@ -5,7 +5,9 @@
 //                       [<networks sha256> <show folder>]
 //
 // The commit and the sha256 of the layout (and of the networks file) are
-// copied into the JSON, so the test can tell a stale dump from a mismatch.
+// copied into the JSON, so the test can tell a stale dump from a mismatch. So
+// is the environment variable XLWV_DUMP_SOURCES, the hash of the oracle's own
+// sources that run.sh computes, written as "dumpSources".
 // With a show folder, its xlights_networks.xml is loaded first, as xLights
 // loads a show (OutputManager::Load), so controller-relative start channels
 // resolve.
@@ -15,7 +17,9 @@
 // channel, its centre (GetHcenterPos, GetVcenterPos, GetDcenterPos after
 // PrepareToDraw, never flattened: what ModelPreview::Render sorts the models
 // on every frame) and, per node in node order, the node's 0-based start channel and
-// each coord as [x, y, z, bufX, bufY]. x, y, z are world positions as
+// each coord as [x, y, z] (a coord's bufX and bufY are not dumped: past the
+// first coord they are uninitialised memory for nodes a model's own code never
+// reaches, so they would change from run to run). x, y, z are world positions as
 // Model::DisplayModelOnWindow draws them (Model.cpp:3459): the node's
 // screenX/Y/Z through the model's screen-location matrix after
 // PrepareToDraw(is_3d, false), flattened to z = 0 in 2D. Boxed models draw
@@ -133,6 +137,7 @@
 
 #include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <set>
 #include <string>
@@ -679,6 +684,11 @@ int main(int argc, char** argv) {
         return 2;
     }
     const std::string networksSha = argc == 6 ? argv[4] : "";
+    const char* dumpSources = std::getenv("XLWV_DUMP_SOURCES");
+    if (dumpSources == nullptr || *dumpSources == '\0') {
+        fprintf(stderr, "XLWV_DUMP_SOURCES is not set; run through tools/xlights-oracle/run.sh\n");
+        return 2;
+    }
     // xLights logs through spdlog's default logger, which writes to stdout
     // (stdout is the JSON), and through named loggers it expects the app to
     // register: loading an Ethernet controller pings it on a thread that logs
@@ -740,7 +750,8 @@ int main(int argc, char** argv) {
     }
 
     std::set<std::string> loaded;
-    std::string out = "{\n  \"xlightsCommit\": " + Json(argv[2]) + ",\n  \"layoutSha256\": " + Json(argv[3]) +
+    std::string out = "{\n  \"dumpSources\": " + Json(dumpSources) + ",\n  \"xlightsCommit\": " + Json(argv[2]) +
+                      ",\n  \"layoutSha256\": " + Json(argv[3]) +
                       ",\n  \"networksSha256\": " + Json(networksSha) + ",\n  \"is3d\": " + (is3d ? "true" : "false") +
                       ",\n  \"models\": [";
     bool firstModel = true;
@@ -814,7 +825,7 @@ int main(int argc, char** argv) {
                 float x = co.screenX, y = co.screenY, z = co.screenZ;
                 toWorld(x, y, z);
                 out += (c == 0 ? "[" : ", [") + Num(x) + ", " + Num(y) + ", " + Num(z) + ", " +
-                       std::to_string(co.bufX) + ", " + std::to_string(co.bufY) + "]";
+                       "]";
             }
             out += "]}";
         }
