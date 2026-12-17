@@ -139,9 +139,11 @@ function getPositionOnLine(start: RealPoint, end: RealPoint, distance: number): 
 export interface StarLayout {
   nodes: LocalNode[];
   // SingleNode strings the layer loop never reached (more strings than
-  // layers). xLights leaves their ActChan at 0, an absolute channel this
-  // builder cannot express relative to the model, so they are dropped from
-  // the tail.
+  // layers, which includes NumStrings=2 with no LayerSizes). xLights leaves
+  // their ActChan at 0 and their lights at the local origin, then reports the
+  // model's first channel as 0. ActChan 0 is an absolute channel this builder
+  // cannot express relative to the model, so they are dropped from the tail
+  // on purpose; docs/compatibility.md lists it under Known limits.
   unassigned: number;
 }
 

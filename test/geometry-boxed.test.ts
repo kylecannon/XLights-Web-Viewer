@@ -283,6 +283,21 @@ test('star: single-node strings past the last layer are dropped with a warning',
   assert.match(m.warnings.join('\n'), /last 1 string\(s\) have no place on the star/);
 });
 
+test('star: two single-node strings and no LayerSizes keep only the first', () => {
+  // xLights puts string 2 at the local origin on absolute channel 0 and moves
+  // the model's start channel to 0; docs/compatibility.md, Known limits.
+  const m = buildStar(model({ StringType: 'Single Color White', StartChannel: '11', NumStrings: '2', NodesPerString: '20' }), {
+    ...CTX,
+    channelsPerNode: 1,
+  });
+  assert.deepEqual(offsets(m), [0]);
+  assert.deepEqual(
+    m.nodes.map((n) => n.coords.length),
+    [20],
+  );
+  assert.match(m.warnings.join('\n'), /2 single-node strings but 1 layer\(s\): the last 1 string\(s\)/);
+});
+
 test('star: individual start channels on several strings throw', () => {
   const el = model({ NumStrings: '2', NodesPerString: '10', Advanced: '1', String1: '1', String2: '31' });
   assert.throws(() => buildStar(el, CTX), UnsupportedModelError);
