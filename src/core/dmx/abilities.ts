@@ -1,6 +1,6 @@
-// The DMX abilities the Floodlight, Flood Area and General models draw with:
-// channel reading, the RGB(W) colour ability, the shutter, the beam length and
-// the fixed-channel presets, read from the <model> element and evaluated
+// The DMX abilities the Floodlight, Flood Area, General and Moving Head models
+// draw with: channel reading, the RGB(W), CMY and colour wheel abilities, the
+// shutter, the beam length and the fixed-channel presets, read from the <model> element and evaluated
 // against one frame's channel values.
 //
 // xLights keeps a DMX model's channel values in its nodes, one node per

@@ -25,7 +25,7 @@ plays.
 ## Model types
 
 Drawn: Arches, Candy Canes, Channel Block, Circle, Cube (also the cylinder
-shape), Custom, DMX Floodlight, DMX Flood Area, DMX General, DMX Servo,
+shape), Custom, DMX Floodlight, DMX Flood Area, DMX General, DMX Moving Head, DMX Servo,
 Icicles, Image, Label, Matrix (also Horiz Matrix and Vert Matrix),
 MultiPoint, Poly Line, Single Line, Sphere, Spinner, Star, Tree (Tree, 360,
 270, 180, 90, Flat, Ribbon), Window Frame and Wreath. A Sphere with
