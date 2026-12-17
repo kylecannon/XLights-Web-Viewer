@@ -1,6 +1,6 @@
 // A web worker making part of the demo show (index.ts starts a few of them):
-// blocks of the sequence, the song, or the yard's files with the camera
-// fitted, which takes the page's thread about 300 ms. The work and the
+// blocks of the sequence, or the yard's files with the camera fitted, which
+// takes the page's thread about 300 ms. The work and the
 // messages are build.ts jobRunner's; this file only wires it to the worker's
 // scope. Same origin, so the page's script-src 'self' covers it (with no
 // worker-src the policy falls back to script-src).

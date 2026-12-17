@@ -51,7 +51,7 @@ import type { HeldBy } from './hot-reload.ts';
 import { LastOpen } from './retry.ts';
 import { Opens } from './opens.ts';
 import type { Turn } from './opens.ts';
-import type { DemoCamera, DemoShow } from './demo/index.ts'; // the module itself loads on the click
+import type { CreditPart, DemoCamera, DemoShow } from './demo/index.ts'; // the module itself loads on the click
 import { PropSettingsStore, SETTINGS_FILE, SettingsOwner, SettingsSaver } from './prop-settings.ts';
 import type { PropSettings, SaveState } from './prop-settings.ts';
 import { LiveLink } from './live.ts';
@@ -619,9 +619,10 @@ let demoBuild: { turn: Turn; tour: boolean } | null = null;
 // The demo's folder and the fit of its saved camera, while that folder is
 // the one open: every load of it on screen (the first, and choosing it again
 // from Sequences) hands the fit to the player, which refits the camera
-// whenever the window changes shape until another show loads. Forgotten
-// when another folder opens. fit holds only the yard's corner points.
-let demoFit: { folder: ShowFolder; name: string; fit: (aspect: number) => DemoCamera | null } | null = null;
+// whenever the window changes shape until another show loads, and puts the
+// song's credit in the Status drawer until then. Forgotten when another
+// folder opens. fit holds only the yard's corner points.
+let demoFit: { folder: ShowFolder; name: string; fit: (aspect: number) => DemoCamera | null; credit: readonly CreditPart[] } | null = null;
 
 // Makes the demo show (src/web/demo, loaded only now) in web workers, saying
 // how far it has got in tenths (the busy text is a live region, read out at
@@ -656,10 +657,12 @@ function openDemo(tour: boolean): void {
   void (async () => {
     let show: DemoShow;
     let cameraName: string;
+    let credit: readonly CreditPart[];
     let shown = 0;
     try {
       const demo = await import('./demo/index.ts');
       cameraName = demo.DEMO_CAMERA;
+      credit = demo.SONG_CREDIT;
       show = await demo.demoShow({
         aspect: window.innerWidth / Math.max(1, window.innerHeight),
         signal: turn.signal,
@@ -681,7 +684,7 @@ function openDemo(tour: boolean): void {
     }
     if (!turn.latest) return;
     const { folder } = show;
-    demoFit = { folder, name: cameraName, fit: show.camera };
+    demoFit = { folder, name: cameraName, fit: show.camera, credit };
     const newest = await openFolder(folder);
     // Only when this open is the one on screen, and nothing newer began.
     const onScreen = newest && catalogue?.folder === folder && shownEntry !== null && catalogue.sequences.includes(shownEntry);
@@ -770,7 +773,9 @@ async function openEntry(
           ui.update({ currentId: entry.path });
         }
         shownEntry = entry;
-        if (demoFit && shown.folder === demoFit.folder) player.fitCamera(demoFit.name, demoFit.fit);
+        const demoOnScreen = demoFit !== null && shown.folder === demoFit.folder ? demoFit : null;
+        if (demoOnScreen) player.fitCamera(demoOnScreen.name, demoOnScreen.fit);
+        ui.update({ credit: demoOnScreen?.credit });
         // Only the dev server's own show can be read by the server to send it.
         live?.setSequence(shown.folder.kind === 'http' ? entry.path : null);
         shownRetry = shown.folder.kind === 'files' ? null : () => openEntry(entry, undefined, true, shown, 'retry');

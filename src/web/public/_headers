@@ -7,15 +7,18 @@
 # these rules to its 404 too.
 #
 # The policy allows what the page uses, measured in Chromium: its own script
-# and stylesheet, the data: favicon, and the song as a blob: URL (<audio>, for
-# speeds other than 1x). The demo show's web workers are its own scripts too:
-# with no worker-src the policy falls back to script-src, and they get this
-# rule's Cross-Origin-Embedder-Policy, as a worker under require-corp must.
-# Opened files are read in the page and never fetched.
+# and stylesheet, the data: favicon, the song as a blob: URL (<audio>, for
+# speeds other than 1x), and fetching from its own origin, which only the demo
+# show does, for its song (an asset beside the scripts; the server's show
+# folder, in `pnpm preview`, is read the same way). The demo show's web
+# workers are its own scripts too: with no worker-src the policy falls back
+# to script-src, and they get this rule's Cross-Origin-Embedder-Policy, as a
+# worker under require-corp must. Opened files are read in the page and never
+# fetched.
 # `pnpm preview` sends every header here and the dev server the isolation
 # pair, so this file is their one home.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
   X-Content-Type-Options: nosniff

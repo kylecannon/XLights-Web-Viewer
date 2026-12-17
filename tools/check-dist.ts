@@ -13,9 +13,15 @@ import { headersFor, parseHeaders } from './pages-headers.ts';
 // The files beside index.html that the page links (src/web/ui/Notices.tsx).
 export const LICENSE_FILE = 'LICENSE.txt';
 export const THIRD_PARTY_FILE = 'THIRD-PARTY-LICENSES.txt';
-// Appended to THIRD_PARTY_FILE: the project's copyright and the code ported
-// by hand from other projects, which build.license cannot see.
+// Appended to THIRD_PARTY_FILE, which build.license writes from node_modules
+// only: the demo show's song and its credit, then the project's copyright and
+// the code ported by hand from other projects.
+export const SONG_NOTICE = 'licenses/demo-song.md';
 export const PORTED_NOTICES = 'licenses/ported-code.md';
+// The demo show's song, which the build ships as the one asset that is
+// neither script nor style.
+export const DEMO_SONG = 'src/web/demo/jingle-bells.mp3';
+const CODE_ASSET = /\.(js|css)$/;
 
 export interface DistOptions {
   root: string; // the project
@@ -29,6 +35,7 @@ export interface Dist {
   files: string[]; // relative to dir, '/'-separated, sorted
   read(rel: string): string;
   bundle(): string; // every script and style
+  bytes(rel: string): Buffer;
 }
 
 export function openDist(dir: string): Dist {
@@ -42,9 +49,10 @@ export function openDist(dir: string): Dist {
     read,
     bundle: () =>
       files
-        .filter((f) => f.startsWith('assets/') && !f.endsWith('.map'))
+        .filter((f) => f.startsWith('assets/') && CODE_ASSET.test(f))
         .map(read)
         .join('\n'),
+    bytes: (rel) => fs.readFileSync(path.join(dir, rel)),
   };
 }
 
@@ -194,9 +202,13 @@ export const CHECKS: Check[] = [
       if (injected.length > 0) p.push(`${injected.join(', ')}: ${AUTOCONFIG_HINT}`);
       const assets = d.files.filter((f) => f.startsWith('assets/'));
       if (assets.length < 2) p.push(`assets: ${assets.join(', ')}`);
-      // One folder deep, content-hashed names, scripts and styles only.
+      // One folder deep, content-hashed names, scripts and styles, and the
+      // demo's song: one MP3, the very file in the source.
       const re = o.sourcemap ? /^assets\/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.(js|css|js\.map)$/ : /^assets\/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.(js|css)$/;
-      for (const a of assets) if (!re.test(a)) p.push(`unexpected asset ${a}`);
+      const songs = assets.filter((a) => /^assets\/jingle-bells-[A-Za-z0-9_-]{8}\.mp3$/.test(a));
+      for (const a of assets) if (!re.test(a) && !songs.includes(a)) p.push(`unexpected asset ${a}`);
+      if (songs.length !== 1) p.push(`the demo's song: ${songs.length} files (${songs.join(', ')}), want 1`);
+      else if (!d.bytes(songs[0]).equals(fs.readFileSync(path.join(o.root, DEMO_SONG)))) p.push(`${songs[0]} is not ${DEMO_SONG}`);
       return p;
     },
   },
@@ -239,7 +251,7 @@ export const CHECKS: Check[] = [
     name: 'the scripts and styles are minified',
     run(d) {
       const p: string[] = [];
-      for (const f of d.files.filter((x) => x.startsWith('assets/') && !x.endsWith('.map'))) {
+      for (const f of d.files.filter((x) => x.startsWith('assets/') && CODE_ASSET.test(x))) {
         // Minified code runs together on a few very long lines; only template
         // strings (the shaders) keep theirs. Unminified, lines average under 40.
         const lines = d.read(f).split('\n');
@@ -301,7 +313,8 @@ export const CHECKS: Check[] = [
       const page = headersFor(rules, '/');
       const csp = page.get('content-security-policy') ?? '';
       const directives = csp.split(';').map((s) => s.trim());
-      for (const want of ["default-src 'none'", "script-src 'self'", "style-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"]) {
+      // connect-src 'self': the demo show fetches its song from the site.
+      for (const want of ["default-src 'none'", "script-src 'self'", "style-src 'self'", "connect-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"]) {
         if (!directives.includes(want)) p.push(`the policy lacks ${want}`);
       }
       if (/unsafe-|\*|https?:/.test(csp)) p.push('the policy allows inline code, a wildcard or another origin');
@@ -365,7 +378,10 @@ export const CHECKS: Check[] = [
       // The project's copyright and no-warranty notice, and every project whose
       // code src/ names as ported: "port of include/<lib>/" (the libraries
       // xLights bundles), pugixml and tinyobj.
-      if (!third.endsWith(fs.readFileSync(path.join(o.root, PORTED_NOTICES), 'utf8'))) p.push(`${THIRD_PARTY_FILE} does not end with ${PORTED_NOTICES}`);
+      const ported = fs.readFileSync(path.join(o.root, PORTED_NOTICES), 'utf8');
+      if (!third.endsWith(ported)) p.push(`${THIRD_PARTY_FILE} does not end with ${PORTED_NOTICES}`);
+      // The demo's song, credited as CC BY 4.0 asks, just before them.
+      if (!third.endsWith(fs.readFileSync(path.join(o.root, SONG_NOTICE), 'utf8') + ported)) p.push(`${THIRD_PARTY_FILE} lacks ${SONG_NOTICE} before ${PORTED_NOTICES}`);
       if (!/^xLights Web Viewer: Copyright \(C\) \d{4} \S[^\n]*\.$/m.test(third) || !/WITHOUT ANY WARRANTY/.test(third)) p.push('no copyright or warranty notice');
       const sections = [...third.matchAll(/^## (.+)$/gm)].map((m) => m[1].toLowerCase());
       const src: string[] = [];

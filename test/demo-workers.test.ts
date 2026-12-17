@@ -4,22 +4,30 @@
 // handler in this thread and posts its replies back as tasks, as a worker
 // would. A cheap handler checks the pool: every block asked for once, done
 // with 1, 2 and 6 workers whichever brings the last piece, every worker
-// terminated at the end, on abort and on an error. The real jobRunner then
-// makes the whole show through six of them, and the frames read back as
-// rendered. And the page's camera fit (Player.fitCamera), which the demo's
-// saved camera follows when the window changes shape.
+// terminated at the end, on abort, on an error and when the song fails to
+// load (the page fetches it meanwhile; here a stand-in gives it). The real
+// jobRunner then makes the whole show through six of them, with the song read
+// from disk, and the frames read back as rendered. And the page's camera fit
+// (Player.fitCamera), which the demo's saved camera follows when the window
+// changes shape.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { browserFileAccess, openFseq } from '../src/core/fseq.ts';
 import type { LayoutCamera } from '../src/core/layout.ts';
 import { blockRenderer, FSEQ_PLAN, jobRunner } from '../src/web/demo/build.ts';
 import type { PostReply, WorkerJob, WorkerReply } from '../src/web/demo/build.ts';
-import { DEMO_CAMERA, DEMO_TITLE, demoFiles, demoShow } from '../src/web/demo/index.ts';
+import { DEMO_CAMERA, DEMO_TITLE, demoFiles, demoShow, SONG_FILE } from '../src/web/demo/index.ts';
+import { SONG_BYTES } from '../src/web/demo/song.ts';
 import { cameraFor, CHANNEL_COUNT, yardFiles } from '../src/web/demo/yard.ts';
 import { loadShowLayout } from '../src/core/show.ts';
 import { Player } from '../src/web/player.ts';
 
 type Handler = (job: WorkerJob, post: PostReply) => Promise<void>;
+
+// The song: four bytes, at once; or the real file, as the page fetches it.
+const cheapSong = (): Promise<Blob> => Promise.resolve(new Blob(['song']));
+const songFile = async (url: URL): Promise<Blob> => new Blob([await fs.promises.readFile(url)], { type: 'audio/mpeg' });
 
 class FakeWorker {
   static handler: () => Handler = () => cheap;
@@ -59,8 +67,7 @@ class FakeWorker {
 // Two bytes a block, saying which block it is.
 const cheap: Handler = async (job, post) => {
   await Promise.resolve();
-  if (job.type === 'song') post({ type: 'song', wav: new Blob(['song']) });
-  else if (job.type === 'yard') post({ type: 'yard', files: { rgbeffects: 'r', networks: 'n', obj: 'o', mtl: 'm', settings: 's' }, extents: [[0, 0, 0]] });
+  if (job.type === 'yard') post({ type: 'yard', files: { rgbeffects: 'r', networks: 'n', obj: 'o', mtl: 'm', settings: 's' }, extents: [[0, 0, 0]] });
   else {
     for (let k = job.from; k < job.to; k++) post({ type: 'block', index: k, bytes: new Uint8Array([k & 255, k >> 8]) });
     post({ type: 'done' });
@@ -83,11 +90,11 @@ async function withWorkers<T>(handler: () => Handler, body: () => Promise<T>): P
 const TOTAL = FSEQ_PLAN.blocks.length;
 
 for (const count of [1, 2, 6]) {
-  test(`demo workers: ${count} worker(s) make every block once, the song and the yard, then all stop`, { timeout: 20000 }, async () => {
+  test(`demo workers: ${count} worker(s) make every block once and the yard, then all stop`, { timeout: 20000 }, async () => {
     const progress: number[] = [];
     const files = await withWorkers(
       () => cheap,
-      () => demoFiles({ aspect: 1.5, workers: count, onProgress: (f) => progress.push(f) }),
+      () => demoFiles({ aspect: 1.5, workers: count, readSong: cheapSong, onProgress: (f) => progress.push(f) }),
     );
     const made = FakeWorker.made;
     assert.equal(made.length, count);
@@ -97,7 +104,7 @@ for (const count of [1, 2, 6]) {
       assert.match(w.url.pathname, /\/demo\/worker\.ts$/);
     }
     const jobs = made.flatMap((w) => w.jobs);
-    assert.equal(jobs.filter((j) => j.type === 'song').length, 1);
+    assert.equal(await files.get('Jingle Bells.mp3')!.text(), 'song');
     assert.deepEqual(
       jobs.filter((j) => j.type === 'yard'),
       [{ type: 'yard', aspect: 1.5 }],
@@ -126,6 +133,7 @@ test('demo workers: aborting stops every worker at once, with an AbortError, and
       const run = demoFiles({
         aspect: 1,
         workers: 6,
+        readSong: cheapSong,
         signal: ac.signal,
         onProgress: (f) => {
           if (f > 0.3 && !ac.signal.aborted) {
@@ -153,8 +161,52 @@ test('demo workers: a worker that fails stops them all with its message', { time
   };
   await withWorkers(
     () => failing,
-    () => assert.rejects(demoFiles({ aspect: 1, workers: 3 }), /out of memory/),
+    () => assert.rejects(demoFiles({ aspect: 1, workers: 3, readSong: cheapSong }), /out of memory/),
   );
+  assert.ok(FakeWorker.made.every((w) => w.terminated));
+});
+
+test('demo workers: a song that does not load stops them all with its reason; an abort reaches the song\'s fetch', { timeout: 20000 }, async () => {
+  let songSignal: AbortSignal | undefined;
+  await withWorkers(
+    () => cheap,
+    () =>
+      assert.rejects(
+        demoFiles({
+          aspect: 1,
+          workers: 3,
+          readSong: (_url, signal) => {
+            songSignal = signal;
+            return new Promise((_, reject) => setTimeout(() => reject(new Error('its song did not load (HTTP 404)')), 5));
+          },
+        }),
+        /HTTP 404/,
+      ),
+  );
+  assert.ok(FakeWorker.made.every((w) => w.terminated));
+  assert.equal(songSignal?.aborted, true, 'the shared signal is aborted once the show failed');
+  const ac = new AbortController();
+  let aborted = false;
+  await withWorkers(
+    () => cheap,
+    async () => {
+      const run = demoFiles({
+        aspect: 1,
+        workers: 2,
+        signal: ac.signal,
+        readSong: (_url, signal) =>
+          new Promise((_, reject) =>
+            signal.addEventListener('abort', () => {
+              aborted = true;
+              reject(signal.reason as Error);
+            }),
+          ),
+      });
+      ac.abort();
+      await assert.rejects(run, (err: Error) => err.name === 'AbortError');
+    },
+  );
+  assert.ok(aborted, 'the song fetch saw the abort');
   assert.ok(FakeWorker.made.every((w) => w.terminated));
 });
 
@@ -162,7 +214,7 @@ test('demo workers: a worker that cannot start stops them all', { timeout: 20000
   const run = withWorkers(
     () => cheap,
     async () => {
-      const p = demoFiles({ aspect: 1, workers: 2 });
+      const p = demoFiles({ aspect: 1, workers: 2, readSong: cheapSong });
       const w = FakeWorker.made[1];
       let prevented = false;
       w.onerror?.({ message: '', preventDefault: () => (prevented = true) });
@@ -175,7 +227,7 @@ test('demo workers: a worker that cannot start stops them all', { timeout: 20000
 });
 
 test('demo workers: six real workers (jobRunner) make the show the page plays, frames as rendered, the camera fitted to any aspect', { timeout: 120000 }, async () => {
-  const show = await withWorkers(jobRunner, () => demoShow({ aspect: 16 / 9, workers: 6 }));
+  const show = await withWorkers(jobRunner, () => demoShow({ aspect: 16 / 9, workers: 6, readSong: songFile }));
   assert.equal(FakeWorker.made.length, 6);
   assert.ok(FakeWorker.made.every((w) => w.terminated));
   const read = async (name: string): Promise<Blob> => {
@@ -183,6 +235,7 @@ test('demo workers: six real workers (jobRunner) make the show the page plays, f
     assert.ok(f, name);
     return f.blob();
   };
+  assert.equal((await read(SONG_FILE)).size, SONG_BYTES);
   const fseq = await openFseq(browserFileAccess(await read(`${DEMO_TITLE}.fseq`)));
   assert.equal(fseq.info.compression, 'zlib');
   assert.equal(fseq.info.channelCount, CHANNEL_COUNT);

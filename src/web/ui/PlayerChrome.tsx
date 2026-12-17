@@ -1458,12 +1458,38 @@ function LightsDrawer({ lights, onClose }: { lights: LightsControls; onClose(): 
   );
 }
 
-function StatusDrawer({ state, lights, onClose }: { state: PlayerState; lights?: LiveView; onClose(): void }) {
+// A credit the show on screen asks for (the demo's song, CC BY 4.0): text, and
+// links shown as their address.
+export type Credit = readonly (string | { href: string })[];
+
+function CreditText({ credit }: { credit: Credit }) {
+  return (
+    <p className="status-credit">
+      {credit.map((part, i) =>
+        typeof part === 'string' ? (
+          part
+        ) : (
+          <a key={i} href={part.href} target="_blank" rel="noopener noreferrer">
+            {part.href}
+          </a>
+        ),
+      )}
+    </p>
+  );
+}
+
+function StatusDrawer({ state, lights, credit, onClose }: { state: PlayerState; lights?: LiveView; credit?: Credit; onClose(): void }) {
   const r = state.report;
   const notStored = r ? [...r.notStored, ...r.partlyStored].map((m) => ({ text: m.name, reason: m.reason })) : state.notStored.map((n) => ({ text: n }));
   return (
     <Drawer title="Status" onClose={onClose}>
       {lights?.on && <LightsNumbers view={lights} title="Sending to lights" />}
+      {credit && (
+        <section className="status-group">
+          <h3 className="status-title">Music</h3>
+          <CreditText credit={credit} />
+        </section>
+      )}
       {r && (
         <section className="status-group">
           <h3 className="status-title">Sequence</h3>
@@ -1523,6 +1549,8 @@ export interface PlayerChromeProps {
   lights?: LightsControls;
   // The shortcut sheet's "Take the tour": closes the sheet and starts the tour.
   onStartTour?(): void;
+  // A credit for the show on screen, in the Status drawer; absent, none.
+  credit?: Credit;
 }
 
 export interface ReloadSwitch {
@@ -1846,7 +1874,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
           onClose={() => p.onPanel('none')}
         />
       )}
-      {p.panel === 'status' && <StatusDrawer state={s} lights={p.lights?.view} onClose={() => p.onPanel('none')} />}
+      {p.panel === 'status' && <StatusDrawer state={s} lights={p.lights?.view} credit={p.credit} onClose={() => p.onPanel('none')} />}
       {p.panel === 'lights' && p.lights && <LightsDrawer lights={p.lights} onClose={() => p.onPanel('none')} />}
       {p.panel === 'help' && (
         <ShortcutHelp

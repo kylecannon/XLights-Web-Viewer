@@ -112,10 +112,10 @@ export function pagesFile(dir: string, pathname: string): string | undefined {
 
 // `vite preview` as Pages serves dist/: dist/_headers on every answer, and a
 // path that is not a file gets 404.html with status 404 and no-store, where
-// Vite would answer index.html. With the show route on (XLWV_SHOW), the policy
-// also allows connect-src 'self', which the page needs to read /__show/; the
-// hosted page never asks. Registered after showRoute, so /__show/ is its own.
-export function pagesPreview(showDir: string | undefined): Plugin {
+// Vite would answer index.html. The policy's connect-src 'self', which the
+// demo show's song needs, also lets the page read /__show/ when the show
+// route is on (XLWV_SHOW). Registered after showRoute, so /__show/ is its own.
+export function pagesPreview(): Plugin {
   return {
     name: 'xlwv-pages-preview',
     configurePreviewServer(server) {
@@ -128,8 +128,6 @@ export function pagesPreview(showDir: string | undefined): Plugin {
         }
         const url = new URL(req.url ?? '/', 'http://preview.invalid');
         const headers = headersFor(parseHeaders(fs.readFileSync(file, 'utf8')), url.pathname, req.headers.host ?? '');
-        const csp = headers.get('content-security-policy');
-        if (showDir && csp !== undefined) headers.set('content-security-policy', `${csp}; connect-src 'self'`);
         // Pages' own default where _headers sets none.
         if (!headers.has('cache-control')) headers.set('cache-control', 'public, max-age=0, must-revalidate');
         for (const [k, v] of headers) res.setHeader(k, v);

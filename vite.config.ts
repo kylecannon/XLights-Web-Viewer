@@ -19,7 +19,7 @@ import react from '@vitejs/plugin-react';
 import { showRoute } from './tools/show-route.ts';
 import { liveOutput } from './tools/live-output.ts';
 import { isolationHeaders, pagesPreview } from './tools/pages-headers.ts';
-import { checkDist, LICENSE_FILE, PORTED_NOTICES, THIRD_PARTY_FILE } from './tools/check-dist.ts';
+import { checkDist, LICENSE_FILE, PORTED_NOTICES, SONG_NOTICE, THIRD_PARTY_FILE } from './tools/check-dist.ts';
 import { stripShaderComments } from './tools/shader-comments.ts';
 
 const projectRoot = import.meta.dirname;
@@ -71,8 +71,9 @@ function projectLicense(): Plugin {
   };
 }
 
-// After the files are written: the project's copyright and the notices of the
-// code ported by hand (licenses/ported-code.md) go at the end of the
+// After the files are written: the demo show's song and its credit
+// (licenses/demo-song.md), then the project's copyright and the notices of
+// the code ported by hand (licenses/ported-code.md), go at the end of the
 // third-party licences, which build.license writes from node_modules only;
 // then the checks a deployable build must pass.
 function finishDist(): Plugin {
@@ -81,7 +82,7 @@ function finishDist(): Plugin {
     apply: 'build',
     writeBundle(options) {
       const dir = options.dir ?? path.join(projectRoot, 'dist');
-      fs.appendFileSync(path.join(dir, THIRD_PARTY_FILE), fs.readFileSync(path.join(projectRoot, PORTED_NOTICES), 'utf8'));
+      for (const notice of [SONG_NOTICE, PORTED_NOTICES]) fs.appendFileSync(path.join(dir, THIRD_PARTY_FILE), fs.readFileSync(path.join(projectRoot, notice), 'utf8'));
       const problems = checkDist(dir, { root: projectRoot, sourcemap, previewShow, show: process.env.XLWV_SHOW });
       if (problems.length > 0) this.error(`The build in ${dir} is not fit to deploy:\n- ${problems.join('\n- ')}`);
       if (previewShow) this.warn('XLWV_PREVIEW_SHOW=1: this build asks the server for its show; it is for pnpm preview, not to deploy.');
@@ -102,7 +103,7 @@ export default defineConfig(({ command }) => ({
     projectLicense(),
     finishDist(),
     showRoute(process.env.XLWV_SHOW),
-    pagesPreview(process.env.XLWV_SHOW),
+    pagesPreview(),
     liveOutput({
       showDir: process.env.XLWV_SHOW,
       ddpTarget: process.env.XLWV_DDP_TARGET,
@@ -120,8 +121,9 @@ export default defineConfig(({ command }) => ({
     minify: true,
     cssMinify: true,
     sourcemap,
-    // One page and its bundle; the demo show (a dynamic import) and its web
-    // worker (src/web/demo/worker.ts, one self-contained script) load only
+    // One page and its bundle; the demo show (a dynamic import), its web
+    // worker (src/web/demo/worker.ts, one self-contained script) and its song
+    // (src/web/demo/jingle-bells.mp3, a hashed asset it fetches) load only
     // when asked for. The built page has no <link rel=modulepreload>, so the
     // polyfill for it would do nothing.
     modulePreload: { polyfill: false },

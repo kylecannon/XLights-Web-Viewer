@@ -1527,6 +1527,31 @@ html.xlwv-idle * {
   color: var(--muted);
 }
 
+/* A credit the show asks for: its links are long addresses, so they break
+   anywhere rather than widen the drawer. */
+.status-credit {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.status-credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.status-credit a:hover {
+  color: var(--text);
+}
+
+.status-credit a:focus-visible {
+  outline: 2px solid var(--filament);
+  outline-offset: 2px;
+}
+
 .status-list li {
   padding: 4px 0;
   border-bottom: 1px solid rgba(196, 208, 255, 0.06);

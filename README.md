@@ -5,15 +5,29 @@ folder, pick a sequence, and it plays the `.fseq` xLights wrote in your own 3D
 layout, with the song, the house mesh and its textures, and your saved
 cameras. Nothing is uploaded: the files are read in the browser.
 
-With no show at hand, the open screen's "Try the demo show" plays a 56-second
+With no show at hand, the open screen's "Try the demo show" plays a 102-second
 show made in the browser (src/web/demo/): a modern two-storey house with
-about 60,000 lights round it, and a song synthesised in code. Web workers
-build its sequence in about 3 seconds, a zlib-compressed `.fseq` of about
-20 MB, while the open screen counts the percent; the same button stops the
-build. Its camera fits the whole yard to the window, again whenever the
-window changes shape. "Take the tour" plays it
+about 60,000 lights round it, to Kevin MacLeod's "Jingle Bells". Web workers
+build its sequence, a zlib-compressed `.fseq` of about 32 MB in 25 ms frames,
+while the page fetches the song (a 2 MB MP3 the site serves, asked for only
+on that click) and the open screen counts the percent; from the click to the
+first frame took 3.9 s in Chromium on an M1 Max. The same button stops the
+build. The lights follow a timing map measured from the song
+(`src/web/demo/song.ts`): 120 bpm with its first beat at 10 ms, and its
+sections (Intro, Verse, Chorus, Verse 2, Chorus 2, Verse 3, Final chorus,
+Ending), which the timeline shows. Its camera fits the whole yard to the
+window, again whenever the window changes shape. "Take the tour" plays it
 with six short steps over the controls; the tour is also in the shortcut
 sheet and never opens by itself.
+
+The song's credit, which the Status drawer shows while the demo is on screen
+and `THIRD-PARTY-LICENSES.txt` carries (`licenses/demo-song.md`):
+
+"Jingle Bells" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License, https://creativecommons.org/licenses/by/4.0/. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100187 Re-encoded.
+
+It was re-encoded from the 320 kbps original to 160 kbps with LAME 4.0
+(`lame -b 160 --cbr -q 2`), which keeps all 102 s; the file is
+`src/web/demo/jingle-bells.mp3`, 2,041,469 bytes.
 
 Status: slice 2. It reads xLights' own files as they are, zstd-compressed
 sequences included. Supported model types: Arches, Custom, Matrix
@@ -85,8 +99,8 @@ XLWV_PREVIEW_SHOW=1 pnpm build
 XLWV_SHOW="/path/to/show folder" pnpm preview
 ```
 
-Preview then adds `connect-src 'self'` to the policy, so the page can read
-`/__show/`. A `dist/` built that way is for preview only: `pnpm build:prod`
+The policy's `connect-src 'self'`, there for the demo show's song, lets the
+page read `/__show/`. A `dist/` built that way is for preview only: `pnpm build:prod`
 refuses `XLWV_PREVIEW_SHOW` and rebuilds `dist/` without it.
 
 The route writes one file in the folder and nothing else:
@@ -136,10 +150,11 @@ type-checks and builds these 8 files:
 | file | what it is |
 | --- | --- |
 | `index.html`, `assets/*.js`, `assets/*.css` | the viewer, minified, with content-hashed names |
+| `assets/jingle-bells-*.mp3` | the demo show's song, byte for byte `src/web/demo/jingle-bells.mp3`, fetched only when the demo is opened |
 | `_headers` | the response headers Cloudflare applies, read and never served (from `src/web/public/_headers`) |
 | `404.html` | the answer, with status 404, for any path that is not a file (from `src/web/public/`) |
 | `LICENSE.txt` | this project's GPL-3.0, copied from `LICENSE` by the build |
-| `THIRD-PARTY-LICENSES.txt` | each bundled package's licence, written by the build from `node_modules` (`build.license`), then the project's copyright and the notices of the code ported from xLights, GLM, pugixml and tinyobjloader (`licenses/ported-code.md`) |
+| `THIRD-PARTY-LICENSES.txt` | each bundled package's licence, written by the build from `node_modules` (`build.license`), then the demo song's licence and credit (`licenses/demo-song.md`), then the project's copyright and the notices of the code ported from xLights, GLM, pugixml and tinyobjloader (`licenses/ported-code.md`) |
 
 The build targets Chrome and Edge 111, Firefox 114, Safari and iOS 16.4
 (Vite's `baseline-widely-available`, stated in `vite.config.ts`). It writes no
@@ -164,8 +179,9 @@ caught. `test/dist.test.ts` runs each check as a test and shows that they
 catch a bad build.
 
 `_headers` sends, for every path: a Content-Security-Policy that allows the
-page's own script and stylesheet, the `data:` favicon and the song as a
-`blob:` URL and nothing else (no other origin, no inline code, no framing);
+page's own script and stylesheet, the `data:` favicon, the song as a `blob:`
+URL and fetching from its own origin (`connect-src 'self'`, for the demo
+show's song) and nothing else (no other origin, no inline code, no framing);
 COOP `same-origin` and COEP `require-corp`, as the dev server does;
 `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
 `X-Frame-Options: DENY` and a Permissions-Policy that turns off camera,
@@ -1412,7 +1428,8 @@ file (`test/prop-settings.test.ts`, `test/show-route.test.ts`) write only to
 temporary folders, never to `XLWV_SHOW`.
 
 `local/` holds show data and screenshots and is gitignored, as are `.fseq`,
-`.xsq`, audio and mesh files. Real show data never enters git.
+`.xsq`, audio and mesh files, all but `src/web/demo/jingle-bells.mp3`, the
+demo show's song. Real show data never enters git.
 
 ## Licence
 

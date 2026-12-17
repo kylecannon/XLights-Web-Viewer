@@ -1,8 +1,8 @@
 // The demo show, made up in the browser when a visitor asks for it: a modern
-// house, about 60,000 lights, a 56 s song synthesised in code and the
-// sequence that follows it. Loaded only on that click (app.tsx imports it
-// lazily), and opened through the viewer's normal loader as a folder of files
-// in memory.
+// house, about 60,000 lights, Kevin MacLeod's "Jingle Bells" (102 s, CC BY
+// 4.0) and the sequence that follows it (song.ts holds the song's timing
+// map). Loaded only on that click (app.tsx imports it lazily), and opened
+// through the viewer's normal loader as a folder of files in memory.
 //
 //   demoFiles(o)   the show folder's files, by path
 //   demoShow(o)    those files as a ShowFolder (sources/folder.ts
@@ -10,31 +10,38 @@
 //                  camera ("Yard") fitted to any aspect, for the page to fit
 //                  again when the window changes shape. Nothing here keeps
 //                  them: once another show opens, the page lets go of them
-//                  and their memory (about 25 MB: 20 MB of compressed fseq,
-//                  a 5 MB song and the house) can be freed.
+//                  and their memory (about 34 MB: 32 MB of compressed fseq,
+//                  the 2 MB song and the house) can be freed.
+//   SONG_CREDIT    the song's credit, which the page shows while the demo is
+//                  on screen
 //
-// The sequence and the song are made in a few web workers (worker.ts running
-// build.ts jobRunner), a block of frames at a time, so the page stays
-// responsive and never holds the uncompressed sequence. With workers: 0 they
-// are made in this thread instead (Node, the tests). Aborting the signal
-// stops the workers at once.
+// The sequence is made in a few web workers (worker.ts running build.ts
+// jobRunner), a block of frames at a time, so the page stays responsive and
+// never holds the uncompressed sequence. With workers: 0 it is made in this
+// thread instead (Node, the tests). Meanwhile the song is fetched from the
+// site (jingle-bells.mp3, a build asset of its own, asked for only now; the
+// page's policy allows connect-src 'self'). Aborting the signal stops the
+// workers and the fetch at once.
 //
-// Nothing is fetched and nothing comes from anyone's real show.
+// Nothing comes from anyone's real show.
 
 import { xsqText } from '../../core/show-writer.ts';
 import { memoryFolder } from '../sources/folder.ts';
 import type { ShowFolder } from '../sources/folder.ts';
-import { blockRenderer, deflate, FSEQ_PLAN, fseqHeader, SONG_FILE } from './build.ts';
+import { blockRenderer, deflate, FSEQ_PLAN, fseqHeader } from './build.ts';
 import type { WorkerJob, WorkerReply } from './build.ts';
-import { beatMarks, FRAMES, sectionMarks, STEP_MS } from './score.ts';
-import { songWav, synthSong } from './song.ts';
+import { beatMarks, FRAMES, sectionMarks, SONG_FILE, STEP_MS } from './song.ts';
 import { cameraFor, HOUSE_FILE, HOUSE_MTL, PROPS, yardExtents, yardFiles } from './yard.ts';
 import type { DemoCamera, YardFiles } from './yard.ts';
 
-export { SONG_FILE };
+export { SONG_CREDIT, SONG_FILE } from './song.ts';
+export type { CreditPart } from './song.ts';
 export { DEMO_CAMERA } from './yard.ts';
 export type { DemoCamera } from './yard.ts';
 export const DEMO_TITLE = 'Demo show';
+
+// The song as the site serves it: Vite gives it a hashed name in the build.
+export const SONG_URL = new URL('./jingle-bells.mp3', import.meta.url);
 
 export interface DemoOptions {
   aspect: number; // the window's width / height, which picks the camera
@@ -43,6 +50,8 @@ export interface DemoOptions {
   workers?: number;
   onProgress?(fraction: number): void; // 0..1, as the blocks come in
   signal?: AbortSignal;
+  // Reads the song at SONG_URL; by default fetch(). The tests read the file.
+  readSong?(url: URL, signal: AbortSignal): Promise<Blob>;
 }
 
 export interface DemoShow {
@@ -54,8 +63,8 @@ export interface DemoShow {
 // Blocks a worker is given at a time: small enough that the workers finish
 // together, large enough that the messages cost nothing.
 const JOB_BLOCKS = 24;
-// The song's share of the work, in blocks' worth.
-const SONG_BLOCKS = 40;
+// The song's share of the progress, in blocks' worth.
+const SONG_BLOCKS = 20;
 
 function defaultWorkers(): number {
   const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
@@ -66,38 +75,40 @@ function aborted(signal?: AbortSignal): Error {
   return signal?.reason instanceof Error ? signal.reason : new DOMException('The demo show was not made: another open began.', 'AbortError');
 }
 
+async function fetchSong(url: URL, signal: AbortSignal): Promise<Blob> {
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`its song did not load (HTTP ${res.status})`);
+  return new Blob([await res.arrayBuffer()], { type: 'audio/mpeg' });
+}
+
 interface Made {
   blocks: Uint8Array<ArrayBuffer>[];
-  song: Blob;
   yard: YardFiles;
   extents: number[][];
 }
 
 // In this thread, block after block.
-async function makeHere(o: DemoOptions, progress: (n: number) => void): Promise<Made> {
+async function makeHere(o: DemoOptions, signal: AbortSignal, progress: (n: number) => void): Promise<Made> {
   const render = blockRenderer();
   const blocks: Uint8Array<ArrayBuffer>[] = [];
   for (let k = 0; k < FSEQ_PLAN.blocks.length; k++) {
-    if (o.signal?.aborted) throw aborted(o.signal);
+    if (signal.aborted) throw aborted(signal);
     blocks.push(await deflate(render(k) as Uint8Array<ArrayBuffer>));
     progress(1);
   }
-  const song = songWav(await synthSong());
-  progress(SONG_BLOCKS);
-  return { blocks, song, yard: yardFiles(o.aspect), extents: yardExtents() };
+  return { blocks, yard: yardFiles(o.aspect), extents: yardExtents() };
 }
 
 // In a pool of web workers, each taking the next job as it finishes one.
-// Done once every block, the song and the yard are in, whichever worker
-// brings the last of them.
-function makeInWorkers(o: DemoOptions, count: number, progress: (n: number) => void): Promise<Made> {
+// Done once every block and the yard are in, whichever worker brings the
+// last of them.
+function makeInWorkers(o: DemoOptions, count: number, signal: AbortSignal, progress: (n: number) => void): Promise<Made> {
   return new Promise<Made>((resolve, reject) => {
     const total = FSEQ_PLAN.blocks.length;
-    const jobs: WorkerJob[] = [{ type: 'song' }, { type: 'yard', aspect: o.aspect }];
+    const jobs: WorkerJob[] = [{ type: 'yard', aspect: o.aspect }];
     for (let k = 0; k < total; k += JOB_BLOCKS) jobs.push({ type: 'blocks', from: k, to: Math.min(total, k + JOB_BLOCKS) });
     const blocks = new Array<Uint8Array<ArrayBuffer>>(total);
     let got = 0;
-    let song: Blob | undefined;
     let yard: { files: YardFiles; extents: number[][] } | undefined;
     const workers: Worker[] = [];
     let over = false;
@@ -105,16 +116,20 @@ function makeInWorkers(o: DemoOptions, count: number, progress: (n: number) => v
       if (over) return;
       over = true;
       for (const w of workers) w.terminate();
-      o.signal?.removeEventListener('abort', onAbort);
+      signal.removeEventListener('abort', onAbort);
       if (err) reject(err);
-      else resolve({ blocks, song: song!, yard: yard!.files, extents: yard!.extents });
+      else resolve({ blocks, yard: yard!.files, extents: yard!.extents });
     };
-    const onAbort = (): void => finish(aborted(o.signal));
-    o.signal?.addEventListener('abort', onAbort);
+    const onAbort = (): void => finish(aborted(signal));
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener('abort', onAbort);
     const next = (w: Worker): void => {
       const job = jobs.shift();
       if (job) w.postMessage(job);
-      else if (got === total && song && yard) finish();
+      else if (got === total && yard) finish();
     };
     for (let k = 0; k < Math.min(count, jobs.length); k++) {
       const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'demo show' });
@@ -126,10 +141,6 @@ function makeInWorkers(o: DemoOptions, count: number, progress: (n: number) => v
           if (blocks[r.index] === undefined) got++;
           blocks[r.index] = r.bytes;
           progress(1);
-        } else if (r.type === 'song') {
-          song = r.wav;
-          progress(SONG_BLOCKS);
-          next(w);
         } else if (r.type === 'yard') {
           yard = { files: r.files, extents: r.extents };
           next(w);
@@ -153,15 +164,36 @@ async function make(o: DemoOptions): Promise<{ files: Map<string, Blob>; extents
     done += n;
     o.onProgress?.(done / all);
   };
+  // One signal for the workers and the fetch: the caller's abort, or the
+  // first of them to fail, stops the other.
+  const stop = new AbortController();
+  const onAbort = (): void => stop.abort(o.signal?.reason);
+  o.signal?.addEventListener('abort', onAbort);
   const workers = o.workers ?? defaultWorkers();
-  const made = workers > 0 ? await makeInWorkers(o, workers, progress) : await makeHere(o, progress);
+  let made: Made;
+  let song: Blob;
+  try {
+    [made, song] = await Promise.all([
+      workers > 0 ? makeInWorkers(o, workers, stop.signal, progress) : makeHere(o, stop.signal, progress),
+      (o.readSong ?? fetchSong)(SONG_URL, stop.signal).then((b) => {
+        progress(SONG_BLOCKS);
+        return b;
+      }),
+    ]);
+  } catch (err) {
+    stop.abort(err);
+    if (o.signal?.aborted) throw aborted(o.signal);
+    throw err;
+  } finally {
+    o.signal?.removeEventListener('abort', onAbort);
+  }
   const fseq = new Blob([fseqHeader(made.blocks.map((b) => b.length)), ...made.blocks], { type: 'application/octet-stream' });
-  const { song, yard } = made;
+  const { yard } = made;
 
   const xsq = xsqText({
     title: DEMO_TITLE,
     author: 'xlights-web-viewer',
-    comment: 'The demo show: made up, with a song synthesised in code.',
+    comment: 'The demo show: made up, to "Jingle Bells" by Kevin MacLeod (incompetech.com), CC BY 4.0.',
     sequenceType: 'Media',
     mediaFile: SONG_FILE,
     stepMs: STEP_MS,

@@ -1,130 +1,121 @@
-// The demo show's song, synthesised from the score (score.ts): mono, 44.1 kHz,
-// 56 s. Drums, a bass, a pad, a bell in the breakdown, an arpeggio in the
-// second verse and the drops, and a riser in each build. The noise comes from
-// a seeded generator, so the samples are the same from run to run on one
-// engine (Math.sin and Math.tanh may differ between engines in the last bits).
+// The demo show's song and its timing map: Kevin MacLeod's "Jingle Bells"
+// (jingle-bells.mp3 beside this file, CC BY 4.0, re-encoded at 160 kbps from
+// the 320 kbps original), and where its beats and sections fall, measured
+// from the audio. The lights (effects.ts) follow the map; index.ts puts the
+// file in the show folder.
+//
+// The measurements, on the file as Chromium and ffmpeg decode it (both give
+// 4,498,200 samples at 44.1 kHz, the first sound at sample 528):
+// - Tempo: 120.000 bpm with no drift. Spectral-flux onsets fit a grid of
+//   500.0 ms best, and their offset from it is the same in every 10 s of the
+//   song.
+// - Beats: onsets found in the audio alone (attacks in the high band) sit a
+//   median 2 ms before a grid from 12 ms, so the first beat is at 10 ms. The
+//   bass moves on every beat, root and fifth in turn; the eighths carry onsets
+//   throughout.
+// - Bars: four beats, from the first. The bass and the chords change on the
+//   half bar, and the chorus's "Jingle bells" and the verse each start on a
+//   bar.
+// - Sections: two bars of intro, then one 16-bar pass of verse (F F F Bb Bb C
+//   C F, twice, in half bars) and chorus (F F F F Bb F C C, then F F F F Bb F
+//   C F) played three times: the second and third passes match the first
+//   sample for sample, within 1.5% of the bar's level (3.7% in the first
+//   verse bar, where the bar before differs). The last chorus's final chord
+//   is cut at about 99.6 s and the rest is its tail.
+// Frames are 25 ms: 4,080 of them cover the song's 102 s.
 
-import { makeRng } from '../../core/show-writer.ts';
-import { wavBlob } from '../wav.ts';
-import { BEAT_S, chordAt, HITS, midiHz, SECONDS, sectionAt } from './score.ts';
-import type { Hit } from './score.ts';
+export const SONG_FILE = 'Jingle Bells.mp3'; // its name in the show folder
+export const SONG_BYTES = 2_041_469;
+export const SONG_SECONDS = 102; // 4,498,200 samples at 44.1 kHz
+export const STEP_MS = 25;
+export const FRAMES = (SONG_SECONDS * 1000) / STEP_MS; // 4080
 
-export const SONG_RATE = 44100;
-export const SONG_SAMPLES = Math.round(SECONDS * SONG_RATE); // 2,469,600
-export const SONG_PEAK = 0.89;
-const FADE_S = 1.5;
+const BPM = 120;
+export const BEAT_S = 60 / BPM; // 0.5
+export const BAR_S = 4 * BEAT_S; // 2
+export const FIRST_BEAT_S = 0.01;
+// Beats 0 to 199: the last is the final chord at 99.51 s.
+export const BEATS = 200;
+export const LAST_BEAT_S = FIRST_BEAT_S + (BEATS - 1) * BEAT_S;
 
-function addHit(pcm: Float32Array, noise: Float32Array, h: Hit): void {
-  const n = pcm.length;
-  const s0 = Math.round(h.t * SONG_RATE);
-  if (h.kind === 'kick') {
-    // A sine falling from 155 to 45 Hz.
-    let ph = 0;
-    for (let i = 0; i < 0.35 * SONG_RATE && s0 + i < n; i++) {
-      const t = i / SONG_RATE;
-      const f = 45 + 110 * Math.exp(-t * 30);
-      ph += (2 * Math.PI * f) / SONG_RATE;
-      pcm[s0 + i] += 0.9 * Math.sin(ph) * Math.exp(-t * 9);
-    }
-  } else if (h.kind === 'snare' || h.kind === 'roll') {
-    // Noise less its low end, and a 190 Hz body.
-    const level = h.kind === 'roll' ? h.level : 0.45;
-    let lp = 0;
-    for (let i = 0; i < 0.18 * SONG_RATE && s0 + i < n; i++) {
-      const t = i / SONG_RATE;
-      const x = noise[(s0 + i) % noise.length];
-      lp += 0.5 * (x - lp);
-      pcm[s0 + i] += level * ((x - lp) * Math.exp(-t * 22) + 0.4 * Math.sin(2 * Math.PI * 190 * t) * Math.exp(-t * 30));
-    }
-  } else {
-    // Hat: differentiated noise, 50 ms.
-    let prev = 0;
-    for (let i = 0; i < 0.05 * SONG_RATE && s0 + i < n; i++) {
-      const t = i / SONG_RATE;
-      const x = noise[(s0 * 3 + i) % noise.length];
-      pcm[s0 + i] += 0.12 * (x - prev) * Math.exp(-t * 70);
-      prev = x;
-    }
-  }
+// The credit CC BY 4.0 asks for, as text and links. creditText() is the
+// text the licences file and the README carry, word for word.
+export type CreditPart = string | { href: string };
+export const SONG_CREDIT: readonly CreditPart[] = [
+  '"Jingle Bells" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License, ',
+  { href: 'https://creativecommons.org/licenses/by/4.0/' },
+  '. Source: ',
+  { href: 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100187' },
+  ' Re-encoded.',
+];
+
+export function creditText(parts: readonly CreditPart[] = SONG_CREDIT): string {
+  return parts.map((p) => (typeof p === 'string' ? p : p.href)).join('');
 }
 
-// pause: awaited between slices of a second, so the page can paint.
-export async function synthSong(pause?: () => Promise<void>): Promise<Float32Array> {
-  const N = SONG_SAMPLES;
-  const pcm = new Float32Array(N);
-  const rng = makeRng(7);
-  const noise = new Float32Array(SONG_RATE);
-  for (let i = 0; i < noise.length; i++) noise[i] = rng() * 2 - 1;
-  for (const h of HITS) addHit(pcm, noise, h);
-  let bassLp = 0;
-  for (let i0 = 0; i0 < N; i0 += SONG_RATE) {
-    if (pause && i0 > 0) await pause();
-    const i1 = Math.min(N, i0 + SONG_RATE);
-    for (let i = i0; i < i1; i++) {
-      const t = i / SONG_RATE;
-      const sec = sectionAt(t);
-      const label = sec.label;
-      const p = (t - sec.start) / (sec.end - sec.start); // through the section
-      const chord = chordAt(t);
-      const inBeat = (t % BEAT_S) / BEAT_S;
-      // Pad: the triad, each note with a copy detuned a little.
-      let pad = 0;
-      for (const note of chord) {
-        const f = midiHz(note);
-        pad += Math.sin(2 * Math.PI * f * t) + 0.5 * Math.sin(2 * Math.PI * f * 1.003 * t);
-      }
-      const padLevel =
-        label === 'Intro' ? Math.min(1, t / 2) * 0.05 : label === 'Outro' ? 0.05 * Math.max(0, 1 - p) : label === 'Break' ? 0.06 : 0.03;
-      pcm[i] += pad * padLevel;
-      // Bass: a filtered saw two octaves under the root, plucked on eighths;
-      // in the drops it ducks under each kick.
-      const drop = label === 'Drop' || label === 'Drop 2';
-      if (label === 'Verse' || label === 'Verse 2' || label === 'Build' || label === 'Build 2' || drop) {
-        const f = midiHz(chord[0] - 24);
-        const saw = 2 * ((f * t) % 1) - 1;
-        bassLp += 0.08 * (saw - bassLp);
-        const eighth = (t % (BEAT_S / 2)) / (BEAT_S / 2);
-        const duck = drop ? 0.35 + 0.65 * Math.min(1, inBeat * 3) : 1;
-        pcm[i] += 0.3 * bassLp * Math.exp(-eighth * 3) * duck;
-      }
-      // Arpeggio: a square on the chord an octave up, sixteenths in the drops
-      // (two octaves up in the last), softer eighths in the second verse.
-      if (drop || label === 'Verse 2') {
-        const step = drop ? BEAT_S / 4 : BEAT_S / 2;
-        const k = Math.floor(t / step);
-        const f = midiHz(chord[k % 3] + (label === 'Drop 2' && k % 8 >= 4 ? 24 : 12));
-        const local = (t % step) / step;
-        pcm[i] += (drop ? 0.06 : 0.035) * (Math.sin(2 * Math.PI * f * t) > 0 ? 1 : -1) * Math.exp(-local * 4);
-      }
-      // Bell in the breakdown: the chord's notes two octaves up, one a beat.
-      if (label === 'Break') {
-        const k = Math.floor(t / BEAT_S);
-        const f = midiHz(chord[k % 3] + 24);
-        pcm[i] += 0.12 * Math.sin(2 * Math.PI * f * t) * Math.exp(-inBeat * 5);
-      }
-      // Riser: a sweep from 200 to 2000 Hz and rising noise.
-      if (label === 'Build' || label === 'Build 2') {
-        const f = 200 * Math.pow(10, p);
-        pcm[i] += 0.08 * p * Math.sin(2 * Math.PI * f * (t - sec.start) * (1 + p)) + 0.05 * p * noise[i % noise.length];
-      }
-    }
-  }
-  // Soft clip, then to the peak, and a fade at the end.
-  let peak = 0;
-  for (let i = 0; i < N; i++) {
-    pcm[i] = Math.tanh(pcm[i] * 1.2);
-    peak = Math.max(peak, Math.abs(pcm[i]));
-  }
-  const gain = peak > 0 ? SONG_PEAK / peak : 0;
-  for (let i = 0; i < N; i++) {
-    const t = i / SONG_RATE;
-    const fade = t > SECONDS - FADE_S ? Math.max(0, (SECONDS - t) / FADE_S) : 1;
-    pcm[i] *= gain * fade;
-  }
-  return pcm;
+// What the lights do in a section (effects.ts).
+export type Look = 'intro' | 'verse' | 'chorus' | 'verse2' | 'chorus2' | 'verse3' | 'finale' | 'ending';
+
+export interface Section {
+  label: string;
+  look: Look;
+  start: number; // s
+  end: number; // s
 }
 
-// The song as a 16-bit WAV, which AudioClock decodes like any song file.
-export function songWav(pcm: Float32Array): Blob {
-  return wavBlob({ numberOfChannels: 1, sampleRate: SONG_RATE, length: pcm.length, getChannelData: () => pcm });
+// Each section from the beat it starts on; the intro from the song's start,
+// the ending to its end.
+const SECTION_BEATS: [string, Look, number][] = [
+  ['Intro', 'intro', 0],
+  ['Verse', 'verse', 8],
+  ['Chorus', 'chorus', 40],
+  ['Verse 2', 'verse2', 72],
+  ['Chorus 2', 'chorus2', 104],
+  ['Verse 3', 'verse3', 136],
+  ['Final chorus', 'finale', 168],
+  ['Ending', 'ending', 200],
+];
+
+export const beatTime = (beat: number): number => FIRST_BEAT_S + beat * BEAT_S;
+
+export const SECTIONS: readonly Section[] = SECTION_BEATS.map(([label, look, beat], index) => ({
+  label,
+  look,
+  start: index === 0 ? 0 : beatTime(beat),
+  end: index + 1 < SECTION_BEATS.length ? beatTime(SECTION_BEATS[index + 1][2]) : SONG_SECONDS,
+}));
+
+export function sectionAt(t: number): Section {
+  for (const s of SECTIONS) if (t < s.end) return s;
+  return SECTIONS[SECTIONS.length - 1];
+}
+
+// Beats since the first, fractional; negative before it.
+export const beatAt = (t: number): number => (t - FIRST_BEAT_S) / BEAT_S;
+
+// Seconds since the last beat at or before t, Infinity before the first;
+// after the last, still counted from the last. every: in beats (0.5 for
+// eighths, 4 for bars).
+export function sinceBeat(t: number, every = 1): number {
+  const b = beatAt(t);
+  if (b < 0) return Infinity;
+  const last = Math.min(Math.floor(b / every + 1e-9) * every, BEATS - 1);
+  return t - beatTime(last);
+}
+
+// The xsq's timing tracks: the sections, labelled, and a mark on every beat.
+// pickBeatTrack wants more than 100 marks (BEATS_MIN_MARKS): this has 200.
+// Each time is the start of the frame it lands on, as xLights saves marks and
+// the viewer reads them (core/timing.ts rounds to the frame): a beat at 4010
+// ms is the frame from 4000 ms.
+export const markMs = (s: number): number => Math.round((s * 1000) / STEP_MS) * STEP_MS;
+
+export function sectionMarks(): { label: string; start: number; end: number }[] {
+  return SECTIONS.map((s) => ({ label: s.label, start: markMs(s.start), end: markMs(s.end) }));
+}
+
+export function beatMarks(): { label: string; start: number; end: number }[] {
+  const out: { label: string; start: number; end: number }[] = [];
+  for (let k = 0; k < BEATS; k++) out.push({ label: '', start: markMs(beatTime(k)), end: markMs(beatTime(k) + BEAT_S) });
+  return out;
 }

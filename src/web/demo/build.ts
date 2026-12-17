@@ -1,6 +1,6 @@
 // The demo show's sequence, block by block: an fseq 2.2 with zlib blocks laid
 // out as xLights' writer lays them (show-writer.ts fseqBlockPlan), each block
-// rendered and compressed on its own, so the whole sequence (about 400 MB
+// rendered and compressed on its own, so the whole sequence (about 740 MB
 // uncompressed) is never held at once. Compressed with the browser's own
 // CompressionStream('deflate'), the zlib-wrapped stream xLights writes and
 // core/fseq.ts reads back through DecompressionStream.
@@ -18,12 +18,10 @@
 import { loadShowLayout } from '../../core/show.ts';
 import { FSEQ_V2_BLOCK_ENTRY, FSEQ_V2_FIXED_HEADER, fseqBlockPlan, fseqV2Header } from '../../core/show-writer.ts';
 import { demoEffects } from './effects.ts';
-import { FRAMES, STEP_MS } from './score.ts';
-import { songWav, synthSong } from './song.ts';
+import { FRAMES, SONG_FILE, STEP_MS } from './song.ts';
 import { CHANNEL_COUNT, yardExtents, yardFiles, yardLayoutText } from './yard.ts';
 import type { YardFiles } from './yard.ts';
 
-export const SONG_FILE = 'demo-beat.wav';
 const SOURCE = 'xlights-web-viewer demo show';
 const UNIQUE_ID = 1765000000000124n;
 
@@ -67,35 +65,28 @@ export function fseqHeader(sizes: readonly number[]): Uint8Array<ArrayBuffer> {
 // ------------------------------------------------------------------ a worker's jobs
 //
 //   in   { type: 'blocks', from, to }   blocks from..to-1
-//        { type: 'song' }
 //        { type: 'yard', aspect }
 //   out  { type: 'block', index, bytes }  each block, compressed (its buffer
 //                                         listed to transfer)
 //        { type: 'done' }                 the blocks asked for are all sent
-//        { type: 'song', wav }            the song as a WAV
 //        { type: 'yard', files, extents } the yard's files, the camera fitted
 //                                         to aspect, and yardExtents()
 //        { type: 'error', message }
 
-export type WorkerJob = { type: 'blocks'; from: number; to: number } | { type: 'song' } | { type: 'yard'; aspect: number };
+export type WorkerJob = { type: 'blocks'; from: number; to: number } | { type: 'yard'; aspect: number };
 export type WorkerReply =
   | { type: 'block'; index: number; bytes: Uint8Array<ArrayBuffer> }
   | { type: 'done' }
-  | { type: 'song'; wav: Blob }
   | { type: 'yard'; files: YardFiles; extents: number[][] }
   | { type: 'error'; message: string };
 export type PostReply = (reply: WorkerReply, transfer?: Transferable[]) => void;
 
 // One worker's handler, keeping its renderer from job to job. Every job ends
-// in a reply: 'done', 'song', 'yard' or 'error'.
+// in a reply: 'done', 'yard' or 'error'.
 export function jobRunner(): (job: WorkerJob, post: PostReply) => Promise<void> {
   let render: ((block: number) => Uint8Array) | undefined;
   return async (job, post) => {
     try {
-      if (job.type === 'song') {
-        post({ type: 'song', wav: songWav(await synthSong()) });
-        return;
-      }
       if (job.type === 'yard') {
         post({ type: 'yard', files: yardFiles(job.aspect), extents: yardExtents() });
         return;

@@ -94,6 +94,32 @@ test("the checks catch Cloudflare's automatic configuration and name both fixes:
   assert.ok(checkDist(bad, opts).some((p) => p.includes(`wrangler.json: ${AUTOCONFIG_HINT}`)));
 });
 
+test("the checks pin the demo's song: one MP3, the source file byte for byte, credited in the third-party licences", () => {
+  const songs = dist.files.filter((f) => f.endsWith('.mp3'));
+  assert.equal(songs.length, 1, dist.files.join(', '));
+  assert.match(songs[0], /^assets\/jingle-bells-[A-Za-z0-9_-]{8}\.mp3$/);
+  const copy = (change: (dir: string) => void): string => {
+    const bad = fs.mkdtempSync(path.join(TMP, 'xlwv-song-'));
+    temps.push(bad);
+    fs.cpSync(dist.dir, bad, { recursive: true });
+    change(bad);
+    return checkDist(bad, opts).join('\n');
+  };
+  // Changed bytes, a second song, another kind of file, the credit gone.
+  assert.match(copy((dir) => fs.appendFileSync(path.join(dir, songs[0]), 'x')), /is not src\/web\/demo\/jingle-bells\.mp3/);
+  assert.match(copy((dir) => fs.copyFileSync(path.join(dir, songs[0]), path.join(dir, 'assets/jingle-bells-abcdefgh.mp3'))), /the demo's song: 2 files/);
+  assert.match(copy((dir) => fs.writeFileSync(path.join(dir, 'assets/other-abcdefgh.mp3'), 'x')), /unexpected asset assets\/other-abcdefgh\.mp3/);
+  assert.match(
+    copy((dir) => {
+      const f = path.join(dir, 'THIRD-PARTY-LICENSES.txt');
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('Kevin MacLeod', 'someone'));
+    }),
+    /lacks licenses\/demo-song\.md/,
+  );
+  // The song is not read as a script: the bundle is scripts and styles only.
+  assert.ok(!dist.bundle().includes('LAME'), 'the bundle holds the MP3');
+});
+
 // A copy of the good build with one change, and the source check's problems
 // for it.
 function sourceProblems(change: (dir: string) => void, o: DistOptions = opts): string[] {

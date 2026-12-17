@@ -36,9 +36,14 @@ test('a malformed file is an error, not a silently different set of headers', ()
 
 test('the site: the policy and isolation on every path, caching per path', () => {
   const rules = parseHeaders(fs.readFileSync(SOURCE_HEADERS, 'utf8'));
-  for (const p of ['/', '/assets/index-abcdefgh.js', '/LICENSE.txt', '/a/b']) {
+  for (const p of ['/', '/assets/index-abcdefgh.js', '/assets/jingle-bells-abcdefgh.mp3', '/LICENSE.txt', '/a/b']) {
     const h = headersFor(rules, p);
-    assert.match(h.get('content-security-policy') ?? '', /default-src 'none'/, p);
+    const csp = h.get('content-security-policy') ?? '';
+    assert.match(csp, /default-src 'none'/, p);
+    // The demo show fetches its song from the site, and nothing else.
+    assert.match(csp, /(^|; )connect-src 'self'(;|$)/, p);
+    const names = csp.split(';').map((d) => d.trim().split(' ')[0]);
+    assert.equal(new Set(names).size, names.length, `${p}: each directive once`);
     assert.equal(h.get('cross-origin-embedder-policy'), 'require-corp', p);
   }
   assert.match(headersFor(rules, '/').get('cache-control') ?? '', /must-revalidate/);

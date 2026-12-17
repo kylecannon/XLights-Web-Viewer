@@ -13,3 +13,6 @@ node_modules/
 *.ogg
 *.obj
 *.mtl
+# The one audio file that ships: the demo show's song, CC BY 4.0
+# (licenses/demo-song.md), which the build checks byte for byte.
+!/src/web/demo/jingle-bells.mp3

@@ -23,7 +23,7 @@ import { toggleMute } from '../volume.ts';
 import { useIdle, usePlayerState, useShowData } from './hooks.ts';
 import { OpenScreen } from './OpenScreen.tsx';
 import { PlayerChrome } from './PlayerChrome.tsx';
-import type { LightsControls, Panel } from './PlayerChrome.tsx';
+import type { Credit, LightsControls, Panel } from './PlayerChrome.tsx';
 import type { CatalogueEntry, PlayerLike } from './player-like.ts';
 import { SequenceList } from './SequenceList.tsx';
 import { matchKey, seekTarget, sheetKey } from './shortcuts.ts';
@@ -88,6 +88,9 @@ export interface AppDeps {
   // Send to lights (src/web/live.ts), a new object when anything in it
   // changes; only on the dev server. Absent, no Lights button.
   lights?: LightsControls;
+  // A credit the show on screen asks for (the demo's song), shown in the
+  // Status drawer; absent, none.
+  credit?: Credit;
 }
 
 // 'saved' shows for SAVED_NOTE_MS; the others stay until acted on, dismissed
@@ -537,6 +540,7 @@ export function App(deps: AppDeps) {
           }
           lights={deps.lights}
           onStartTour={startTour}
+          credit={deps.credit}
         />
       )}
       {screen === 'player' && panel === 'sequences' && (
