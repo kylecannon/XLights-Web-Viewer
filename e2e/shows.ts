@@ -10,9 +10,11 @@
 // local/e2e/gallery/<t>/  one show per entry of e2e/gallery.ts: the layout
 //                         with that one model and the saved camera, a
 //                         networks file, a .fseq whose every frame
-//                         lights each node in its own fixed colour, and
-//                         the entry's picture when it has one, marked
-//                         with an EXIF turn xLights ignores (withTurnedExif)
+//                         lights each node in its own fixed colour (a DMX
+//                         entry: its own bytes), the entry's other files
+//                         (a DMX servo's pictures), and the entry's picture
+//                         when it has one, marked with an EXIF turn xLights
+//                         ignores (withTurnedExif)
 // local/e2e/gallery/view-objects/
 //                         the same for a Single Line among every view object
 //                         type drawn besides meshes (e2e/gallery.ts
@@ -73,7 +75,7 @@ export function writeGalleryShow(type: string, dir: string): { nodes: number } {
     shape,
     pixelSize: 8,
   }));
-  const r = writeShow(type, models, dir, GALLERY_CAMERA_XML, []);
+  const r = writeShow(type, models, dir, GALLERY_CAMERA_XML, [], { frame: entry.frame, files: entry.files });
   const pic = entry.picture;
   if (pic) fs.writeFileSync(path.join(dir, pic.file), withTurnedExif(encodePng(pic.width, pic.height, 4, pic.rgba())));
   return r;
@@ -183,7 +185,16 @@ function scenePicture(w: number, h: number): Uint8Array {
 // A show of these models, wired one after another from channel 1, with the
 // camera and view objects given; its sequence is named after the first
 // model. A model's pixelStyle, when it has one, is its shape's Antialias.
-function writeShow(type: string, models: (SceneModel & { xlId: string })[], dir: string, camera: string, viewObjects: readonly string[]): { nodes: number } {
+// extra.frame: the channels' bytes, in place of a colour per node;
+// extra.files: more files for the folder, by name.
+function writeShow(
+  type: string,
+  models: (SceneModel & { xlId: string })[],
+  dir: string,
+  camera: string,
+  viewObjects: readonly string[],
+  extra: { frame?: number[]; files?: () => Record<string, Uint8Array> } = {},
+): { nodes: number } {
   const name = models[0].name;
   let next = 1;
   const lines: string[] = [];
@@ -216,20 +227,26 @@ function writeShow(type: string, models: (SceneModel & { xlId: string })[], dir:
   // degrees and a light out of place, or a strand drawn in reverse, shows as
   // a colour well past Playwright's per-pixel threshold. Hues in plain string
   // order (i / count) put neighbours a few degrees apart, under it.
-  const { count, chan, ncc } = nodeGeometry(layout);
+  // A DMX model's entry gives its bytes instead.
   const frame = new Uint8Array(channelCount);
-  for (let i = 0; i < count; i++) hueTo((i * GOLDEN) % 1, 1, frame, chan[i], ncc[i]);
+  if (extra.frame) {
+    frame.set(extra.frame);
+  } else {
+    const { count, chan, ncc } = nodeGeometry(layout);
+    for (let i = 0; i < count; i++) hueTo((i * GOLDEN) % 1, 1, frame, chan[i], ncc[i]);
+  }
 
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'xlights_rgbeffects.xml'), rgbeffects);
   fs.writeFileSync(path.join(dir, 'xlights_networks.xml'), networks);
+  for (const [file, bytes] of Object.entries(extra.files?.() ?? {})) fs.writeFileSync(path.join(dir, file), bytes);
   writeFseq(
     path.join(dir, `${name}.fseq`),
     { channelCount, frameCount: GALLERY_FRAMES, stepMs: STEP_MS, uniqueId: 1765000000000000n, source: 'xlights-web-viewer e2e/shows.ts' },
     (_f, out) => out.set(frame),
   );
-  return { nodes: count };
+  return { nodes: show.nodeCount };
 }
 
 if (import.meta.main) {

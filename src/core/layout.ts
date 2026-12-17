@@ -1408,7 +1408,7 @@ export function loadLayout(
       continue;
     }
     const info = extra.get(m) as ModelProps;
-    // A model that forces its string type (Channel Block) draws with that
+    // A model that forces its string type (Channel Block, DMX) draws with that
     // type and its own colour per node, not what the file's StringType says.
     const forced = m.built.forcedString;
     const strings =
@@ -1416,7 +1416,7 @@ export function loadLayout(
         ? {}
         : {
             stringType: forced.stringType,
-            channelsPerNode: nodeChannelCount(forced.stringType, 0),
+            channelsPerNode: forced.channelsPerNode ?? nodeChannelCount(forced.stringType, 0),
             nodeColours: forced.nodeColours,
           };
     layoutModels.push({

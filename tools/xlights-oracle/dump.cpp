@@ -65,6 +65,24 @@
 // [x, y, z, r, g, b, a] per vertex, textures as [x, y, z, u, v] per vertex
 // with the brightness and alpha passed to drawTexture and the size of the
 // image the texture holds.
+//
+// DMX models draw shapes in place of their nodes. When the layout's root has
+// an <oracleFrames> element (one <frame> per frame, each with
+// <set ch="<1-based channel>" values="v,v,..."/> children; every other channel
+// is 0), each DMX model also gets "draws": per frame, what the house preview
+// draws for it (ModelPreview::Render with frame data: SetNodeChannelValues on
+// every node, then DisplayModelOnWindow(preview, ctx, solid, transparent,
+// is_3d)), recorded by a graphics context built on xLights' own GPU-free one
+// (tests/unit/core/test_modelcore_fakegfx.h) that keeps the matrix stack: per
+// program, solid then transparent, the draw calls in order, each with its
+// vertices in world space as [x, y, z, r, g, b, a] (lines and triangles) or
+// [x, y, z, u, v] with the texture's file, brightness and alpha (textures),
+// z = 0 in 2D. Each model is drawn once with every channel 0 before the
+// frames, so images are loaded as they are on every draw after xLights'
+// first, and the frames are then drawn in order on the same model, as
+// playback does (a servo at 0 holds the frame before). These "draws" are a
+// list of frames, each {"solid": [...], "transparent": [...]}; an Image's or
+// Label's are a list of calls.
 
 #include <array>
 #include <cstdio>
@@ -89,6 +107,8 @@
 #include "outputs/OutputManager.h"
 #include "utils/FileUtils.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 // The unpacked xLights tree in the container (the Dockerfile); its tests are
 // not on the include path.
 #include "/xlights/tests/unit/core/test_modelcore_fakegfx.h"
@@ -108,6 +128,14 @@ struct BkgContext : fakegfx::FakeContext {
     std::vector<float> quad;
     int brightness = -1, alpha = -1, drawsBefore = -1;
     xlVertexTextureAccumulator* createVertexTextureAccumulator() override { return new KeptTVA(); }
+    // Named, as MatrixContext names them: DmxImage keeps the texture its
+    // first draw made, keyed by preview name (the same for every
+    // FakePreview), and the DMX draws report each texture's file.
+    xlTexture* createTexture(const xlImage&, const std::string& name, bool) override {
+        auto* t = new fakegfx::FakeTexture();
+        t->SetName(name);
+        return t;
+    }
     xlGraphicsContext* drawTexture(xlVertexTextureAccumulator* va, xlTexture*, int b, uint8_t a, int, int) override {
         ++textures;
         quad = static_cast<KeptTVA*>(va)->v;
@@ -116,6 +144,14 @@ struct BkgContext : fakegfx::FakeContext {
         drawsBefore = points + triangles;
         return this;
     }
+};
+
+// fakegfx::FakePreview whose graphics context, the one models load their
+// images through, is the recording context.
+struct BkgPreview : fakegfx::FakePreview {
+    BkgContext bctx;
+    explicit BkgPreview(bool is3d) : fakegfx::FakePreview(1000, 1000, is3d) {}
+    xlGraphicsContext* getCurrentGraphicsContext() override { return &bctx; }
 };
 
 // Where the Dockerfile unpacks the xLights commit; its resources/ holds the
@@ -357,6 +393,125 @@ std::string DrawsJson(const std::vector<Draw>& all, const std::string& program) 
     return out + (draws.empty() ? "]" : "\n      ]");
 }
 
+// One recorded draw call of a DMX model.
+struct Call {
+    const char* kind; // "lines", "triangles" or "texture"
+    std::vector<std::vector<float>> v;
+    std::string image;
+    int bright = 0, alpha = 0;
+};
+
+// fakegfx::FakeContext with the matrix stack kept: every matrix operation
+// multiplies the current matrix on the right, as xlMetalGraphicsContext does
+// for the model and view matrices (ScaleViewMatrix included: it lands between
+// the transforms before it and those after it), and each draw records its
+// vertices through it.
+struct MatrixContext : fakegfx::FakeContext {
+    glm::mat4 m{ 1.0f };
+    std::vector<glm::mat4> stack;
+    std::vector<Call>* out = nullptr;
+    bool flat = false;
+
+    xlGraphicsContext* PushMatrix() override { stack.push_back(m); return this; }
+    xlGraphicsContext* PopMatrix() override {
+        if (!stack.empty()) {
+            m = stack.back();
+            stack.pop_back();
+        }
+        return this;
+    }
+    xlGraphicsContext* Translate(float x, float y, float z) override { m = glm::translate(m, glm::vec3(x, y, z)); return this; }
+    // xlMetalGraphicsContext::Rotate: degrees, turned with 3.14159f
+    xlGraphicsContext* Rotate(float a, float x, float y, float z) override { m = glm::rotate(m, a * 3.14159f / 180.0f, glm::vec3(x, y, z)); return this; }
+    xlGraphicsContext* Scale(float x, float y, float z) override { m = glm::scale(m, glm::vec3(x, y, z)); return this; }
+    xlGraphicsContext* ApplyMatrix(const glm::mat4& a) override { m = m * a; return this; }
+    xlGraphicsContext* SetModelMatrix(const glm::mat4& a) override { m = m * a; return this; }
+    xlGraphicsContext* SetCamera(const glm::mat4& a) override { m = m * a; return this; }
+    xlGraphicsContext* ScaleViewMatrix(float x, float y, float z) override { m = glm::scale(m, glm::vec3(x, y, z)); return this; }
+    xlGraphicsContext* TranslateViewMatrix(float x, float y, float z) override { m = glm::translate(m, glm::vec3(x, y, z)); return this; }
+
+    glm::vec3 World(float x, float y, float z) const {
+        glm::vec4 w = m * glm::vec4(x, y, z, 1.0f);
+        return glm::vec3(w.x, w.y, flat ? 0.0f : w.z);
+    }
+    void Colored(const char* kind, xlVertexColorAccumulator* va, int s, int c) {
+        auto* rec = static_cast<fakegfx::RecCVA*>(va);
+        int end = c < 0 ? (int)rec->v.size() : s + c;
+        Call call{ kind };
+        for (int i = s; i < end && i < (int)rec->v.size(); ++i) {
+            const auto& p = rec->v[i];
+            glm::vec3 w = World(p.x, p.y, p.z);
+            call.v.push_back({ w.x, w.y, w.z, (float)p.c.red, (float)p.c.green, (float)p.c.blue, (float)p.c.alpha });
+        }
+        if (out != nullptr && !call.v.empty()) out->push_back(call);
+    }
+    xlGraphicsContext* drawLines(xlVertexColorAccumulator* v, int s, int c) override { Colored("lines", v, s, c); return this; }
+    xlGraphicsContext* drawTriangles(xlVertexColorAccumulator* v, int s, int c) override { Colored("triangles", v, s, c); return this; }
+    // xlMetalGraphicsContext::drawTexture: two triangles, in its vertex order.
+    xlGraphicsContext* drawTexture(xlTexture* t, float x, float y, float x2, float y2, float tx, float ty, float tx2, float ty2,
+                                   bool, int brightness, int alpha) override {
+        Call call{ "texture" };
+        const float q[6][4] = { { x, y, tx, ty }, { x2, y, tx2, ty }, { x2, y2, tx2, ty2 }, { x, y, tx, ty }, { x, y2, tx, ty2 }, { x2, y2, tx2, ty2 } };
+        for (const auto& c : q) {
+            glm::vec3 w = World(c[0], c[1], 0.0f);
+            call.v.push_back({ w.x, w.y, w.z, c[2], c[3] });
+        }
+        call.image = t != nullptr ? t->GetName() : "";
+        call.bright = brightness;
+        call.alpha = alpha;
+        if (out != nullptr) out->push_back(call);
+        return this;
+    }
+    xlTexture* createTexture(const xlImage&, const std::string& name, bool) override {
+        auto* t = new fakegfx::FakeTexture();
+        t->SetName(name);
+        return t;
+    }
+};
+
+// fakegfx::FakePreview drawing through a MatrixContext.
+struct MatrixPreview : fakegfx::FakePreview {
+    MatrixContext mctx;
+    MatrixPreview(bool is3d) : fakegfx::FakePreview(1000, 1000, is3d) { mctx.flat = !is3d; }
+    xlGraphicsContext* getCurrentGraphicsContext() override { return &mctx; }
+};
+
+std::string CallsJson(const std::vector<Call>& calls) {
+    std::string out = "[";
+    for (size_t i = 0; i < calls.size(); ++i) {
+        const Call& c = calls[i];
+        out += std::string(i == 0 ? "" : ", ") + "{\"kind\": \"" + c.kind + "\"";
+        if (std::string(c.kind) == "texture") {
+            out += ", \"image\": " + Json(c.image) + ", \"bright\": " + std::to_string(c.bright) + ", \"alpha\": " + std::to_string(c.alpha);
+        }
+        out += ", \"v\": [";
+        for (size_t k = 0; k < c.v.size(); ++k) {
+            out += k == 0 ? "[" : ", [";
+            for (size_t j = 0; j < c.v[k].size(); ++j) out += (j == 0 ? "" : ", ") + Num(c.v[k][j]);
+            out += "]";
+        }
+        out += "]}";
+    }
+    return out + "]";
+}
+
+// What the house preview draws for model m with the channels in data.
+std::string DrawJson(Model* m, const std::vector<unsigned char>& data, bool is3d) {
+    for (uint32_t n = 0; n < m->GetNodeCount(); ++n) {
+        int32_t start = m->NodeStartChannel(n);
+        unsigned char zero[4] = { 0, 0, 0, 0 };
+        m->SetNodeChannelValues(n, start >= 0 && (size_t)start < data.size() ? &data[start] : zero);
+    }
+    std::vector<Call> solid, transparent;
+    MatrixPreview preview(is3d);
+    m->DisplayModelOnWindow(&preview, &preview.mctx, preview.solid.get(), preview.transparent.get(), is3d);
+    preview.mctx.out = &solid;
+    preview.solid->runSteps(&preview.mctx);
+    preview.mctx.out = &transparent;
+    preview.transparent->runSteps(&preview.mctx);
+    return "{\"solid\": " + CallsJson(solid) + ", \"transparent\": " + CallsJson(transparent) + "}";
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -407,6 +562,25 @@ int main(int argc, char** argv) {
     mm.RecalcStartChannels();
     mm.RecalcStartChannels();
 
+    // <oracleFrames>: the channel data of each frame drawn for the DMX models.
+    std::vector<std::vector<unsigned char>> frames;
+    for (pugi::xml_node f : root.child("oracleFrames").children("frame")) {
+        std::vector<unsigned char> data(1 << 16, 0);
+        for (pugi::xml_node set : f.children("set")) {
+            size_t ch = (size_t)set.attribute("ch").as_int(1) - 1;
+            std::string values = set.attribute("values").as_string();
+            size_t pos = 0;
+            while (pos <= values.size() && ch < data.size()) {
+                size_t comma = values.find(',', pos);
+                std::string v = values.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
+                data[ch++] = (unsigned char)std::stoi(v);
+                if (comma == std::string::npos) break;
+                pos = comma + 1;
+            }
+        }
+        frames.push_back(std::move(data));
+    }
+
     std::set<std::string> loaded;
     std::string out = "{\n  \"xlightsCommit\": " + Json(argv[2]) + ",\n  \"layoutSha256\": " + Json(argv[3]) +
                       ",\n  \"networksSha256\": " + Json(networksSha) + ",\n  \"is3d\": " + (is3d ? "true" : "false") +
@@ -436,9 +610,9 @@ int main(int argc, char** argv) {
         // One draw into the recording context; an inactive model is drawn
         // as the house preview draws it (IsNoCurrentModel): none of its
         // lights, but a Custom model's background image.
-        fakegfx::FakePreview fp(1000, 1000, is3d);
+        BkgPreview fp(is3d);
         fp.noCurrentModel = true;
-        BkgContext ctx;
+        BkgContext& ctx = fp.bctx;
         ctx.setContextualValue("modelPreview", static_cast<IModelPreview*>(&fp));
         const size_t ivasBefore = ctx.ivas.size();
         m->DisplayModelOnWindow(&fp, &ctx, fp.solid.get(), fp.transparent.get(), is3d, nullptr, false, false, false, 0, nullptr);
@@ -515,6 +689,14 @@ int main(int argc, char** argv) {
         }
         if (m->GetDisplayAs() == DisplayAsType::Image || m->GetDisplayAs() == DisplayAsType::Label) {
             out += ",\n     \"draws\": " + Draws(m, is3d);
+        }
+        if (m->IsDMXModel() && !frames.empty()) {
+            DrawJson(m, std::vector<unsigned char>(1 << 16, 0), is3d);
+            out += ", \"draws\": [";
+            for (size_t f = 0; f < frames.size(); ++f) {
+                out += (f == 0 ? "\n      " : ",\n      ") + DrawJson(m, frames[f], is3d);
+            }
+            out += "]";
         }
         out += "}";
     }

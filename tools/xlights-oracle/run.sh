@@ -11,7 +11,9 @@
 # The checkout only has to hold the pinned commit; what it has checked out does
 # not matter. A layout with test/fixtures/xlights-oracle/networks/<layout>.xml
 # loads that file as its xlights_networks.xml. A <layout>.json with no
-# layouts/<layout>.xml is deleted.
+# layouts/<layout>.xml is deleted. test/fixtures/xlights-oracle/images/ is
+# mounted at /images, so a layout can name a picture (a DMX servo's) as
+# /images/<file>.
 #
 # Needs git and Docker. The xLights repository is only read, through commit
 # objects: git archive exports the commit, git ls-tree reads its submodule
@@ -114,6 +116,9 @@ for xml in "${layouts[@]}"; do
     net="$fixtures/networks/$name.xml"
     args=("/layouts/$name.xml" "$commit" "$(sha256 "$xml")")
     mounts=(-v "$fixtures/layouts:/layouts:ro")
+    if [ -d "$fixtures/images" ]; then
+        mounts+=(-v "$fixtures/images:/images:ro")
+    fi
     if [ -f "$net" ]; then
         args+=("$(sha256 "$net")" /show)
         mounts+=(-v "$net:/show/xlights_networks.xml:ro")

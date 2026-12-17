@@ -25,10 +25,11 @@ plays.
 ## Model types
 
 Drawn: Arches, Candy Canes, Channel Block, Circle, Cube (also the cylinder
-shape), Custom, Icicles, Image, Label, Matrix (also Horiz Matrix and Vert
-Matrix), MultiPoint, Poly Line, Single Line, Sphere, Spinner, Star, Tree
-(Tree, 360, 270, 180, 90, Flat, Ribbon), Window Frame and Wreath. A Sphere
-with LowDefinition below 100 is drawn at full definition. xLights draws it
+shape), Custom, DMX Floodlight, DMX Flood Area, DMX General, DMX Servo,
+Icicles, Image, Label, Matrix (also Horiz Matrix and Vert Matrix),
+MultiPoint, Poly Line, Single Line, Sphere, Spinner, Star, Tree (Tree, 360,
+270, 180, 90, Flat, Ribbon), Window Frame and Wreath. A Sphere with
+LowDefinition below 100 is drawn at full definition. xLights draws it
 with fewer meridians and rings when its Low Definition Render preference is
 on, a preference the viewer cannot read; the Status drawer flags each such
 Sphere.
@@ -56,9 +57,43 @@ lights:
 - In the Cinematic look both are drawn unlit: the sun and flood lamps do not
   shade them, and their bright parts bloom as the lights do.
 
-Not supported yet: the DMX models. They are skipped, and the Status drawer
-lists each one with the reason. In 2D layouts the layout's own background
-image, which xLights' 2D preview draws behind everything, is not drawn.
+Not supported yet: the DMX Moving Head, Moving Head Adv, Servo 3D and Skull,
+and the legacy `DMX` and `DmxMovingHead3D` types that xLights converts as it
+loads them. They are skipped, and the Status drawer lists each one with the
+reason. In 2D layouts the layout's own background image, which xLights' 2D
+preview draws behind everything, is not drawn.
+
+### DMX models
+
+The four DMX models draw what xLights' house preview draws from their
+channels, in place of lights: a Floodlight a disc (a cone in a 3D layout), a
+Flood Area a rectangle (a pyramid in 3D), a General a white frame with a bar
+per channel, and a Servo its pictures, moved by each servo's channel. A
+channel setting that names a channel the model does not have draws xLights'
+red cross. Each type is checked against xLights' own drawing code, vertex by
+vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
+
+- In 3D a Floodlight's or Flood Area's beam is `DmxBeamLength` times the
+  smaller of the box's width and height, and the box's depth scale stretches
+  it again, as in xLights.
+- A Servo's pictures come from the show folder. A picture the viewer cannot
+  find or read is left out as xLights leaves out a missing one: a servo with
+  neither of its two pictures draws a red cross. The Status drawer names
+  each picture not found.
+- A Servo channel at 0 holds the position of the frame drawn before, as
+  xLights' preview does. After a seek, that is the frame on screen before the
+  seek.
+- A DMX model whose `StringType` is a multi-channel type such as `RGB Nodes`
+  (current xLights saves `Single Color White`) ends 3 channels past its
+  `DmxChannelCount`, as in xLights, because each of its channels is read as a
+  4-channel RGBW node. A model chained after it with `>Model:1` starts there.
+- Clicking, the selection outline and flying to a DMX model use its whole
+  box, as xLights selects it, so a model with one channel or none is found
+  where it is drawn.
+- In the xLights look the shapes draw in the preview's model order with
+  everything else (see below). In the Cinematic look they are drawn at their
+  own brightness, the bloom spreading the bright ones, and they do not light
+  the house. A DMX model cannot be made a flood lamp.
 
 ## View objects
 
@@ -112,7 +147,8 @@ The xLights look draws models in the house preview's order: back to front by
 their centres through the camera, or in 2D by their z alone, with ties in the
 order the preview lists the models (by name, inactive models included). One
 order covers everything a model draws: its lights, a Custom model's
-background, an Image's picture and a Label's text. A model with the blended circle pixel style, or any Transparency or
+background, an Image's picture, a Label's text and a DMX model's shapes. A
+model with the blended circle pixel style, or any Transparency or
 Black Transparency, is drawn after the others and after the meshes' solid
 parts, as xLights' transparent program draws it. Lights of the two circle
 styles are discs of triangles lying in their model's plane, so a turned

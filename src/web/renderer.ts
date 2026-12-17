@@ -46,13 +46,16 @@ import type { FloodLamp } from './render/floods.ts';
 import type { CinematicFloods } from './render/cinematic.ts';
 import { DEFAULT_OUTPUT_BRIGHTNESS, DEFAULT_OUTPUT_GAMMA, outputTableRow } from '../core/controller-output.ts';
 import { MAX_SHADING_LIGHTS } from './render/meshgpu.ts';
-import { circleSegments, drawPart, modelDrawOrder, modelSortKeys, planProgram, PART_BACKGROUND, PART_CIRCLES, PART_ITEM, PART_POINTS } from '../core/draw-order.ts';
+import { circleSegments, drawPart, modelDrawOrder, modelSortKeys, planProgram, PART_BACKGROUND, PART_CIRCLES, PART_ITEM, PART_POINTS, PART_SHAPES } from '../core/draw-order.ts';
 import type { DrawPart } from '../core/draw-order.ts';
 import type { CinematicShading } from './render/meshgpu.ts';
 import { readImagePixels, SurfacePass } from './render/surfaces.ts';
 import type { SurfaceItem } from './render/surfaces.ts';
 import { ViewObjectsGpu } from './render/viewobjects.ts';
 import type { SceneSteps, SceneTextureStep } from './render/viewobjects.ts';
+import { DmxGpu } from './render/dmxgpu.ts';
+import type { DmxGeometry } from '../core/dmx/draw.ts';
+import { LIGHT_SHAPE } from '../core/show.ts';
 
 export type { SurfaceItem } from './render/surfaces.ts';
 
@@ -361,6 +364,14 @@ export class Renderer implements LookRenderer {
   private sortAxis: [number, number, number] | null = null;
   private opaqueCount = 0;
   private meshes: MeshBatch[] = [];
+  // The DMX models' shapes for the frame shown and their pictures (setDmx).
+  private dmxGeometry: DmxGeometry | null = null;
+  private dmxImages: ReadonlyMap<string, MeshTexture> = new Map();
+  // The batch models the geometry draws for, in its order: each gets a
+  // PART_SHAPES in both programs (rebuildParts).
+  private dmxSlots: number[] = [];
+  // Per light, 1 for a DMX model's node: drawn as its model's shapes, never as a light.
+  private shapeMask: Uint8Array | null = null;
   private colourBytes: Uint8Array = new Uint8Array(4);
   private paddedColours: Uint8Array = new Uint8Array(0); // reused when the last texture row is partial
   private hasSortable = false;
@@ -452,6 +463,7 @@ export class Renderer implements LookRenderer {
   private readonly viewObjects = new ViewObjectsGpu();
   private cinematicDrawn: MeshGpu[] = [];
   private readonly oneMesh: MeshGpu[] = [];
+  private dmxGpu: DmxGpu | null = null;
   private cinematicError: string | null = null;
   private uPix: Record<string, WebGLUniformLocation | null> = {};
 
@@ -523,6 +535,9 @@ export class Renderer implements LookRenderer {
     this.meshGpu = [];
     this.viewObjects.init(gl);
     this.backgroundGpu.init(gl);
+    this.dmxGpu = new DmxGpu(gl);
+    this.dmxGpu.setImages(gl, this.dmxImages);
+    if (this.dmxGeometry) this.dmxGpu.upload(gl, this.dmxGeometry);
     if (this.pixels) this.uploadPixels();
     this.uploadMeshes();
     this.uploadBackgrounds();
@@ -626,7 +641,19 @@ export class Renderer implements LookRenderer {
     const startOf = (m: number): number => (m === 0 || !b.modelStart ? 0 : Math.min(n, Math.max(b.modelStart[m], b.modelStart[m - 1])));
     const endOf = (m: number): number => (m + 1 < models && b.modelStart ? Math.min(n, Math.max(b.modelStart[m + 1], startOf(m))) : n);
     const transparentFlag = b.modelTransparent && b.modelTransparent.length >= models ? b.modelTransparent : null;
-    const order = new Uint32Array(n);
+    // A DMX model's nodes (style LIGHT_SHAPE) are not lights: they get no
+    // instance, so neither look draws them, and no cluster. Its model's
+    // shapes draw in its place (setDmx).
+    let shapes: Uint8Array | null = null;
+    let lit = n;
+    for (let i = 0; i < n; i++) {
+      if (b.style[i] !== LIGHT_SHAPE) continue;
+      shapes ??= new Uint8Array(n);
+      shapes[i] = 1;
+      lit--;
+    }
+    this.shapeMask = shapes;
+    const order = new Uint32Array(lit);
     const segments: Segment[] = [];
     let k = 0;
     for (const transparent of [false, true]) {
@@ -636,6 +663,7 @@ export class Renderer implements LookRenderer {
           let sortable = false;
           let most = 0;
           for (let i = startOf(m); i < endOf(m); i++) {
+            if (shapes && shapes[i]) continue;
             const t = transparentFlag ? transparentFlag[m] === 1 : b.style[i] === 3;
             if (t !== transparent || (b.style[i] >= 2) !== circle) continue;
             order[k++] = i;
@@ -655,7 +683,7 @@ export class Renderer implements LookRenderer {
     this.sortAxis = null;
     // Cinematic: bulb sizes, light clusters and the extent of the lights. A
     // new batch has no flood lamps until setFloods.
-    const bulbs = bulbRadii(b);
+    const bulbs = bulbRadii(b, shapes ?? undefined);
     this.radii = bulbs.radii;
     this.spacing = bulbs.spacing;
     this.floodLamps = [];
@@ -724,7 +752,12 @@ export class Renderer implements LookRenderer {
   private rebuildClusters(): void {
     const b = this.pixels;
     const n = b ? b.nodeIndex.length : 0;
-    this.clusters = b && n > 0 ? buildClusters(b.positions, n, b.modelStart, this.spacing, this.floodMask ?? undefined) : null;
+    let skip = this.floodMask ?? this.shapeMask ?? undefined;
+    if (this.floodMask && this.shapeMask) {
+      skip = this.floodMask.slice();
+      for (let i = 0; i < skip.length; i++) skip[i] |= this.shapeMask[i];
+    }
+    this.clusters = b && n > 0 && (!skip || skip.some((v) => v === 0)) ? buildClusters(b.positions, n, b.modelStart, this.spacing, skip) : null;
     this.clustersDirty = true;
   }
 
@@ -982,6 +1015,26 @@ export class Renderer implements LookRenderer {
     return this.viewObjects.warnings;
   }
 
+  // The DMX models' shapes for the frame now shown (show.fillDmx). The
+  // renderer keeps the geometry, which the caller fills again for each new
+  // frame and passes in again. Each model's shapes draw at its place in the
+  // model order (rebuildParts), so a new set of models plans again.
+  setDmx(g: DmxGeometry): void {
+    this.dmxGeometry = g;
+    const slots = g.models.map((m) => m.model);
+    if (slots.length !== this.dmxSlots.length || slots.some((s, i) => s !== this.dmxSlots[i])) {
+      this.dmxSlots = slots;
+      this.rebuildParts();
+    }
+    if (!this.lost && !this.gl.isContextLost() && this.dmxGpu) this.dmxGpu.upload(this.gl, g);
+  }
+
+  // The DMX models' pictures, by file as the layout names it.
+  setDmxImages(images: ReadonlyMap<string, MeshTexture>): void {
+    this.dmxImages = images;
+    if (!this.lost && !this.gl.isContextLost() && this.dmxGpu) this.dmxGpu.setImages(this.gl, images);
+  }
+
   private uploadMeshes(): void {
     const gl = this.gl;
     this.releaseMeshes();
@@ -1053,8 +1106,9 @@ export class Renderer implements LookRenderer {
 
   // What each slot draws in each program (src/core/draw-order.ts parts), in
   // the order the model adds it: a background (solid), an Image or Label
-  // item (its program), its points, its circles. An item whose model is out
-  // of range, or shares a model with one before it, is left out.
+  // item (its program), its points, its circles, a DMX model's shapes. An
+  // item whose model is out of range, or shares a model with one before it,
+  // is left out.
   private rebuildParts(): void {
     const slots = this.modelOrder.length;
     const parts: [DrawPart[][], DrawPart[][]] = [[], []];
@@ -1071,6 +1125,12 @@ export class Renderer implements LookRenderer {
     this.segments.forEach((seg, i) => {
       if (seg.model < slots) parts[seg.transparent ? 1 : 0][seg.model].push(drawPart(seg.circle ? PART_CIRCLES : PART_POINTS, i, seg.from, seg.to));
     });
+    // A DMX model's shapes, in both programs: its nodes are not lights, so
+    // nothing else of it is in either.
+    for (const m of this.dmxSlots) {
+      if (!Number.isInteger(m) || m < 0 || m >= this.batchModels) continue;
+      for (let p = 0; p < 2; p++) parts[p][m].push(drawPart(PART_SHAPES, m));
+    }
     this.slotParts = parts;
     for (let p = 0; p < 2; p++) {
       let total = 0;
@@ -1171,8 +1231,9 @@ export class Renderer implements LookRenderer {
 
     // 2. The solid program, 4. the transparent program: each model's part of
     //    it in the preview's model order (sortModels, plan), so its lights, a
-    //    Custom model's background and an Image or Label go in together;
-    //    depth LESS_EQUAL with writes (the frame's default state).
+    //    Custom model's background, an Image or Label and a DMX model's
+    //    shapes go in together; depth LESS_EQUAL with writes (the frame's
+    //    default state).
     if (this.pixelProg && this.colourTex && this.ranges.length > 0 && this.depthSort(view)) this.writeInstances();
     this.sortModels(view, proj);
     this.plan();
@@ -1181,6 +1242,26 @@ export class Renderer implements LookRenderer {
     //    submeshes (drawMeshTransparents), faded pictures, rulers.
     this.drawViewObjects('transparent', view, proj);
     this.drawFaithfulProgram(view, proj, w, h, true);
+  }
+
+  // The cinematic look's DMX shapes of one program, into its linear HDR
+  // target, in the preview's model order as the xLights look draws them;
+  // depth LESS_EQUAL with writes and the frame's blending, as the lights.
+  private drawDmxCinematic(view: Float64Array, proj: Float64Array, transparent: boolean): void {
+    const gl = this.gl;
+    const dmx = this.dmxGpu;
+    if (!dmx || dmx.empty) return;
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    dmx.begin(view, proj, true);
+    for (const slot of this.modelOrder) {
+      for (const part of this.slotParts[transparent ? 1 : 0][slot] ?? []) {
+        if (part.kind === PART_SHAPES) dmx.drawModel(gl, part.index, transparent);
+      }
+    }
   }
 
   // Orders the models as ModelPreview::Render does before it draws them:
@@ -1242,8 +1323,8 @@ export class Renderer implements LookRenderer {
   // its draws in plan order. Points go through the point program, a run of
   // them that follows on in the instance buffers as one draw; each model's
   // circles through the circle program with the model's disc axes; a
-  // background, an Image or a Label through its own pass, after which the
-  // lights' texture, VAO and program are bound again.
+  // background, an Image or a Label, or a DMX model's shapes through its own
+  // pass, after which the lights' texture, VAO and program are bound again.
   private drawFaithfulProgram(view: Float64Array, proj: Float64Array, w: number, h: number, transparent: boolean): void {
     const gl = this.gl;
     const p = transparent ? 1 : 0;
@@ -1273,6 +1354,7 @@ export class Renderer implements LookRenderer {
     // The program bound for the lights: null after another pass drew, which
     // leaves texture unit 0, the VAO and the program its own.
     let bound: WebGLProgram | null = null;
+    let dmxBegun = false;
     for (let k = 0; k < count; k++) {
       const s = plan[k];
       if (s.kind === PART_BACKGROUND) {
@@ -1283,6 +1365,28 @@ export class Renderer implements LookRenderer {
       }
       if (s.kind === PART_ITEM) {
         this.drawFaithfulSurface(s.index, view, proj);
+        bound = null;
+        continue;
+      }
+      if (s.kind === PART_SHAPES) {
+        // A DMX model's shapes (render/dmxgpu.ts): depth LESS_EQUAL with
+        // writes and the frame's blending, which a mesh's solid pass turns
+        // off (render/meshgpu.ts); the lights' blend state is put back.
+        const dmx = this.dmxGpu;
+        if (!dmx) continue;
+        if (!dmxBegun) {
+          dmx.begin(view, proj, false);
+          dmxBegun = true;
+        }
+        const blend = gl.isEnabled(gl.BLEND);
+        if (!blend) {
+          gl.enable(gl.BLEND);
+          gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        }
+        gl.depthFunc(gl.LEQUAL);
+        gl.depthMask(true);
+        dmx.drawModel(gl, s.index, transparent);
+        if (!blend) gl.disable(gl.BLEND);
         bound = null;
         continue;
       }
@@ -1456,6 +1560,11 @@ export class Renderer implements LookRenderer {
     }
   };
 
+  private readonly cinematicShapes = (transparent: boolean): void => {
+    const f = this.cinematicFrame;
+    this.drawDmxCinematic(f.view, f.proj, transparent);
+  };
+
   private renderCinematic(view: Float64Array, proj: Float64Array): void {
     const gl = this.gl;
     this.cinematicFrame.view.set(view);
@@ -1489,6 +1598,7 @@ export class Renderer implements LookRenderer {
         sunShadow: this.sunShadowFor(ground),
         floods: this.floodsForScene(),
         surfaces: this.surfaceItems.length > 0 ? this.cinematicSurfaces : undefined,
+        shapes: this.dmxSlots.length > 0 ? this.cinematicShapes : undefined,
       },
       this.drawnOptions,
     );
@@ -1535,6 +1645,7 @@ export class Renderer implements LookRenderer {
       if (this.faithfulSampler) gl.deleteSampler(this.faithfulSampler);
       if (this.cinematic) this.cinematic.dispose(gl);
       if (this.surfacePass) this.surfacePass.dispose(gl);
+      if (this.dmxGpu) this.dmxGpu.dispose(gl);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
     this.surfacePass = null;
@@ -1550,8 +1661,11 @@ export class Renderer implements LookRenderer {
     this.faithfulMesh = null;
     this.faithfulSampler = null;
     this.cinematic = null;
+    this.dmxGpu = null;
     this.pixels = null;
     this.meshes = [];
     this.sceneSteps = null;
+    this.dmxGeometry = null;
+    this.dmxSlots = [];
   }
 }
