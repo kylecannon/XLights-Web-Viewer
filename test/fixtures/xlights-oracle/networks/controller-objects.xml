@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The xlights_networks.xml for layouts/controller-objects.xml: the
+     controllers its controller objects are bound to, all but "Ctrl Gone". -->
+<Networks>
+  <Controller Name="Ctrl Plain" Type="Ethernet" IP="192.0.2.21" Protocol="DDP">
+    <network NetworkType="DDP" ComPort="192.0.2.21" MaxChannels="512"/>
+  </Controller>
+  <Controller Name="Ctrl Turned" Type="Ethernet" IP="192.0.2.22" Protocol="DDP">
+    <network NetworkType="DDP" ComPort="192.0.2.22" MaxChannels="512"/>
+  </Controller>
+  <Controller Name="Ctrl With A Long Name For The Label" Type="Ethernet" IP="192.0.2.23" Protocol="DDP">
+    <network NetworkType="DDP" ComPort="192.0.2.23" MaxChannels="512"/>
+  </Controller>
+  <Controller Name="Ctrl Small" Type="Ethernet" IP="192.0.2.24" Protocol="DDP">
+    <network NetworkType="DDP" ComPort="192.0.2.24" MaxChannels="512"/>
+  </Controller>
+  <Controller Name="Ctrl Café" Type="Ethernet" IP="192.0.2.25" Protocol="DDP">
+    <network NetworkType="DDP" ComPort="192.0.2.25" MaxChannels="512"/>
+  </Controller>
+  <Controller Name="Ctrl Clamped" Type="Ethernet" IP="192.0.2.26" Protocol="DDP">
+    <network NetworkType="DDP" ComPort="192.0.2.26" MaxChannels="512"/>
+  </Controller>
+  <Controller Name="Ctrl Twice" Type="Ethernet" IP="192.0.2.27" Protocol="DDP">
+    <network NetworkType="DDP" ComPort="192.0.2.27" MaxChannels="512"/>
+  </Controller>
+  <Controller Name="Ctrl Spaced" Type="Ethernet" IP="192.0.2.28" Protocol="DDP">
+    <network NetworkType="DDP" ComPort="192.0.2.28" MaxChannels="512"/>
+  </Controller>
+  <Controller Name="Ctrl Hidden" Type="Ethernet" IP="192.0.2.29" Protocol="DDP">
+    <network NetworkType="DDP" ComPort="192.0.2.29" MaxChannels="512"/>
+  </Controller>
+  <Controller Name="Ctrl Off" Type="Ethernet" IP="192.0.2.30" Protocol="DDP">
+    <network NetworkType="DDP" ComPort="192.0.2.30" MaxChannels="512"/>
+  </Controller>
+  <Controller Name="Ctrl Tab" Type="Ethernet" IP="192.0.2.31" Protocol="DDP">
+    <network NetworkType="DDP" ComPort="192.0.2.31" MaxChannels="512"/>
+  </Controller>
+  <Controller Name="Ctrl Lower" Type="Ethernet" IP="192.0.2.32" Protocol="DDP">
+    <network NetworkType="DDP" ComPort="192.0.2.32" MaxChannels="512"/>
+  </Controller>
+  <Controller Name="Ctrl Default" Type="Ethernet" IP="192.0.2.33" Protocol="DDP">
+    <network NetworkType="DDP" ComPort="192.0.2.33" MaxChannels="512"/>
+  </Controller>
+</Networks>

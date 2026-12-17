@@ -61,7 +61,7 @@ import { LIGHT_SHAPE } from '../core/show.ts';
 export type { SurfaceItem } from './render/surfaces.ts';
 
 export type { MeshBatch, MeshGroup, MeshMaterial, MeshTexture } from './render/meshgpu.ts';
-export type { SceneLineStep, SceneMeshStep, SceneStep, SceneSteps, SceneTextureStep } from './render/viewobjects.ts';
+export type { SceneDrawStep, SceneLineStep, SceneMeshStep, SceneStep, SceneSteps, SceneTextStep, SceneTextureStep, SceneTriangleStep } from './render/viewobjects.ts';
 export type { CinematicOptions } from './render/cinematic.ts';
 export type { FloodLamp } from './render/floods.ts';
 
@@ -1282,10 +1282,14 @@ export class Renderer implements LookRenderer {
 
     // ModelPreview::EndDrawing in 3D (src-ui-wx/layout/ModelPreview.cpp:1920):
     // solidViewObjectProgram, solidProgram, transparentViewObjectProgram,
-    // transparentProgram.
+    // transparentProgram. In 2D (:1932) each view-object program runs after
+    // its model program instead; everything there is at z = 0, so with
+    // depth LESS_EQUAL the later draw covers the earlier.
     // 1. The view objects' solid steps in name order: each mesh's opaque
-    //    submeshes (drawMeshSolids) or wireframe, grid lines, opaque pictures.
-    this.drawViewObjects('solid', view, proj);
+    //    submeshes (drawMeshSolids) or wireframe, grid lines, opaque
+    //    pictures, a controller's enclosure, LED and label.
+    const flat = this.flat;
+    if (!flat) this.drawViewObjects('solid', view, proj);
 
     // 2. The solid program, 4. the transparent program: each model's part of
     //    it in the preview's model order (sortModels, plan), so its lights, a
@@ -1303,10 +1307,12 @@ export class Renderer implements LookRenderer {
     if (relaid || sorted) this.writeInstances();
     this.plan();
     this.drawFaithfulProgram(view, proj, w, h, false);
+    if (flat) this.drawViewObjects('solid', view, proj);
     // 3. The view objects' transparent steps: each mesh's translucent
     //    submeshes (drawMeshTransparents), faded pictures, rulers.
-    this.drawViewObjects('transparent', view, proj);
+    if (!flat) this.drawViewObjects('transparent', view, proj);
     this.drawFaithfulProgram(view, proj, w, h, true);
+    if (flat) this.drawViewObjects('transparent', view, proj);
   }
 
   // The cinematic look's DMX shapes of one program, into its linear HDR

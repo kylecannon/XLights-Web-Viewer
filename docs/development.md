@@ -140,9 +140,13 @@ units with its texture coordinates. An Image that names
 `/layouts/oracle-picture.png`, the made-up picture beside the layouts at the
 path the container mounts it at, draws its picture; any other draws its red
 box and cross. The dump also lists the layout's view objects in xLights' draw
-order with what each one draws: the vertices and colours of its lines and the
-vertices, texture coordinates, brightness and alpha of its pictures, per
-program (solid, then transparent). It records the xLights commit and the
+order with what each one draws: the vertices and colours of its lines and
+triangles, the vertices, texture coordinates, brightness and alpha of its
+pictures, a controller label's vertices, texture coordinates and colour, and
+a controller enclosure's mesh file, matrix, vertex count and bounds, per
+program (solid, then transparent). A controller object is drawn as the house
+preview draws it: Visibility Always, and its controller in the layout's
+networks file. It records the xLights commit and the
 sha256 of the layout and networks files it was made from.
 
 The test loads the same files with `loadShowLayout`, builds the light batch
@@ -222,7 +226,7 @@ different ports, for example `E2E_PORT=5372 pnpm e2e`.
 | project | runs | what it checks |
 | --- | --- | --- |
 | `chromium` | `e2e/dev.spec.ts` | the render gate reads `PASS exact 252/252`; the demo show plays, its clock moves, its sections show, the volume slider and `M` work and Status carries the song's credit; the server's show opens from Choose files and from its button, with every model listed and none skipped; `Space`, `L`, `M` and the arrows |
-| `chromium` | `e2e/gallery.spec.ts` | one screenshot per drawn model type, and the view objects in both looks, below |
+| `chromium` | `e2e/gallery.spec.ts` | one screenshot per drawn model type, the view objects in both looks, and the Controller view objects in 3D and 2D, below |
 | `chromium` | `e2e/drawing.spec.ts` | one screenshot per drawing scene, below |
 | `chromium-preview` | `e2e/preview.spec.ts` | the open screen's buttons, the Source code and licence links, the demo show under the production policy at 1x and at 2x (the song as a `blob:` URL), and a show opened from Choose files |
 | `firefox`, `webkit` | the `@smoke` tests of `e2e/dev.spec.ts` | the same, in that browser |
@@ -265,9 +269,19 @@ baselines also fail on a picture drawn upside down or mirrored.
 
 `gallery view objects` opens one more show (`SCENE_VIEW_OBJECTS` in
 `e2e/gallery.ts`): a Single Line among a mesh cube and every other view
-object type the viewer draws, with a made-up picture. It checks that Status
-notes nothing, then compares `gallery-view-objects.png` in the xLights look
-and `gallery-view-objects-cinematic.png` in the Cinematic look by day.
+object type the viewer draws but Controller, with a made-up picture. It
+checks that Status notes nothing, then compares `gallery-view-objects.png` in
+the xLights look and `gallery-view-objects-cinematic.png` in the Cinematic
+look by day.
+
+`gallery controller-objects` and `gallery controller-objects-2d` open two
+more (`CONTROLLER_OBJECTS` in `e2e/gallery.ts`): two Single Lines among
+Controller view objects, one labelled, in a 3D and a 2D layout, with a third
+object that the house preview does not show. Each checks that two objects are
+drawn and nothing about them is noted, then compares
+`gallery-controller-objects.png` and `gallery-controller-objects-2d.png` in
+the xLights look, and the 3D one also `gallery-controller-objects-cinematic.png`
+in the Cinematic look by day.
 
 A missing baseline fails the test and writes nothing. Only
 `pnpm e2e:update` writes baselines. To add a type, add its line to `GALLERY`

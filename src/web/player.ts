@@ -35,9 +35,20 @@ import { boxedWorldMatrix, pugiFloat, pugiInt, pugiStr } from '../core/geometry/
 import { parseTimingTracks } from '../core/timing.ts';
 import type { TimingTrack } from '../core/timing.ts';
 import { parseXml } from '../core/xml.ts';
-import { programSteps, sceneImagePaths, sceneObjects, surfaceDraws } from '../core/view-objects.ts';
-import type { ImageState, ViewDraw } from '../core/view-objects.ts';
-import type { BackgroundQuad, MeshBatch, MeshTexture, SceneLineStep, SceneSteps, SceneTextureStep } from './renderer.ts';
+import {
+  CONTROLLER_LABEL_FONT,
+  controllerLabelWanted,
+  controllerMeshWanted,
+  programSteps,
+  sceneImagePaths,
+  sceneMeshDraws,
+  sceneObjects,
+  surfaceDraws,
+} from '../core/view-objects.ts';
+import type { ImageState, MeshDraw, ViewDraw } from '../core/view-objects.ts';
+import type { LabelFont } from '../core/label-text.ts';
+import { CONTROLLER_MESH } from '../core/dmx/mesh-files.ts';
+import type { BackgroundQuad, MeshBatch, MeshTexture, SceneDrawStep, SceneSteps } from './renderer.ts';
 import { GROUND_FOG_END, Renderer } from './renderer.ts';
 import { cameraChoices, OrbitController, projectionMatrix, viewMatrix } from './camera.ts';
 import type { WheelDevice } from './camera.ts';
@@ -223,7 +234,8 @@ interface NamedMesh {
 // place them among the other view objects, the pictures a ray can land on,
 // and how many objects other than meshes are drawn.
 interface ViewScene {
-  meshes: MeshBatch[];
+  meshes: MeshBatch[]; // the Mesh objects', then the controller objects' enclosures
+  houseMeshes: number; // how many of meshes are Mesh objects'
   steps: SceneSteps;
   surfaces: SurfaceMesh[];
   others: number;
@@ -231,10 +243,45 @@ interface ViewScene {
 
 const IDENTITY: Mat4 = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
+// The controller enclosure (src/web/meshobjects/controller), read only when
+// a 3D layout draws a controller object: null when it could not be.
+// port of src-core/models/ControllerObject.cpp:137 (the mesh is xLights' own,
+// from its resources folder only, so a show folder's file of the same name
+// does not replace it)
+async function controllerMesh(notes: string[]): Promise<MeshBatch | null> {
+  const [res] = await readDmxMeshes([`/meshobjects/${CONTROLLER_MESH}`], async () => undefined);
+  if ('err' in res || res.read === null) {
+    notes.push(`The controller enclosure mesh could not be loaded${'err' in res ? ` (${errorText(res.err)})` : ''}.`);
+    return null;
+  }
+  for (const w of res.read.warnings) notes.push(`The controller enclosure mesh: ${w}`);
+  return res.read.batch;
+}
+
+// The font a controller object's label is drawn in, with its atlas as a
+// white picture at the atlas's alpha; null when it could not be loaded.
+async function controllerFont(notes: string[]): Promise<{ font: LabelFont; image: MeshTexture } | null> {
+  try {
+    const loaded = (await loadLabelFonts([CONTROLLER_LABEL_FONT])).get(CONTROLLER_LABEL_FONT);
+    if (!loaded) return null;
+    const { width, height, alpha } = loaded.atlas;
+    const rgba = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+      rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = 255;
+      rgba[i * 4 + 3] = alpha[i];
+    }
+    return { font: loaded.font, image: new ImageData(rgba, width, height) };
+  } catch (err) {
+    notes.push(`The controller objects' label font could not be loaded (${errorText(err)}).`);
+    return null;
+  }
+}
+
 // The layout's view objects as the renderer's steps (src/core/view-objects.ts),
 // with the pictures they name found and decoded as xLights' xlImage reads
-// them (decodeAsStored).
-async function viewScene(s: Show, meshes: NamedMesh[], resolve: FileResolver | undefined, notes: string[]): Promise<ViewScene> {
+// them (decodeAsStored), and the controller objects' enclosure and font
+// loaded when they are drawn.
+async function viewScene(s: Show, houseMeshes: NamedMesh[], resolve: FileResolver | undefined, notes: string[]): Promise<ViewScene> {
   const pictures = new Map<string, { state: ImageState; bitmap?: ImageBitmap }>();
   for (const path of sceneImagePaths(s.layout)) {
     const blob = await resolveFirst(resolve, path);
@@ -245,10 +292,20 @@ async function viewScene(s: Show, meshes: NamedMesh[], resolve: FileResolver | u
     const bitmap = await decodePicture(blob);
     pictures.set(path, bitmap ? { state: { kind: 'image', width: bitmap.width, height: bitmap.height }, bitmap } : { state: { kind: 'none' } });
   }
-  const built = sceneObjects(s.layout, { image: (p) => pictures.get(p)?.state ?? { kind: 'unknown' } });
+  const enclosure = controllerMeshWanted(s.layout) ? await controllerMesh(notes) : null;
+  const font = controllerLabelWanted(s.layout) ? await controllerFont(notes) : null;
+  const built = sceneObjects(s.layout, {
+    image: (p) => pictures.get(p)?.state ?? { kind: 'unknown' },
+    controllerMesh: enclosure !== null,
+    labelFont: font?.font,
+  });
   notes.push(...built.notes);
-  const toStep = (d: ViewDraw): SceneLineStep | SceneTextureStep | null => {
-    if (d.kind === 'lines') return { kind: 'lines', positions: d.positions, colours: d.colours };
+  // Each controller object's enclosure: the one mesh at its matrix.
+  const meshes = houseMeshes.slice();
+  if (enclosure) for (const d of sceneMeshDraws(built.objects)) meshes.push({ name: d.name, batch: { ...enclosure, model: d.matrix } });
+  const toStep = (d: Exclude<ViewDraw, MeshDraw>): SceneDrawStep | null => {
+    if (d.kind === 'lines' || d.kind === 'triangles') return { kind: d.kind, positions: d.positions, colours: d.colours };
+    if (d.kind === 'text') return font ? { kind: 'text', positions: d.positions, uvs: d.uvs, colour: d.colour, image: font.image } : null;
     const bitmap = pictures.get(d.image)?.bitmap;
     return bitmap ? { kind: 'texture', positions: d.positions, uvs: d.uvs, brightness: d.brightness, alpha: d.alpha, image: bitmap } : null;
   };
@@ -259,7 +316,7 @@ async function viewScene(s: Show, meshes: NamedMesh[], resolve: FileResolver | u
   );
   const steps: SceneSteps = { solid, transparent };
   const surfaces = surfaceDraws(built.objects).map((d) => ({ positions: d.positions, model: IDENTITY }));
-  return { meshes: meshes.map((m) => m.batch), steps, surfaces, others };
+  return { meshes: meshes.map((m) => m.batch), houseMeshes: houseMeshes.length, steps, surfaces, others };
 }
 
 function formatChannels(start: number, count: number): string {
@@ -1786,7 +1843,7 @@ function report(f: FseqFile, s: Show, scene: ViewScene, notes: string[]): ShowRe
   const i = f.info;
   const stored = i.sparseRanges.length ? i.sparseRanges.map((r) => `${r.start}+${r.count}`).join(', ') : `0+${i.channelCount}`;
   const lights = s.pixels.positions.length / 3;
-  const meshes = scene.meshes.length;
+  const meshes = scene.houseMeshes;
   const others = scene.others;
   return {
     summary: [

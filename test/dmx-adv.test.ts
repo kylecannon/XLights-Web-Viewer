@@ -81,6 +81,7 @@ test('the viewer ships each built-in mesh the core names, with a URL for each, a
     'Skull/SkullHead.obj': 0,
     'Skull/SkullJaw.obj': 0,
     'Skull/Eyeball.obj': 0,
+    'controller/controller.obj': 0,
   };
   for (const rel of BUILTIN_MESH_FILES.filter((f) => f.endsWith('.obj'))) {
     const obj = parseObj(new TextDecoder().decode(await fetchBuiltinMesh(rel, fetcher)));

@@ -271,6 +271,24 @@ export const SCENE_VIEW_OBJECTS: readonly string[] = [
   '<view_object DisplayAs="Ruler" LayoutGroup="Default" name="Ruler" Units="1" Length="20" WorldPosX="-350" WorldPosY="5" WorldPosZ="320" X2="300" Y2="0" Z2="-40"/>',
 ];
 
+// The controller-object shows (e2e/shows.ts writeControllerShow; their tests
+// in e2e/gallery.spec.ts), one 3D and one 2D, each with two Single Lines
+// and three Controller view objects: one labelled, turned and scaled, bound
+// to the models' controller; one on a second controller, turned another
+// way; and one on a third, shown only in xLights' layout tab (Visibility
+// LayoutPanel), which the house preview does not draw. The 3D show opens on
+// GALLERY_CAMERA; the 2D one is framed by its lights, which run past and
+// through the boxes, so the shot shows the 2D order: a box covers the
+// lights under it.
+export const CONTROLLER_SLUG = 'controller-objects';
+export const CONTROLLER_SLUG_2D = 'controller-objects-2d';
+export const CONTROLLER_NAMES: readonly string[] = ['Garage Controller', 'Porch Controller'];
+export const CONTROLLER_OBJECTS: readonly string[] = [
+  '<view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: E2E Controller" Controller="E2E Controller" Visibility="Always" ShowLabel="1" WorldPosX="-150" WorldPosY="180" WorldPosZ="0" ScaleX="2" ScaleY="2" ScaleZ="2" RotateY="20"/>',
+  '<view_object DisplayAs="Controller" LayoutGroup="Default" name="Garage" Controller="Garage Controller" Visibility="Always" WorldPosX="170" WorldPosY="120" WorldPosZ="60" ScaleX="1.6" ScaleY="1.6" ScaleZ="1.6" RotateX="15" RotateY="-30" RotateZ="10"/>',
+  '<view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Porch Controller" Controller="Porch Controller" Visibility="LayoutPanel" WorldPosX="0" WorldPosY="60" WorldPosZ="0"/>',
+];
+
 // The folder name for a type: lowercase, words joined by dashes.
 export function gallerySlug(type: string): string {
   return type.toLowerCase().replace(/[^a-z0-9]+/g, '-');

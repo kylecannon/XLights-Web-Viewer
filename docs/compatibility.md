@@ -207,13 +207,11 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
 
 ## View objects
 
-Drawn in 3D layouts, as xLights' 3D preview draws them and in the same order:
-Mesh, Gridlines, Image (the view object, not the Image model), Terrain and
-Ruler. That is every view object xLights draws but one: Controller objects
-are not drawn, in 2D or 3D, and the Status drawer names each one xLights
-would show: active, Visibility Always, and bound to a controller in
-`xlights_networks.xml`. xLights draws none of the others in a 2D layout,
-and neither does the viewer. An inactive object is not drawn.
+Every view object xLights draws is drawn, as its house preview draws it and
+in the same order: Mesh, Gridlines, Image (the view object, not the Image
+model), Terrain and Ruler in 3D layouts, and Controller objects in 2D and 3D
+layouts. xLights draws none but Controller objects in a 2D layout, and
+neither does the viewer. An inactive object is not drawn.
 
 - Gridlines: the lines, their colour, the centre axis lines and the arrow
   pointing to the front. xLights adds a 2,000 by 1,000 green grid to every new
@@ -226,14 +224,33 @@ and neither does the viewer. An inactive object is not drawn.
   xLights' red box.
 - Terrain: its grid in the grid colour and its picture, each unless hidden.
 - Ruler: the magenta line between its two ends.
+- Controller: drawn when its Visibility is Always, it is active and its
+  controller is in `xlights_networks.xml`. The house preview shows no other
+  Visibility; xLights' layout tab does. The object is named for its
+  controller, as xLights names it, so two objects on one controller are one,
+  the later in the file. In 3D it is xLights' own enclosure mesh, shipped
+  with the viewer and fetched only for a show that draws one, placed, turned
+  and scaled as the object is. If the mesh cannot be loaded, xLights' plain
+  shaded box is drawn instead, with a note. In 2D it is the box's flat
+  footprint with a lighter outline, drawn over the lights it covers, as in
+  xLights. In both, a small lamp sits at the top right of the front. With
+  Show Label on, the controller's name is written across the front in white
+  in xLights' size 20 bitmap font (a character outside ASCII is question
+  marks, as on a Label), fitted to the face and then sized by Label Size (25
+  to 400 percent). The font is fetched only for a show that draws a label.
+  xLights tints the body and the lamp by whether the controller answers a
+  ping. The viewer pings nothing, so both are always the grey xLights uses
+  before it knows.
 
 In the Cinematic look the pictures are lit surfaces, as a house mesh is: lit
 by the show's lights at night and by the sun by day, casting no shadow. Their
 own alpha blends as in the xLights look, so a soft or cut-out edge stays soft
 at transparency 0 too. The
 grid and ruler lines are lit and dimmed as a MeshOnly mesh's wireframe is, so
-at night they all but disappear. The ground sits under the lights, meshes and
-pictures, so a grid or ruler below all of them is hidden under it.
+at night they all but disappear. A controller's enclosure is lit and casts a
+shadow as a house mesh does, and its label is lit as a picture is. The ground
+sits under the lights, meshes, enclosures and pictures, so a grid or ruler
+below all of them is hidden under it.
 
 Individual start channels (`Advanced="1"`) are drawn only for a model with one
 string whose `String1` is written the same as its `StartChannel`. Icicles,

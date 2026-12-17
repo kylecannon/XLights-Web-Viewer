@@ -42,8 +42,10 @@ import type { LoadedLabelFont } from '../src/web/label-fonts.ts';
 import { IMAGE_QUAD, MISSING_LINES } from '../src/web/render/surfaces.ts';
 import { imageBrightness, imageChannelValue } from '../src/core/image-model.ts';
 import type { SurfaceItem } from '../src/web/render/surfaces.ts';
-import { sceneObjects } from '../src/core/view-objects.ts';
+import { CONTROLLER_LABEL_FONT, sceneObjects } from '../src/core/view-objects.ts';
 import type { ImageState, ViewDraw } from '../src/core/view-objects.ts';
+import type { LabelFont } from '../src/core/label-text.ts';
+import { CONTROLLER_MESH } from '../src/core/dmx/mesh-files.ts';
 import { LIGHT_SHAPE } from '../src/core/show.ts';
 import { DMX_LINES, DMX_MESH, DMX_TEXTURE, DMX_TRIANGLES, DmxGeometry } from '../src/core/dmx/draw.ts';
 import type { DmxCall, DmxMeshLookup } from '../src/core/dmx/draw.ts';
@@ -124,6 +126,11 @@ interface OracleViewDraw {
   alpha?: number;
   imageWidth?: number;
   imageHeight?: number;
+  colour?: number[]; // a colorTexture's
+  file?: string; // a mesh call's
+  matrix?: number[];
+  corners?: number;
+  bounds?: number[];
 }
 
 interface OracleViewObject {
@@ -457,18 +464,52 @@ function viewObjectSize(vo: OracleViewObject): number {
   return Math.max(1, hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 }
 
+// The font a controller object's label is drawn in, its metrics read from
+// disk (its atlas is not needed for the draws' geometry).
+const CONTROLLER_FONT = (
+  JSON.parse(readFileSync(join(import.meta.dirname, '..', 'src', 'web', 'label-fonts', 'label-font-metrics.json'), 'utf8')) as { fonts: LabelFont[] }
+).fonts.find((f) => f.size === CONTROLLER_LABEL_FONT);
+
+// The viewer's name for each draw call the dump records.
+const VIEW_DRAW_KIND: Record<string, ViewDraw['kind']> = { lines: 'lines', texture: 'texture', triangles: 'triangles', meshSolids: 'mesh', colorTexture: 'text' };
+
+// The controller enclosure as the viewer ships it, parsed as xLights' xlMesh
+// reads it (its triangles' vertex count and bounds, which the dump records).
+const CONTROLLER_OBJ = parseObj(readFileSync(join(import.meta.dirname, '..', 'src', 'web', 'meshobjects', CONTROLLER_MESH), 'utf8'));
+
 function compareViewDraws(where: string, want: OracleViewDraw[], got: ViewDraw[], tol: number): void {
   assert.deepEqual(
     got.map((d) => d.kind),
-    want.map((d) => d.kind),
+    want.map((d) => VIEW_DRAW_KIND[d.kind] ?? d.kind),
     `${where}: draw calls`,
   );
   for (let i = 0; i < want.length; i++) {
     const w = want[i];
     const g = got[i];
     const at = `${where} call ${i} (${w.kind})`;
+    if (g.kind === 'mesh') {
+      // drawMeshSolids at brightness 100, of xLights' own enclosure, under
+      // the same matrix.
+      assert.ok(w.file?.endsWith(`/meshobjects/${CONTROLLER_MESH}`), `${at}: the mesh is ${w.file}`);
+      assert.equal(w.brightness, 100, `${at}: brightness`);
+      assert.equal(CONTROLLER_OBJ.positions.length / 3, w.corners, `${at}: the enclosure's vertex count`);
+      const b = CONTROLLER_OBJ.bounds;
+      const bounds = [...b.min, ...b.max];
+      assert.ok(bounds.every((v, k) => Math.abs(v - (w.bounds ?? [])[k]) <= 1e-5), `${at}: bounds [${bounds.join(', ')}], xLights [${w.bounds?.join(', ')}]`);
+      // The turn and scale to a part in 1e4 of the largest of them, the
+      // translation to the object's tolerance.
+      const m = w.matrix ?? [];
+      assert.equal(m.length, 16, `${at}: no matrix`);
+      const lin = Math.max(1, ...m.slice(0, 12).map(Math.abs));
+      for (let k = 0; k < 16; k++) {
+        const lim = k >= 12 && k < 15 ? tol : REL_TOLERANCE * lin;
+        assert.ok(Math.abs(g.matrix[k] - m[k]) <= lim, `${at}: matrix [${Array.from(g.matrix).join(', ')}], xLights [${m.join(', ')}] (element ${k})`);
+      }
+      continue;
+    }
     const n = g.positions.length / 3;
     assert.equal(n, w.verts.length, `${at}: ${n} vertices, xLights ${w.verts.length}`);
+    if (g.kind === 'text') assert.deepEqual(g.colour, w.colour, `${at}: colour`);
     if (g.kind === 'texture') {
       assert.equal(g.brightness, w.brightness, `${at}: brightness`);
       assert.equal(g.alpha, w.alpha, `${at}: alpha`);
@@ -479,7 +520,7 @@ function compareViewDraws(where: string, want: OracleViewDraw[], got: ViewDraw[]
       const p = [g.positions[k * 3], g.positions[k * 3 + 1], g.positions[k * 3 + 2]];
       const off = Math.max(Math.abs(p[0] - v[0]), Math.abs(p[1] - v[1]), Math.abs(p[2] - v[2]));
       assert.ok(off <= tol, `${at} vertex ${k}: at [${p.map((x) => x.toFixed(5)).join(', ')}], xLights [${v.slice(0, 3).join(', ')}] (off ${off.toExponential(2)})`);
-      if (g.kind === 'lines') {
+      if (g.kind === 'lines' || g.kind === 'triangles') {
         assert.deepEqual([...g.colours.subarray(k * 4, k * 4 + 4)], v.slice(3, 7), `${at} vertex ${k}: colour`);
       } else {
         assert.ok(Math.abs(g.uvs[k * 2] - v[3]) <= 1e-6 && Math.abs(g.uvs[k * 2 + 1] - v[4]) <= 1e-6, `${at} vertex ${k}: uv [${g.uvs[k * 2]}, ${g.uvs[k * 2 + 1]}], xLights [${v[3]}, ${v[4]}]`);
@@ -800,7 +841,7 @@ for (const file of layouts) {
 
   // The view objects, Terrain flat in both (terrainObject in
   // src/core/view-objects.ts).
-  const scene = sceneObjects(layout, { image: oracleImage });
+  const scene = sceneObjects(layout, { image: oracleImage, labelFont: CONTROLLER_FONT });
   test(`${name}: the viewer draws the view objects xLights draws`, () => {
     assert.deepEqual(
       layout.viewObjects.map((v) => v.name),

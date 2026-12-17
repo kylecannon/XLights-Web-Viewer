@@ -61,7 +61,7 @@ export function labelTextWidth(font: LabelFont, bytes: readonly number[], factor
 // port of src-core/graphics/xlFontInfo.cpp:112 xlFontInfo::populate
 // Appends six vertices per drawn character to out as x, y, u, v (float
 // arithmetic, as xLights does it). y is down from yBase: the caller flips it.
-function populate(font: LabelFont, x0: number, yBase: number, bytes: readonly number[], factor: number, out: number[]): void {
+export function populate(font: LabelFont, x0: number, yBase: number, bytes: readonly number[], factor: number, out: number[]): void {
   if (font.widths.length === 0 || bytes.length === 0) return;
   const textureHeight = font.atlasHeight;
   const textureWidth = font.atlasWidth;

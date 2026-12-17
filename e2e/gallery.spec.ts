@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { chooseFiles, expect, playerState, test, waitReady } from './helpers.ts';
-import { GALLERY, GALLERY_CAMERA, GALLERY_STEP_MS, gallerySlug, SCENE_CAMERA, SCENE_SLUG } from './gallery.ts';
+import { CONTROLLER_SLUG, CONTROLLER_SLUG_2D, GALLERY, GALLERY_CAMERA, GALLERY_STEP_MS, gallerySlug, SCENE_CAMERA, SCENE_SLUG } from './gallery.ts';
 import { GALLERY_DIR } from './paths.ts';
 
 const MAX_DIFF_PIXELS = 10;
@@ -64,6 +64,41 @@ for (const { type, more, cinematic, seconds } of GALLERY) {
       await expect(page).toHaveScreenshot(`gallery-cinematic-${gallerySlug(type)}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
     });
   }
+}
+
+// The Controller view objects (e2e/gallery.ts CONTROLLER_OBJECTS): in 3D
+// xLights' enclosure mesh with its status LED and the label, in both looks;
+// in 2D the flat footprint, drawn after the lights' solid program so a box
+// covers the lights under it. The one shown only in xLights' layout tab is
+// not drawn, and nothing is noted.
+for (const [slug, is3d] of [
+  [CONTROLLER_SLUG, true],
+  [CONTROLLER_SLUG_2D, false],
+] as const) {
+  test(`gallery ${slug}`, async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'the baselines are drawn in Chromium');
+    const dir = path.join(GALLERY_DIR, slug);
+    await page.goto('/');
+    await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
+    await waitReady(page);
+    expect((await playerState(page)).skipped).toEqual([]);
+    const report = await page.evaluate(() => (window as unknown as { __xlwv: { state(): { report?: { summary: string[]; notes: string[] } } } }).__xlwv.state().report);
+    expect(report?.summary[1]).toMatch(/, 0 meshes, 2 other view objects$/);
+    expect(report?.notes.filter((n) => /controller/i.test(n))).toEqual([]);
+    if (is3d) {
+      expect(report?.notes).toEqual([]);
+      await expect(page.getByRole('button', { name: `Camera: ${GALLERY_CAMERA}` })).toBeVisible();
+    }
+
+    await page.getByRole('button', { name: 'xLights', exact: true }).click();
+    await expect.poll(async () => (await playerState(page)).look).toBe('faithful');
+    await expect(page).toHaveScreenshot(`gallery-${slug}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
+    if (!is3d) return;
+    await page.getByRole('button', { name: 'Cinematic', exact: true }).click();
+    await expect.poll(async () => (await playerState(page)).look).toBe('cinematic');
+    await page.evaluate(() => (window as unknown as { __xlwv: { player: { setScene(c: { timeOfDay: number }): void } } }).__xlwv.player.setScene({ timeOfDay: 1 }));
+    await expect(page).toHaveScreenshot(`gallery-${slug}-cinematic.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
+  });
 }
 
 // The view objects besides meshes (e2e/gallery.ts SCENE_VIEW_OBJECTS), in

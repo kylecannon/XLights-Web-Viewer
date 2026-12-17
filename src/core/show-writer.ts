@@ -883,6 +883,7 @@ export interface RgbeffectsXml {
   models: string[]; // the <model> lines, from modelXml
   viewObjects?: string[]; // <view_object> elements, one per line, unindented
   camera?: string; // one <Camera> element for <Viewpoints>, unindented
+  is3d?: boolean; // LayoutMode3D; true when absent
 }
 
 // xlights_rgbeffects.xml for a show on one controller, without groups: the
@@ -903,7 +904,7 @@ export function rgbeffectsXml(o: RgbeffectsXml): string {
     '  <layoutGroups/>',
     '  <perspectives/>',
     '  <settings>',
-    '    <LayoutMode3D value="1"/>',
+    `    <LayoutMode3D value="${o.is3d === false ? 0 : 1}"/>`,
     '  </settings>',
     '  <colors/>',
     ...(o.camera !== undefined ? ['  <Viewpoints>', `    ${o.camera}`, '  </Viewpoints>'] : ['  <Viewpoints/>']),

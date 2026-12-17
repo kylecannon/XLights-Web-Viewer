@@ -1150,7 +1150,11 @@ function loadViewObjects(node: XmlElement | undefined): ViewObject[] {
     if (!VIEW_OBJECT_TYPES.has(displayAs)) continue;
     const raw = e.attrs.name;
     const m = /^[ \t\r\n]*([\s\S]*?)[ \t\r\n]*$/.exec(raw);
-    const name = m === null ? '' : m[1];
+    // A controller object is named for its controller, whatever the file
+    // says: port of src-core/XmlSerializer/XmlDeserializingObjectFactory.cpp:139
+    // with src-core/models/ControllerObject.cpp:76 ObjectNameFor. Two on
+    // one controller share the name, and the later replaces the earlier.
+    const name = displayAs === 'Controller' ? `Controller: ${pugiStr(e, 'Controller', '')}` : m === null ? '' : m[1];
     byName.set(name, { name, displayAs, layoutGroup: 'Default', element: e });
   }
   return [...byName.values()].sort((a, b) => compareNames(a.name, b.name));

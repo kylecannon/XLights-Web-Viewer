@@ -58,13 +58,21 @@
 // Then the view objects (sorted by name, as ViewObjectManager keeps them and
 // ModelPreview::Render draws them): name, DisplayAs as written, whether
 // xLights draws it in this layout (ModelPreview::ShouldDrawViewObject: 3D-only
-// objects only in 3D; controller objects are not dumped as drawn), and every
+// objects only in 3D; a controller object, in either, when the house
+// preview's ControllerObjectContext::None shows its Visibility, which is
+// Always only, and the networks file holds its controller), and every
 // draw call its Draw queues. Calls are listed per program ("solid" then
 // "transparent", the solidViewObjectProgram and transparentViewObjectProgram
-// ModelPreview::EndDrawing runs in 3D), in the order they run: lines as
-// [x, y, z, r, g, b, a] per vertex, textures as [x, y, z, u, v] per vertex
-// with the brightness and alpha passed to drawTexture and the size of the
-// image the texture holds.
+// ModelPreview::EndDrawing runs), in the order they run: lines and
+// triangles as [x, y, z, r, g, b, a] per vertex, textures as [x, y, z, u, v]
+// per vertex with the brightness and alpha passed to drawTexture and the
+// size of the image the texture holds, and a tinted texture (a controller's
+// label: drawTexture with a colour, kind "colorTexture") as [x, y, z, u, v]
+// per vertex with that colour. A mesh call ("meshSolids") has no vertices:
+// it gives the file, the brightness, the matrix, the vertex count and the
+// bounds, as a DMX model's mesh calls below do. The view objects draw
+// through a context that hands out real meshes, so a controller object
+// loads xLights' own resources/meshobjects/controller/controller.obj.
 //
 // DMX models draw shapes in place of their nodes. When the layout's root has
 // an <oracleFrames> element (one <frame> per frame, each with
@@ -117,6 +125,7 @@
 #include <vector>
 
 #include "models/BoxedScreenLocation.h"
+#include "models/ControllerObject.h"
 #include "models/ViewObject.h"
 #include "models/ViewObjectManager.h"
 #include "models/Model.h"
@@ -236,6 +245,12 @@ struct Draw {
     xlColor colour; // colorTexture's
     int imageWidth = 0;
     int imageHeight = 0;
+    // A mesh call's: the file, the matrix (16 floats, column by column), the
+    // vertex count of its triangles and its bounds (min x, y, z, max x, y, z).
+    std::string file;
+    std::vector<float> matrix;
+    size_t corners = 0;
+    std::array<float, 6> bounds{};
 };
 
 // Texture vertices, kept.
@@ -358,11 +373,35 @@ struct RecordingContext : fakegfx::FakeContext {
         return this;
     }
     xlGraphicsContext* drawLineStrip(xlVertexColorAccumulator*, int, int) override { Add("lineStrip"); return this; }
-    xlGraphicsContext* drawTriangles(xlVertexColorAccumulator*, int, int) override { Add("triangles"); return this; }
+    xlGraphicsContext* drawTriangles(xlVertexColorAccumulator* v, int s, int c) override {
+        auto* r = static_cast<fakegfx::RecCVA*>(v);
+        Draw& d = Add("triangles");
+        for (int i = s; i < s + Count(v->getCount(), s, c); ++i) {
+            const auto& e = r->v[i];
+            d.verts.push_back(Vertex(e.x, e.y, e.z, { (float)e.c.red, (float)e.c.green, (float)e.c.blue, (float)e.c.alpha }));
+        }
+        return this;
+    }
     xlGraphicsContext* drawTriangles(xlVertexAccumulator*, const xlColor&, int, int) override { Add("triangles"); return this; }
-    xlGraphicsContext* drawMeshSolids(xlMesh*, int, bool) override { Add("meshSolids"); return this; }
-    xlGraphicsContext* drawMeshTransparents(xlMesh*, int) override { Add("meshTransparents"); return this; }
-    xlGraphicsContext* drawMeshWireframe(xlMesh*, int) override { Add("meshWireframe"); return this; }
+    // Real meshes, read from the file, so a view object that loads one
+    // (ControllerObject::Draw) draws it rather than its fallback.
+    std::unique_ptr<xlMesh> loadMeshFromObjFile(const std::string& file) override { return std::make_unique<CountedMesh>(this, file); }
+    void Meshed(const char* kind, xlMesh* mesh, int brightness) {
+        Draw& d = Add(kind);
+        d.brightness = brightness;
+        if (auto* cm = dynamic_cast<CountedMesh*>(mesh)) {
+            d.file = cm->File();
+            d.corners = cm->Corners();
+            d.bounds = { cm->GetXMin(), cm->GetYMin(), cm->GetZMin(), cm->GetXMax(), cm->GetYMax(), cm->GetZMax() };
+        }
+        const glm::mat4 m = view * model;
+        for (int c = 0; c < 4; ++c) {
+            for (int r = 0; r < 4; ++r) d.matrix.push_back(m[c][r]);
+        }
+    }
+    xlGraphicsContext* drawMeshSolids(xlMesh* mesh, int brightness, bool) override { Meshed("meshSolids", mesh, brightness); return this; }
+    xlGraphicsContext* drawMeshTransparents(xlMesh* mesh, int brightness) override { Meshed("meshTransparents", mesh, brightness); return this; }
+    xlGraphicsContext* drawMeshWireframe(xlMesh* mesh, int brightness) override { Meshed("meshWireframe", mesh, brightness); return this; }
 };
 
 std::string ColourJson(int r, int g, int b, int a) {
@@ -397,10 +436,12 @@ std::string Draws(Model* m, bool is3d) {
         const std::string call = d.kind == "colorTexture" ? "texture" : d.kind;
         out += (i == 0 ? "\n        " : ",\n        ");
         out += "{\"program\": " + Json(d.program) + ", \"call\": " + Json(call) + extra + ", \"verts\": [";
+        // Only a texture's vertices carry u and v.
+        const bool uv = d.kind == "texture" || d.kind == "colorTexture";
         for (size_t k = 0; k < d.verts.size(); ++k) {
             const auto& v = d.verts[k];
-            const float u = lines || v.size() < 5 ? 0.0f : v[3];
-            const float w = lines || v.size() < 5 ? 0.0f : v[4];
+            const float u = !uv || v.size() < 5 ? 0.0f : v[3];
+            const float w = !uv || v.size() < 5 ? 0.0f : v[4];
             out += (k == 0 ? "[" : ", [") + Num(v[0]) + ", " + Num(v[1]) + ", " + Num(v[2]) + ", " + Num(u) + ", " + Num(w) + "]";
         }
         out += "]}";
@@ -422,6 +463,15 @@ std::string DrawsJson(const std::vector<Draw>& all, const std::string& program) 
         if (d.kind == "texture") {
             out += ", \"brightness\": " + std::to_string(d.brightness) + ", \"alpha\": " + std::to_string(d.alpha) +
                    ", \"imageWidth\": " + std::to_string(d.imageWidth) + ", \"imageHeight\": " + std::to_string(d.imageHeight);
+        } else if (d.kind == "colorTexture") {
+            out += ", \"colour\": " + ColourJson(d.colour.red, d.colour.green, d.colour.blue, d.colour.alpha);
+        } else if (d.kind.rfind("mesh", 0) == 0) {
+            out += ", \"file\": " + Json(d.file) + ", \"brightness\": " + std::to_string(d.brightness) +
+                   ", \"corners\": " + std::to_string(d.corners) + ", \"matrix\": [";
+            for (size_t j = 0; j < d.matrix.size(); ++j) out += (j == 0 ? "" : ", ") + Num(d.matrix[j]);
+            out += "], \"bounds\": [";
+            for (size_t j = 0; j < d.bounds.size(); ++j) out += (j == 0 ? "" : ", ") + Num(d.bounds[j]);
+            out += "]";
         }
         out += ", \"verts\": [";
         for (size_t k = 0; k < d.verts.size(); ++k) {
@@ -797,9 +847,12 @@ int main(int argc, char** argv) {
     bool firstObject = true;
     for (const auto& [name, vo] : vom) {
         if (vo == nullptr) continue;
-        const bool isController = vo->GetDisplayAs() == DisplayAsType::Controller;
-        // port of ModelPreview::ShouldDrawViewObject, less the controller test
-        const bool drawn = !isController && (is3d || !vo->GetIs3dOnly());
+        // port of ModelPreview::ShouldDrawViewObject for the house preview
+        // (ControllerObjectContext::None)
+        bool drawn = is3d || !vo->GetIs3dOnly();
+        if (const auto* co = dynamic_cast<const ControllerObject*>(vo)) {
+            drawn = drawn && co->ShouldDrawIn(ControllerObjectContext::None) && om.GetController(co->GetControllerName()) != nullptr;
+        }
         RecordingContext ctx;
         if (drawn) {
             std::unique_ptr<xlGraphicsProgram> solid(new xlGraphicsProgram(new fakegfx::RecCVA()));
