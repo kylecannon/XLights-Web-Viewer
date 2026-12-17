@@ -4,7 +4,8 @@ import type { XmlElement } from '../xml.ts';
 import type { Vec3 } from '../math.ts';
 
 // offset: channel offset of the node's first channel from the model's first
-// channel, 0-based (xLights ActChan minus the model start).
+// channel, 0-based (xLights ActChan minus the model start). It can be
+// negative: a MultiPoint with Dir="R" counts its channels down from the start.
 // coords: world-space position of each light of the node (xLights Coords after
 // the screen-location transform, 3D).
 // absolute: offset is the node's 0-based absolute channel rather than an offset
@@ -24,8 +25,9 @@ export function nodeChannel(startChannel: number, node: BuiltNode): number {
 }
 
 // nodes: in xLights node index order.
-// channelCount: channels the model occupies from its first channel, absolute
-// nodes left out (used for '>Model' chaining).
+// channelCount: the highest offset plus the channels of one node, the same for
+// every node of a model, absolute nodes left out. layout.ts reads '>Model'
+// chaining and the controller port's end channel from it.
 export interface BuiltModel {
   nodes: BuiltNode[];
   channelCount: number;

@@ -24,16 +24,24 @@ plays.
 
 ## Model types
 
-Drawn: Arches, Channel Block, Circle, Custom, Icicles, Matrix (also Horiz
-Matrix and Vert Matrix), Poly Line, Single Line, Sphere, Tree (Tree, 360, 270,
-180, 90, Flat, Ribbon), Window Frame and Wreath. A Sphere with LowDefinition
-below 100 is drawn at full definition. xLights draws it with fewer meridians and
-rings when its Low Definition Render preference is on, a preference the viewer
-cannot read; the Status drawer flags each such Sphere.
+Drawn: Arches, Candy Canes, Channel Block, Circle, Custom, Icicles, Matrix
+(also Horiz Matrix and Vert Matrix), MultiPoint, Poly Line, Single Line,
+Sphere, Spinner, Tree (Tree, 360, 270, 180, 90, Flat, Ribbon), Window Frame
+and Wreath. A Sphere with LowDefinition below 100 is drawn at full definition.
+xLights draws it with fewer meridians and rings when its Low Definition Render
+preference is on, a preference the viewer cannot read; the Status drawer flags
+each such Sphere.
 
-Not supported yet: Candy Canes, Cube, MultiPoint, Spinner, Star, DMX and
-others, and the Gridlines view object. They are skipped, and the Status drawer lists each one
-with the reason. In 2D layouts xLights' background image is not drawn.
+Not supported yet: Cube, Star, DMX and others, and the Gridlines view object.
+They are skipped, and the Status drawer lists each one with the reason. In 2D
+layouts xLights' background image is not drawn.
+
+Individual start channels (`Advanced="1"`) are drawn only for a model with one
+string whose `String1` is written the same as its `StartChannel`. Icicles,
+which places every string from `String1`, draws any number of strings on that
+condition. Poly Line also draws one string that starts elsewhere. Arches and
+Single Line skip any model that has them. Every other model with them is
+skipped and listed in the Status drawer.
 
 ## Checked on a real show
 

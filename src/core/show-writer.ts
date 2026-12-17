@@ -226,6 +226,85 @@ export function archesShape(count: number, perArch: number, from: number[], to: 
   };
 }
 
+// Canes stand side by side between from and to; height is a ratio, as for arches.
+export function candyCanesShape(count: number, perCane: number, from: number[], to: number[], height: number): Shape {
+  return {
+    displayAs: 'Candy Canes',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumCanes', String(count)],
+      ['NodesPerCane', String(perCane)],
+      ['LightsPerNode', '1'],
+      ['CandyCaneHeight', '1'],
+      ['CandyCaneReverse', 'false'],
+      ['CandyCaneSticks', 'false'],
+      ['AlternateNodes', 'false'],
+      ['WorldPosX', num(from[0])],
+      ['WorldPosY', num(from[1])],
+      ['WorldPosZ', num(from[2])],
+      ['X2', num(to[0] - from[0])],
+      ['Y2', num(to[1] - from[1])],
+      ['Z2', num(to[2] - from[2])],
+      ['Height', num(height)],
+      ['Angle', '0'],
+      ['Shear', '0'],
+    ],
+    nodes: count * perCane,
+    channels: count * perCane * 3,
+  };
+}
+
+// A spinner size across, its arms spread round the full circle, each arm
+// numbered from the centre out.
+export function spinnerShape(strings: number, armsPerString: number, perArm: number, centre: number[], size: number): Shape {
+  const hollow = 20;
+  // SpinnerModel's outermost light sits at 0.5 + (perArm - 1) + hollow * 2 * perArm / 100.
+  const radius = perArm - 0.5 + (hollow * 2 * perArm) / 100;
+  const s = size / (2 * radius);
+  return {
+    displayAs: 'Spinner',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumStrings', String(strings)],
+      ['NodesPerArm', String(perArm)],
+      ['ArmsPerString', String(armsPerString)],
+      ['Hollow', String(hollow)],
+      ['StartAngle', '0'],
+      ['Arc', '360'],
+      ['ZigZag', 'false'],
+      ['Alternate', 'false'],
+      ['StartSide', 'T'],
+      ...boxedAttrs(centre, [s, s, s]),
+    ],
+    nodes: strings * armsPerString * perArm,
+    channels: strings * armsPerString * perArm * 3,
+  };
+}
+
+// One node at each point. The points are written relative to the first, so
+// the model's box (which starts at max 0) holds them where they are given.
+export function multiPointShape(points: number[][]): Shape {
+  const o = points[0];
+  const data = points.map((p) => [p[0] - o[0], p[1] - o[1], p[2] - o[2]].map((v) => v.toFixed(6)).join(',')).join(',');
+  return {
+    displayAs: 'MultiPoint',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['MultiStrings', '1'],
+      ['NumPoints', String(points.length)],
+      ['PointData', data],
+      ['WorldPosX', num(o[0])],
+      ['WorldPosY', num(o[1])],
+      ['WorldPosZ', num(o[2])],
+      ['ScaleX', '1'],
+      ['ScaleY', '1'],
+      ['ScaleZ', '1'],
+    ],
+    nodes: points.length,
+    channels: points.length * 3,
+  };
+}
+
 export function windowFrameShape(top: number, side: number, centre: number[], w: number, h: number): Shape {
   return {
     displayAs: 'Window Frame',

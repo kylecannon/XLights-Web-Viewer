@@ -21,5 +21,8 @@
     <model name="Flat Sphere" DisplayAs="Sphere" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1101" versionNumber="8" NumStrings="6" NodesPerString="8" WorldPosX="20" WorldPosY="10" WorldPosZ="30" ScaleX="4" ScaleY="4" ScaleZ="4" RotateY="20"/>
     <model name="Flat Icicles" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1301" NumStrings="1" NodesPerString="12" Height="-0.5" Shear="0.2" RotateX="25" WorldPosX="0" WorldPosY="40" WorldPosZ="20" X2="80" Y2="5" Z2="30"/>
     <model name="Flat Wreath" DisplayAs="Wreath" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1401" NumStrings="1" NodesPerString="10" WorldPosX="-20" WorldPosY="0" WorldPosZ="25" ScaleX="3" ScaleY="3" ScaleZ="1" RotateX="30"/>
+    <model name="Flat Canes" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1101" NumCanes="2" NodesPerCane="9" Angle="15" RotateX="35" WorldPosX="10" WorldPosY="5" WorldPosZ="30" X2="60" Y2="10" Z2="25" Height="1"/>
+    <model name="Flat Spinner" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" NumStrings="1" NodesPerArm="5" ArmsPerString="4" WorldPosX="30" WorldPosY="40" WorldPosZ="-15" ScaleX="3" ScaleY="3" ScaleZ="3" RotateY="40" RotateX="-20"/>
+    <model name="Flat Points" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1301" NumPoints="4" PointData="0,0,0,20,15,30,45,5,10,70,20,55" WorldPosX="-10" WorldPosY="0" WorldPosZ="12"/>
   </models>
 </xrgb>

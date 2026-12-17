@@ -15,14 +15,17 @@
 
 import {
   archesShape,
+  candyCanesShape,
   channelBlockShape,
   circleShape,
   customShape,
   iciclesShape,
   matrixShape,
+  multiPointShape,
   polyLineShape,
   singleLineShape,
   sphereShape,
+  spinnerShape,
   starPath,
   treeShape,
   windowFrameShape,
@@ -37,6 +40,7 @@ export interface GalleryEntry {
 
 export const GALLERY: readonly GalleryEntry[] = [
   { type: 'Arches', shape: () => archesShape(3, 25, [-300, 0, 0], [300, 0, 0], 2) },
+  { type: 'Candy Canes', shape: () => candyCanesShape(3, 18, [-280, 0, 0], [280, 0, 0], 1) },
   {
     type: 'Channel Block',
     shape: () =>
@@ -46,9 +50,11 @@ export const GALLERY: readonly GalleryEntry[] = [
   { type: 'Custom', shape: () => customShape(24, starPath(5), 60, [0, 200, 0], 420) },
   { type: 'Icicles', shape: () => iciclesShape(64, '3,4,5,4', [-300, 380, 0], [300, 380, 0], -2) },
   { type: 'Matrix', shape: () => matrixShape(24, 16, true, 24, [0, 200, 0]) },
+  { type: 'MultiPoint', shape: () => multiPointShape(Array.from({ length: 25 }, (_, i) => [-300 + 25 * i, 200 + 150 * Math.sin(i / 2), 0])) },
   { type: 'Poly Line', shape: () => polyLineShape(50, [[-300, 0, 0], [-150, 400, 0], [0, 100, 0], [150, 400, 0], [300, 0, 0]]) },
   { type: 'Single Line', shape: () => singleLineShape(40, [-300, 40, 0], [300, 360, 0]) },
   { type: 'Sphere', shape: () => sphereShape(24, 20, [0, 200, 0], 380) },
+  { type: 'Spinner', shape: () => spinnerShape(2, 4, 12, [0, 200, 0], 380) },
   { type: 'Tree', shape: () => treeShape(16, 25, 420, [0, 0, 0]) },
   { type: 'Window Frame', shape: () => windowFrameShape(20, 14, [0, 200, 0], 560, 380) },
   { type: 'Wreath', shape: () => wreathShape(40, [0, 200, 0], 380) },

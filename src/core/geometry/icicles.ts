@@ -57,8 +57,10 @@ function checkIciclesStartChannel(el: XmlElement): void {
 // and TranslatePoint on every light.
 export const buildIcicles: ModelBuilder = (el: XmlElement, ctx: BuildContext): BuiltModel => {
   const warnings: string[] = [];
-  const common = readModelCommon(el, ctx, true);
+  // checked first for its message; readModelCommon then counts String1 as the
+  // one string start InitModel reads.
   checkIciclesStartChannel(el);
+  const common = readModelCommon(el, ctx, 1);
   const numStrings = readPositiveAttrWithParmFallback(el, 'NumStrings', 'parm1', '1');
   const lightsPerString = readPositiveAttrWithParmFallback(el, 'NodesPerString', 'parm2', '1');
   const loc = readThreePointLocation(el);
