@@ -415,6 +415,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
           blackTransparency: m.blackTransparency,
           pixelStyle: m.pixelStyle,
           servos: spec.kind === 'servo' ? spec.servos.map((sv) => sv.fresh()) : [],
+          // a Moving Head Adv's spec kind (XLR-73) needs its state here too
           panTilt: spec.kind === 'movingHead' ? new PanTiltState() : null,
         },
         decoder,

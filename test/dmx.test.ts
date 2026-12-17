@@ -118,13 +118,18 @@ test('motors: flat attributes become both motors, one child leaves the other as 
     tilt: () => Object.assign(new DmxMotor(), { channelCoarse: 3, slewLimit: 180 }),
   };
   // MigrateFlatDmxMotors: a negative range reverses, the orientation is 360 less it, channels default to 1.
-  const flat = readMotors(parseXml('<model DmxPanDegOfRot="-360" DmxPanOrient="90" DmxTiltSlewLimit="45"/>'), ctor);
+  const flatXml = parseXml('<model DmxPanDegOfRot="-360" DmxPanOrient="90" DmxTiltSlewLimit="45"/>');
+  const flat = readMotors(flatXml, ctor, true);
   assert.deepEqual(
     [flat.pan.channelCoarse, flat.pan.rangeOfMotion, flat.pan.reverse, flat.pan.orientZero, flat.pan.slewLimit],
     [1, 360, true, 270, 180],
   );
   assert.deepEqual([flat.tilt.channelCoarse, flat.tilt.rangeOfMotion, flat.tilt.orientZero, flat.tilt.slewLimit], [1, 180, 0, 45]);
-  const one = readMotors(parseXml('<model><PanMotor ChannelCoarse="5"/></model>'), ctor);
+  // A type MigrateLegacyModelNode does not migrate (a Moving Head Adv) keeps its constructor's motors.
+  const kept = readMotors(flatXml, ctor, false);
+  assert.deepEqual([kept.pan.channelCoarse, kept.pan.rangeOfMotion, kept.pan.reverse, kept.pan.slewLimit], [1, 540, false, 180]);
+  assert.deepEqual([kept.tilt.channelCoarse, kept.tilt.slewLimit], [3, 180]);
+  const one = readMotors(parseXml('<model><PanMotor ChannelCoarse="5"/></model>'), ctor, true);
   assert.deepEqual([one.pan.channelCoarse, one.pan.rangeOfMotion, one.pan.slewLimit], [5, 180, 0]);
   assert.deepEqual([one.tilt.channelCoarse, one.tilt.slewLimit], [3, 180]);
 });
@@ -146,6 +151,10 @@ test('pan and tilt: held at the same time, slewed within half a second, jumping 
   assert.deepEqual(movePanTilt(st, a, full, 1100, 50, 50), { pan: -80, tilt: -45 });
   // Back in time is a jump too.
   assert.deepEqual(movePanTilt(st, a, full, 500, 20, 30), { pan: 20, tilt: 30 });
+  // Exactly half a second later still slews (time_delta > 500 jumps): 50 degrees of 180.
+  assert.deepEqual(movePanTilt(st, a, full, 1000, 200, 30), { pan: 70, tilt: 30 });
+  // 501 ms later jumps.
+  assert.deepEqual(movePanTilt(st, a, full, 1501, -100, 30), { pan: -100, tilt: 30 });
 });
 
 test('colour wheel: the colour at or below with one at 0, at or above with one at 255, else the nearest', () => {
@@ -343,13 +352,16 @@ test('a servo whose pictures are not loaded draws the red cross in their place',
   assert.ok(kinds.length > 0 && kinds.every((k) => k === DMX_LINES), `drawn: ${kinds}`);
 });
 
-test('the legacy DMX types and the DMX types not drawn yet are skipped, each with its reason', () => {
-  const model = (name: string, displayAs: string, start: number): string =>
-    `    <model name="${name}" DisplayAs="${displayAs}" StringType="Single Color White" StartChannel="${start}" DmxChannelCount="4" LayoutGroup="Default"/>`;
+test('a legacy DMX model becomes the type its DmxStyle names; DmxMovingHead3D and the DMX types not drawn yet are skipped', () => {
+  const model = (name: string, displayAs: string, start: number, extra = ''): string =>
+    `    <model name="${name}" DisplayAs="${displayAs}"${extra} StringType="Single Color White" StartChannel="${start}" DmxChannelCount="4" LayoutGroup="Default"/>`;
   const xml = rgbeffectsXml({
     models: [
-      model('Old Dmx', 'DMX', 1),
-      model('Old Head', 'DmxMovingHead3D', 11),
+      model('Old Head', 'DMX', 1),
+      model('Old Side', 'DMX', 1, ' DmxStyle="Moving Head Side"'),
+      model('Old Flood', 'DMX', 1, ' DmxStyle="Flood Light"'),
+      model('Old Skull', 'DMX', 1, ' DmxStyle="Skulltronix Skull"'),
+      model('Old Head 3D', 'DmxMovingHead3D', 11),
       model('Head', 'DmxMovingHead', 21),
       model('Head Adv', 'DmxMovingHeadAdv', 31),
       model('Servo 3D', 'DmxServo3d', 41),
@@ -358,14 +370,19 @@ test('the legacy DMX types and the DMX types not drawn yet are skipped, each wit
     ],
   });
   const layout = loadShowLayout(xml, undefined);
-  const reasons = Object.fromEntries(layout.skipped.map((s) => [s.name, s.reason]));
-  assert.match(reasons['Old Dmx'], /legacy DisplayAs "DMX"/);
-  assert.match(reasons['Old Head'], /legacy DisplayAs "DmxMovingHead3D"/);
+  const reasons = Object.fromEntries(layout.skipped.map((s) => [s.name, `${s.displayAs}: ${s.reason}`]));
+  assert.match(reasons['Old Head 3D'], /legacy DisplayAs "DmxMovingHead3D"/);
   for (const name of ['Head Adv', 'Servo 3D', 'Skull']) assert.match(reasons[name], /no builder/, name);
-  assert.equal(reasons.Flood, undefined);
-  assert.equal(reasons.Head, undefined);
+  // XmlDeserializingModelFactory MigrateLegacyDmx: the skull is a DmxSkull, not drawn yet.
+  assert.match(reasons['Old Skull'], /^DmxSkull: no builder/);
   assert.deepEqual(
-    layout.models.map((m) => m.name),
-    ['Flood', 'Head'],
+    layout.models.map((m) => [m.name, m.displayAs]),
+    [
+      ['Flood', 'DmxFloodlight'],
+      ['Head', 'DmxMovingHead'],
+      ['Old Flood', 'DmxFloodlight'],
+      ['Old Head', 'DmxMovingHead'],
+      ['Old Side', 'DmxMovingHead'],
+    ],
   );
 });

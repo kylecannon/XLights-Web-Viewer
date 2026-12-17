@@ -82,11 +82,18 @@ function migrated(el: XmlElement, chan: string, slew: string, rot: string, defRo
 // (pre-2024 heads keep the motors as flat attributes on the model; with
 // neither motor child they become children) then :1568
 // DeserializeDmxMovingHead's motor loop over the children. A motor with no
-// child keeps what src-core/models/DMX/DmxMovingHead.cpp:35 gives it (ctor
-// below); the last child of a name wins.
-export function readMotors(el: XmlElement, ctor: { pan: () => DmxMotor; tilt: () => DmxMotor }): { pan: DmxMotor; tilt: DmxMotor } {
+// child keeps what its constructor gives it (ctor: DmxMovingHead.cpp:35,
+// DmxMovingHeadAdv.cpp:93); the last child of a name wins. migrateFlat is
+// whether the type is one MigrateLegacyModelNode (:189-197) migrates: a
+// DmxMovingHead, a legacy DMX and a DmxMovingHead3D are, a
+// DmxMovingHeadAdv is not and keeps its constructor's motors.
+export function readMotors(
+  el: XmlElement,
+  ctor: { pan: () => DmxMotor; tilt: () => DmxMotor },
+  migrateFlat: boolean,
+): { pan: DmxMotor; tilt: DmxMotor } {
   const kids = children(el);
-  if (!kids.some((k) => k.name === 'PanMotor' || k.name === 'TiltMotor')) {
+  if (migrateFlat && !kids.some((k) => k.name === 'PanMotor' || k.name === 'TiltMotor')) {
     return {
       pan: migrated(el, 'DmxPanChannel', 'DmxPanSlewLimit', 'DmxPanDegOfRot', 540, 'DmxPanOrient'),
       tilt: migrated(el, 'DmxTiltChannel', 'DmxTiltSlewLimit', 'DmxTiltDegOfRot', 180, 'DmxTiltOrient'),
@@ -132,9 +139,10 @@ export interface MovingHeadAbilities {
   presets: number[];
 }
 
-// port of src-core/models/DMX/DmxMovingHead.cpp:318-343 (DmxMovingHeadAdv.cpp:446-470
-// the same): a motor, colour, preset, shutter or dimmer channel past the
-// model's last draws the red cross instead.
+// port of src-core/models/DMX/DmxMovingHead.cpp:318-343: a motor, colour,
+// preset, shutter or dimmer channel past the model's last draws the red cross
+// instead. DmxMovingHeadAdv.cpp:440 checks its GetMinChannels (:389) first,
+// then :446-470 the same as here.
 export function movingHeadValid(a: MovingHeadAbilities, nodeCount: number): boolean {
   if (a.pan.channelCoarse > nodeCount || a.pan.channelFine > nodeCount) return false;
   if (a.tilt.channelCoarse > nodeCount || a.tilt.channelFine > nodeCount) return false;

@@ -62,8 +62,8 @@ lights:
   shade them, and their bright parts bloom as the lights do.
 
 Not supported yet: the DMX Moving Head Adv, Servo 3D and Skull,
-and the legacy `DMX` and `DmxMovingHead3D` types that xLights converts as it
-loads them. They are skipped, and the Status drawer lists each one with the
+and the legacy `DmxMovingHead3D` type, which xLights converts to a Moving
+Head Adv as it loads it. They are skipped, and the Status drawer lists each one with the
 reason. In 2D layouts the layout's own background image, which xLights' 2D
 preview draws behind everything, is not drawn.
 
@@ -77,7 +77,10 @@ Moving Head its `DmxStyle`: a head seen from above (Top) or the side (Side)
 with a flat beam, a frame of channel bars (Bars), a head beside its bars
 (TopBars, SideBars), or a small head on a yoke with a four-sided beam (3D). A
 channel setting that names a channel the model does not have draws xLights'
-red cross. Each type is checked against xLights' own drawing code, vertex by
+red cross. A pre-2020 model saved as `DisplayAs="DMX"` is drawn as the type
+its `DmxStyle` names, as xLights converts it: `Flood Light` a Floodlight,
+any moving-head style (or none) a Moving Head, and `Skulltronix Skull` a
+Skull, which is skipped. Each type is checked against xLights' own drawing code, vertex by
 vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
 
 - In 3D a Floodlight's or Flood Area's beam is `DmxBeamLength` times the

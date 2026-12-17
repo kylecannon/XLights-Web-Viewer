@@ -162,7 +162,7 @@ export const buildDmxMovingHead: ModelBuilder = (el: XmlElement, ctx: BuildConte
   const { pan, tilt } = readMotors(el, {
     pan: () => Object.assign(new DmxMotor(), { channelCoarse: 1, rangeOfMotion: 540, orientHome: 90, slewLimit: 180 }),
     tilt: () => Object.assign(new DmxMotor(), { channelCoarse: 3, orientHome: 90, slewLimit: 180 }),
-  });
+  }, true);
   const spec: DmxSpec = {
     kind: 'movingHead',
     loc,

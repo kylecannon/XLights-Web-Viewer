@@ -15,11 +15,16 @@
      neither, one with alpha, and none), no colour ability (DmxColorType 3),
      transparency and black transparency, a ScaleZ below 1, every setting
      that draws the red cross instead, an inactive head, a head whose
-     StringType makes its nodes RGBW. The legacy DmxMovingHead3D is not here:
-     xLights converts it to a Moving Head Adv, which crashes the dump (a
-     segmentation fault), and the viewer skips it (test/dmx.test.ts). Each
-     <frame ms> is the frame time it is drawn at: frames over 500 ms apart
-     jump, closer ones slew, and one at the same time holds. -->
+     StringType makes its nodes RGBW, 3D heads whose pan puts the beam's
+     facing boundary at exactly 90 and 270, and the legacy DisplayAs "DMX"
+     with a moving-head DmxStyle and with none (XmlDeserializingModelFactory
+     MigrateLegacyDmx makes each a DmxMovingHead with its flat motors
+     migrated). The legacy DmxMovingHead3D is not here: xLights converts it
+     to a Moving Head Adv, which crashes the dump (a segmentation fault), and
+     the viewer skips it (test/dmx.test.ts). Each <frame ms> is the frame
+     time it is drawn at: frames over 500 ms apart jump, closer ones slew
+     (the last frame is exactly 500 ms after the one before, which still
+     slews), and one at the same time holds. -->
 <xrgb>
   <settings>
     <LayoutMode3D value="1"/>
@@ -114,6 +119,16 @@
       <PanMotor ChannelCoarse="1"/>
       <TiltMotor ChannelCoarse="3"/>
     </model>
+    <model name="Head 3D Pan 90" DisplayAs="DmxMovingHead" DmxStyle="Moving Head 3D" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxShutterChannel="6" WorldPosX="-40" WorldPosY="-200" WorldPosZ="0" ScaleX="45" ScaleY="45" ScaleZ="45" RotateY="15">
+      <PanMotor ChannelCoarse="1" OrientZero="-270"/>
+      <TiltMotor ChannelCoarse="3"/>
+    </model>
+    <model name="Head 3D Pan 270" DisplayAs="DmxMovingHead" DmxStyle="Moving Head 3D" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxShutterChannel="6" WorldPosX="80" WorldPosY="-200" WorldPosZ="0" ScaleX="45" ScaleY="45" ScaleZ="45" RotateY="-15">
+      <PanMotor ChannelCoarse="1" OrientZero="-90"/>
+      <TiltMotor ChannelCoarse="3"/>
+    </model>
+    <model name="Legacy Head Side" DisplayAs="DMX" DmxStyle="Moving Head Side" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" MhDimmerChannel="5" DmxPanChannel="1" DmxTiltChannel="3" DmxPanSlewLimit="90" DmxTiltDegOfRot="-270" WorldPosX="200" WorldPosY="-200" WorldPosZ="0" ScaleX="50" ScaleY="50" ScaleZ="50" RotateY="10"/>
+    <model name="Legacy Head" DisplayAs="DMX" LayoutGroup="Default" StartChannel="1" DmxChannelCount="8" WorldPosX="320" WorldPosY="-200" WorldPosZ="0" ScaleX="45" ScaleY="45" ScaleZ="45"/>
   </models>
   <oracleFrames>
     <frame ms="0"/>
@@ -140,6 +155,9 @@
     </frame>
     <frame ms="1600">
       <set ch="1" values="100,50,170,20,255,255,200,150,0,0,130,255,255,255"/>
+    </frame>
+    <frame ms="2100">
+      <set ch="1" values="250,0,10,0,255,255,0,100,255,0,60,255,200,180"/>
     </frame>
   </oracleFrames>
 </xrgb>

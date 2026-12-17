@@ -234,6 +234,7 @@ export function drawDmxModel(
   if (spec.kind === 'general') drawGeneral(pen, d, m, spec, nodes, is3d);
   else if (spec.kind === 'servo') drawServo(pen, d, spec, m.servos, nodes, is3d, imageReady);
   else if (spec.kind === 'movingHead') {
+    // a Moving Head Adv's spec kind (XLR-73) dispatches beside this one, with the same state
     if (m.panTilt === null) throw new Error(`${m.name}: a moving head drawn without its pan and tilt state`);
     drawMovingHead(pen, d, spec, m.panTilt, m.blackTransparency, nodes, rgb, is3d, ms);
   } else drawFlood(pen, d, m, spec, nodes, rgb, is3d);
