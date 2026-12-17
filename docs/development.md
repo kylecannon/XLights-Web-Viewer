@@ -163,7 +163,9 @@ moved by a grid cell differed by 42.
 To add a type, add its line to `GALLERY` in `e2e/gallery.ts`, then write its
 baseline with `pnpm e2e:update --grep "gallery <Type>"`. Look at the new PNG
 before committing it. A change that redraws an existing type on purpose
-updates that type's baseline the same way. Baselines exist for `darwin` only.
+updates that type's baseline the same way. Baselines exist for `darwin` only,
+drawn by Google Chrome 159; a Chrome update, or installing Playwright's own
+Chromium, puts another renderer behind the same baselines.
 On another platform, write that platform's with `pnpm e2e:update --grep
 gallery` and look at each before committing them.
 
