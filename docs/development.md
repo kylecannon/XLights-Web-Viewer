@@ -117,6 +117,42 @@ one. Two kinds read it:
 Tests that save the settings file (`test/prop-settings.test.ts`,
 `test/show-route.test.ts`) write only to temporary folders.
 
+### The xLights oracle
+
+`test/xlights-oracle.test.ts` checks every light the viewer places against
+xLights' own model code. Each `test/fixtures/xlights-oracle/layouts/<name>.xml`
+is a made-up layout; `test/fixtures/xlights-oracle/<name>.json` is what xLights
+draws for it: per model, per node, the node's start channel and each light's
+world position as `[x, y, z, bufX, bufY]`, plus the xLights commit it came
+from. The test loads the same XML with `loadLayout` and compares every node's
+channel and every light's position within 1e-4 of the model's size. It reads
+only the committed JSON, so `pnpm test` needs neither Docker nor xLights.
+
+After adding or changing a layout, regenerate the JSON from an xLights
+checkout:
+
+```sh
+tools/xlights-oracle/run.sh /path/to/xLights
+```
+
+The script needs git and Docker (Linux arm64 images; tested under OrbStack).
+It exports the checkout's HEAD with `git archive` and reads its submodule
+commits, and changes nothing there. The image `xlwv-oracle:<commit>` fetches
+the submodules, Ubuntu's packages and ISPC, builds xLights' `src-core` as
+`tests/unit` does with `-DXL_TEST_FULL_CORE=ON`, and links
+`tools/xlights-oracle/dump.cpp` against it. The first build of a commit took
+8 minutes on a 10-core Mac; later runs reuse the image and take about 7
+seconds. Each layout
+then runs in its own container with no network, which is removed when it
+exits. The image is about 3 GB; `docker images xlwv-oracle` lists them and
+`docker image rm xlwv-oracle:<tag>` removes one.
+
+A new model type gets its own `layouts/<type>.xml`, with one model per option
+that moves a light. Within a layout no two models may come out with the same
+lights, unless `SAME_ON_PURPOSE` in the test lists them: an attribute that
+does nothing in xLights is usually misspelt. A model the viewer does not match
+yet goes in the test's `TODO` with the reason.
+
 `local/` holds show data and screenshots and is gitignored, as are `.fseq`,
 `.xsq`, audio and mesh files, all but `src/web/demo/jingle-bells.mp3`, the
 demo show's song. Real show data never enters git. The song's MP3 was

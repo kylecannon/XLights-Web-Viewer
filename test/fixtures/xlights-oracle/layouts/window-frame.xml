@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Window Frame: top, side and bottom counts (including a missing bottom),
+     clockwise and counter-clockwise, each start corner, and the boxed
+     transform. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Frame Base" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" TopNodes="5" SideNodes="3" BottomNodes="5" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Frame Uneven" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" TopNodes="6" SideNodes="4" BottomNodes="3" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Frame Wide Bottom" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="201" TopNodes="3" SideNodes="2" BottomNodes="7" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Frame No Bottom" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" TopNodes="5" SideNodes="4" BottomNodes="0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Frame CCW" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="401" TopNodes="5" SideNodes="3" BottomNodes="4" Rotation="Counter Clockwise" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Frame CW Named" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="501" TopNodes="5" SideNodes="3" BottomNodes="4" Rotation="Clockwise" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Frame Top Left" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" TopNodes="5" SideNodes="3" BottomNodes="4" StartSide="T" Dir="L" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Frame Top Right" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="701" TopNodes="5" SideNodes="3" BottomNodes="4" StartSide="T" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Frame Bottom Right" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="801" TopNodes="5" SideNodes="3" BottomNodes="4" StartSide="B" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Frame CCW Top Right" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="901" TopNodes="5" SideNodes="3" BottomNodes="4" Rotation="CCW" StartSide="T" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Frame Placed" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1001" TopNodes="5" SideNodes="3" BottomNodes="5" WorldPosX="80" WorldPosY="120" WorldPosZ="-20" ScaleX="6" ScaleY="4" ScaleZ="1"/>
+    <model name="Frame Rotated" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1101" TopNodes="4" SideNodes="3" BottomNodes="4" WorldPosX="-60" WorldPosY="10" WorldPosZ="30" ScaleX="5" ScaleY="3" ScaleZ="2" RotateX="25" RotateY="40" RotateZ="-15"/>
+  </models>
+</xrgb>

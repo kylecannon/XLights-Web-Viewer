@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Matrix: horizontal and vertical, the legacy DisplayAs names, strings and
+     strands, alternate nodes, no zig-zag, each start corner, lights per node
+     from a dumb string, and the boxed transform. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Mx Horiz" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" NumStrings="1" NodesPerString="12" StrandsPerString="3" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Mx Horiz Strings" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" NumStrings="2" NodesPerString="10" StrandsPerString="2" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Mx Horiz Top Left" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="201" NumStrings="1" NodesPerString="12" StrandsPerString="3" StartSide="T" Dir="L" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Mx Horiz Top Right" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" NumStrings="1" NodesPerString="12" StrandsPerString="3" StartSide="T" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Mx Horiz Bottom Right" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="401" NumStrings="1" NodesPerString="12" StrandsPerString="3" StartSide="B" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Mx Horiz NoZig" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="501" NumStrings="1" NodesPerString="12" StrandsPerString="3" NoZig="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Mx Horiz Alternate" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" NumStrings="2" NodesPerString="8" StrandsPerString="1" AlternateNodes="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Mx Horiz Alternate Top" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="701" NumStrings="2" NodesPerString="7" StrandsPerString="1" AlternateNodes="true" StartSide="T" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Mx Vert" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="801" NumStrings="1" NodesPerString="12" StrandsPerString="3" Vertical="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Mx Vert Top Right" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="901" NumStrings="2" NodesPerString="8" StrandsPerString="2" Vertical="true" StartSide="T" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Mx Vert NoZig" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1601" NumStrings="1" NodesPerString="12" StrandsPerString="3" Vertical="true" NoZig="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Mx Vert NoZig Alternate" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1001" NumStrings="3" NodesPerString="6" StrandsPerString="1" Vertical="true" NoZig="true" AlternateNodes="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Mx Legacy Vert" DisplayAs="Vert Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1101" NumStrings="2" NodesPerString="6" StrandsPerString="2" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Mx Legacy Horiz" DisplayAs="Horiz Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" NumStrings="2" NodesPerString="6" StrandsPerString="2" StartSide="T" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Mx Dumb Strings" DisplayAs="Matrix" LayoutGroup="Default" StringType="Single Color White" StartChannel="1301" NumStrings="4" NodesPerString="5" StrandsPerString="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Mx Placed" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1401" NumStrings="1" NodesPerString="12" StrandsPerString="4" WorldPosX="300" WorldPosY="150" WorldPosZ="-40" ScaleX="4" ScaleY="2.5" ScaleZ="1"/>
+    <model name="Mx Rotated" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1501" NumStrings="2" NodesPerString="6" StrandsPerString="2" Vertical="true" WorldPosX="-80" WorldPosY="40" WorldPosZ="25" ScaleX="3" ScaleY="2" ScaleZ="2" RotateX="-15" RotateY="50" RotateZ="12"/>
+  </models>
+</xrgb>

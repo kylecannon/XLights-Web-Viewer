@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Arches: each option that moves a light, on a ThreePoint location.
+     SourceVersion 2026.04 and later reads a missing ZigZag as off, earlier
+     files as on (XmlDeserializingModelFactory.cpp:624). Shear is read but
+     Arches do not support it, so "Arch Shear Height" checks it is ignored. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Arch Base" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" NumArches="1" NodesPerArch="8" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0" Height="1"/>
+    <model name="Arch Three" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" NumArches="3" NodesPerArch="5" Gap="10" WorldPosX="-40" WorldPosY="20" WorldPosZ="5" X2="150" Y2="0" Z2="0" Height="0.8"/>
+    <model name="Arch Layers ZigZag" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="201" SourceVersion="2026.21" NumArches="1" NodesPerArch="12" LayerSizes="5,4,3" ZigZag="true" StartSide="T" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="90" Y2="0" Z2="0" Height="1"/>
+    <model name="Arch Layers Modern" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" SourceVersion="2026.21" NumArches="1" NodesPerArch="12" LayerSizes="7,5" Hollow="40" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0" Height="1"/>
+    <model name="Arch Three Right" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" NumArches="3" NodesPerArch="4" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="90" Y2="0" Z2="0" Height="1"/>
+    <model name="Arch Arc" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="401" NumArches="1" NodesPerArch="7" Arc="120" WorldPosX="10" WorldPosY="0" WorldPosZ="0" X2="80" Y2="0" Z2="0" Height="1.5"/>
+    <model name="Arch Lights" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="501" NumArches="2" NodesPerArch="3" LightsPerNode="3" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0" Height="1"/>
+    <model name="Arch Layers" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" NumArches="1" NodesPerArch="12" LayerSizes="7,5" Hollow="40" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0" Height="1"/>
+    <model name="Arch Layers Start Inside" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="701" NumArches="1" NodesPerArch="12" LayerSizes="7,5" Hollow="25" StartSide="T" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0" Height="1"/>
+    <model name="Arch Skew" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="801" NumArches="1" NodesPerArch="8" ArchesSkew="25" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0" Height="1"/>
+    <model name="Arch Shear Height" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="901" NumArches="1" NodesPerArch="8" Shear="0.4" Height="-0.6" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Arch Tilted" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1001" NumArches="2" NodesPerArch="6" Angle="30" RotateX="40" WorldPosX="25" WorldPosY="-10" WorldPosZ="15" X2="60" Y2="35" Z2="-20" Height="0.7"/>
+    <model name="Arch Single Color" DisplayAs="Arches" LayoutGroup="Default" StringType="Single Color White" StartChannel="1101" NumArches="2" NodesPerArch="5" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0" Height="1"/>
+  </models>
+</xrgb>

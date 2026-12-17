@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Custom: grids, compressed grids, 3D layers, several lights per node,
+     several strings, and the boxed transform (position, scale, rotation). -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Grid Base" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" CustomWidth="4" CustomHeight="3" CustomModel="1,2,,3;,4,5,;6,,7,8" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1"/>
+    <model name="Grid Out Of Order" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" CustomWidth="3" CustomHeight="2" CustomModel="5,1,3;2,,4" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Grid Shared Node" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="201" CustomWidth="4" CustomHeight="2" CustomModel="1,1,2,2;3,,,3" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Grid Compressed" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" CustomWidth="4" CustomHeight="3" CustomModelCompressed="1,0,0;2,0,1;3,0,3;4,1,1;5,1,2;6,2,0;7,2,2;8,2,3" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Grid Layers" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="401" CustomWidth="3" CustomHeight="2" Depth="3" CustomModel="1,2,3;4,,5|6,,7;8,9,|10,11,12;,13," WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Grid Layers Compressed" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="501" CustomWidth="2" CustomHeight="2" Depth="2" CustomModelCompressed="1,0,0,0;2,1,1,0;3,0,1,1;4,1,0,1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Grid Strings" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" CustomWidth="3" CustomHeight="2" CustomModel="1,2,3;4,5,6" CustomStrings="2" NodeStart1="1" NodeStart2="4" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Grid Placed" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="701" CustomWidth="4" CustomHeight="3" CustomModel="1,2,,3;,4,5,;6,,7,8" WorldPosX="120" WorldPosY="-30" WorldPosZ="45" ScaleX="2.5" ScaleY="0.75" ScaleZ="3"/>
+    <model name="Grid Rotated" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="801" CustomWidth="4" CustomHeight="3" Depth="2" CustomModel="1,2,,3;,4,5,;6,,7,8|9,,,10;,11,,;12,,,13" WorldPosX="-50" WorldPosY="60" WorldPosZ="10" ScaleX="1.5" ScaleY="2" ScaleZ="0.5" RotateX="20" RotateY="-35" RotateZ="70"/>
+    <model name="Grid Single Cell" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="901" CustomWidth="1" CustomHeight="1" CustomModel="1" WorldPosX="5" WorldPosY="5" WorldPosZ="5"/>
+    <model name="Grid Single Color" DisplayAs="Custom" LayoutGroup="Default" StringType="Single Color Red" StartChannel="1001" CustomWidth="3" CustomHeight="1" CustomModel="1,2,3" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+  </models>
+</xrgb>
