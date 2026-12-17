@@ -144,7 +144,10 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
   4-channel RGBW node. A model chained after it with `>Model:1` starts there.
 - Clicking, the selection outline and flying to a DMX model use its whole
   box, as xLights selects it, so a model with one channel or none is found
-  where it is drawn.
+  where it is drawn. A Moving Head Adv is clicked by that box too, a cube
+  its scale across at its centre, which its meshes draw far larger than;
+  the selection outline, flying to it, the opening camera and the Cinematic
+  ground take in the whole space its meshes can turn through.
 - In the xLights look the shapes draw in the preview's model order with
   everything else (see below). In the Cinematic look they are drawn at their
   own brightness, the bloom spreading the bright ones, and they do not light

@@ -20,6 +20,8 @@ import { BUILTIN_MESH_FILES, builtinMeshByName, builtinMeshByPath } from '../src
 import { fixed4 } from '../src/core/geometry/dmx.ts';
 import { BUILTIN_MESH_URL_KEYS, fetchBuiltinMesh } from '../src/web/builtin-meshes.ts';
 import { loadObjMaterials, parseObj } from '../src/web/mesh.ts';
+import { modelInfo } from '../src/web/player.ts';
+import { transformPoint } from '../src/core/math.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const MESHES = path.join(ROOT, 'src', 'web', 'meshobjects');
@@ -212,6 +214,35 @@ test('a head draws its meshes once they have loaded, then its beam; with none lo
   assert.ok(spread() < 1e-3, 'the beam has no length without its size mesh');
 });
 
+test('framing takes in the head\'s meshes at any pan and tilt; a click still goes by the fixed box', () => {
+  const show = buildShow(layoutWith(dmxMovingHeadAdvShape([0, 60, 0], 8)), { storedOffset: (c) => c });
+  assert.deepEqual(show.dmxMeshReach(() => null), [undefined]);
+  const [reach] = show.dmxMeshReach(builtinLookup);
+  assert.ok(reach);
+  // The fixed box is 8 units; the meshes about 30 times that, the base's foot
+  // 7.3 x 8 under the centre.
+  assert.deepEqual([show.models[0].box?.min[1], show.models[0].box?.max[1]], [56, 64]);
+  assert.ok(reach.min[1] < 60 - 7.3 * 8 && reach.max[1] > 60 + 14 * 8, `${reach.min[1]}..${reach.max[1]}`);
+  // Every vertex any pose draws is inside: sweep pan and tilt.
+  const g = new DmxGeometry();
+  const meshes = new Map(show.dmxMeshes.map((f) => [f, parseObj(fs.readFileSync(path.join(MESHES, builtinMeshByPath(f) ?? ''), 'utf8')).positions]));
+  for (let pan = 0; pan < 256; pan += 51) {
+    for (let tilt = 0; tilt < 256; tilt += 51) {
+      show.fillDmx(Uint8Array.of(pan, 0, tilt, 0, 0, 0, 0, 0, 0, 0), g, () => true, 0, builtinLookup);
+      for (const c of g.models[0].solid) {
+        const pos = meshes.get(c.image ?? '');
+        assert.ok(pos && c.matrix);
+        for (let v = 0; v < pos.length; v += 3) {
+          const w = transformPoint(c.matrix, [pos[v], pos[v + 1], pos[v + 2]]);
+          for (let k = 0; k < 3; k++) assert.ok(w[k] >= reach.min[k] - 1e-6 && w[k] <= reach.max[k] + 1e-6, `pan ${pan} tilt ${tilt} ${c.image}`);
+        }
+      }
+    }
+  }
+  const [info] = modelInfo(show, [reach]);
+  assert.deepEqual([info.bboxMin, info.bboxMax], [reach.min, reach.max]);
+});
+
 test('a 2D head\'s meshes draw at z about 0 with the 0.001 depth, their normals by the model\'s matrix alone', () => {
   const show = buildShow(layoutWith(adv(), false), { storedOffset: (c) => c });
   const g = new DmxGeometry();
@@ -250,4 +281,7 @@ test('absurd layout values draw in bounded time: huge, infinite and negative ran
   // A mesh with a NaN or infinite matrix is drawn as xLights hands it on; the
   // beam's vertices are whatever the float sums give, and nothing loops.
   assert.ok(g.models[0].solid.every((c) => c.kind === DMX_MESH));
+  // A box the framing cannot use is none at all, never an infinite one.
+  const [reach] = show.dmxMeshReach(builtinLookup);
+  assert.ok(reach === undefined || [...reach.min, ...reach.max].every(Number.isFinite));
 });

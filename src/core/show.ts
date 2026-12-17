@@ -37,6 +37,7 @@ import type { DmxDrawModel, DmxGeometry, DmxMeshLookup } from './dmx/draw.ts';
 import { drawDmxModel } from './dmx/draw.ts';
 import { dmxImageFiles, dmxMeshFiles } from './dmx/model.ts';
 import { PanTiltState } from './dmx/movinghead.ts';
+import { advMeshReach } from './dmx/movinghead-adv-draw.ts';
 
 // A model's box as its lights are placed: z 0 in a 2D layout.
 function flatBox(b: { min: Vec3; max: Vec3 }, flat: boolean): { min: Vec3; max: Vec3 } {
@@ -187,6 +188,9 @@ export interface Show {
   // of the frame drawn before, and a moving head turns from where the draw
   // before left it, as in xLights.
   fillDmx(frame: Uint8Array, g: DmxGeometry, imageReady: (file: string) => boolean, ms: number, meshes?: DmxMeshLookup | null): void;
+  // Per model (as models), the world box a Moving Head Adv's loaded meshes
+  // stay inside at any pan and tilt (advMeshReach); undefined for the rest.
+  dmxMeshReach(meshes: DmxMeshLookup): ({ min: Vec3; max: Vec3 } | undefined)[];
 }
 
 // Parses the two layout files and loads them through the registered builders.
@@ -512,6 +516,15 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   }
   const dmxImages = [...new Set(dmx.flatMap((d) => dmxImageFiles(d.model.spec)))];
   const dmxMeshes = [...new Set(dmx.flatMap((d) => dmxMeshFiles(d.model.spec)))];
+  const dmxMeshReach = (meshes: DmxMeshLookup): ({ min: Vec3; max: Vec3 } | undefined)[] => {
+    const out: ({ min: Vec3; max: Vec3 } | undefined)[] = models.map(() => undefined);
+    for (const d of dmx) {
+      if (d.model.spec.kind !== 'movingHeadAdv') continue;
+      const reach = advMeshReach(d.model.spec, meshes, layout.is3d);
+      if (reach !== null) out[d.model.model] = flatBox(reach, !layout.is3d);
+    }
+    return out;
+  };
 
   return {
     layout,
@@ -529,6 +542,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
     dmxImages,
     dmxMeshes,
     fillDmx,
+    dmxMeshReach,
   };
 }
 

@@ -164,13 +164,14 @@ export const GALLERY: readonly GalleryEntry[] = [
   { type: 'DMX General bars', shape: () => dmxGeneralShape(6, [0, 200, 0], [360, 360, 50]), frame: [255, 128, 40, 0, 200, 60], cinematic: true },
   { type: 'DMX General full', shape: () => dmxGeneralShape(6, [0, 200, 0], [360, 360, 50]), frame: [0, 255, 255, 255, 10, 255] },
   ...MOVING_HEADS,
-  // The Moving Head Adv in the same two states, its meshes xLights' own.
-  ...MOVING_HEAD_STATES.map(([state, frame], i) => ({
+  // The Moving Head Adv in the same two states, its meshes xLights' own, in
+  // both looks: its meshes take the Cinematic look's lighting.
+  ...MOVING_HEAD_STATES.map(([state, frame]) => ({
     type: `DMX Moving Head Adv ${state}`,
     shape: () => dmxMovingHeadAdvShape([0, 60, 0], 8, 1.5, 10),
     frame,
     seconds: 0.5,
-    ...(i === 0 ? { cinematic: true as const } : {}),
+    cinematic: true as const,
   })),
   { type: 'DMX Servo rest', shape: servo, frame: [0, 1], files: SERVO_FILES },
   { type: 'DMX Servo turned', shape: servo, frame: [192, 0], files: SERVO_FILES, cinematic: true },

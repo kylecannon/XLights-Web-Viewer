@@ -927,13 +927,14 @@ export class Player {
     this.rendererImpl.setColours(this.colours);
     this.rendererImpl.setDmxImages(dmxImages);
     for (const w of this.rendererImpl.dmxImageWarnings) notes.push(`DMX servo picture ${w}; a red cross where a servo has neither picture.`);
-    this.rendererImpl.setDmxMeshes(dmxMeshes.batches);
     this.dmxMeshBounds = dmxMeshes.bounds;
+    const meshReach = s.dmxMeshReach(this.dmxMeshLookup);
+    this.rendererImpl.setDmxMeshes(dmxMeshes.batches, meshReach);
     this.dmxGeometry.reset();
     this.rendererImpl.setDmx(this.dmxGeometry);
     this.lookNotesRead = false;
 
-    this.modelInfos = modelInfo(s);
+    this.modelInfos = modelInfo(s, meshReach);
     this.selectedInfo = selected === undefined ? undefined : this.modelInfos.find((x) => x.name === selected);
     this.outlineDirty = true;
     // The renderer has the lights and meshes by now, so its ground is this
@@ -1746,8 +1747,26 @@ function surfaceBoxes(s: Pick<Show, 'models'> & Partial<Pick<Show, 'surfaces'>>)
 
 // Per drawn model: name, type, node count and the world bounding box of its
 // lights and its fixed box (ShowModel.box), or of its square for an Image or
-// Label. Exported for test/player.test.ts.
-export function modelInfo(s: Pick<Show, 'pixels' | 'models'> & Partial<Pick<Show, 'surfaces'>>): ModelInfo[] {
+// Label, and grown to take in a Moving Head Adv's meshes (reach, per model,
+// Show.dmxMeshReach), so framing and flying to it show the whole head; a
+// click still picks it by its fixed box, as in xLights. Exported for
+// test/player.test.ts.
+export function modelInfo(
+  s: Pick<Show, 'pixels' | 'models'> & Partial<Pick<Show, 'surfaces'>>,
+  reach: readonly ({ min: Vec3; max: Vec3 } | undefined)[] = [],
+): ModelInfo[] {
+  return modelBoxes(s).map((info, mi) => {
+    const r = reach[mi];
+    if (r === undefined) return info;
+    for (let k = 0; k < 3; k++) {
+      info.bboxMin[k] = Math.min(info.bboxMin[k], r.min[k]);
+      info.bboxMax[k] = Math.max(info.bboxMax[k], r.max[k]);
+    }
+    return info;
+  });
+}
+
+function modelBoxes(s: Pick<Show, 'pixels' | 'models'> & Partial<Pick<Show, 'surfaces'>>): ModelInfo[] {
   const p = s.pixels.positions;
   const squares = surfaceBoxes(s);
   return s.models.map((m, mi) => {

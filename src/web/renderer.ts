@@ -29,7 +29,7 @@
 // and meshes. The faithful light path is untouched by the cinematic one; the
 // dev gate (src/web/dev/gate.html) checks it byte for byte.
 
-import type { Mat4 } from '../core/math.ts';
+import type { Mat4, Vec3 } from '../core/math.ts';
 import type { Look, LookRenderer } from './types.ts';
 import { link } from './render/gl.ts';
 import { FaithfulMeshProgram, fitsTexture, meshWorldBox, releaseMesh, uploadMesh } from './render/meshgpu.ts';
@@ -383,6 +383,7 @@ export class Renderer implements LookRenderer {
   private dmxImages: ReadonlyMap<string, MeshTexture> = new Map();
   // Their meshes, by file as the layout names it (setDmxMeshes).
   private dmxMeshes: ReadonlyMap<string, MeshBatch> = new Map();
+  private dmxReach: { min: Vec3; max: Vec3 }[] = [];
   private maxTextureSize = 0; // MAX_TEXTURE_SIZE, read in initGl
   // The batch models the geometry draws for, in its order: each gets a
   // PART_SHAPES in both programs (rebuildParts).
@@ -1061,8 +1062,12 @@ export class Renderer implements LookRenderer {
   // The DMX models' meshes, by file as the layout names it: each file's
   // triangles and materials, drawn at the matrix and brightness each frame's
   // calls give (render/dmxgpu.ts). A new show's replace the last show's.
-  setDmxMeshes(meshes: ReadonlyMap<string, MeshBatch>): void {
+  // reach is the world box each model's meshes stay inside (Show.dmxMeshReach),
+  // part of the scene the ground goes under.
+  setDmxMeshes(meshes: ReadonlyMap<string, MeshBatch>, reach: readonly ({ min: Vec3; max: Vec3 } | undefined)[] = []): void {
     this.dmxMeshes = meshes;
+    this.dmxReach = reach.filter((b) => b !== undefined);
+    this.meshVersion++;
     if (!this.lost && !this.gl.isContextLost() && this.dmxGpu) this.dmxGpu.setMeshes(this.gl, meshes);
   }
 
@@ -1570,8 +1575,8 @@ export class Renderer implements LookRenderer {
 
   // ---------------------------------------------------------------- cinematic
 
-  // The scene extent: lights, meshes and the Image and Terrain pictures
-  // together. Grid and ruler lines are left out: the default grid spans
+  // The scene extent: lights, meshes (a Moving Head Adv's too) and the Image
+  // and Terrain pictures together. Grid and ruler lines are left out: the default grid spans
   // 2,000 units and would spread the ground, fog and shadows thin.
   private sceneBox(): { min: [number, number, number]; max: [number, number, number] } | null {
     let box: { min: [number, number, number]; max: [number, number, number] } | null = this.lightBox
@@ -1585,7 +1590,7 @@ export class Renderer implements LookRenderer {
           box.max[k] = Math.max(box.max[k], max[k]);
         }
     };
-    for (const mb of [...this.meshBoxes, ...this.pictureBoxes]) if (mb) add(mb.min, mb.max);
+    for (const mb of [...this.meshBoxes, ...this.pictureBoxes, ...this.dmxReach]) if (mb) add(mb.min, mb.max);
     for (const s of this.surfaceItems) add(s.boxMin, s.boxMax);
     return box;
   }

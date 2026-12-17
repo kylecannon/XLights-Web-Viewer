@@ -20,7 +20,7 @@ import type { DmxMesh, DmxMovingHeadAdvSpec, PositionZone } from './model.ts';
 import { applyModelView, DMX_TRIANGLES, drawInvalid } from './pen.ts';
 import type { DmxModelDraw, Pen } from './pen.ts';
 import type { Mat4, Vec3 } from '../math.ts';
-import { mat4Identity, mat4Multiply, mat4Rotate, mat4Scale, mat4Translate } from '../math.ts';
+import { mat4Identity, mat4Multiply, mat4Rotate, mat4Scale, mat4Translate, transformPoint } from '../math.ts';
 
 const f32 = Math.fround;
 
@@ -93,6 +93,42 @@ export function advRenderSize(spec: DmxMovingHeadAdvSpec, meshes: DmxMeshLookup 
     ];
   }
   return size;
+}
+
+// Not a port: the world box the head's loaded meshes stay inside at any pan
+// and tilt, for the viewer's framing and its Cinematic ground, which would
+// otherwise go by the -0.5..0.5 selection box (a mesh draws about 30 times
+// as large). Each mesh is turned about its offset, so it stays within the
+// sphere of its farthest scaled corner around that offset; the cube round
+// that sphere goes through the model's matrix. Null with no mesh loaded or
+// a value that is not finite.
+export function advMeshReach(spec: DmxMovingHeadAdvSpec, meshes: DmxMeshLookup, is3d: boolean): { min: Vec3; max: Vec3 } | null {
+  const loc = spec.loc;
+  const deg = Math.PI / 180;
+  let model = mat4Translate(mat4Identity(), [loc.worldPos[0], loc.worldPos[1], is3d ? loc.worldPos[2] : 0]);
+  model = mat4Rotate(model, loc.rotate[2] * deg, [0, 0, 1]);
+  model = mat4Rotate(model, loc.rotate[1] * deg, [0, 1, 0]);
+  model = mat4Rotate(model, loc.rotate[0] * deg, [1, 0, 0]);
+  model = mat4Scale(model, loc.scale);
+  const min: Vec3 = [Infinity, Infinity, Infinity];
+  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (const mesh of [spec.base, spec.yoke, spec.head]) {
+    if (mesh.file === '') continue;
+    const b = meshes(mesh.file);
+    if (b === null) continue;
+    let r = 0;
+    for (let k = 0; k < 3; k++) r += Math.max(Math.abs(b.min[k]), Math.abs(b.max[k])) ** 2 * mesh.scale[k] ** 2;
+    r = Math.sqrt(r);
+    for (let i = 0; i < 8; i++) {
+      const w = transformPoint(model, [0, 1, 2].map((k) => mesh.offset[k] + ((i >> k) & 1 ? r : -r)) as Vec3);
+      if (!w.every(Number.isFinite)) return null;
+      for (let k = 0; k < 3; k++) {
+        min[k] = Math.min(min[k], w[k]);
+        max[k] = Math.max(max[k], w[k]);
+      }
+    }
+  }
+  return min[0] <= max[0] ? { min, max } : null;
 }
 
 // port of src-core/models/DMX/DmxMovingHeadAdv.cpp:597-616: each position
