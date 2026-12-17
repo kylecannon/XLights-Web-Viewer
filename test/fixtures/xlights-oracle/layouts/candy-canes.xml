@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Candy Canes: each option that moves a light, on a ThreePoint location.
+     Lights are found by buffer row (FindNodeAtXY), so AlternateNodes moves
+     them. A single-colour string keeps one node per cane: NodesPerCane is its
+     light count, unless NodesPerCane is 1 and LightsPerNode is more
+     (CandyCaneModel.cpp:89). CandyCaneSkew replaces Angle; shear is read but
+     not supported. "Cane Ends Swapped" runs right to left (negative X2). -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Cane Base" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" NumCanes="1" NodesPerCane="18" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="30" Y2="0" Z2="0" Height="1"/>
+    <model name="Cane Three" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" NumCanes="3" NodesPerCane="12" WorldPosX="-40" WorldPosY="20" WorldPosZ="5" X2="150" Y2="0" Z2="0" Height="0.8"/>
+    <model name="Cane Three Right" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" NumCanes="3" NodesPerCane="12" Dir="R" WorldPosX="-40" WorldPosY="20" WorldPosZ="5" X2="150" Y2="0" Z2="0" Height="0.8"/>
+    <model name="Cane Reverse" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="501" NumCanes="2" NodesPerCane="15" CandyCaneReverse="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="80" Y2="0" Z2="0" Height="1"/>
+    <model name="Cane Sticks" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" NumCanes="2" NodesPerCane="15" CandyCaneSticks="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="80" Y2="0" Z2="0" Height="1"/>
+    <model name="Cane Sticks Short" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="701" NumCanes="2" NodesPerCane="15" CandyCaneSticks="true" CandyCaneHeight="0.5" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="80" Y2="0" Z2="0" Height="1"/>
+    <model name="Cane Alternate" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="801" NumCanes="2" NodesPerCane="13" AlternateNodes="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="80" Y2="0" Z2="0" Height="1"/>
+    <model name="Cane Alternate Sticks" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="901" NumCanes="2" NodesPerCane="12" AlternateNodes="true" CandyCaneSticks="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="80" Y2="0" Z2="0" Height="1"/>
+    <model name="Cane Skew" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1001" NumCanes="2" NodesPerCane="12" Angle="10" CandyCaneSkew="25" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="80" Y2="0" Z2="0" Height="1"/>
+    <model name="Cane Height" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1101" NumCanes="2" NodesPerCane="12" CandyCaneHeight="1.6" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="80" Y2="0" Z2="0" Height="1"/>
+    <model name="Cane Tall Handle" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" NumCanes="2" NodesPerCane="12" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="80" Y2="0" Z2="0" Height="2.2"/>
+    <model name="Cane Lights" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1301" NumCanes="2" NodesPerCane="7" LightsPerNode="3" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="80" Y2="0" Z2="0" Height="1"/>
+    <model name="Cane Lights Reverse Alternate" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1401" NumCanes="2" NodesPerCane="7" LightsPerNode="2" CandyCaneReverse="true" AlternateNodes="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="80" Y2="0" Z2="0" Height="1"/>
+    <model name="Cane Short" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1501" NumCanes="2" NodesPerCane="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="80" Y2="0" Z2="0" Height="1"/>
+    <model name="Cane Tilted" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1601" NumCanes="2" NodesPerCane="10" Angle="30" RotateX="40" Shear="0.4" WorldPosX="25" WorldPosY="-10" WorldPosZ="15" X2="60" Y2="35" Z2="-20" Height="0.7"/>
+    <model name="Cane Ends Swapped" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1701" NumCanes="2" NodesPerCane="10" RotateX="30" Height="-0.8" WorldPosX="100" WorldPosY="0" WorldPosZ="0" X2="-100" Y2="10" Z2="5"/>
+    <model name="Cane Single Color" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="Single Color White" StartChannel="1801" NumCanes="3" NodesPerCane="10" LightsPerNode="4" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0" Height="1"/>
+    <model name="Cane Single Color Lights" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="Single Color Red" StartChannel="1901" NumCanes="2" NodesPerCane="1" LightsPerNode="9" CandyCaneReverse="true" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="80" Y2="0" Z2="0" Height="1.2"/>
+    <model name="Cane Single Color Sticks" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="Single Color Green" StartChannel="2001" NumCanes="2" NodesPerCane="8" CandyCaneSticks="true" CandyCaneHeight="0.7" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="80" Y2="0" Z2="0" Height="1"/>
+    <model name="Cane Single Color Short" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="Single Color Blue" StartChannel="2101" NumCanes="2" NodesPerCane="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="80" Y2="0" Z2="0" Height="1"/>
+  </models>
+</xrgb>

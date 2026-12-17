@@ -13,7 +13,7 @@ The built-in demo show, one frame in each look.
 
 It is a viewer. It does not edit layouts, sequences or effects, and it does
 not render: it plays what xLights has already rendered. Some model types are
-not drawn yet, among them Candy Canes, Icicles, Star and Wreath; the Status
+not drawn yet, among them Icicles, Star and Wreath; the Status
 drawer names each model it skipped, and
 [docs/compatibility.md](docs/compatibility.md#model-types) has the full list.
 

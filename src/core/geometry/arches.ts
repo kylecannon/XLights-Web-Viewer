@@ -75,13 +75,13 @@ export function readArchesParams(el: XmlElement): { params: ArchesParams; loc: T
 }
 
 // port of src-core/utils/UtilFunctions.h:153 toRadians
-function toRadians(degrees: number): number {
+export function toRadians(degrees: number): number {
   return (2.0 * Math.PI * f32(degrees)) / 360.0;
 }
 
 // port of src-core/models/ArchesModel.cpp:239 rotate_point
 // All float in C++; cx is passed a double and narrowed.
-function rotatePoint(cxIn: number, cyIn: number, angle: number, x: number, y: number): [number, number] {
+export function rotatePoint(cxIn: number, cyIn: number, angle: number, x: number, y: number): [number, number] {
   const cx = f32(cxIn);
   const cy = f32(cyIn);
   const s = f32(Math.sin(angle));

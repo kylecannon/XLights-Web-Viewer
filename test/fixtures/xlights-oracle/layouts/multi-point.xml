@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MultiPoint: one node at each point of a PolyPoint location, the points
+     scaled to the model's 0..1 box and placed by WorldPos and Scale. The box
+     starts at min 100000 and max 0 (MultiPointModel.cpp:41), so points all
+     below zero on an axis keep 0 as their maximum. Dir="R" counts channels
+     down from the start (InitLine, with the base NodesPerString). Start
+     channels sit high enough that no channel falls below 1. A single-colour
+     string is one node with every light at the first point. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Points Base" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" NumPoints="5" PointData="0,0,0,20,35,0,45,10,5,70,40,-5,90,5,10" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Points Placed" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" NumPoints="5" PointData="0,0,0,20,35,0,45,10,5,70,40,-5,90,5,10" WorldPosX="-30" WorldPosY="12" WorldPosZ="8" ScaleX="1.5" ScaleY="0.75" ScaleZ="2"/>
+    <model name="Points Reversed" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" NumPoints="5" PointData="0,0,0,20,35,0,45,10,5,70,40,-5,90,5,10" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Points Negative" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="401" NumPoints="4" PointData="-10,-5,-2,-40,-25,-8,-70,-10,-1,-90,-30,-6" WorldPosX="10" WorldPosY="20" WorldPosZ="0"/>
+    <model name="Points Flat" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="501" NumPoints="4" PointData="5,10,0,25,10,0,55,10,0,80,10,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Points One" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" NumPoints="1" PointData="12,8,3" WorldPosX="5" WorldPosY="5" WorldPosZ="5"/>
+    <model name="Points Short Data" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="701" NumPoints="4" PointData="10,20,0,50,60,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Points Strings Reversed" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1001" NumPoints="6" PointData="0,0,0,10,30,0,20,0,0,30,30,0,40,0,0,50,30,0" MultiStrings="2" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Points Start Nodes" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1101" NumPoints="6" PointData="0,0,0,10,30,0,20,0,0,30,30,0,40,0,0,50,30,0" MultiStrings="2" MultiNode1="3" MultiNode2="5" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Points Start Nodes Reversed" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" NumPoints="6" PointData="0,10,0,15,40,0,30,10,0,45,40,0,60,10,0,75,40,0" MultiStrings="2" MultiNode1="2" MultiNode2="5" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Points Single Color" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="Single Color White" StartChannel="1301" NumPoints="4" PointData="0,0,0,30,20,0,60,0,0,90,20,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+  </models>
+</xrgb>

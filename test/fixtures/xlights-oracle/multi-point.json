@@ -1,0 +1,78 @@
+{
+  "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "29d385173f561cc3fd4b2f455c622e9c641e5edf1abafd649fd856449ae9dfec",
+  "networksSha256": "",
+  "is3d": true,
+  "models": [
+    {"name": "Points Base", "displayAs": "MultiPoint", "type": "MultiPoint", "active": true, "startChannel": 0, "nodes": [
+      {"ch": 0, "coords": [[0, 0, 1.49011612e-07, 0, 0]]},
+      {"ch": 3, "coords": [[20, 35, 1.49011612e-07, 1, 0]]},
+      {"ch": 6, "coords": [[45, 10, 5.00000048, 2, 0]]},
+      {"ch": 9, "coords": [[70, 40, -5, 3, 0]]},
+      {"ch": 12, "coords": [[90, 5, 10, 4, 0]]}
+    ]},
+    {"name": "Points Flat", "displayAs": "MultiPoint", "type": "MultiPoint", "active": true, "startChannel": 500, "nodes": [
+      {"ch": 500, "coords": [[5, 10, 0, 0, 0]]},
+      {"ch": 503, "coords": [[25.0000019, 10, 0, 1, 0]]},
+      {"ch": 506, "coords": [[55, 10, 0, 2, 0]]},
+      {"ch": 509, "coords": [[80, 10, 0, 3, 0]]}
+    ]},
+    {"name": "Points Negative", "displayAs": "MultiPoint", "type": "MultiPoint", "active": true, "startChannel": 400, "nodes": [
+      {"ch": 400, "coords": [[0, 15, -2, 0, 0]]},
+      {"ch": 403, "coords": [[-29.9999962, -5, -8, 1, 0]]},
+      {"ch": 406, "coords": [[-60, 10, -1, 2, 0]]},
+      {"ch": 409, "coords": [[-80, -10, -6, 3, 0]]}
+    ]},
+    {"name": "Points One", "displayAs": "MultiPoint", "type": "MultiPoint", "active": true, "startChannel": 600, "nodes": [
+      {"ch": 600, "coords": [[50005, 100005, 100005, 0, 0]]}
+    ]},
+    {"name": "Points Placed", "displayAs": "MultiPoint", "type": "MultiPoint", "active": true, "startChannel": 100, "nodes": [
+      {"ch": 100, "coords": [[-30, 12, 8, 0, 0]]},
+      {"ch": 103, "coords": [[0, 38.25, 8, 1, 0]]},
+      {"ch": 106, "coords": [[37.5, 19.5, 18, 2, 0]]},
+      {"ch": 109, "coords": [[75, 42, -2, 3, 0]]},
+      {"ch": 112, "coords": [[105, 15.75, 28, 4, 0]]}
+    ]},
+    {"name": "Points Reversed", "displayAs": "MultiPoint", "type": "MultiPoint", "active": true, "startChannel": 288, "nodes": [
+      {"ch": 300, "coords": [[0, 0, 1.49011612e-07, 0, 0]]},
+      {"ch": 297, "coords": [[20, 35, 1.49011612e-07, 1, 0]]},
+      {"ch": 294, "coords": [[45, 10, 5.00000048, 2, 0]]},
+      {"ch": 291, "coords": [[70, 40, -5, 3, 0]]},
+      {"ch": 288, "coords": [[90, 5, 10, 4, 0]]}
+    ]},
+    {"name": "Points Short Data", "displayAs": "MultiPoint", "type": "MultiPoint", "active": true, "startChannel": 700, "nodes": [
+      {"ch": 700, "coords": [[10, 20, 0, 0, 0]]},
+      {"ch": 703, "coords": [[50, 60, 0, 1, 0]]},
+      {"ch": 706, "coords": [[0, 0, 0, 2, 0]]},
+      {"ch": 709, "coords": [[0, 0, 0, 3, 0]]}
+    ]},
+    {"name": "Points Single Color", "displayAs": "MultiPoint", "type": "MultiPoint", "active": true, "startChannel": 1300, "nodes": [
+      {"ch": 1300, "coords": [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]}
+    ]},
+    {"name": "Points Start Nodes", "displayAs": "MultiPoint", "type": "MultiPoint", "active": true, "startChannel": 1106, "nodes": [
+      {"ch": 1106, "coords": [[0, 0, 0, 0, 0]]},
+      {"ch": 1109, "coords": [[10, 30, 0, 1, 0]]},
+      {"ch": 1112, "coords": [[20, 0, 0, 2, 0]]},
+      {"ch": 1115, "coords": [[30.0000019, 30, 0, 3, 0]]},
+      {"ch": 1118, "coords": [[40, 0, 0, 4, 0]]},
+      {"ch": 1121, "coords": [[50, 30, 0, 5, 0]]}
+    ]},
+    {"name": "Points Start Nodes Reversed", "displayAs": "MultiPoint", "type": "MultiPoint", "active": true, "startChannel": 1194, "nodes": [
+      {"ch": 1209, "coords": [[0, 10, 0, 0, 0]]},
+      {"ch": 1206, "coords": [[15, 40, 0, 1, 0]]},
+      {"ch": 1203, "coords": [[30, 10, 0, 2, 0]]},
+      {"ch": 1200, "coords": [[45, 40, 0, 3, 0]]},
+      {"ch": 1197, "coords": [[60, 10, 0, 4, 0]]},
+      {"ch": 1194, "coords": [[75, 40, 0, 5, 0]]}
+    ]},
+    {"name": "Points Strings Reversed", "displayAs": "MultiPoint", "type": "MultiPoint", "active": true, "startChannel": 991, "nodes": [
+      {"ch": 1006, "coords": [[0, 0, 0, 0, 0]]},
+      {"ch": 1003, "coords": [[10, 30, 0, 1, 0]]},
+      {"ch": 1000, "coords": [[20, 0, 0, 2, 0]]},
+      {"ch": 997, "coords": [[30.0000019, 30, 0, 3, 0]]},
+      {"ch": 994, "coords": [[40, 0, 0, 4, 0]]},
+      {"ch": 991, "coords": [[50, 30, 0, 5, 0]]}
+    ]}
+  ],
+  "notLoaded": []
+}
