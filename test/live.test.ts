@@ -418,6 +418,24 @@ test('a stop by the server shows why, and the switch is off', () => {
   assert.equal(link.view.notice, 'The page stopped answering, so the lights were blacked out.');
 });
 
+test('sends refused: the stop says why, the frame comes down, and the refusals stay in view after it', () => {
+  const { t, link } = setup();
+  switchOn(link, t);
+  const sending = [{ destination: '192.0.2.1:4048', controllers: ['Tree DDP'], sent: 0, failed: 6, error: 'send EHOSTUNREACH 192.0.2.1:4048' }];
+  t.status({ owner: 'page1', sending: true, destinations: sending });
+  assert.deepEqual(link.view.destinations, sending);
+  const why = 'Sending to 192.0.2.1:4048 (Tree DDP) failed: send EHOSTUNREACH 192.0.2.1:4048, so sending stopped.';
+  t.status({ owner: null, sending: false, stopped: why, destinations: sending });
+  assert.equal(showsSending(link.view), false);
+  assert.equal(link.view.notice, why);
+  // Not this page's sending any more, and still shown: the drawer and the
+  // next confirmation say what happened.
+  assert.deepEqual(link.view.destinations, sending);
+  link.requestOn();
+  assert.equal(showsConfirm(link.view), true);
+  assert.deepEqual(link.view.destinations, sending);
+});
+
 test('the lights offset: kept in the browser, held to ±2000 ms, sent with every sample', () => {
   const store = new Store();
   const { t, link } = setup(store);

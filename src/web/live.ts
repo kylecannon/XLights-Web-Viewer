@@ -27,7 +27,7 @@
 // sound: positive makes the lights later.
 
 import type { DdpTarget, NotSent } from '../core/ddp.ts';
-import type { FppCheck, LiveStats, LiveStatus, PageMessage, PlaybackSample } from './live-protocol.ts';
+import type { DestinationReport, FppCheck, LiveStats, LiveStatus, PageMessage, PlaybackSample } from './live-protocol.ts';
 import { fpsText, Latch, lightsBehind } from './frame-rate.ts';
 import { readStored, writeStored } from './stored.ts';
 import type { SettingsStore } from './stored.ts';
@@ -76,6 +76,9 @@ export interface LiveView {
   sequence: string | null; // the show path of the sequence on screen, null when it cannot be sent
   sequenceProblem?: string; // what the server says is wrong with it
   stats?: LiveStats;
+  // Per destination, packets sent and refused since the last switch-on (any
+  // page's), and the last refusal: kept after sending stops.
+  destinations?: DestinationReport[];
   // The amber chip, latched: the last reading that was behind.
   behind?: { achievedFps: number; targetFps: number; late: number; skipped: number; windowMs: number };
   offsetMs: number;
@@ -354,6 +357,7 @@ export class LiveLink {
       override: s.override,
       otherPage: other,
       fpp: staleCheck ? this.view.fpp : (s.fpp ?? this.view.fpp),
+      destinations: s.destinations,
       on: mine,
     };
     if (mine) {

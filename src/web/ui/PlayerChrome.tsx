@@ -1311,6 +1311,33 @@ function LightsNumbers({ view, title }: { view: LiveView; title: string }) {
   return <StatusList title={title} items={rows} counted={false} />;
 }
 
+// Per destination, since the last switch-on: packets the computer sent and
+// sends refused, with the last refusal and its fix. Kept after a stop, so
+// sending with nothing going out never passes for success.
+function LightsDestinations({ view }: { view: LiveView }) {
+  const ds = view.destinations;
+  if (!ds || ds.length === 0) return null;
+  return (
+    <section className="status-group lights-destinations">
+      <h3 className="status-title">{view.on ? 'Packets' : 'Packets when last switched on'}</h3>
+      <ul className="status-list">
+        {ds.map((d) => (
+          <li key={d.destination} className={d.failed > 0 ? 'lights-failed' : undefined}>
+            <span className="status-name">
+              {d.destination} <span className="lights-ip">{d.controllers.join(', ')}</span>
+            </span>
+            <span className="status-reason">
+              {d.sent} sent, {d.failed} refused{d.error ? `: ${d.error}.` : ''}
+              {/* The fix, unless the notice below says it already. */}
+              {d.hint && !view.notice ? ` ${d.hint}` : ''}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function LightsDrawer({ lights, onClose }: { lights: LightsControls; onClose(): void }) {
   const v = lights.view;
   const onOpen = lights.onOpen;
@@ -1348,6 +1375,7 @@ function LightsDrawer({ lights, onClose }: { lights: LightsControls; onClose(): 
         )}
         {v.override && <p className="drawer-note lights-override">Test setting XLWV_DDP_TARGET: every packet goes to {v.override} instead.</p>}
       </section>
+      <LightsDestinations view={v} />
       {v.notSent.length > 0 && (
         <StatusList title="Not sent" items={v.notSent.map((n) => ({ text: `${n.controller}${n.ip ? ` ${n.ip}` : ''}`, reason: n.reason }))} />
       )}

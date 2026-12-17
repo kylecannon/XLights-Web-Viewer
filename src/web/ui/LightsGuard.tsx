@@ -4,8 +4,9 @@
 //
 // - The confirmation, every time the switch goes on: another player sending
 //   to the same controllers (FPP, xLights, another tab) fights this one, so
-//   it says that, lists the controllers that will get data and what each FPP
-//   is doing, and sends nothing until Send to lights. A modal dialog: focus
+//   it says that, lists the controllers that will get data, any whose sends
+//   were refused when last switched on and why, and what each FPP is doing,
+//   and sends nothing until Send to lights. A modal dialog: focus
 //   starts on Cancel, Tab stays inside, Esc and a press outside cancel, and
 //   focus goes back to the switch. No key reaches the player while it is open.
 // - While this page sends (showsSending): a red frame around the whole view
@@ -72,6 +73,9 @@ function ConfirmDialog({ view, onConfirm, onCancel }: { view: LiveView; onConfir
   };
 
   const fpp = view.confirmCheck === 'answered' ? (view.fpp ?? []) : [];
+  // Destinations whose sends were refused when last switched on, and why: the
+  // same again is likely unless the cause was fixed.
+  const refused = (view.destinations ?? []).filter((d) => d.failed > 0 && d.error);
   return (
     <div
       className="help-veil lights-guard-veil"
@@ -104,6 +108,15 @@ function ConfirmDialog({ view, onConfirm, onCancel }: { view: LiveView; onConfir
             ))}
           </ul>
           {view.override && <p className="drawer-note lights-override">Test setting XLWV_DDP_TARGET: every packet goes to {view.override} instead.</p>}
+          {refused.length > 0 && (
+            <ul className="lights-guard-fpp lights-guard-refused">
+              {refused.map((d) => (
+                <li key={d.destination} className="is-busy">
+                  When last switched on, sending to {d.destination} ({d.controllers.join(', ')}) failed: {d.error}.{d.hint ? ` ${d.hint}` : ''}
+                </li>
+              ))}
+            </ul>
+          )}
           {view.confirmCheck === 'asking' && <p className="lights-guard-fpp">Asking the FPP player whether it is playing…</p>}
           {fpp.length > 0 && (
             <ul className="lights-guard-fpp">

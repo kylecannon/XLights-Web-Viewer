@@ -43,7 +43,7 @@ import { parseXml } from '../src/core/xml.ts';
 import { parseDestination, planOutputs } from '../src/core/ddp.ts';
 import type { Destination, OutputPlan, ShowPlayer } from '../src/core/ddp.ts';
 import { isPageMessage, LIVE_BYE_PATH, LIVE_EVENT, LIVE_STATUS_EVENT } from '../src/web/live-protocol.ts';
-import type { FppCheck, LiveStats, LiveStatus, PageMessage } from '../src/web/live-protocol.ts';
+import type { DestinationReport, FppCheck, LiveStats, LiveStatus, PageMessage } from '../src/web/live-protocol.ts';
 import { watchShow } from './show-route.ts';
 import { sendBlackout } from './ddp-socket.ts';
 import type { EngineIn, EngineOut } from './live-engine.ts';
@@ -228,6 +228,9 @@ export class LiveOutput {
   private needsConfirm = false;
   private stopped: { page: string; text: string } | null = null;
   private stats: LiveStats | undefined;
+  // How each destination went since the last start, as the engine last said;
+  // kept after a stop, for the drawer, the confirmation and /__live/status.
+  private destinations: DestinationReport[] | undefined;
   counts: Record<string, number> = {};
   private ping: ReturnType<typeof setInterval> | null = null;
 
@@ -292,6 +295,7 @@ export class LiveOutput {
       needsConfirm: this.needsConfirm || undefined,
       sequence: this.owner && this.owner.page === page ? this.seqInfo : undefined,
       stats: this.owner && this.owner.page === page ? this.stats : undefined,
+      destinations: this.destinations,
     };
     if (this.stopped && this.stopped.page === page) {
       st.stopped = this.stopped.text;
@@ -373,11 +377,13 @@ export class LiveOutput {
     if (!lit) return Promise.resolve();
     const blacking = (async () => {
       let failed: string[];
+      let hint: string | undefined;
       try {
         if (e) await e.close().catch(() => undefined);
         const r = await sendBlackout(lit.targets, lit.override);
         for (const [key, n] of Object.entries(r.counts)) this.counts[key] = (this.counts[key] ?? 0) + n;
         failed = r.failed;
+        hint = r.hint;
         const to = Object.keys(r.counts).join(', ') || 'nowhere';
         console.error(`[xlwv live output] ${why ?? 'the sender did not answer the close'}: blacked out from the server thread, to ${to}${failed.length ? `; not to ${failed.join(', ')}` : ''}`);
       } catch (err) {
@@ -387,7 +393,10 @@ export class LiveOutput {
         this.blacking = null;
       }
       if (why !== undefined) {
-        const outcome = failed.length === 0 ? 'The lights were blacked out.' : `The lights could not all be blacked out (${failed.join('; ')}), so they may still show the last frame sent.`;
+        const outcome =
+          failed.length === 0
+            ? 'The lights were blacked out.'
+            : `The lights could not all be blacked out (${failed.join('; ')}), so they may still show the last frame sent.${hint ? ` ${hint}` : ''}`;
         this.fromEngine({ type: 'stopped', reason: `Sending stopped: ${why}. ${outcome}` });
       }
     })();
@@ -400,9 +409,11 @@ export class LiveOutput {
       case 'stats':
         this.stats = m.stats;
         this.counts = m.counts;
+        if (m.destinations) this.destinations = m.destinations;
         return;
       case 'sent':
         this.counts = m.counts;
+        if (m.destinations) this.destinations = m.destinations;
         // The engine's blackout went. A page that started again since keeps
         // the lights on: this one was for the stop before.
         if (!this.owner) this.lit = null;
@@ -535,6 +546,7 @@ export class LiveOutput {
       this.needsConfirm = false;
       this.owner = { page, client };
       this.stats = undefined;
+      this.destinations = undefined;
       const e = this.ensureEngine();
       e.post({ type: 'config', targets: this.plan.targets, override: this.override, logFile: this.logFile, watchdogMs: WATCHDOG_MS });
       this.lit = { targets: this.plan.targets, override: this.override };
@@ -636,7 +648,16 @@ export class LiveOutput {
     return (req, res, next) => {
       const url = (req.url ?? '').split('?')[0];
       if (url === STATUS_PATH && req.method === 'GET') {
-        const body = JSON.stringify({ sending: this.owner !== null, owner: this.owner?.page ?? null, counts: this.counts, stats: this.stats, override: this.override ?? null, targets: this.plan.targets.length, sequence: this.seqInfo ?? null });
+        const body = JSON.stringify({
+          sending: this.owner !== null,
+          owner: this.owner?.page ?? null,
+          counts: this.counts,
+          destinations: this.destinations ?? null,
+          stats: this.stats,
+          override: this.override ?? null,
+          targets: this.plan.targets.length,
+          sequence: this.seqInfo ?? null,
+        });
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
         res.end(body);
         return;

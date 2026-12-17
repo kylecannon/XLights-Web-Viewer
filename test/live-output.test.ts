@@ -6,6 +6,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import dgram from 'node:dgram';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -14,6 +15,8 @@ import zlib from 'node:zlib';
 import { Worker } from 'node:worker_threads';
 import type { AddressInfo } from 'node:net';
 import { checkPlayers, LiveOutput, readFppStatus, resolveSequence, workerEngine } from '../tools/live-output.ts';
+import { FAILING_LIMIT_MS, localNetworkHint, MACOS_LOCAL_NETWORK_HINT, noteFailure, openLink, sendBlackout, sendOn, settled } from '../tools/ddp-socket.ts';
+import type { SocketFactory } from '../tools/ddp-socket.ts';
 import type { EngineHandle, PageClient } from '../tools/live-output.ts';
 import type { EngineIn, EngineOut } from '../tools/live-engine.ts';
 import { LIVE_STATUS_EVENT } from '../src/web/live-protocol.ts';
@@ -454,6 +457,9 @@ test('the engine in its worker: frames to the override only, header bytes, a bla
     const sent = out.filter((m) => m.type === 'sent').at(-1);
     assert.ok(sent && sent.type === 'sent');
     assert.deepEqual(Object.keys(sent.counts), [`127.0.0.1:${port}`]);
+    // A packet counts once the system took it: every one counted arrived.
+    assert.equal(sent.counts[`127.0.0.1:${port}`], got.length);
+    assert.deepEqual(sent.destinations, [{ destination: `127.0.0.1:${port}`, controllers: ['Tree DDP', 'Yard DDP'], sent: got.length, failed: 0 }]);
 
     // Started again, then no samples: the watchdog blacks the lights out by itself.
     post({ type: 'start' });
@@ -898,6 +904,216 @@ test('closing the server while the engine never answers: this thread blacks the 
     assert.ok(rx.got.every(isZero));
   } finally {
     rx.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ------------------------------------------------------------------ sends refused
+
+// A send refused as Node reports it (sendmsg's error, to the send's callback).
+function refusal(code: string, host: string, port: number): Error {
+  return Object.assign(new Error(`send ${code} ${host}:${port}`), { code, syscall: 'send', address: host, port });
+}
+
+// A stand-in socket: no system calls; answer(n) is the n-th send's error
+// code, null for taken.
+class FakeSocket extends EventEmitter {
+  attempts = 0;
+  private remote = { address: '', port: 0 };
+  private readonly answer: (n: number) => string | null;
+  constructor(answer: (n: number) => string | null) {
+    super();
+    this.answer = answer;
+  }
+  bind(_opts: unknown, cb: () => void): this {
+    setImmediate(cb);
+    return this;
+  }
+  connect(port: number, address: string, cb: (err?: Error) => void): void {
+    this.remote = { address, port };
+    setImmediate(() => cb());
+  }
+  send(_p: Uint8Array, cb: (err: Error | null) => void): void {
+    const code = this.answer(this.attempts++);
+    process.nextTick(() => cb(code ? refusal(code, this.remote.address, this.remote.port) : null));
+  }
+  close(): void {}
+}
+
+function fakeSockets(answer: (n: number) => string | null): { made: FakeSocket[]; create: SocketFactory } {
+  const made: FakeSocket[] = [];
+  const create = (): dgram.Socket => {
+    const s = new FakeSocket(answer);
+    made.push(s);
+    return s as unknown as dgram.Socket;
+  };
+  return { made, create };
+}
+
+const TWO_TARGETS = [
+  { controller: 'Tree DDP', ip: '192.0.2.10', start1: 1, channels: 3000, offset: 0, channelsPerPacket: 1440 },
+  { controller: 'Yard DDP', ip: '192.0.2.11', start1: 3001, channels: 1200, offset: 0, channelsPerPacket: 500 },
+];
+const TEST_NET = { host: '192.0.2.1', port: 4048 };
+
+test('the fix for macOS Local Network privacy: its codes, to an address off this machine, on macOS only', () => {
+  for (const code of ['EHOSTUNREACH', 'ENETUNREACH', 'EPERM', 'EACCES']) assert.equal(localNetworkHint(code, '192.0.2.1', 'darwin'), MACOS_LOCAL_NETWORK_HINT);
+  assert.equal(localNetworkHint('EHOSTUNREACH', '192.0.2.1', 'linux'), undefined);
+  assert.equal(localNetworkHint('EHOSTUNREACH', '127.0.0.1', 'darwin'), undefined);
+  assert.equal(localNetworkHint('ECONNREFUSED', '192.0.2.1', 'darwin'), undefined);
+  assert.match(MACOS_LOCAL_NETWORK_HINT, /System Settings > Privacy & Security > Local Network, turn on the app that started the dev server/);
+});
+
+test('a refusal that will not pass ends the destination at once; out of buffers, a second of nothing taken; ECONNREFUSED only counts', async () => {
+  // EHOSTUNREACH: dead on the first, and told once.
+  const hard = fakeSockets(() => 'EHOSTUNREACH');
+  const a = openLink(TEST_NET, hard.create);
+  await a.connected;
+  let deaths = 0;
+  a.link.onDead = (): void => {
+    deaths++;
+  };
+  assert.equal(sendOn(a.link, [new Uint8Array(20), new Uint8Array(20)]), true);
+  await settled([a.link]);
+  assert.deepEqual([a.link.dead, deaths, a.link.sent, a.link.failed, a.link.last?.code], [true, 1, 0, 2, 'EHOSTUNREACH']);
+  assert.equal(sendOn(a.link, [new Uint8Array(20)]), false, 'nothing more goes to a dead link');
+  assert.equal(hard.made[0].attempts, 2);
+
+  // ENOBUFS between sends that are taken: counted, and sending goes on.
+  const busy = fakeSockets((n) => (n % 2 === 0 ? 'ENOBUFS' : null));
+  const b = openLink(TEST_NET, busy.create);
+  await b.connected;
+  sendOn(b.link, Array.from({ length: 10 }, () => new Uint8Array(20)));
+  await settled([b.link]);
+  assert.deepEqual([b.link.dead, b.link.sent, b.link.failed], [false, 5, 5]);
+  // ...and with nothing taken for FAILING_LIMIT_MS, the destination ends.
+  b.link.failingSince = -1;
+  noteFailure(b.link, refusal('ENOBUFS', '192.0.2.1', 4048), 1000);
+  noteFailure(b.link, refusal('ENOBUFS', '192.0.2.1', 4048), 1000 + FAILING_LIMIT_MS - 1);
+  assert.equal(b.link.dead, false);
+  noteFailure(b.link, refusal('ENOBUFS', '192.0.2.1', 4048), 1000 + FAILING_LIMIT_MS);
+  assert.equal(b.link.dead, true);
+
+  // ECONNREFUSED comes as the socket's error, after a send that went:
+  // counted and kept, never the end of the destination.
+  const c = openLink(TEST_NET, fakeSockets(() => null).create);
+  await c.connected;
+  c.link.socket.emit('error', Object.assign(new Error('recv ECONNREFUSED'), { code: 'ECONNREFUSED' }));
+  assert.deepEqual([c.link.dead, c.link.failed, c.link.last?.code], [false, 1, 'ECONNREFUSED']);
+});
+
+test('the blackout from the server thread: refused sends are failures with the reason, and one round goes to a destination that refuses', async () => {
+  const refusing = fakeSockets(() => 'EHOSTUNREACH');
+  const r = await sendBlackout(TWO_TARGETS, TEST_NET, refusing.create);
+  assert.deepEqual(r.counts, {});
+  assert.deepEqual(r.failed, ['192.0.2.1:4048: send EHOSTUNREACH 192.0.2.1:4048']);
+  assert.equal(r.hint, localNetworkHint('EHOSTUNREACH', '192.0.2.1'));
+  assert.equal(refusing.made.length, 1);
+  assert.equal(refusing.made[0].attempts, FRAME_LENGTHS.length, 'the first round only, not three');
+
+  const taking = fakeSockets(() => null);
+  const ok = await sendBlackout(TWO_TARGETS, TEST_NET, taking.create);
+  assert.deepEqual(ok, { counts: { '192.0.2.1:4048': 3 * FRAME_LENGTHS.length }, failed: [], hint: undefined });
+});
+
+// The real engine in its worker, with every UDP send to 192.0.2.0/24 refused
+// as macOS Local Network privacy refuses it (EHOSTUNREACH from sendmsg). It
+// posts each try as { type: 'tries' }, which LiveOutput ignores.
+function refusingEngine(dir: string): URL {
+  const file = path.join(dir, 'refusing.mjs');
+  fs.writeFileSync(
+    file,
+    `import dgram from 'node:dgram';
+import { parentPort } from 'node:worker_threads';
+const send = dgram.Socket.prototype.send;
+let tries = 0;
+dgram.Socket.prototype.send = function (msg, ...rest) {
+  const r = this.remoteAddress();
+  if (!r.address.startsWith('192.0.2.')) return send.call(this, msg, ...rest);
+  parentPort.postMessage({ type: 'tries', n: ++tries });
+  const cb = rest.at(-1);
+  const err = Object.assign(new Error('send EHOSTUNREACH ' + r.address + ':' + r.port), { code: 'EHOSTUNREACH', syscall: 'send' });
+  process.nextTick(() => (typeof cb === 'function' ? cb(err) : this.emit('error', err)));
+};
+await import(${JSON.stringify(new URL('../tools/live-engine.ts', import.meta.url).href)});
+`,
+  );
+  return new URL(`file://${file}`);
+}
+
+test('sends refused: sending stops within a second through the stop path, says why and the fix, and /__live/status shows it', async () => {
+  const dir = showFolder();
+  let tries = 0;
+  const live = new LiveOutput({ showDir: dir, ddpTarget: '192.0.2.1:4048' }, () => {
+    const h = workerEngine(refusingEngine(dir));
+    const on = h.onMessage.bind(h);
+    h.onMessage = (fn): void =>
+      on((m) => {
+        const t = m as unknown as { type: string; n: number };
+        if (t.type === 'tries') tries = t.n;
+        else fn(m);
+      });
+    return h;
+  });
+  const mw = live.middleware();
+  const server = http.createServer((req, res) =>
+    mw(req, res, () => {
+      res.writeHead(404);
+      res.end();
+    }),
+  );
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  const a = new FakeClient();
+  const now = (): number => Number(process.hrtime.bigint()) / 1e6;
+  try {
+    await live.message({ kind: 'sequence', page: 'a', path: 'Seq/Test.fseq', load: 1 }, a, now());
+    await live.message({ kind: 'start', page: 'a', force: true }, a, now());
+    assert.equal(a.last.sending, true);
+    const from = Date.now();
+    await live.message({ kind: 'sample', page: 'a', epoch: 1, playing: true, rate: 1, t: 1.0, at: 0, offsetMs: 0 }, a, now());
+    await until(() => a.last.stopped !== undefined, 3000);
+    const took = Date.now() - from;
+    assert.ok(took < 1000, `stopped ${took} ms after the first sample`);
+    assert.equal(a.last.sending, false);
+    assert.equal(a.last.owner, null);
+    const why = a.last.stopped ?? '';
+    assert.match(why, /^Sending to 192\.0\.2\.1:4048 \(Tree DDP, Yard DDP\) failed: send EHOSTUNREACH 192\.0\.2\.1:4048, so sending stopped\. Nothing was sent there\./);
+    const hint = localNetworkHint('EHOSTUNREACH', '192.0.2.1');
+    if (hint) assert.ok(why.endsWith(` ${hint}`), why);
+    const ds = a.last.destinations ?? [];
+    assert.deepEqual(
+      ds.map((d) => [d.destination, d.controllers, d.sent]),
+      [['192.0.2.1:4048', ['Tree DDP', 'Yard DDP'], 0]],
+    );
+    assert.ok(ds[0].failed > 0);
+    assert.equal(ds[0].error, 'send EHOSTUNREACH 192.0.2.1:4048');
+    assert.equal(ds[0].hint, hint);
+
+    // The first frame's sends were the probe, and nothing more went there:
+    // no blackout to it, no retries.
+    const seen = tries;
+    assert.ok(seen > 0 && seen <= FRAME_LENGTHS.length, `sends tried: ${seen}`);
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal(tries, seen);
+
+    // The status endpoint: not sending, nothing counted as sent, the refusals.
+    const st = (await (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/__live/status`)).json()) as {
+      sending: boolean;
+      counts: Record<string, number>;
+      override: unknown;
+      destinations: { destination: string; sent: number; failed: number; error?: string }[];
+    };
+    assert.equal(st.sending, false);
+    assert.deepEqual(st.override, TEST_NET);
+    assert.deepEqual(st.counts, {});
+    assert.deepEqual(st.destinations, ds);
+
+    // The next status (a page opening the confirmation) still names them.
+    await live.message({ kind: 'hello', page: 'b' }, a, now());
+    assert.deepEqual(a.last.destinations, ds);
+  } finally {
+    server.close();
+    await live.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -63,6 +63,20 @@ export interface LiveStats {
   syncErrorMs?: { p50: number; p95: number; mean: number; count: number }; // page's song clock against the lights' clock
 }
 
+// How sending to one destination (host:port) went, since the last switch-on.
+// sent: packets the computer sent; that is as far as it can tell, the lights
+// may still not have them. failed: sends refused. error: the last refusal, as
+// the system put it ("send EHOSTUNREACH 192.0.2.1:4048"); hint: its fix in
+// plain words, where one is known.
+export interface DestinationReport {
+  destination: string;
+  controllers: string[];
+  sent: number;
+  failed: number;
+  error?: string;
+  hint?: string;
+}
+
 export interface LiveStatus {
   kind: 'status';
   // Whether this server can send: false with no show folder (XLWV_SHOW) or no
@@ -89,6 +103,9 @@ export interface LiveStatus {
   // sent, else why not.
   sequence?: { path: string | null; problem?: string; stepMs?: number; frameCount?: number };
   stats?: LiveStats;
+  // Per destination, how the last switch-on's sending went (kept after it
+  // stops, until the next switch-on); absent before the first.
+  destinations?: DestinationReport[];
 }
 
 export function isPageMessage(v: unknown): v is PageMessage {

@@ -603,6 +603,19 @@ playback falls behind, and are never shown paused:
   last 2 s, with or without the lights. When the screen's refresh rate is
   the limit (125 fps due at 2x on a 60 Hz screen), its tooltip says so.
 
+**Nothing reaches the lights?** The drawer lists, per destination, the
+packets the computer sent and the sends it refused since the last switch-on,
+and the confirmation repeats any refusal. Sends the Mac refuses stop sending
+within a second, with the address and the error in the drawer; nothing is
+probed before that, the first frame is the test. On macOS, `EHOSTUNREACH`
+(or `ENETUNREACH`, `EPERM`, `EACCES`) to a controller usually means Local
+Network privacy is blocking the dev server: in System Settings > Privacy &
+Security > Local Network, turn on the app that started it (your terminal,
+your editor, or Claude Code), then restart the dev server. The Mac must also
+be able to route to the controller's address: on the same network, or with a
+route to it. "Sent" means the Mac sent the packet; it cannot tell whether
+the controller got it.
+
 Settings for the dev server, all optional:
 
 | variable | what it does |

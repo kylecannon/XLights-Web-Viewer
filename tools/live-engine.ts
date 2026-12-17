@@ -11,6 +11,10 @@
 //
 // Every packet goes through sendTarget(), on a socket connected to
 // destinationFor's answer (tools/ddp-socket.ts says what that guarantees).
+// A packet counts as sent once the system took it. A destination whose sends
+// are refused for good (macOS Local Network privacy refuses every one) stops
+// all sending at once, as the watchdog does, and says why: there is no probe
+// before the start, the first frame's sends are the probe.
 // (Connected sockets are also quicker: a send to an address string waits a
 // turn for its lookup, which spread a frame's packets over about 3 ms.)
 //
@@ -27,11 +31,11 @@ import { limitedError, limitedOptions } from '../src/node/decoder.ts';
 import { blockLimit, checkZstdFrames } from '../src/core/decode-limit.ts';
 import { copyRuns, ddpPackets, destinationFor, fillTarget } from '../src/core/ddp.ts';
 import type { CopyRun, DdpTarget, Destination } from '../src/core/ddp.ts';
-import { BLACKOUT_GAP_MS, BLACKOUT_REPEATS, destinationKey, openLink } from './ddp-socket.ts';
+import { BLACKOUT_GAP_MS, BLACKOUT_REPEATS, destinationKey, localNetworkHint, openLink, resetCounts, sendOn, settled } from './ddp-socket.ts';
 import type { Link } from './ddp-socket.ts';
 import { ClockOffset, FrameSlots, KEEPALIVE_MS, MediaLine, SendStats, Watchdog } from '../src/core/live-clock.ts';
 import { FrameCache } from '../src/web/frames.ts';
-import type { LiveStats } from '../src/web/live-protocol.ts';
+import type { DestinationReport, LiveStats } from '../src/web/live-protocol.ts';
 
 export type EngineIn =
   | { type: 'config'; targets: DdpTarget[]; override?: Destination; logFile?: string; watchdogMs?: number }
@@ -48,10 +52,12 @@ export type EngineIn =
   | { type: 'sample'; epoch: number; playing: boolean; rate: number; t: number; at: number; recvAt: number; offsetMs: number; moving?: number; stillMs?: number };
 
 export type EngineOut =
-  | { type: 'stats'; stats: LiveStats; counts: Record<string, number> }
-  | { type: 'stopped'; reason: string } // stopped by itself (watchdog, read error)
+  // counts: packets the system took per destination, since the engine began;
+  // destinations: how each went since the last start.
+  | { type: 'stats'; stats: LiveStats; counts: Record<string, number>; destinations?: DestinationReport[] }
+  | { type: 'stopped'; reason: string } // stopped by itself (watchdog, read error, sends refused)
   | { type: 'sequence'; file: string | null; stepMs?: number; frameCount?: number; problem?: string }
-  | { type: 'sent'; counts: Record<string, number> }; // packets per destination, after every stop
+  | { type: 'sent'; counts: Record<string, number>; destinations?: DestinationReport[] }; // after every stop
 
 export function nowMs(): number {
   return Number(process.hrtime.bigint()) / 1e6;
@@ -112,7 +118,9 @@ class Engine {
   private links = new Map<string, Link>();
   private seqNum: number[] = [];
   private buffers: Uint8Array[] = [];
-  private readonly counts = new Map<string, number>();
+  // Packets taken on links since closed or counted afresh; with each open
+  // link's own count, the counts posted.
+  private readonly counted = new Map<string, number>();
   private log: fs.WriteStream | null = null;
 
   private sending = false;
@@ -202,19 +210,22 @@ class Engine {
     this.syncErrors.length = 0;
     this.slots.restart(nowMs());
     // The first slot waits for the sockets, which connect within a turn or two.
-    // One that cannot connect (no route to it) stops sending and says why.
+    // One that cannot connect (no route to it) stops sending and says why; it
+    // stays, dead, so the destinations posted name it.
     void this.connectAll().then(() => {
-      const failed = [...this.links].find(([, l]) => l.error);
+      if (!this.sending) return;
+      const failed = [...this.links.values()].find((l) => !l.ready);
       if (failed) {
-        this.links.delete(failed[0]);
-        failed[1].socket.close();
-        void this.stop(`Could not send to ${failed[0]}: ${failed[1].error}.`, true);
+        failed.dead = true;
+        const f = failed.error ?? { code: 'ERROR', message: 'not connected' };
+        void this.stop(`Could not send to ${failed.key} (${this.controllersAt(failed.key).join(', ')}): ${f.message}.${hintText(localNetworkHint(f.code, failed.host))}`, true);
       } else this.schedule();
     });
   }
 
-  // A connected socket for each destination the targets have; any left from
-  // an older setup are closed.
+  // A connected socket for each destination the targets have, its counts
+  // from zero. Any left from an older setup are closed, and so are any that
+  // could not connect or went dead: those are opened again.
   private connectAll(): Promise<unknown> {
     const want = new Map<string, Destination>();
     for (const t of this.targets) {
@@ -222,19 +233,59 @@ class Engine {
       want.set(destinationKey(d), d);
     }
     for (const [key, link] of this.links) {
-      if (!want.has(key)) {
+      this.fold(link);
+      if (!want.has(key) || link.dead || !link.ready) {
         link.socket.close();
         this.links.delete(key);
-      }
+      } else resetCounts(link);
     }
     const waits: Promise<void>[] = [];
     for (const [key, dest] of want) {
       if (this.links.has(key)) continue;
       const { link, connected } = openLink(dest);
+      link.onDead = (l): void => this.refused(l);
       this.links.set(key, link);
       waits.push(connected);
     }
     return Promise.all(waits);
+  }
+
+  // A link's packets go into the counts kept, before its own start again.
+  private fold(link: Link): void {
+    if (link.sent > 0) this.counted.set(link.key, (this.counted.get(link.key) ?? 0) + link.sent);
+    link.sent = 0;
+  }
+
+  private counts(): Record<string, number> {
+    const out = Object.fromEntries(this.counted);
+    for (const l of this.links.values()) if (l.sent > 0) out[l.key] = (out[l.key] ?? 0) + l.sent;
+    return out;
+  }
+
+  private controllersAt(key: string): string[] {
+    return this.targets.filter((t) => destinationKey(destinationFor(t, this.override)) === key).map((t) => t.controller);
+  }
+
+  // How sending to each destination went since the start.
+  private destinations(): DestinationReport[] {
+    return [...this.links.values()].map((l) => {
+      const f = !l.ready ? l.error : l.last;
+      const r: DestinationReport = { destination: l.key, controllers: this.controllersAt(l.key), sent: l.sent, failed: l.failed };
+      if (f) r.error = f.message;
+      const hint = f && localNetworkHint(f.code, l.host);
+      if (hint) r.hint = hint;
+      return r;
+    });
+  }
+
+  // A destination refused a send for good: nothing more goes there (its link
+  // is dead), and sending stops, the other destinations blacked out.
+  private refused(l: Link): void {
+    if (!this.sending) return;
+    const f = l.last ?? { code: 'ERROR', message: 'refused' };
+    const others = this.links.size > 1 ? ' The other controllers were blacked out.' : '';
+    const none = l.sent === 0 ? ' Nothing was sent there.' : '';
+    void this.stop(`Sending to ${l.key} (${this.controllersAt(l.key).join(', ')}) failed: ${f.message}, so sending stopped.${none}${others}${hintText(localNetworkHint(f.code, l.host))}`, true);
   }
 
   // Sending stops: all channels to zero, a few times over, then nothing.
@@ -249,7 +300,9 @@ class Engine {
     this.opening++;
     this.closeSeq();
     await this.blackout();
-    this.post({ type: 'sent', counts: Object.fromEntries(this.counts) });
+    // The blackout's last sends answered, so the counts hold them.
+    await settled(this.links.values());
+    this.post({ type: 'sent', counts: this.counts(), destinations: this.destinations() });
     if (byItself) this.post({ type: 'stopped', reason });
   }
 
@@ -461,18 +514,17 @@ class Engine {
   }
 
   // frame -1: a blackout.
-  // false: no connected socket for it, nothing went out.
+  // false: no connected socket for it, or its sends are refused for good:
+  // nothing went out. The packets count once the system took them.
   private sendTarget(k: number, data: Uint8Array, frame: number): boolean {
     const t = this.targets[k];
     if (!t) return false;
-    const dest = destinationFor(t, this.override);
-    const key = destinationKey(dest);
+    const key = destinationKey(destinationFor(t, this.override));
     const link = this.links.get(key);
-    if (!link || !link.ready) return false;
+    if (!link || !link.ready || link.dead) return false;
     const { packets, nextSeq } = ddpPackets(data, t.offset, t.channelsPerPacket, this.seqNum[k]);
     this.seqNum[k] = nextSeq;
-    for (const p of packets) link.socket.send(p);
-    this.counts.set(key, (this.counts.get(key) ?? 0) + packets.length);
+    sendOn(link, packets);
     if (frame < 0 && this.log) this.log.write(`blackout ${nowMs().toFixed(3)} ${key}\n`);
     return true;
   }
@@ -496,8 +548,12 @@ class Engine {
         count: errs.length,
       };
     }
-    this.post({ type: 'stats', stats, counts: Object.fromEntries(this.counts) });
+    this.post({ type: 'stats', stats, counts: this.counts(), destinations: this.destinations() });
   }
+}
+
+function hintText(hint: string | undefined): string {
+  return hint ? ` ${hint}` : '';
 }
 
 if (parentPort) {

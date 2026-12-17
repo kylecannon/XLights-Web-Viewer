@@ -814,6 +814,10 @@ html.xlwv-idle * {
   margin-top: 16px;
 }
 
+.lights-failed .status-reason {
+  color: var(--alert);
+}
+
 .lights-confirm,
 .lights-notice {
   margin-top: 12px;
