@@ -13,6 +13,13 @@
 // queues in xLights (lines with their colours, textured triangles with their
 // uvs, brightness and alpha) against src/core/view-objects.ts sceneObjects.
 //
+// Ordinary lights are compared too: the point size and smooth flag every
+// model's lights are drawn with, in every layout, and, for light-colours.xml,
+// the colour of every node frame by frame against show.fillColours, byte for
+// byte (the few fast-math ties are named in LIGHT_TIES), and an Image's
+// brightness and alpha. The sha256 of the mesh files xLights loads is
+// compared with the files the viewer ships.
+//
 // A position matches within 1e-4 of the model's size (its largest extent in
 // the oracle, at least 1); a view object's vertex within 1e-4 of its size.
 //
@@ -26,6 +33,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { inflateSync } from 'node:zlib';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
@@ -38,15 +46,16 @@ import { circleTriangles } from '../src/core/draw-order.ts';
 import { transformPoint } from '../src/core/math.ts';
 import type { Vec3 } from '../src/core/math.ts';
 import { surfaceItems } from '../src/web/image-label.ts';
+import { drawnRadiusPx } from '../src/web/pick.ts';
 import { loadLabelFonts } from '../src/web/label-fonts.ts';
 import type { LoadedLabelFont } from '../src/web/label-fonts.ts';
 import { IMAGE_QUAD, MISSING_LINES } from '../src/web/render/surfaces.ts';
-import { imageBrightness, imageChannelValue } from '../src/core/image-model.ts';
+import { imageAlpha, imageBrightness, imageChannelValue, imageColourMode, imageTextures } from '../src/core/image-model.ts';
 import type { SurfaceItem } from '../src/web/render/surfaces.ts';
 import { CONTROLLER_LABEL_FONT, sceneObjects } from '../src/core/view-objects.ts';
 import type { ImageState, ViewDraw } from '../src/core/view-objects.ts';
 import type { LabelFont } from '../src/core/label-text.ts';
-import { CONTROLLER_MESH } from '../src/core/dmx/mesh-files.ts';
+import { BUILTIN_MESH_FILES, CONTROLLER_MESH } from '../src/core/dmx/mesh-files.ts';
 import { LIGHT_SHAPE } from '../src/core/show.ts';
 import { DMX_LINES, DMX_MESH, DMX_TEXTURE, DMX_TRIANGLES, DmxGeometry } from '../src/core/dmx/draw.ts';
 import type { DmxCall, DmxMeshLookup } from '../src/core/dmx/draw.ts';
@@ -117,6 +126,43 @@ interface OracleModel {
   moved?: [number, number, number][][];
   movedBackground?: number[][];
   frameDraws?: OracleDraw[][];
+  // What the layout's attributes became in xLights' model: a misspelt one
+  // loads as its default, so the test compares these with what it wrote.
+  look: OracleLook;
+  // A model drawn as lights: the call that draws them with every channel 0
+  // (its size and smooth flag), then, per <oracleFrames> frame, the same call
+  // with the colour of every node as xLights hands it to the graphics context
+  // ([r, g, b, a], one per node; a blended circle style has the node count
+  // again after them, alpha 0).
+  lights?: OracleLightCall[];
+  lightFrames?: OracleLightCall[][];
+  // An Image, per frame: its picture's brightness and alpha (null when the
+  // picture did not load) and the colour overlay of a node with colour
+  // channels (null when there is none).
+  // An Image whose picture loaded: its size and the sha256 of the RGBA bytes
+  // ImageModel hands createTexture for the picture and for the colour overlay.
+  textures?: { width: number; height: number; base: string; overlay: string | null };
+  imageFrames?: { picture: { brightness: number; alpha: number } | null; overlay: [number, number, number, number] | null }[];
+}
+
+interface OracleLook {
+  stringType: string;
+  rgbwHandling: string;
+  pixelSize: number;
+  pixelStyle: number;
+  transparency: number;
+  blackTransparency: number;
+  dimming: boolean;
+  strobe: boolean;
+  channelsPerNode: number;
+  offBrightness?: number; // an Image's
+}
+
+interface OracleLightCall {
+  kind: 'points' | 'triangles';
+  size: number;
+  smooth: boolean;
+  colours?: [number, number, number, number][];
 }
 
 interface OracleDraw {
@@ -162,6 +208,10 @@ interface Oracle {
   models: OracleModel[];
   viewObjects: OracleViewObject[];
   notLoaded: string[];
+  // sha256 of every mesh, material and texture file under xLights'
+  // resources/meshobjects that a model or view object of the layout loaded,
+  // keyed by its path under meshobjects/.
+  meshFiles: Record<string, string>;
   // Models loaded but outside the house preview (another LayoutGroup): not
   // in models, never drawn or given a channel; absent when there are none.
   outsidePreview?: string[];
@@ -200,9 +250,46 @@ const NOT_BUILT: Record<string, string> = {
     'chained to a subbuffer submodel, whose nodes come from the parent buffer coordinates the builders do not keep (SubModel::initSubbufferRange)',
 };
 
-function sha256(text: string): string {
-  return createHash('sha256').update(text).digest('hex');
+function sha256(data: string | Uint8Array): string {
+  return createHash('sha256').update(data).digest('hex');
 }
+
+// Bytes of a light's colour that differ from the oracle's on purpose. The
+// shipped macOS build of xLights is compiled with -O3 -ffast-math
+// (xLights AGENTS.md "-ffast-math release builds"), which src/core/color.ts
+// follows (customLut), and the oracle is a plain Linux Release build. Both
+// ties are Custom colours going through NodeClassCustom::GetColor and
+// xlColor's HSV conversion, where the one-ulp difference lands on a rounding
+// boundary. Measured by compiling those two functions from the pinned source
+// with Apple clang: -O3 gives 23 for #3070c0 at value 90 and 2 for #0019b4 at
+// value 18; -O3 -ffast-math gives 22 and 3, the viewer's values. Each entry is
+// one (layout, model, frame, node, channel) with the colour the oracle draws
+// and the colour the viewer draws; the test fails for a difference that is
+// not here and for an entry that no longer differs. Listed in the order the
+// test finds them: by frame, then model name, then node.
+const RAMP_REASON = 'Custom #0019b4 (Ramp Custom, one node per channel value): the green of value 18 + 36 k is on a rounding boundary of the HSV conversion; fast-math gives 3, plain float32 2';
+const SINGLE_REASON = 'Node Single Color #3070c0 at value 90 gives red 48 * 90 / 192 = 22.5; fast-math gives 22, plain float32 23';
+const rampTie = (node: number, green: number) => ({
+  layout: 'light-colours',
+  model: 'Ramp Custom',
+  frame: 1,
+  node,
+  channel: node + 1,
+  xlights: [0, green, node, 255],
+  viewer: [0, green + 1, node, 255],
+  reason: RAMP_REASON,
+});
+const LIGHT_TIES: { layout: string; model: string; frame: number; node: number; channel: number; xlights: number[]; viewer: number[]; reason: string }[] = [
+  rampTie(18, 2),
+  rampTie(54, 7),
+  rampTie(90, 12),
+  rampTie(126, 17),
+  rampTie(162, 22),
+  rampTie(198, 27),
+  rampTie(234, 32),
+  { layout: 'light-colours', model: 'Col Node Single', frame: 2, node: 2, channel: 625, xlights: [23, 53, 90, 255], viewer: [22, 53, 90, 255], reason: SINGLE_REASON },
+  { layout: 'light-colours', model: 'Col Node Single', frame: 2, node: 3, channel: 626, xlights: [23, 53, 90, 255], viewer: [22, 53, 90, 255], reason: SINGLE_REASON },
+];
 
 function modelSize(om: OracleModel): number {
   const lo = [Infinity, Infinity, Infinity];
@@ -454,6 +541,49 @@ function compareBackground(om: OracleModel, vm: LayoutModel, mi: number, show: S
 function pngSize(bytes: Buffer): { width: number; height: number } {
   assert.equal(bytes.toString('latin1', 12, 16), 'IHDR');
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+}
+
+// The RGBA pixels of an 8-bit, non-interlaced, truecolour PNG (colour type 2
+// or 6), row 0 at the top, with every pixel opaque for type 2: what
+// xlImage::LoadFromFile gives for the oracle's pictures.
+function decodePng(bytes: Buffer): { width: number; height: number; rgba: Uint8Array } {
+  const { width, height } = pngSize(bytes);
+  const depth = bytes[24];
+  const colour = bytes[25];
+  assert.ok(depth === 8 && (colour === 2 || colour === 6) && bytes[28] === 0, 'an 8-bit truecolour PNG without interlace');
+  const idat: Buffer[] = [];
+  for (let at = 8; at + 8 <= bytes.length; ) {
+    const len = bytes.readUInt32BE(at);
+    if (bytes.toString('latin1', at + 4, at + 8) === 'IDAT') idat.push(bytes.subarray(at + 8, at + 8 + len));
+    at += 12 + len;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const bpp = colour === 6 ? 4 : 3;
+  const stride = width * bpp;
+  const rgba = new Uint8Array(width * height * 4);
+  const prev = new Uint8Array(stride);
+  const row = new Uint8Array(stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const v = raw[y * (stride + 1) + 1 + x];
+      const a = x >= bpp ? row[x - bpp] : 0;
+      const b = prev[x];
+      const c = x >= bpp ? prev[x - bpp] : 0;
+      const p = a + b - c;
+      const pa = Math.abs(p - a);
+      const pb = Math.abs(p - b);
+      const pc = Math.abs(p - c);
+      const paeth = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      row[x] = (v + (filter === 0 ? 0 : filter === 1 ? a : filter === 2 ? b : filter === 3 ? (a + b) >> 1 : paeth)) & 255;
+    }
+    for (let x = 0; x < width; x++) {
+      for (let k = 0; k < 3; k++) rgba[(y * width + x) * 4 + k] = row[x * bpp + k];
+      rgba[(y * width + x) * 4 + 3] = bpp === 4 ? row[x * 4 + 3] : 255;
+    }
+    prev.set(row);
+  }
+  return { width, height, rgba };
 }
 
 // The images a layout names, as the oracle's container saw them: run.sh mounts
@@ -796,7 +926,9 @@ for (const file of layouts) {
   const frames = oracleFrames(xml);
   // The DMX models with draws: an Image's or Label's draws are its calls.
   const dmxOracle = oracle.models.filter((om) => om.draws !== undefined && layout.models.find((m) => m.name === om.name)?.built.dmx !== undefined);
-  if (frames.length > 0 || dmxOracle.length > 0) {
+  // Keyed on the dump's types, not on what the viewer built: a layout xLights
+  // draws DMX models for must get this test, whatever the viewer makes of it.
+  if (oracle.models.some((om) => om.type.startsWith('Dmx')) && (frames.length > 0 || dmxOracle.length > 0)) {
     test(`${name}: every DMX model draws what xLights draws, frame by frame`, () => {
       assert.ok(dmxOracle.length > 0, 'the dump has no draws: regenerate it');
       // Each model is drawn once with every channel 0 first, at time 0, as the dump does.
@@ -972,6 +1104,176 @@ for (const file of layouts) {
     });
   }
 
+  // The size and smoothing each light is drawn with, in every layout. xLights
+  // passes drawPoints the model's PixelSize (at least 1, ModelPreview::
+  // calcPixelSize) and whether the style is smooth; the circle styles draw
+  // triangles instead, whose geometry the "circles" comparison covers.
+  test(`${name}: every light is drawn at the size and smoothing xLights draws it`, () => {
+    let checked = 0;
+    for (const om of oracle.models) {
+      if (om.lights === undefined || NOT_BUILT[`${name}: ${om.name}`] !== undefined) continue;
+      const sm = show.models.find((m) => m.name === om.name);
+      if (om.lights.length === 0 || om.nodes.length === 0) {
+        assert.ok(sm === undefined || sm.lightCount === 0, `${om.name}: xLights draws no lights, the viewer draws ${sm?.lightCount}`);
+        continue;
+      }
+      assert.ok(sm !== undefined, `${om.name} is not drawn`);
+      assert.equal(om.lights.length, 1, `${om.name}: one call draws the lights`);
+      const call = om.lights[0];
+      for (let i = sm.firstLight; i < sm.firstLight + sm.lightCount; i++) {
+        const style = show.pixels.style[i];
+        const where = `${om.name} light ${i - sm.firstLight}`;
+        if (call.kind === 'points') {
+          // The shader's and the picker's size: max(PixelSize, 1).
+          assert.equal(Math.max(show.pixels.sizePx[i], 1), call.size, `${where}: size in px`);
+          // The radius the picker and the outline draw a point with is half
+          // of setPointSize's size + 1 (src/web/pick.ts drawnRadiusPx).
+          assert.equal(drawnRadiusPx(show.pixels.sizePx[i], style, 1, 1, 1000), (call.size + 1) / 2, `${where}: drawn radius`);
+          assert.equal(style === 1, call.smooth, `${where}: smooth`);
+          assert.ok(style === 0 || style === 1, `${where}: style ${style} is a circle, xLights draws a point`);
+        } else {
+          assert.equal(style, om.look.pixelStyle, `${where}: style`);
+          assert.ok(style === 2 || style === 3, `${where}: style ${style} is a point, xLights draws a circle`);
+        }
+      }
+      checked++;
+    }
+    assert.ok(checked > 0 || oracle.models.every((om) => om.lights === undefined || om.lights.length === 0), 'no model was compared');
+  });
+
+  const lightOracle = oracle.models.filter((om) => om.lightFrames !== undefined && NOT_BUILT[`${name}: ${om.name}`] === undefined);
+  if (lightOracle.length > 0) {
+    // What xLights hands the graphics context as each node's colour, frame
+    // by frame, byte for byte against the viewer's show.fillColours, which
+    // draws the light. The shipped macOS xLights is built with -ffast-math,
+    // src/core/color.ts follows it, and the oracle is a plain Release build,
+    // so a few bytes differ by 1 on purpose: LIGHT_TIES names each (layout,
+    // model, frame, node) with both values, and the test fails both for a
+    // difference not listed and for a listed one that went away.
+    test(`${name}: every light is drawn with the colour xLights draws it with, frame by frame`, () => {
+      const out = new Uint8Array(show.nodeCount * 4);
+      const found: string[] = [];
+      let compared = 0;
+      for (let f = 0; f < frames.length; f++) {
+        show.fillColours(frames[f].data, f, out);
+        for (const om of lightOracle) {
+          if (om.look.strobe) continue; // random in xLights (rand() % 5): not comparable
+          const sm = show.models.find((m) => m.name === om.name);
+          const calls = (om.lightFrames as OracleLightCall[][])[f];
+          if (calls.length === 0) {
+            assert.ok(sm === undefined || sm.lightCount === 0, `${om.name} frame ${f}: xLights draws no lights`);
+            continue;
+          }
+          assert.ok(sm !== undefined, `${om.name} is not drawn`);
+          const want = calls[0].colours as [number, number, number, number][];
+          for (let n = 0; n < sm.nodeCount; n++) {
+            const got = [...out.subarray((sm.firstNode + n) * 4, (sm.firstNode + n) * 4 + 4)];
+            compared++;
+            if (got.some((v, k) => v !== want[n][k])) found.push(`${name}: ${om.name} frame ${f} node ${n}: xLights [${want[n]}], viewer [${got}]`);
+          }
+        }
+      }
+      assert.ok(compared > 0, 'no node was compared');
+      const known = LIGHT_TIES.filter((t) => t.layout === name).map((t) => `${name}: ${t.model} frame ${t.frame} node ${t.node}: xLights [${t.xlights}], viewer [${t.viewer}]`);
+      assert.deepEqual(found, known, 'colours that differ from xLights, and the known ties (LIGHT_TIES)');
+    });
+
+    // Each attribute reached xLights' model as the layout wrote it (one it
+    // does not know loads as its default), and changed what is drawn: a
+    // control model with the same channels draws differently.
+    if (name === 'light-colours') test(`${name}: the colour attributes took effect in xLights`, () => {
+      for (const om of oracle.models) {
+        const vm = layout.models.find((m) => m.name === om.name);
+        if (vm === undefined || vm.built.dmx !== undefined) continue;
+        const a = vm.element.attrs;
+        const where = om.name;
+        assert.equal(om.look.stringType, a.StringType ?? 'RGB Nodes', `${where}: StringType`);
+        // Model::Setup forces RGB Only on a node of 3 or fewer channels.
+        assert.equal(om.look.rgbwHandling, om.look.channelsPerNode <= 3 ? 'RGB Only' : (a.RGBWHandling ?? 'R=G=B -> W'), `${where}: RGBWHandling`);
+        assert.equal(om.look.pixelSize, Number(a.PixelSize ?? 2), `${where}: PixelSize`);
+        assert.equal(om.look.pixelStyle, Number(a.Antialias ?? 1), `${where}: Antialias`);
+        assert.equal(om.look.transparency, Number(a.Transparency ?? 0), `${where}: Transparency`);
+        assert.equal(om.look.blackTransparency, Number(a.BlackTransparency ?? 0), `${where}: BlackTransparency`);
+        assert.equal(om.look.dimming, vm.dimmingCurve !== undefined || vm.modelBrightness !== undefined, `${where}: a dimming curve or ModelBrightness`);
+        if (vm.built.surface?.kind === 'image') assert.equal(om.look.offBrightness, Number(a.OffBrightness ?? 80), `${where}: OffBrightness`);
+      }
+      const colours = (model: string): string => {
+        const om = oracle.models.find((m) => m.name === model);
+        assert.ok(om?.lightFrames !== undefined, `${model} has no frames`);
+        // Frame 2 gives each of these models the same channels.
+        return JSON.stringify(om.lightFrames[2][0].colours);
+      };
+      // Same channels, one attribute each: every variant differs from its control.
+      for (const model of ['Col RGBW RgbOnly', 'Col RGBW WhiteOnly', 'Col RGBW Advanced', 'Col RGBW WhiteAll']) {
+        assert.notEqual(colours(model), colours('Col RGBW'), `${model} draws as the unset RGBWHandling`);
+      }
+      assert.equal(colours('Col RGBW Same'), colours('Col RGBW'), 'R=G=B -> W is the default');
+      for (const model of ['Col Gamma', 'Col Dim', 'Col Channels', 'Col Brightness Down', 'Col Brightness Up', 'Col Trans', 'Col BlackTrans', 'Col Both']) {
+        assert.notEqual(colours(model), colours('Col RGB'), `${model} draws as a plain RGB string`);
+      }
+      assert.notEqual(colours('Col Style3'), colours('Col Style2'), 'Transparency changes the circle style');
+    });
+  }
+
+  // The picture an Image draws, byte for byte: xLights' ImageModel turns the
+  // file's pixels into the base texture (White As Alpha, in colour mode the
+  // grey conversion) and the colour overlay (its alpha scaled so the
+  // brightest pixel is opaque); imageTextures does the same for the viewer.
+  const texturedOracle = oracle.models.filter((om) => om.textures !== undefined && NOT_BUILT[`${name}: ${om.name}`] === undefined);
+  if (texturedOracle.length > 0) {
+    test(`${name}: every Image's textures are the bytes xLights makes of its picture`, () => {
+      for (const om of texturedOracle) {
+        const want = om.textures as NonNullable<OracleModel['textures']>;
+        const surface = show.surfaces.find((s) => show.models[s.model].name === om.name);
+        assert.ok(surface !== undefined && surface.surface.kind === 'image', `${om.name} is not an Image`);
+        const m = /^\/layouts\/([^/]+\.png)$/.exec(surface.surface.file);
+        assert.ok(m !== null, `${om.name}: ${surface.surface.file} is not a picture of the oracle's container`);
+        const pic = decodePng(readFileSync(join(DIR, 'layouts', m[1])));
+        assert.deepEqual([pic.width, pic.height], [want.width, want.height], `${om.name}: picture size`);
+        const colour = imageColourMode(surface.stringType);
+        const got = imageTextures(pic.rgba.slice(), pic.width, pic.height, surface.surface.whiteAsAlpha, colour);
+        assert.equal(sha256(got.base), want.base, `${om.name}: base texture`);
+        // Outside colour mode xLights creates the overlay from the same bytes.
+        assert.equal(sha256(got.overlay ?? got.base), want.overlay, `${om.name}: colour overlay texture`);
+      }
+    });
+  }
+
+  // An Image's textured draw: its brightness is OffBrightness plus the rest
+  // of the 100 by the node's brightest byte over 255, and its alpha comes
+  // from Transparency; an RGB node's colour overlay is the node's colour.
+  const imageOracle = oracle.models.filter((om) => om.imageFrames !== undefined && NOT_BUILT[`${name}: ${om.name}`] === undefined);
+  if (imageOracle.length > 0) {
+    test(`${name}: every Image is drawn with the brightness and alpha xLights draws it with, frame by frame`, () => {
+      const out = new Uint8Array(show.nodeCount * 4);
+      let pictures = 0;
+      for (let f = 0; f < frames.length; f++) {
+        show.fillColours(frames[f].data, f, out);
+        for (const om of imageOracle) {
+          const want = (om.imageFrames ?? [])[f];
+          const sm = show.models.find((m) => m.name === om.name);
+          assert.ok(sm !== undefined, `${om.name} is not drawn`);
+          const surface = show.surfaces.find((s) => s.model === show.models.indexOf(sm));
+          assert.ok(surface !== undefined && surface.surface.kind === 'image', `${om.name} is not an Image`);
+          const [r, g, b] = out.subarray(surface.node * 4, surface.node * 4 + 3);
+          const where = `${om.name} frame ${f}`;
+          if (want.picture !== null) {
+            pictures++;
+            assert.equal(imageBrightness(surface.surface.offBrightness, imageChannelValue(r, g, b)), want.picture.brightness, `${where}: brightness`);
+            assert.equal(imageAlpha(surface.transparency), want.picture.alpha, `${where}: alpha`);
+          }
+          if (want.overlay !== null) assert.deepEqual([r, g, b, 255], want.overlay, `${where}: colour overlay`);
+        }
+      }
+      assert.ok(pictures > 0, 'no picture was drawn');
+      // A model whose picture is missing is drawn as the red box in both.
+      for (const om of imageOracle) {
+        const lit = (om.imageFrames ?? []).some((i) => i.picture !== null);
+        assert.equal(lit, om.name !== 'Img Missing' || name !== 'light-colours', `${om.name}: xLights draws its picture`);
+      }
+    });
+  }
+
   // The view objects, Terrain flat in both (terrainObject in
   // src/core/view-objects.ts).
   const scene = sceneObjects(layout, { image: oracleImage, labelFont: CONTROLLER_FONT });
@@ -1058,3 +1360,27 @@ interface CapsVariant {
     }
   });
 }
+
+// The meshes, materials and textures the DMX models and the controller object
+// load, as xLights has them at the pin (meshFiles in each dump), against the
+// files the viewer ships: no xLights checkout needed.
+test('the viewer ships the same bytes as the mesh, material and texture files xLights loads', () => {
+  const seen = new Map<string, string>();
+  for (const file of layouts) {
+    const json = join(DIR, `${basename(file, '.xml')}.json`);
+    if (!existsSync(json)) continue;
+    const o = JSON.parse(readFileSync(json, 'utf8')) as Oracle;
+    for (const [rel, sha] of Object.entries(o.meshFiles)) {
+      assert.equal(seen.get(rel) ?? sha, sha, `${rel}: two dumps hold different bytes`);
+      seen.set(rel, sha);
+    }
+  }
+  assert.ok(seen.size > 0, 'no dump loaded a mesh');
+  for (const [rel, sha] of seen) {
+    const shipped = join(BUILTIN_MESHES, rel);
+    assert.ok(existsSync(shipped), `${rel} is loaded by xLights and not shipped (src/web/meshobjects)`);
+    assert.equal(sha256(readFileSync(shipped)), sha, `${rel}: not the bytes xLights ships`);
+  }
+  // Every file the viewer ships has been loaded by a fixture, so its bytes are checked.
+  assert.deepEqual([...seen.keys()].sort(), [...BUILTIN_MESH_FILES].sort());
+});

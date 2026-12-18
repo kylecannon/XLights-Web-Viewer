@@ -1,11 +1,11 @@
 {
-  "dumpSources": "8aec842e89d1",
+  "dumpSources": "00c708dd1b72",
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
   "layoutSha256": "e55a9cd285cacdcaf7a6f04cae1908cf155544fee45e96835f59457037302a20",
   "networksSha256": "",
   "is3d": true,
   "models": [
-    {"name": "Icicles Advanced", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1300, "centre": [35, 25, 0], "program": "solid", "nodes": [
+    {"name": "Icicles Advanced", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1300, "centre": [35, 25, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1300, "coords": [[-10, 25, 0]]},
       {"ch": 1303, "coords": [[-10, 17.7999992, 0]]},
       {"ch": 1306, "coords": [[8, 25, 0]]},
@@ -20,8 +20,9 @@
       {"ch": 1333, "coords": [[62, 10.5999994, 0]]},
       {"ch": 1336, "coords": [[62, 3.39999962, 0]]},
       {"ch": 1339, "coords": [[80, 25, 0]]}
-    ]},
-    {"name": "Icicles Alternate", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 400, "centre": [50, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Icicles Alternate", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 400, "centre": [50, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 400, "coords": [[0, 0, 0]]},
       {"ch": 403, "coords": [[0, -20, 0]]},
       {"ch": 406, "coords": [[0, -30, 0]]},
@@ -52,8 +53,9 @@
       {"ch": 481, "coords": [[100, -40, 0]]},
       {"ch": 484, "coords": [[100, -30, 0]]},
       {"ch": 487, "coords": [[100, -10, 0]]}
-    ]},
-    {"name": "Icicles Base", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 0, "centre": [50, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Icicles Base", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 0, "centre": [50, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 0, "coords": [[0, 0, 0]]},
       {"ch": 3, "coords": [[0, 16.666666, 0]]},
       {"ch": 6, "coords": [[0, 33.3333321, 0]]},
@@ -78,12 +80,14 @@
       {"ch": 63, "coords": [[83.3333282, 33.3333321, 0]]},
       {"ch": 66, "coords": [[83.3333282, 50, 0]]},
       {"ch": 69, "coords": [[100, 0, 0]]}
-    ]},
-    {"name": "Icicles Dumb", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1100, "centre": [50, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Icicles Dumb", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1100, "centre": [50, 0, 0], "program": "solid", "look": {"stringType": "Single Color White", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
       {"ch": 1100, "coords": [[0, 0, 0], [0, -10, 0], [0, -20, 0], [20, 0, 0], [20, -10, 0], [20, -20, 0], [20, -30, 0], [40, 0, 0], [40, -10, 0]]},
       {"ch": 1101, "coords": [[60, 0, 0], [60, -10, 0], [60, -20, 0], [80, 0, 0], [80, -10, 0], [80, -20, 0], [80, -30, 0], [100, 0, 0], [100, -10, 0]]}
-    ]},
-    {"name": "Icicles Height", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 100, "centre": [50, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Icicles Height", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 100, "centre": [50, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 100, "coords": [[0, 0, 0]]},
       {"ch": 103, "coords": [[0, -20, 0]]},
       {"ch": 106, "coords": [[0, -40, 0]]},
@@ -108,8 +112,9 @@
       {"ch": 163, "coords": [[83.3333282, -40, 0]]},
       {"ch": 166, "coords": [[83.3333282, -60, 0]]},
       {"ch": 169, "coords": [[100, 0, 0]]}
-    ]},
-    {"name": "Icicles Odd Pattern", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 600, "centre": [50, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Icicles Odd Pattern", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 600, "centre": [50, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 600, "coords": [[14.2857141, 0, 0]]},
       {"ch": 603, "coords": [[14.2857141, -7.14285707, 0]]},
       {"ch": 606, "coords": [[14.2857141, -14.2857141, 0]]},
@@ -125,8 +130,9 @@
       {"ch": 636, "coords": [[71.4285736, -14.2857141, 0]]},
       {"ch": 639, "coords": [[71.4285736, -21.4285717, 0]]},
       {"ch": 642, "coords": [[100, 0, 0]]}
-    ]},
-    {"name": "Icicles Parm", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1200, "centre": [40, -20, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Icicles Parm", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1200, "centre": [40, -20, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1200, "coords": [[0, -20, 0]]},
       {"ch": 1203, "coords": [[0, -33.3333321, 0]]},
       {"ch": 1206, "coords": [[0, -46.6666641, 0]]},
@@ -143,8 +149,9 @@
       {"ch": 1239, "coords": [[80, -33.3333321, 0]]},
       {"ch": 1242, "coords": [[80, -46.6666641, 0]]},
       {"ch": 1245, "coords": [[80, -60, 0]]}
-    ]},
-    {"name": "Icicles Reversed", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 900, "centre": [50, 15, 2.5], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Icicles Reversed", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 900, "centre": [50, 15, 2.5], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 900, "coords": [[100, 10, 0]]},
       {"ch": 903, "coords": [[98.9219513, -5.19613647, 8.83138466]]},
       {"ch": 906, "coords": [[97.8439102, -20.3922729, 17.6627693]]},
@@ -163,8 +170,9 @@
       {"ch": 945, "coords": [[21.7658615, -28.088398, 30.2441673]]},
       {"ch": 948, "coords": [[0, 20.0000153, 5.00001669]]},
       {"ch": 951, "coords": [[-1.07804871, 4.80387974, 13.8314018]]}
-    ]},
-    {"name": "Icicles Right", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 300, "centre": [50, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Icicles Right", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 300, "centre": [50, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 300, "coords": [[100, 0, 0]]},
       {"ch": 303, "coords": [[100, -7.14285707, 0]]},
       {"ch": 306, "coords": [[100, -14.2857141, 0]]},
@@ -189,8 +197,9 @@
       {"ch": 363, "coords": [[14.2857141, -7.14285707, 0]]},
       {"ch": 366, "coords": [[14.2857141, -14.2857141, 0]]},
       {"ch": 369, "coords": [[0, 0, 0]]}
-    ]},
-    {"name": "Icicles Shear", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 800, "centre": [50, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Icicles Shear", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 800, "centre": [50, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 800, "coords": [[0, 0, 0]]},
       {"ch": 803, "coords": [[-4.80000019, -16, 0]]},
       {"ch": 806, "coords": [[-9.60000038, -32, 0]]},
@@ -211,14 +220,16 @@
       {"ch": 851, "coords": [[75.1999969, -16, 0]]},
       {"ch": 854, "coords": [[70.4000015, -32, 0]]},
       {"ch": 857, "coords": [[100, 0, 0]]}
-    ]},
-    {"name": "Icicles Single", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 700, "centre": [30, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Icicles Single", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 700, "centre": [30, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 700, "coords": [[30, 0, 0]]},
       {"ch": 703, "coords": [[30, -20, 0]]},
       {"ch": 706, "coords": [[30, -40, 0]]},
       {"ch": 709, "coords": [[30, -60, 0]]}
-    ]},
-    {"name": "Icicles Strings", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 200, "centre": [40, 30, 5], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Icicles Strings", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 200, "centre": [40, 30, 5], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 200, "coords": [[-20, 30, 5]]},
       {"ch": 203, "coords": [[-20, 23.4545441, 5]]},
       {"ch": 206, "coords": [[-9.090909, 30, 5]]},
@@ -249,8 +260,9 @@
       {"ch": 281, "coords": [[100, 30, 5]]},
       {"ch": 284, "coords": [[100, 23.4545441, 5]]},
       {"ch": 287, "coords": [[100, 16.90909, 5]]}
-    ]},
-    {"name": "Icicles Tilted", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1000, "centre": [55, 7.5, 5], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Icicles Tilted", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 1000, "centre": [55, 7.5, 5], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1000, "coords": [[25, -10, 15]]},
       {"ch": 1003, "coords": [[27.3259678, -18.6134033, 6.90444374]]},
       {"ch": 1006, "coords": [[29.6519356, -27.2268085, -1.19111252]]},
@@ -267,8 +279,9 @@
       {"ch": 1039, "coords": [[87.3259735, 16.3866043, -13.0955601]]},
       {"ch": 1042, "coords": [[89.6519394, 7.77320099, -21.1911163]]},
       {"ch": 1045, "coords": [[91.9779053, -0.840204239, -29.2866745]]}
-    ]},
-    {"name": "Icicles Zero Drop", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 500, "centre": [50, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Icicles Zero Drop", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 500, "centre": [50, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 500, "coords": [[0, 0, 0]]},
       {"ch": 503, "coords": [[0, -6.25, 0]]},
       {"ch": 506, "coords": [[0, -12.5, 0]]},
@@ -289,9 +302,11 @@
       {"ch": 551, "coords": [[100, 0, 0]]},
       {"ch": 554, "coords": [[100, -6.25, 0]]},
       {"ch": 557, "coords": [[100, -12.5, 0]]}
-    ]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]}
   ],
   "viewObjects": [
   ],
-  "notLoaded": []
+  "notLoaded": [],
+  "meshFiles": {}
 }

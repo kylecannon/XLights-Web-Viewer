@@ -1,11 +1,11 @@
 {
-  "dumpSources": "8aec842e89d1",
+  "dumpSources": "00c708dd1b72",
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
   "layoutSha256": "98b6132aaa92a734a7219282fad6a32339aa00a710baf7ec703daaf758732129",
   "networksSha256": "",
   "is3d": true,
   "models": [
-    {"name": "Grid Base", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 0, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    {"name": "Grid Base", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 0, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 0, "coords": [[-1.5, 1, 0]]},
       {"ch": 3, "coords": [[-0.5, 1, 0]]},
       {"ch": 6, "coords": [[1.5, 1, 0]]},
@@ -14,8 +14,9 @@
       {"ch": 15, "coords": [[-1.5, -1, 0]]},
       {"ch": 18, "coords": [[0.5, -1, 0]]},
       {"ch": 21, "coords": [[1.5, -1, 0]]}
-    ]},
-    {"name": "Grid Compressed", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 300, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Grid Compressed", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 300, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 300, "coords": [[-1.5, 1, 0]]},
       {"ch": 303, "coords": [[-0.5, 1, 0]]},
       {"ch": 306, "coords": [[1.5, 1, 0]]},
@@ -24,8 +25,9 @@
       {"ch": 315, "coords": [[-1.5, -1, 0]]},
       {"ch": 318, "coords": [[0.5, -1, 0]]},
       {"ch": 321, "coords": [[1.5, -1, 0]]}
-    ]},
-    {"name": "Grid Layers", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 400, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Grid Layers", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 400, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 400, "coords": [[-1, 0.5, 1]]},
       {"ch": 403, "coords": [[0, 0.5, 1]]},
       {"ch": 406, "coords": [[1, 0.5, 1]]},
@@ -39,21 +41,24 @@
       {"ch": 430, "coords": [[0, 0.5, -1]]},
       {"ch": 433, "coords": [[1, 0.5, -1]]},
       {"ch": 436, "coords": [[0, -0.5, -1]]}
-    ]},
-    {"name": "Grid Layers Compressed", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 500, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Grid Layers Compressed", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 500, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 500, "coords": [[-0.5, 0.5, 0.5]]},
       {"ch": 503, "coords": [[0.5, -0.5, 0.5]]},
       {"ch": 506, "coords": [[0.5, 0.5, -0.5]]},
       {"ch": 509, "coords": [[-0.5, -0.5, -0.5]]}
-    ]},
-    {"name": "Grid Out Of Order", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 100, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Grid Out Of Order", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 100, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 100, "coords": [[0, 0.5, 0]]},
       {"ch": 103, "coords": [[-1, -0.5, 0]]},
       {"ch": 106, "coords": [[1, 0.5, 0]]},
       {"ch": 109, "coords": [[1, -0.5, 0]]},
       {"ch": 112, "coords": [[-1, 0.5, 0]]}
-    ]},
-    {"name": "Grid Placed", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 700, "centre": [120, -30, 45], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Grid Placed", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 700, "centre": [120, -30, 45], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 700, "coords": [[116.25, -29.25, 45]]},
       {"ch": 703, "coords": [[118.75, -29.25, 45]]},
       {"ch": 706, "coords": [[123.75, -29.25, 45]]},
@@ -62,8 +67,9 @@
       {"ch": 715, "coords": [[116.25, -30.75, 45]]},
       {"ch": 718, "coords": [[121.25, -30.75, 45]]},
       {"ch": 721, "coords": [[123.75, -30.75, 45]]}
-    ]},
-    {"name": "Grid Rotated", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 800, "centre": [-50, 60, 10], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Grid Rotated", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 800, "centre": [-50, 60, 10], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 800, "coords": [[-52.4963455, 58.3862953, 9.46222401]]},
       {"ch": 803, "coords": [[-52.0760956, 59.5409203, 10.3225889]]},
       {"ch": 806, "coords": [[-51.2355957, 61.850174, 12.0433178]]},
@@ -77,30 +83,36 @@
       {"ch": 830, "coords": [[-50.2443886, 59.5785522, 9.37737942]]},
       {"ch": 833, "coords": [[-48.7644043, 58.149826, 7.95668221]]},
       {"ch": 836, "coords": [[-47.5036545, 61.6137047, 10.537776]]}
-    ]},
-    {"name": "Grid Shared Node", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 200, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Grid Shared Node", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 200, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 200, "coords": [[-1.5, 0.5, 0], [-0.5, 0.5, 0]]},
       {"ch": 203, "coords": [[0.5, 0.5, 0], [1.5, 0.5, 0]]},
       {"ch": 206, "coords": [[-1.5, -0.5, 0], [1.5, -0.5, 0]]}
-    ]},
-    {"name": "Grid Single Cell", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 900, "centre": [5, 5, 5], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Grid Single Cell", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 900, "centre": [5, 5, 5], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 900, "coords": [[5, 5, 5]]}
-    ]},
-    {"name": "Grid Single Color", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 1000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Grid Single Color", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 1000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "Single Color Red", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
       {"ch": 1000, "coords": [[-1, 0, 0]]},
       {"ch": 1001, "coords": [[0, 0, 0]]},
       {"ch": 1002, "coords": [[1, 0, 0]]}
-    ]},
-    {"name": "Grid Strings", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 600, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Grid Strings", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 600, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 600, "coords": [[-1, 0.5, 0]]},
       {"ch": 603, "coords": [[0, 0.5, 0]]},
       {"ch": 606, "coords": [[1, 0.5, 0]]},
       {"ch": 609, "coords": [[-1, -0.5, 0]]},
       {"ch": 612, "coords": [[0, -0.5, 0]]},
       {"ch": 615, "coords": [[1, -0.5, 0]]}
-    ]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]}
   ],
   "viewObjects": [
   ],
-  "notLoaded": []
+  "notLoaded": [],
+  "meshFiles": {}
 }

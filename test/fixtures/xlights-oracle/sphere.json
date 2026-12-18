@@ -1,11 +1,11 @@
 {
-  "dumpSources": "8aec842e89d1",
+  "dumpSources": "00c708dd1b72",
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
   "layoutSha256": "67f47ebfeab9ead9b167ba18ff1cca20dd9550a0daf1f11dbf6884845eb66661",
   "networksSha256": "",
   "is3d": true,
   "models": [
-    {"name": "Sphere Alternate", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 1800, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    {"name": "Sphere Alternate", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 1800, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1800, "coords": [[0.00319716707, -15.2405624, -1.06571913]]},
       {"ch": 1803, "coords": [[0.0284692291, -11.9730949, -9.48971558]]},
       {"ch": 1806, "coords": [[0.0437835269, -4.51776171, -14.5944643]]},
@@ -72,8 +72,9 @@
       {"ch": 1989, "coords": [[13.2538013, 9.35494104e-16, -7.5991621]]},
       {"ch": 1992, "coords": [[10.9358892, -8.63144016, -6.27017069]]},
       {"ch": 1995, "coords": [[4.79290009, -14.2438364, -2.74804354]]}
-    ]},
-    {"name": "Sphere Base", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 0, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Sphere Base", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 0, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 0, "coords": [[0.0029065155, -13.8550568, -0.968835592]]},
       {"ch": 3, "coords": [[0.0163547862, -12.7742424, -5.45157957]]},
       {"ch": 6, "coords": [[0.0280002858, -10.2853336, -9.33340073]]},
@@ -154,14 +155,16 @@
       {"ch": 231, "coords": [[6.61951017, 10.2853336, -6.57991171]]},
       {"ch": 234, "coords": [[3.86641312, 12.7742424, -3.84328413]]},
       {"ch": 237, "coords": [[0.687125385, 13.8550568, -0.683014989]]}
-    ]},
-    {"name": "Sphere Dumb", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 2100, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Sphere Dumb", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 2100, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "Single Color Blue", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
       {"ch": 2100, "coords": [[0.00232521235, -11.0840454, -0.775068462], [0.0159417763, -9.75801754, -5.31390905], [0.0266710781, -6.66468811, -8.89033222], [0.0325699076, -2.36429739, -10.8566036], [0.0325699076, 2.36429739, -10.8566036], [0.0266710781, 6.66468811, -8.89033222], [0.0159417763, 9.75801754, -5.31390905], [0.00232521235, 11.0840454, -0.775068462]]},
       {"ch": 2101, "coords": [[-0.775068462, -11.0840454, -0.00232521235], [-5.31390905, -9.75801754, -0.0159417763], [-8.89033222, -6.66468811, -0.0266710781], [-10.8566036, -2.36429739, -0.0325699076], [-10.8566036, 2.36429739, -0.0325699076], [-8.89033222, 6.66468811, -0.0266710781], [-5.31390905, 9.75801754, -0.0159417763], [-0.775068462, 11.0840454, -0.00232521235]]},
       {"ch": 2102, "coords": [[-0.00232521235, -11.0840454, 0.775068462], [-0.0159417763, -9.75801754, 5.31390905], [-0.0266710781, -6.66468811, 8.89033222], [-0.0325699076, -2.36429739, 10.8566036], [-0.0325699076, 2.36429739, 10.8566036], [-0.0266710781, 6.66468811, 8.89033222], [-0.0159417763, 9.75801754, 5.31390905], [-0.00232521235, 11.0840454, 0.775068462]]},
       {"ch": 2103, "coords": [[0.775068462, -11.0840454, 0.00232521235], [5.31390905, -9.75801754, 0.0159417763], [8.89033222, -6.66468811, 0.0266710781], [10.8566036, -2.36429739, 0.0325699076], [10.8566036, 2.36429739, 0.0325699076], [8.89033222, 6.66468811, 0.0266710781], [5.31390905, 9.75801754, 0.0159417763], [0.775068462, 11.0840454, 0.00232521235]]}
-    ]},
-    {"name": "Sphere Latitudes", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 1000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Sphere Latitudes", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 1000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1000, "coords": [[-4.40613937, -10.8253183, -4.43265581]]},
       {"ch": 1003, "coords": [[-6.36567211, -8.64391327, -6.40398121]]},
       {"ch": 1006, "coords": [[-7.81658649, -5.77185726, -7.86362696]]},
@@ -216,8 +219,9 @@
       {"ch": 1153, "coords": [[9.68824196, 7.60951757, -2.11735845]]},
       {"ch": 1156, "coords": [[7.22093201, 10.0805578, -1.57812965]]},
       {"ch": 1159, "coords": [[4.17666864, 11.7461576, -0.912807941]]}
-    ]},
-    {"name": "Sphere Legacy", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 300, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Sphere Legacy", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 300, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 300, "coords": [[0.00161473092, -13.8550568, -0.538242042]]},
       {"ch": 303, "coords": [[0.00908599328, -12.7742424, -3.02865553]]},
       {"ch": 306, "coords": [[0.0155557152, -10.2853336, -5.1852231]]},
@@ -298,8 +302,9 @@
       {"ch": 531, "coords": [[3.67750573, 10.2853336, -3.65550661]]},
       {"ch": 534, "coords": [[2.14800739, 12.7742424, -2.13515806]]},
       {"ch": 537, "coords": [[0.381736338, 13.8550568, -0.379452795]]}
-    ]},
-    {"name": "Sphere Legacy Wide", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 600, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Sphere Legacy Wide", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 600, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 600, "coords": [[0.000775070803, -4.98782063, -0.129178077]]},
       {"ch": 603, "coords": [[0.00690163206, -3.91846752, -1.15026855]]},
       {"ch": 606, "coords": [[0.0106141884, -1.4785403, -1.76902616]]},
@@ -420,8 +425,9 @@
       {"ch": 951, "coords": [[1.10341299, 1.4785403, -1.68080378]]},
       {"ch": 954, "coords": [[0.717468917, 3.91846752, -1.09290409]]},
       {"ch": 957, "coords": [[0.0805735812, 4.98782063, -0.122735903]]}
-    ]},
-    {"name": "Sphere No Zig", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 1500, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Sphere No Zig", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 1500, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1500, "coords": [[0.00232521235, -11.0840454, -0.775068462]]},
       {"ch": 1503, "coords": [[0.0159417763, -9.75801754, -5.31390905]]},
       {"ch": 1506, "coords": [[0.0266710781, -6.66468811, -8.89033222]]},
@@ -470,8 +476,9 @@
       {"ch": 1635, "coords": [[7.71258926, 6.66468811, -4.4220686]]},
       {"ch": 1638, "coords": [[4.6099515, 9.75801754, -2.64314866]]},
       {"ch": 1641, "coords": [[0.672391593, 11.0840454, -0.385520518]]}
-    ]},
-    {"name": "Sphere Placed", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 2200, "centre": [40, 10, -15], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Sphere Placed", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 2200, "centre": [40, 10, -15], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 2200, "coords": [[37.1080894, 3.20074415, -17.3832779]]},
       {"ch": 2203, "coords": [[36.6847839, 5.06596708, -18.4555397]]},
       {"ch": 2206, "coords": [[37.0742035, 8.14076328, -18.6806774]]},
@@ -507,8 +514,9 @@
       {"ch": 2296, "coords": [[44.7678833, 13.0822868, -17.5535908]]},
       {"ch": 2299, "coords": [[44.4483795, 15.6863956, -15.379488]]},
       {"ch": 2302, "coords": [[43.0383606, 16.8964901, -13.1123543]]}
-    ]},
-    {"name": "Sphere Zig", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 1200, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Sphere Zig", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 1200, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1200, "coords": [[0.687125385, 13.8550568, -0.683014989]]},
       {"ch": 1203, "coords": [[3.86641312, 12.7742424, -3.84328413]]},
       {"ch": 1206, "coords": [[6.61951017, 10.2853336, -6.57991171]]},
@@ -589,9 +597,11 @@
       {"ch": 1431, "coords": [[0.0280002858, 10.2853336, -9.33340073]]},
       {"ch": 1434, "coords": [[0.0163547862, 12.7742424, -5.45157957]]},
       {"ch": 1437, "coords": [[0.0029065155, 13.8550568, -0.968835592]]}
-    ]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]}
   ],
   "viewObjects": [
   ],
-  "notLoaded": []
+  "notLoaded": [],
+  "meshFiles": {}
 }

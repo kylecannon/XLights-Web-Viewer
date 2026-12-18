@@ -1,11 +1,11 @@
 {
-  "dumpSources": "8aec842e89d1",
+  "dumpSources": "00c708dd1b72",
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
   "layoutSha256": "7e0edabf8eca6630e6d7ac8dd9d94e628338543aa8733a6b9032230fae8402a3",
   "networksSha256": "",
   "is3d": true,
   "models": [
-    {"name": "Star Base", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 0, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    {"name": "Star Base", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 0, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 0, "coords": [[1.1928224e-15, -9.74013329, 0]]},
       {"ch": 3, "coords": [[-2.99770474, -11.9180937, 0]]},
       {"ch": 6, "coords": [[-5.99540949, -14.0960531, 0]]},
@@ -56,8 +56,9 @@
       {"ch": 141, "coords": [[8.99311447, -16.2740135, 0]]},
       {"ch": 144, "coords": [[5.99540949, -14.0960531, 0]]},
       {"ch": 147, "coords": [[2.99770474, -11.9180937, 0]]}
-    ]},
-    {"name": "Star Bottom CCW", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 1000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Bottom CCW", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 1000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1000, "coords": [[1.1928224e-15, -9.74013329, 0]]},
       {"ch": 1003, "coords": [[2.99770474, -11.9180937, 0]]},
       {"ch": 1006, "coords": [[5.99540949, -14.0960531, 0]]},
@@ -108,8 +109,9 @@
       {"ch": 1141, "coords": [[-8.99311447, -16.2740135, 0]]},
       {"ch": 1144, "coords": [[-5.99540949, -14.0960531, 0]]},
       {"ch": 1147, "coords": [[-2.99770474, -11.9180937, 0]]}
-    ]},
-    {"name": "Star Dir L", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 26000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Dir L", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 26000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 26000, "coords": [[7.48437571e-16, -6.11145639, 0]]},
       {"ch": 26003, "coords": [[-3.03373027, -8.31559086, 0]]},
       {"ch": 26006, "coords": [[-6.06746054, -10.5197248, 0]]},
@@ -141,8 +143,9 @@
       {"ch": 26084, "coords": [[9.10119057, -12.7238588, 0]]},
       {"ch": 26087, "coords": [[6.06746054, -10.5197248, 0]]},
       {"ch": 26090, "coords": [[3.03373027, -8.31559086, 0]]}
-    ]},
-    {"name": "Star Dir L Top", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 27000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Dir L Top", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 27000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 27000, "coords": [[0, 16.5, 0]]},
       {"ch": 27003, "coords": [[-1.15765035, 12.9371185, 0]]},
       {"ch": 27006, "coords": [[-2.3153007, 9.37423801, 0]]},
@@ -175,8 +178,9 @@
       {"ch": 27087, "coords": [[3.47295094, 5.81135702, 0]]},
       {"ch": 27090, "coords": [[2.3153007, 9.37423801, 0]]},
       {"ch": 27093, "coords": [[1.15765035, 12.9371185, 0]]}
-    ]},
-    {"name": "Star Dir R Bottom", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 28000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Dir R Bottom", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 28000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 28000, "coords": [[7.95214913e-16, -6.49342251, 0]]},
       {"ch": 28003, "coords": [[3.02798462, -8.69338226, 0]]},
       {"ch": 28006, "coords": [[6.05596924, -10.8933411, 0]]},
@@ -210,8 +214,9 @@
       {"ch": 28090, "coords": [[-9.08395386, -13.0933008, 0]]},
       {"ch": 28093, "coords": [[-6.05596924, -10.8933411, 0]]},
       {"ch": 28096, "coords": [[-3.02798462, -8.69338226, 0]]}
-    ]},
-    {"name": "Star Dir R Top", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 29000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Dir R Top", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 29000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 29000, "coords": [[0, 17.5, 0]]},
       {"ch": 29003, "coords": [[1.15558672, 13.94347, 0]]},
       {"ch": 29006, "coords": [[2.31117344, 10.38694, 0]]},
@@ -246,8 +251,9 @@
       {"ch": 29093, "coords": [[-3.46676016, 6.83040953, 0]]},
       {"ch": 29096, "coords": [[-2.31117344, 10.38694, 0]]},
       {"ch": 29099, "coords": [[-1.15558672, 13.94347, 0]]}
-    ]},
-    {"name": "Star Four Right", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 36000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Four Right", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 36000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 36000, "coords": [[2.51052603e-15, -20.5, 0]]},
       {"ch": 36003, "coords": [[-1.10737216, -17.5073719, 0]]},
       {"ch": 36006, "coords": [[-2.21474433, -14.5147448, 0]]},
@@ -288,8 +294,9 @@
       {"ch": 36111, "coords": [[3.32211637, -11.5221167, 0]]},
       {"ch": 36114, "coords": [[2.21474433, -14.5147448, 0]]},
       {"ch": 36117, "coords": [[1.10737216, -17.5073719, 0]]}
-    ]},
-    {"name": "Star Layers", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 14000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Layers", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 14000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 14000, "coords": [[0, 25.5, 0]]},
       {"ch": 14003, "coords": [[5.72510672, 7.87993383, 0]]},
       {"ch": 14006, "coords": [[24.2519417, 7.87993336, 0]]},
@@ -350,8 +357,9 @@
       {"ch": 14171, "coords": [[-1.88928533, 2.60037804, 0]]},
       {"ch": 14174, "coords": [[-1.25952351, 4.53858519, 0]]},
       {"ch": 14177, "coords": [[-0.629761755, 6.47679281, 0]]}
-    ]},
-    {"name": "Star Layers Bottom CCW Inside", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 18000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Layers Bottom CCW Inside", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 18000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 18000, "coords": [[3.93631378e-16, -3.21424413, 0]]},
       {"ch": 18003, "coords": [[1.64873767, -4.41212225, 0]]},
       {"ch": 18006, "coords": [[3.29747534, -5.61000013, 0]]},
@@ -412,8 +420,9 @@
       {"ch": 18171, "coords": [[-24.2519417, 7.87993336, 0]]},
       {"ch": 18174, "coords": [[-9.26341724, -3.00986671, 0]]},
       {"ch": 18177, "coords": [[-14.9885235, -20.6299324, 0]]}
-    ]},
-    {"name": "Star Layers Bottom CW Inside", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 17000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Layers Bottom CW Inside", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 17000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 17000, "coords": [[3.93631378e-16, -3.21424413, 0]]},
       {"ch": 17003, "coords": [[-1.64873767, -4.41212225, 0]]},
       {"ch": 17006, "coords": [[-3.29747534, -5.61000013, 0]]},
@@ -474,8 +483,9 @@
       {"ch": 17171, "coords": [[24.2519417, 7.87993336, 0]]},
       {"ch": 17174, "coords": [[9.26341724, -3.00986671, 0]]},
       {"ch": 17177, "coords": [[14.9885235, -20.6299324, 0]]}
-    ]},
-    {"name": "Star Layers Center", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 19000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Layers Center", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 19000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 19000, "coords": [[0, 25.5, 0]]},
       {"ch": 19003, "coords": [[5.72510672, 7.87993383, 0]]},
       {"ch": 19006, "coords": [[24.2519417, 7.87993336, 0]]},
@@ -536,8 +546,9 @@
       {"ch": 19171, "coords": [[-2.576298, 3.5459702, 0]]},
       {"ch": 19174, "coords": [[-1.71753204, 6.1889801, 0]]},
       {"ch": 19177, "coords": [[-0.858766019, 8.83199024, 0]]}
-    ]},
-    {"name": "Star Layers Long", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 21000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Layers Long", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 21000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 21000, "coords": [[7.25048874e-16, -5.92047358, 0]]},
       {"ch": 21003, "coords": [[-4.55533552, -9.23011875, 0]]},
       {"ch": 21006, "coords": [[-9.11067104, -12.5397635, 0]]},
@@ -563,8 +574,9 @@
       {"ch": 21066, "coords": [[-4.55533552, -6.26988173, 0]]},
       {"ch": 21069, "coords": [[-3.68534398, -3.59232259, 0]]},
       {"ch": 21072, "coords": [[-2.81535244, -0.914763451, 0]]}
-    ]},
-    {"name": "Star Layers Short", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 20000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Layers Short", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 20000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 20000, "coords": [[7.25048874e-16, -5.92047358, 0]]},
       {"ch": 20003, "coords": [[-9.11067104, -12.5397635, 0]]},
       {"ch": 20006, "coords": [[-5.63070488, -1.8295269, 0]]},
@@ -605,8 +617,9 @@
       {"ch": 20111, "coords": [[0, 0, 0]]},
       {"ch": 20114, "coords": [[0, 0, 0]]},
       {"ch": 20117, "coords": [[0, 0, 0]]}
-    ]},
-    {"name": "Star Layers Top CCW Inside", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 15000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Layers Top CCW Inside", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 15000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 15000, "coords": [[0, 8.41499996, 0]]},
       {"ch": 15003, "coords": [[-0.629761755, 6.47679281, 0]]},
       {"ch": 15006, "coords": [[-1.25952351, 4.53858519, 0]]},
@@ -667,8 +680,9 @@
       {"ch": 15171, "coords": [[9.26341724, -3.00986671, 0]]},
       {"ch": 15174, "coords": [[24.2519417, 7.87993336, 0]]},
       {"ch": 15177, "coords": [[5.72510672, 7.87993383, 0]]}
-    ]},
-    {"name": "Star Layers Top CW Inside", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 16000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Layers Top CW Inside", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 16000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 16000, "coords": [[0, 8.41499996, 0]]},
       {"ch": 16003, "coords": [[0.629761755, 6.47679281, 0]]},
       {"ch": 16006, "coords": [[1.25952351, 4.53858519, 0]]},
@@ -729,8 +743,9 @@
       {"ch": 16171, "coords": [[-9.26341724, -3.00986671, 0]]},
       {"ch": 16174, "coords": [[-24.2519417, 7.87993336, 0]]},
       {"ch": 16177, "coords": [[-5.72510672, 7.87993383, 0]]}
-    ]},
-    {"name": "Star Layers Zero", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 22000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Layers Zero", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 22000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 22000, "coords": [[0, 15.5, 0]]},
       {"ch": 22003, "coords": [[2.319978, 8.3598423, 0]]},
       {"ch": 22006, "coords": [[7.23376989, 4.78976345, 0]]},
@@ -766,8 +781,9 @@
       {"ch": 22096, "coords": [[-4.55533552, 2.39488173, 0]]},
       {"ch": 22099, "coords": [[-1.73998344, 2.39488173, 0]]},
       {"ch": 22102, "coords": [[-0.86999172, 5.0724411, 0]]}
-    ]},
-    {"name": "Star Left CCW", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 5000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Left CCW", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 5000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 5000, "coords": [[-14.9885235, -20.6299324, 0]]},
       {"ch": 5003, "coords": [[-11.990819, -18.451973, 0]]},
       {"ch": 5006, "coords": [[-8.99311447, -16.2740135, 0]]},
@@ -818,8 +834,9 @@
       {"ch": 5141, "coords": [[-11.5534601, -10.0578938, 0]]},
       {"ch": 5144, "coords": [[-12.6984816, -13.5819063, 0]]},
       {"ch": 5147, "coords": [[-13.843503, -17.1059208, 0]]}
-    ]},
-    {"name": "Star Left CW", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 4000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Left CW", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 4000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 4000, "coords": [[-14.9885235, -20.6299324, 0]]},
       {"ch": 4003, "coords": [[-13.843503, -17.1059208, 0]]},
       {"ch": 4006, "coords": [[-12.6984816, -13.5819063, 0]]},
@@ -870,8 +887,9 @@
       {"ch": 4141, "coords": [[-5.99540949, -14.0960531, 0]]},
       {"ch": 4144, "coords": [[-8.99311447, -16.2740135, 0]]},
       {"ch": 4147, "coords": [[-11.990819, -18.451973, 0]]}
-    ]},
-    {"name": "Star Legacy Parm", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 25000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Legacy Parm", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 25000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 25000, "coords": [[0, 18.5, 0]]},
       {"ch": 25003, "coords": [[-1.17772853, 14.3732195, 0]]},
       {"ch": 25006, "coords": [[-2.35545707, 10.246438, 0]]},
@@ -908,8 +926,9 @@
       {"ch": 25099, "coords": [[3.53318572, 6.11965704, 0]]},
       {"ch": 25102, "coords": [[2.35545707, 10.246438, 0]]},
       {"ch": 25105, "coords": [[1.17772853, 14.3732195, 0]]}
-    ]},
-    {"name": "Star Legacy Sizes", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 24000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Legacy Sizes", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 24000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 24000, "coords": [[0, 18.5, 0]]},
       {"ch": 24003, "coords": [[3.46125746, 7.84734535, 0]]},
       {"ch": 24006, "coords": [[13.1141996, 5.71681452, 0]]},
@@ -946,8 +965,9 @@
       {"ch": 24099, "coords": [[-3.7568841, 2.85840726, 0]]},
       {"ch": 24102, "coords": [[-1.73062873, 3.92367268, 0]]},
       {"ch": 24105, "coords": [[-0.865314364, 6.58683634, 0]]}
-    ]},
-    {"name": "Star One Layer Size", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 23000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star One Layer Size", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 23000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 23000, "coords": [[0, 15.5, 0]]},
       {"ch": 23003, "coords": [[1.159989, 11.9299212, 0]]},
       {"ch": 23006, "coords": [[2.319978, 8.3598423, 0]]},
@@ -978,8 +998,9 @@
       {"ch": 23081, "coords": [[-3.47996688, 4.78976345, 0]]},
       {"ch": 23084, "coords": [[-2.319978, 8.3598423, 0]]},
       {"ch": 23087, "coords": [[-1.159989, 11.9299212, 0]]}
-    ]},
-    {"name": "Star One Point", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 11000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star One Point", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 11000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 11000, "coords": [[0, 10.5, 0]]},
       {"ch": 11003, "coords": [[0.802128673, 8.39999962, 0]]},
       {"ch": 11006, "coords": [[1.60425735, 6.30000019, 0]]},
@@ -1000,8 +1021,9 @@
       {"ch": 11051, "coords": [[-2.4063859, 4.19999981, 0]]},
       {"ch": 11054, "coords": [[-1.60425735, 6.30000019, 0]]},
       {"ch": 11057, "coords": [[-0.802128673, 8.39999962, 0]]}
-    ]},
-    {"name": "Star Placed", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 35000, "centre": [120, 80, -30], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Placed", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 35000, "centre": [120, 80, -30], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 35000, "coords": [[93.388916, 132.699326, -12.769762]]},
       {"ch": 35003, "coords": [[101.627579, 124.571533, -13.1063061]]},
       {"ch": 35006, "coords": [[109.866241, 116.443741, -13.4428482]]},
@@ -1042,8 +1064,9 @@
       {"ch": 35111, "coords": [[96.2546387, 102.461189, -29.6188335]]},
       {"ch": 35114, "coords": [[95.2993927, 112.540573, -24.0024757]]},
       {"ch": 35117, "coords": [[94.3441544, 122.619949, -18.3861198]]}
-    ]},
-    {"name": "Star Ratio", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 12000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Ratio", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 12000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 12000, "coords": [[1.73491639e-15, -14.166667, 0]]},
       {"ch": 12003, "coords": [[-2.99770474, -15.4593201, 0]]},
       {"ch": 12006, "coords": [[-5.99540949, -16.7519741, 0]]},
@@ -1094,8 +1117,9 @@
       {"ch": 12141, "coords": [[8.99311447, -18.0446262, 0]]},
       {"ch": 12144, "coords": [[5.99540949, -16.7519741, 0]]},
       {"ch": 12147, "coords": [[2.99770474, -15.4593201, 0]]}
-    ]},
-    {"name": "Star Ratio Below One", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 13000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Ratio Below One", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 13000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 13000, "coords": [[3.12284933e-15, -25.5, 0]]},
       {"ch": 13003, "coords": [[-2.99770474, -24.5259857, 0]]},
       {"ch": 13006, "coords": [[-5.99540949, -23.5519733, 0]]},
@@ -1146,8 +1170,9 @@
       {"ch": 13141, "coords": [[8.99311447, -22.5779591, 0]]},
       {"ch": 13144, "coords": [[5.99540949, -23.5519733, 0]]},
       {"ch": 13147, "coords": [[2.99770474, -24.5259857, 0]]}
-    ]},
-    {"name": "Star Right CCW", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 7000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Right CCW", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 7000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 7000, "coords": [[14.9885235, -20.6299324, 0]]},
       {"ch": 7003, "coords": [[13.843503, -17.1059208, 0]]},
       {"ch": 7006, "coords": [[12.6984816, -13.5819063, 0]]},
@@ -1198,8 +1223,9 @@
       {"ch": 7141, "coords": [[5.99540949, -14.0960531, 0]]},
       {"ch": 7144, "coords": [[8.99311447, -16.2740135, 0]]},
       {"ch": 7147, "coords": [[11.990819, -18.451973, 0]]}
-    ]},
-    {"name": "Star Right CW", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 6010, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Right CW", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 6010, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 6010, "coords": [[14.9885235, -20.6299324, 0]]},
       {"ch": 6013, "coords": [[11.990819, -18.451973, 0]]},
       {"ch": 6016, "coords": [[8.99311447, -16.2740135, 0]]},
@@ -1250,8 +1276,9 @@
       {"ch": 6151, "coords": [[11.5534601, -10.0578938, 0]]},
       {"ch": 6154, "coords": [[12.6984816, -13.5819063, 0]]},
       {"ch": 6157, "coords": [[13.843503, -17.1059208, 0]]}
-    ]},
-    {"name": "Star Seven", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 9000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Seven", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 9000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 9000, "coords": [[0, 30.5, 0]]},
       {"ch": 9003, "coords": [[1.17943692, 25.8324585, 0]]},
       {"ch": 9006, "coords": [[2.35887384, 21.1649189, 0]]},
@@ -1312,20 +1339,24 @@
       {"ch": 9171, "coords": [[-3.538311, 16.4973774, 0]]},
       {"ch": 9174, "coords": [[-2.35887384, 21.1649189, 0]]},
       {"ch": 9177, "coords": [[-1.17943692, 25.8324585, 0]]}
-    ]},
-    {"name": "Star Single Color", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 32000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Single Color", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 32000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "Single Color White", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
       {"ch": 32000, "coords": [[7.25048874e-16, -5.92047358, 0], [-3.03689051, -8.12690353, 0], [-6.07378101, -10.333333, 0], [-9.11067104, -12.5397635, 0], [-7.95068264, -8.9696846, 0], [-6.79069376, -5.39960575, 0], [-5.63070488, -1.8295269, 0], [-8.66759491, 0.376903206, 0], [-11.7044859, 2.58333325, 0], [-14.7413759, 4.78976345, 0], [-10.9875727, 4.78976345, 0], [-7.23376989, 4.78976345, 0], [-3.47996688, 4.78976345, 0], [-2.319978, 8.3598423, 0], [-1.159989, 11.9299212, 0], [-7.65994425e-15, 15.5, 0], [1.159989, 11.9299212, 0], [2.319978, 8.3598423, 0], [3.47996688, 4.78976345, 0], [7.23376989, 4.78976345, 0], [10.9875727, 4.78976345, 0], [14.7413759, 4.78976345, 0], [11.7044859, 2.58333325, 0], [8.66759491, 0.376903206, 0], [5.63070488, -1.8295269, 0], [6.79069376, -5.39960575, 0], [7.95068264, -8.9696846, 0], [9.11067104, -12.5397635, 0], [6.07378101, -10.333333, 0], [3.03689051, -8.12690353, 0]]}
-    ]},
-    {"name": "Star Single Color Inside", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 34000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Single Color Inside", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 34000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "Single Color Green", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
       {"ch": 34000, "coords": [[-1.64873767, -2.26929259, 0], [-1.20216906, -0.197987795, 0], [-2.21483541, 0.866792679, 0], [-0.41984117, 1.51286185, 0], [0.279894114, 1.94357455, 0], [1.76195717, 0.866792679, 0], [1.56855512, 0.0682073236, 0], [1.50879061, -1.83857989, 0], [0.183193073, -1.20451224, 0], [0, -3, 0], [0, -3, 0], [0, -3, 0]]},
       {"ch": 34001, "coords": [[-3.32245612, -4.57296848, 0], [-2.26490188, -1.31815076, 0], [-4.26836157, 0.942083299, 0], [-3.32245612, 1.74671865, 0], [-0.846043587, 3.04864573, 0], [0.211510897, 5.00153637, 0], [1.26906538, 1.74671865, 0], [4.69138336, 1.74671853, 0], [3.16087627, 0.137448087, 0], [2.68792343, -2.62007785, 0], [2.21497083, -3.76833344, 0], [-0.553742707, -2.56138062, 0]]},
       {"ch": 34002, "coords": [[-4.99617481, -6.87664461, 0], [-3.40586734, -1.98218155, 0], [-6.41858912, 1.41666663, 0], [-4.99617481, 2.62664461, 0], [-1.272246, 4.58442974, 0], [0.318061501, 7.5211072, 0], [1.90836895, 2.62664461, 0], [7.05471182, 2.62664437, 0], [4.75319719, 0.206688851, 0], [4.04199028, -3.93996668, 0], [3.33078313, -5.66666651, 0], [-0.832695782, -3.85170007, 0]]}
-    ]},
-    {"name": "Star Single Color Layers", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 33000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Single Color Layers", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 33000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "Single Color Red", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
       {"ch": 33000, "coords": [[0, 19, 0], [-2.84384394, 10.2475491, 0], [-8.86720181, 5.87132311, 0], [-18.0700741, 5.87132311, 0], [-10.624794, 0.462010384, 0], [-8.3240757, -6.61887169, 0], [-11.1679201, -15.3713226, 0], [-3.72264004, -9.96201038, 0], [3.72264004, -9.96201038, 0], [11.1679201, -15.3713226, 0], [8.3240757, -6.61887169, 0], [10.624794, 0.462010384, 0], [18.0700741, 5.87132311, 0], [8.86720181, 5.87132311, 0], [2.84384394, 10.2475491, 0], [2, 9, 0], [2, 9, 0], [2, 9, 0], [2, 9, 0], [2, 9, 0]]},
       {"ch": 33001, "coords": [[0, 9.5, 0], [-1.06644154, 6.21783066, 0], [-2.13288307, 2.93566155, 0], [-5.58396006, 2.93566155, 0], [-9.03503704, 2.93566155, 0], [-6.24305725, 0.907169282, 0], [-3.45107722, -1.12132299, 0], [-4.51751852, -4.40349197, 0], [-5.58396006, -7.68566132, 0], [-2.79198003, -5.65716934, 0], [-5.40393764e-15, -3.62867737, 0], [2.79198003, -5.65716934, 0], [5.58396006, -7.68566132, 0], [4.51751852, -4.40349197, 0], [3.45107722, -1.12132299, 0], [6.24305725, 0.907169282, 0], [9.03503704, 2.93566155, 0], [5.58396006, 2.93566155, 0], [2.13288307, 2.93566155, 0], [1.06644154, 6.21783066, 0]]}
-    ]},
-    {"name": "Star Six Left", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 8000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Six Left", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 8000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 8000, "coords": [[3.00038467e-15, -24.5, 0]]},
       {"ch": 8003, "coords": [[-1.16977096, -20.4011021, 0]]},
       {"ch": 8006, "coords": [[-2.33954191, -16.302206, 0]]},
@@ -1374,8 +1405,9 @@
       {"ch": 8135, "coords": [[3.50931287, -12.2033081, 0]]},
       {"ch": 8138, "coords": [[2.33954191, -16.302206, 0]]},
       {"ch": 8141, "coords": [[1.16977096, -20.4011021, 0]]}
-    ]},
-    {"name": "Star Smart Ts", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 31000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Smart Ts", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 31000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 31000, "coords": [[0, 15.5, 0]]},
       {"ch": 31003, "coords": [[1.159989, 11.9299212, 0]]},
       {"ch": 31006, "coords": [[2.319978, 8.3598423, 0]]},
@@ -1406,8 +1438,9 @@
       {"ch": 31126, "coords": [[-3.47996688, 4.78976345, 0]]},
       {"ch": 31129, "coords": [[-2.319978, 8.3598423, 0]]},
       {"ch": 31132, "coords": [[-1.159989, 11.9299212, 0]]}
-    ]},
-    {"name": "Star Strings", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 30000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Strings", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 30000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 30000, "coords": [[0, 17, 0]]},
       {"ch": 30003, "coords": [[6.90454388, 5.25328922, 0]]},
       {"ch": 30006, "coords": [[11.1717863, 1.62335551, 0]]},
@@ -1450,8 +1483,9 @@
       {"ch": 30117, "coords": [[-3.29747534, 1.73358536, 0]]},
       {"ch": 30120, "coords": [[-1.25952351, 1.73358536, 0]]},
       {"ch": 30123, "coords": [[-0.629761755, 3.67179275, 0]]}
-    ]},
-    {"name": "Star Three", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 10000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Three", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 10000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 10000, "coords": [[11.2583303, -6.5, 0]]},
       {"ch": 10003, "coords": [[9.58840275, -4.3441329, 0]]},
       {"ch": 10006, "coords": [[7.91847563, -2.18826604, 0]]},
@@ -1477,8 +1511,9 @@
       {"ch": 10066, "coords": [[3.15233254, -5.39520216, 0]]},
       {"ch": 10069, "coords": [[5.85433149, -5.76346779, 0]]},
       {"ch": 10072, "coords": [[8.55633068, -6.13173389, 0]]}
-    ]},
-    {"name": "Star Top CCW", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 3000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Top CCW", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 3000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 3000, "coords": [[0, 25.5, 0]]},
       {"ch": 3003, "coords": [[-1.14502144, 21.9759865, 0]]},
       {"ch": 3006, "coords": [[-2.29004288, 18.451973, 0]]},
@@ -1529,8 +1564,9 @@
       {"ch": 3141, "coords": [[3.43506408, 14.9279604, 0]]},
       {"ch": 3144, "coords": [[2.29004288, 18.451973, 0]]},
       {"ch": 3147, "coords": [[1.14502144, 21.9759865, 0]]}
-    ]},
-    {"name": "Star Top CW", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 2000, "centre": [0, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Top CW", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 2000, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 2000, "coords": [[0, 25.5, 0]]},
       {"ch": 2003, "coords": [[1.14502144, 21.9759865, 0]]},
       {"ch": 2006, "coords": [[2.29004288, 18.451973, 0]]},
@@ -1581,9 +1617,11 @@
       {"ch": 2141, "coords": [[-3.43506408, 14.9279604, 0]]},
       {"ch": 2144, "coords": [[-2.29004288, 18.451973, 0]]},
       {"ch": 2147, "coords": [[-1.14502144, 21.9759865, 0]]}
-    ]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]}
   ],
   "viewObjects": [
   ],
-  "notLoaded": []
+  "notLoaded": [],
+  "meshFiles": {}
 }

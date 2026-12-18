@@ -1,38 +1,41 @@
 {
-  "dumpSources": "8aec842e89d1",
+  "dumpSources": "00c708dd1b72",
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
   "layoutSha256": "8b80538876cf7b12a593e8a05bd5266ffedf8b23cbb32b0cfaeb0d4b9b8a26d4",
   "networksSha256": "",
   "is3d": false,
   "models": [
-    {"name": "Image Flat Faded", "displayAs": "Image", "type": "Image", "active": true, "startChannel": 20, "centre": [150, 420, 0], "program": "none", "nodes": [
+    {"name": "Image Flat Faded", "displayAs": "Image", "type": "Image", "active": true, "startChannel": 20, "centre": [150, 420, 0], "program": "none", "look": {"stringType": "Single Color White", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 50, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1, "offBrightness": 80}, "nodes": [
       {"ch": 20, "coords": [[125, 395, 0], [175, 445, 0]]}
     ],
      "draws": [
         {"program": "transparent", "call": "lines", "colour": [255, 0, 0, 255], "verts": [[125, 395, 0, 0, 0], [175, 395, 0, 0, 0], [175, 395, 0, 0, 0], [175, 445, 0, 0, 0], [175, 445, 0, 0, 0], [125, 445, 0, 0, 0], [125, 445, 0, 0, 0], [125, 395, 0, 0, 0], [125, 395, 0, 0, 0], [175, 445, 0, 0, 0], [175, 395, 0, 0, 0], [125, 445, 0, 0, 0]]}
       ]},
-    {"name": "Image Flat Missing", "displayAs": "Image", "type": "Image", "active": true, "startChannel": 10, "centre": [500, 350, -8], "program": "none", "nodes": [
+    {"name": "Image Flat Missing", "displayAs": "Image", "type": "Image", "active": true, "startChannel": 10, "centre": [500, 350, -8], "program": "none", "look": {"stringType": "Single Color White", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1, "offBrightness": 80}, "nodes": [
       {"ch": 10, "coords": [[478.550598, 323.047241, 0], [521.449402, 376.952759, 0]]}
     ],
      "draws": [
         {"program": "solid", "call": "lines", "colour": [255, 0, 0, 255], "verts": [[477.528656, 321.95401, -40.4160843, 0, 0], [546.210327, 327.96286, 17.4347591, 0, 0], [546.210327, 327.96286, 17.4347591, 0, 0], [522.471375, 378.04599, 40.4160843, 0, 0], [522.471375, 378.04599, 40.4160843, 0, 0], [453.789673, 372.03714, -17.4347591, 0, 0], [453.789673, 372.03714, -17.4347591, 0, 0], [477.528656, 321.95401, -40.4160843, 0, 0], [477.528656, 321.95401, -40.4160843, 0, 0], [522.471375, 378.04599, 40.4160843, 0, 0], [546.210327, 327.96286, 17.4347591, 0, 0], [453.789673, 372.03714, -17.4347591, 0, 0]]}
       ]},
-    {"name": "Image Flat Off", "displayAs": "Image", "type": "Image", "active": false, "startChannel": 30, "centre": [420, 120, 6], "program": "none", "nodes": [
+    {"name": "Image Flat Off", "displayAs": "Image", "type": "Image", "active": false, "startChannel": 30, "centre": [420, 120, 6], "program": "none", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 20, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3, "offBrightness": 80}, "nodes": [
       {"ch": 30, "coords": [[381.016205, 109.74015, 0], [458.983795, 130.259857, 0]]}
     ],
      "draws": [
         {"program": "solid", "call": "texture", "brightness": 80, "alpha": 204, "verts": [[381.016205, 109.740143, 0, 0, 1], [448.631042, 91.622818, 0, 1, 1], [391.368958, 148.377182, 0, 0, 0], [391.368958, 148.377182, 0, 0, 0], [448.631042, 91.622818, 0, 1, 1], [458.983795, 130.259857, 0, 1, 0]]},
         {"program": "solid", "call": "texture", "colour": [0, 0, 0, 255], "verts": [[381.016205, 109.740143, 0, 0, 1], [448.631042, 91.622818, 0, 1, 1], [391.368958, 148.377182, 0, 0, 0], [391.368958, 148.377182, 0, 0, 0], [448.631042, 91.622818, 0, 1, 1], [458.983795, 130.259857, 0, 1, 0]]}
-      ]},
-    {"name": "Image Flat Shown", "displayAs": "Image", "type": "Image", "active": true, "startChannel": 0, "centre": [300, 200, 12], "program": "none", "nodes": [
+      ],
+     "textures": {"width": 2, "height": 2, "base": "f7603409bc451c3a7663155fd682b973d7fa432539af8bf07ba2327d18a6574a", "overlay": "33d34a4809d92e309d0e92d6e87bd7bda89ab8da6cb26c98b1fda859b975df56"}},
+    {"name": "Image Flat Shown", "displayAs": "Image", "type": "Image", "active": true, "startChannel": 0, "centre": [300, 200, 12], "program": "none", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3, "offBrightness": 30}, "nodes": [
       {"ch": 0, "coords": [[257.299255, 141.891083, 0], [342.700745, 258.108917, 0]]}
     ],
      "draws": [
         {"program": "solid", "call": "texture", "brightness": 30, "alpha": 255, "verts": [[257.299225, 141.891098, 0, 0, 1], [370.062378, 182.933487, 0, 1, 1], [229.937637, 217.066513, 0, 0, 0], [229.937637, 217.066513, 0, 0, 0], [370.062378, 182.933487, 0, 1, 1], [342.700775, 258.108887, 0, 1, 0]]},
         {"program": "solid", "call": "texture", "colour": [0, 0, 0, 255], "verts": [[257.299225, 141.891098, 0, 0, 1], [370.062378, 182.933487, 0, 1, 1], [229.937637, 217.066513, 0, 0, 0], [229.937637, 217.066513, 0, 0, 0], [370.062378, 182.933487, 0, 1, 1], [342.700775, 258.108887, 0, 1, 0]]}
-      ]}
+      ],
+     "textures": {"width": 2, "height": 2, "base": "f7603409bc451c3a7663155fd682b973d7fa432539af8bf07ba2327d18a6574a", "overlay": "33d34a4809d92e309d0e92d6e87bd7bda89ab8da6cb26c98b1fda859b975df56"}}
   ],
   "viewObjects": [
   ],
-  "notLoaded": []
+  "notLoaded": [],
+  "meshFiles": {}
 }

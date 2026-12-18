@@ -1,11 +1,11 @@
 {
-  "dumpSources": "8aec842e89d1",
+  "dumpSources": "00c708dd1b72",
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
   "layoutSha256": "85d0336949c13a7b0408adc483cd3445ca9efeaa9270788f42177e4af25a8133",
   "networksSha256": "",
   "is3d": true,
   "models": [
-    {"name": "Cane Alternate", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 800, "centre": [40, 0, 0], "program": "solid", "nodes": [
+    {"name": "Cane Alternate", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 800, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 800, "coords": [[0, 0, 0]]},
       {"ch": 803, "coords": [[0, 15, 0]]},
       {"ch": 806, "coords": [[0, 30, 0]]},
@@ -32,8 +32,9 @@
       {"ch": 869, "coords": [[47.5, 37.5, 0]]},
       {"ch": 872, "coords": [[47.5, 22.5, 0]]},
       {"ch": 875, "coords": [[47.5, 7.5, 0]]}
-    ]},
-    {"name": "Cane Alternate Sticks", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 900, "centre": [40, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Alternate Sticks", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 900, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 900, "coords": [[16, 0, 0]]},
       {"ch": 903, "coords": [[16, 16, 0]]},
       {"ch": 906, "coords": [[16, 32, 0]]},
@@ -58,8 +59,9 @@
       {"ch": 963, "coords": [[64, 40, 0]]},
       {"ch": 966, "coords": [[64, 24, 0]]},
       {"ch": 969, "coords": [[64, 8, 0]]}
-    ]},
-    {"name": "Cane Base", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 0, "centre": [15, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Base", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 0, "centre": [15, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 0, "coords": [[0, 0, 0]]},
       {"ch": 3, "coords": [[0, 5, 0]]},
       {"ch": 6, "coords": [[0, 10, 0]]},
@@ -78,8 +80,9 @@
       {"ch": 45, "coords": [[22.5, 67.9903793, 0]]},
       {"ch": 48, "coords": [[27.9903812, 62.5, 0]]},
       {"ch": 51, "coords": [[30, 55, 0]]}
-    ]},
-    {"name": "Cane Ends Swapped", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1700, "centre": [50, 5, 2.5], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Ends Swapped", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1700, "centre": [50, 5, 2.5], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1700, "coords": [[100, 0, 0]]},
       {"ch": 1703, "coords": [[99.4313583, -8.01554394, 4.6583128]]},
       {"ch": 1706, "coords": [[98.8627243, -16.0310879, 9.3166256]]},
@@ -100,8 +103,9 @@
       {"ch": 1751, "coords": [[50.0552292, -48.8215714, 33.3631172]]},
       {"ch": 1754, "coords": [[61.21138, -45.9965973, 30.5452061]]},
       {"ch": 1757, "coords": [[66.3875732, -37.0007935, 24.8300304]]}
-    ]},
-    {"name": "Cane Height", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1100, "centre": [40, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Height", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1100, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1100, "coords": [[0, 0, 0]]},
       {"ch": 1103, "coords": [[0, 12.8000002, 0]]},
       {"ch": 1106, "coords": [[0, 25.6000004, 0]]},
@@ -126,8 +130,9 @@
       {"ch": 1163, "coords": [[64, 115.200005, 0]]},
       {"ch": 1166, "coords": [[75.3137054, 107.701927, 0]]},
       {"ch": 1169, "coords": [[80, 89.5999985, 0]]}
-    ]},
-    {"name": "Cane Individual Start", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 2400, "centre": [5, 5, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Individual Start", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 2400, "centre": [5, 5, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 2400, "coords": [[-10, 5, 0]]},
       {"ch": 2403, "coords": [[-10, 13.181818, 0]]},
       {"ch": 2406, "coords": [[-10, 21.363636, 0]]},
@@ -139,8 +144,9 @@
       {"ch": 2424, "coords": [[5, 69.0909119, 0]]},
       {"ch": 2427, "coords": [[15.6065998, 64.6975098, 0]]},
       {"ch": 2430, "coords": [[20, 54.0909081, 0]]}
-    ]},
-    {"name": "Cane Lights", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1300, "centre": [40, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Lights", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1300, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1300, "coords": [[0, 0, 0], [0, 5, 0], [0, 10, 0]]},
       {"ch": 1303, "coords": [[0, 15, 0], [0, 20, 0], [0, 25, 0]]},
       {"ch": 1306, "coords": [[0, 30, 0], [0, 35, 0], [0, 40, 0]]},
@@ -155,8 +161,9 @@
       {"ch": 1333, "coords": [[46.055378, 60.9853516, 0], [49.094223, 66.2487869, 0], [53.75, 70.1554413, 0]]},
       {"ch": 1336, "coords": [[59.4611549, 72.2341309, 0], [65.5388489, 72.2341309, 0], [71.25, 70.1554413, 0]]},
       {"ch": 1339, "coords": [[75.905777, 66.2487869, 0], [78.9446182, 60.9853516, 0], [80, 55, 0]]}
-    ]},
-    {"name": "Cane Lights Reverse Alternate", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1400, "centre": [40, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Lights Reverse Alternate", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1400, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1400, "coords": [[32.9411774, 0, 0], [32.9411774, 7.05882359, 0]]},
       {"ch": 1403, "coords": [[32.9411774, 28.2352943, 0], [32.9411774, 35.294117, 0]]},
       {"ch": 1406, "coords": [[30.7345352, 57.6470604, 0], [24.705883, 63.6757164, 0]]},
@@ -171,8 +178,9 @@
       {"ch": 1433, "coords": [[63.5294113, 65.8823547, 0], [55.2941208, 63.6757164, 0]]},
       {"ch": 1436, "coords": [[80, 42.3529434, 0], [80, 49.4117661, 0]]},
       {"ch": 1439, "coords": [[80, 14.1176472, 0], [80, 21.1764717, 0]]}
-    ]},
-    {"name": "Cane Reverse", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 500, "centre": [40, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Reverse", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 500, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 500, "coords": [[33.3333321, 0, 0]]},
       {"ch": 503, "coords": [[33.3333321, 6.66666651, 0]]},
       {"ch": 506, "coords": [[33.3333321, 13.333333, 0]]},
@@ -203,29 +211,35 @@
       {"ch": 581, "coords": [[58.1830444, 75.8509445, 0]]},
       {"ch": 584, "coords": [[49.8497162, 69.7964172, 0]]},
       {"ch": 587, "coords": [[46.6666641, 60, 0]]}
-    ]},
-    {"name": "Cane Short", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1500, "centre": [40, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Short", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1500, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1500, "coords": [[10, -30, 0]]},
       {"ch": 1503, "coords": [[80, -30, 0]]}
-    ]},
-    {"name": "Cane Single Color", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1800, "centre": [50, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Single Color", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1800, "centre": [50, 0, 0], "program": "solid", "look": {"stringType": "Single Color White", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
       {"ch": 1800, "coords": [[0, 0, 0], [0, 7.14285707, 0], [0, 14.2857141, 0], [0, 21.4285717, 0], [0, 28.5714283, 0], [0, 35.7142868, 0], [3.48682404, 44.1322212, 0], [11.9047613, 47.6190453, 0], [20.3226986, 44.1322212, 0], [23.8095226, 35.7142868, 0]]},
       {"ch": 1801, "coords": [[38.0952377, 0, 0], [38.0952377, 7.14285707, 0], [38.0952377, 14.2857141, 0], [38.0952377, 21.4285717, 0], [38.0952377, 28.5714283, 0], [38.0952377, 35.7142868, 0], [41.5820618, 44.1322212, 0], [50, 47.6190453, 0], [58.4179382, 44.1322212, 0], [61.9047623, 35.7142868, 0]]},
       {"ch": 1802, "coords": [[76.1904755, 0, 0], [76.1904755, 7.14285707, 0], [76.1904755, 14.2857141, 0], [76.1904755, 21.4285717, 0], [76.1904755, 28.5714283, 0], [76.1904755, 35.7142868, 0], [79.6772995, 44.1322212, 0], [88.0952377, 47.6190453, 0], [96.513176, 44.1322212, 0], [100, 35.7142868, 0]]}
-    ]},
-    {"name": "Cane Single Color Lights", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1900, "centre": [40, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Single Color Lights", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1900, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "Single Color Red", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
       {"ch": 1901, "coords": [[30, 0, 0], [30, 12, 0], [30, 24, 0], [30, 36, 0], [30, 48, 0], [30, 60, 0], [21, 75.5884628, 0], [2.99999952, 75.5884628, 0], [-6.00000143, 60, 0]]},
       {"ch": 1900, "coords": [[80, 0, 0], [80, 12, 0], [80, 24, 0], [80, 36, 0], [80, 48, 0], [80, 60, 0], [71, 75.5884628, 0], [52.9999962, 75.5884628, 0], [43.9999962, 60, 0]]}
-    ]},
-    {"name": "Cane Single Color Short", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 2100, "centre": [40, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Single Color Short", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 2100, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "Single Color Blue", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
       {"ch": 2100, "coords": [[10, -30, 0]]},
       {"ch": 2101, "coords": [[80, -30, 0]]}
-    ]},
-    {"name": "Cane Single Color Sticks", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 2000, "centre": [40, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Single Color Sticks", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 2000, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "Single Color Green", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
       {"ch": 2000, "coords": [[14.545455, 0, 0], [14.545455, 7.63636351, 0], [14.545455, 15.272727, 0], [14.545455, 22.90909, 0], [14.545455, 30.545454, 0], [14.545455, 38.1818199, 0], [14.545455, 45.8181801, 0], [14.545455, 53.4545479, 0]]},
       {"ch": 2001, "coords": [[65.4545441, 0, 0], [65.4545441, 7.63636351, 0], [65.4545441, 15.272727, 0], [65.4545441, 22.90909, 0], [65.4545441, 30.545454, 0], [65.4545441, 38.1818199, 0], [65.4545441, 45.8181801, 0], [65.4545441, 53.4545479, 0]]}
-    ]},
-    {"name": "Cane Skew", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1000, "centre": [40, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Skew", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1000, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1000, "coords": [[0, 0, 0]]},
       {"ch": 1003, "coords": [[-3.38094616, 7.25046206, 0]]},
       {"ch": 1006, "coords": [[-6.76189232, 14.5009241, 0]]},
@@ -250,8 +264,9 @@
       {"ch": 1063, "coords": [[32.0724068, 72.0160522, 0]]},
       {"ch": 1066, "coords": [[44.3066216, 72.550209, 0]]},
       {"ch": 1069, "coords": [[53.335228, 64.2770233, 0]]}
-    ]},
-    {"name": "Cane Sticks", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 600, "centre": [40, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Sticks", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 600, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 600, "coords": [[16.666666, 0, 0]]},
       {"ch": 603, "coords": [[16.666666, 6.66666651, 0]]},
       {"ch": 606, "coords": [[16.666666, 13.333333, 0]]},
@@ -282,8 +297,9 @@
       {"ch": 681, "coords": [[63.3333321, 80, 0]]},
       {"ch": 684, "coords": [[63.3333321, 86.6666641, 0]]},
       {"ch": 687, "coords": [[63.3333321, 93.3333282, 0]]}
-    ]},
-    {"name": "Cane Sticks Lights", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 2200, "centre": [40, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Sticks Lights", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 2200, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 2200, "coords": [[17.5, 0, 0], [17.5, 4, 0], [17.5, 8, 0]]},
       {"ch": 2203, "coords": [[17.5, 12, 0], [17.5, 16, 0], [17.5, 20, 0]]},
       {"ch": 2206, "coords": [[17.5, 24, 0], [17.5, 28, 0], [17.5, 32, 0]]},
@@ -298,8 +314,9 @@
       {"ch": 2233, "coords": [[62.5, 48, 0], [62.5, 52.0000038, 0], [62.5, 56, 0]]},
       {"ch": 2236, "coords": [[62.5, 60, 0], [62.5, 64, 0], [62.5, 68, 0]]},
       {"ch": 2239, "coords": [[62.5, 72, 0], [62.5, 76, 0], [62.5, 80, 0]]}
-    ]},
-    {"name": "Cane Sticks Lights Alternate", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 2300, "centre": [40, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Sticks Lights Alternate", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 2300, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 2300, "coords": [[17.5, 0, 0], [17.5, 4, 0], [17.5, 8, 0]]},
       {"ch": 2303, "coords": [[17.5, 24, 0], [17.5, 28, 0], [17.5, 32, 0]]},
       {"ch": 2306, "coords": [[17.5, 48, 0], [17.5, 52.0000038, 0], [17.5, 56, 0]]},
@@ -314,8 +331,9 @@
       {"ch": 2333, "coords": [[62.5, 60, 0], [62.5, 64, 0], [62.5, 68, 0]]},
       {"ch": 2336, "coords": [[62.5, 36, 0], [62.5, 40, 0], [62.5, 44, 0]]},
       {"ch": 2339, "coords": [[62.5, 12, 0], [62.5, 16, 0], [62.5, 20, 0]]}
-    ]},
-    {"name": "Cane Sticks Short", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 700, "centre": [40, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Sticks Short", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 700, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 700, "coords": [[16.666666, 0, 0]]},
       {"ch": 703, "coords": [[16.666666, 3.33333325, 0]]},
       {"ch": 706, "coords": [[16.666666, 6.66666651, 0]]},
@@ -346,8 +364,9 @@
       {"ch": 781, "coords": [[63.3333321, 40, 0]]},
       {"ch": 784, "coords": [[63.3333321, 43.3333321, 0]]},
       {"ch": 787, "coords": [[63.3333321, 46.6666641, 0]]}
-    ]},
-    {"name": "Cane Tall Handle", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1200, "centre": [40, 0, 0], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Tall Handle", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1200, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1200, "coords": [[0, 0, 0]]},
       {"ch": 1203, "coords": [[0, 17.6000004, 0]]},
       {"ch": 1206, "coords": [[0, 35.2000008, 0]]},
@@ -372,8 +391,9 @@
       {"ch": 1263, "coords": [[83.1999969, 158.400009, 0]]},
       {"ch": 1266, "coords": [[108.090157, 148.090164, 0]]},
       {"ch": 1269, "coords": [[118.400002, 123.200005, 0]]}
-    ]},
-    {"name": "Cane Three", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 100, "centre": [35, 20, 5], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Three", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 100, "centre": [35, 20, 5], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 100, "coords": [[-40, 20, 5]]},
       {"ch": 103, "coords": [[-40, 27.5, 5]]},
       {"ch": 106, "coords": [[-40, 35, 5]]},
@@ -410,8 +430,9 @@
       {"ch": 199, "coords": [[87.5, 87.5, 5]]},
       {"ch": 202, "coords": [[98.1065979, 83.1065979, 5]]},
       {"ch": 205, "coords": [[102.5, 72.5, 5]]}
-    ]},
-    {"name": "Cane Three Right", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 300, "centre": [35, 20, 5], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Three Right", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 300, "centre": [35, 20, 5], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 372, "coords": [[-40, 20, 5]]},
       {"ch": 375, "coords": [[-40, 27.5, 5]]},
       {"ch": 378, "coords": [[-40, 35, 5]]},
@@ -448,8 +469,9 @@
       {"ch": 327, "coords": [[87.5, 87.5, 5]]},
       {"ch": 330, "coords": [[98.1065979, 83.1065979, 5]]},
       {"ch": 333, "coords": [[102.5, 72.5, 5]]}
-    ]},
-    {"name": "Cane Tilted", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1600, "centre": [55, 7.5, 5], "program": "solid", "nodes": [
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Cane Tilted", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 1600, "centre": [55, 7.5, 5], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1600, "coords": [[25, -10, 15]]},
       {"ch": 1603, "coords": [[21.6007404, -7.79850912, 19.2053108]]},
       {"ch": 1606, "coords": [[18.201479, -5.59701824, 23.4106197]]},
@@ -470,9 +492,11 @@
       {"ch": 1651, "coords": [[45.3168259, 33.7738686, 31.6654549]]},
       {"ch": 1654, "coords": [[51.2580643, 38.0440826, 30.2757034]]},
       {"ch": 1657, "coords": [[57.0377426, 37.6635246, 25.5943604]]}
-    ]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]}
   ],
   "viewObjects": [
   ],
-  "notLoaded": []
+  "notLoaded": [],
+  "meshFiles": {}
 }

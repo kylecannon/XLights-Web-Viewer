@@ -376,7 +376,11 @@ In Chromium on an Apple M1 Max:
 - Song and house mesh found by themselves, with `.mtl` materials and textures.
 - Picture and sound in sync: on every sample the frame on screen equalled
   `floor(time * 1000 / stepMs)`.
-- The exact-colour gate (`/dev/gate.html`) in the xLights look.
+- The exact-colour gate (`/dev/gate.html`) in the xLights look. It is a
+  renderer-versus-`src/core/color.ts` check: it reads back the pixels the
+  renderer draws and compares them with the bytes `color.ts` computes, so it
+  says nothing about xLights. The colours xLights itself draws are compared
+  in `test/xlights-oracle.test.ts` (docs/development.md, "The xLights oracle").
 - Time of day at Night drew the same pixels as before the slider existed;
   Dusk and Day, sun shadows and flood lamps were checked by eye.
 

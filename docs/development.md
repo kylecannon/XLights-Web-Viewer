@@ -179,7 +179,43 @@ the fake context cannot apply): the shapes that park on the 0.5 plane keep
 z = 0.5 + 0.001 z, in front of the lights at z = 0.
 `dmx-over-lights-2d` has a Moving Head and a General overlapped by a Single
 Line listed after them, and a test that the DMX vertices are in front of the
-line in the dump and in the viewer. It fails when a dump is missing, when a layout or networks file
+line in the dump and in the viewer.
+
+The dump also records how xLights draws ordinary lights. For every model
+drawn as lights it records the `drawPoints` call (the point size and smooth
+flag; the circle styles' `drawTriangles`), and for a layout with
+`<oracleFrames>` the colour each node is handed to the graphics context with,
+frame by frame, after RGBW handling, the dimming curve, ModelBrightness and
+Transparency. For an Image it records the picture's brightness and alpha and
+its colour overlay. The test compares them with the viewer: the size
+(`max(PixelSize, 1)`) and smoothing of every light in every layout, every
+node's colour byte for byte against `show.fillColours`, and an Image's
+brightness and alpha against `imageBrightness(offBrightness,
+imageChannelValue(r, g, b))` and `imageAlpha`. `light-colours.xml` holds the
+colour cases: RGB, GRB, RGBW, WRGB, 4 Channel, RGBWW and Superstring strings,
+each RGBWHandling, dimming curves, ModelBrightness, Transparency with
+BlackTransparency on dark colours, every pixel style, and Images with
+OffBrightness. The dump echoes what each attribute became in xLights (`look`),
+and the test checks it against the layout, so a misspelt attribute (which
+xLights loads as its default) fails; control models with the same channels
+must draw differently. A StrobeRate string is drawn with `rand()` and is not
+compared. The oracle is a plain Linux build and the shipped macOS build is
+built with `-ffast-math`, which `src/core/color.ts` follows, so a byte can
+differ by one: today the Custom colour's HSV conversion at a rounding
+boundary (`Ramp Custom` and `Col Node Single`), where compiling the pinned
+`NodeClassCustom::GetColor` and `xlColor` HSV code with and without
+`-ffast-math` gives the oracle's and the viewer's value. Each such byte is
+named in `LIGHT_TIES` in the test, with both values, and the test fails for a
+difference not listed and for a listed one that went away. There is no
+blanket tolerance, and `src/core/color.ts` follows the shipped build.
+
+The dump also holds `meshFiles`, the sha256 of every mesh, material and
+texture file under xLights' `resources/meshobjects` that a model or view
+object loaded. The test compares them with the files in `src/web/meshobjects`
+and fails if the viewer ships a file no fixture loads, so it needs no xLights
+checkout.
+
+The test fails when a dump is missing, when a layout or networks file
 changed since its dump, or when a dump is from another commit than the pin. It
 reads only the committed JSON, so `pnpm test` needs neither Docker nor
 xLights.

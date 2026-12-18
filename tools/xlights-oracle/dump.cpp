@@ -127,6 +127,31 @@
 // "frameDraws", its draws on that frame as "draws" lists them. Its own
 // "draws" and "coords" above are drawn before any frame (every channel 0).
 //
+// Every model also gets "look", what its attributes became in xLights (string
+// type, RGBWHandling, PixelSize, the Antialias style, Transparency,
+// BlackTransparency, whether it has a dimming curve, whether it strobes, the
+// channels per node and an Image's OffBrightness): an attribute the layout
+// misspells loads as its default and shows here. A model drawn as lights (not
+// DMX, Image or Label) gets "lights", the call its DisplayModelOnWindow makes
+// with every channel 0 (LightCallsJson): drawPoints with the point size and
+// smooth flag it was given ("points"), or drawTriangles for the circle styles
+// ("triangles"), the house preview's calcPixelSize being max(size, 1). With
+// <oracleFrames> it also gets "lightFrames", that call per frame with the
+// colour of every node as the accumulator held it when the call ran, [r, g, b, a]
+// after the dimming curve and ApplyTransparency (a blended circle style holds
+// the node count's colours again with alpha 0); an Image gets "imageFrames", per
+// frame the brightness and alpha of its picture's draw (null when no picture
+// loaded) and its colour overlay's colour. An Image whose picture loaded also
+// gets "textures": the picture's size and the sha256 of the RGBA bytes
+// ImageModel hands createTexture for the picture ("base": White As Alpha and,
+// in colour mode, the grey conversion applied) and for the colour overlay
+// ("overlay": alpha scaled in colour mode, the same bytes as "base" otherwise).
+// StrobeRate models are drawn with rand(): their colours are not comparable.
+//
+// "meshFiles" is the sha256 of every file under resources/meshobjects that a
+// mesh load read: each .obj a context here handed out, the .mtl files it names
+// and the images those name, keyed by the path under meshobjects/.
+//
 // A DMX model that draws meshes (the Moving Head Adv's Mesh::Draw) loads them
 // through the context it draws with, as xLights does (Mesh::loadObject), so
 // every context here hands out real xlMesh objects read from the file. Its
@@ -160,6 +185,7 @@
 
 #include "models/BoxedScreenLocation.h"
 #include "models/ControllerObject.h"
+#include "models/ImageModel.h"
 #include "models/ViewObject.h"
 #include "models/ViewObjectManager.h"
 #include "models/Model.h"
@@ -184,10 +210,16 @@ struct KeptTVA : xlVertexTextureAccumulator {
     uint32_t getCount() override { return (uint32_t)(v.size() / 5); }
 };
 
+// Every mesh file any context here handed out, as xLights named it.
+std::set<std::string>& LoadedMeshFiles() {
+    static std::set<std::string> files;
+    return files;
+}
+
 // An xlMesh as xLights loads it, which also tells the file it was read from
 // and how many vertices its triangles have (tinyobj triangulates the faces).
 struct CountedMesh : xlMesh {
-    CountedMesh(xlGraphicsContext* ctx, const std::string& file) : xlMesh(ctx, file) {}
+    CountedMesh(xlGraphicsContext* ctx, const std::string& file) : xlMesh(ctx, file) { LoadedMeshFiles().insert(file); }
     const std::string& File() const { return filename; }
     size_t Corners() const {
         size_t n = 0;
@@ -206,6 +238,21 @@ struct CountedMesh : xlMesh {
     }
 };
 
+// The picture an Image model hands createTexture, by the name it gives
+// (the model's, and the model's with "_color_overlay"): its size and the
+// sha256 of its RGBA bytes as they are at the call (the picture with White As
+// Alpha and, in colour mode, the grey conversion applied; the overlay's alpha
+// scaled).
+std::string Sha256(const std::string& data);
+struct CreatedTexture {
+    int width = 0, height = 0;
+    std::string sha;
+};
+std::map<std::string, CreatedTexture>& CreatedTextures() {
+    static std::map<std::string, CreatedTexture> textures;
+    return textures;
+}
+
 // The recording context, also keeping the last textured quad drawn, with its
 // brightness and alpha and how many light draws came before it.
 struct BkgContext : fakegfx::FakeContext {
@@ -218,9 +265,13 @@ struct BkgContext : fakegfx::FakeContext {
     // Named, as MatrixContext names them: DmxImage keeps the texture its
     // first draw made, keyed by preview name (the same for every
     // FakePreview), and the DMX draws report each texture's file.
-    xlTexture* createTexture(const xlImage&, const std::string& name, bool) override {
+    xlTexture* createTexture(const xlImage& image, const std::string& name, bool) override {
         auto* t = new fakegfx::FakeTexture();
         t->SetName(name);
+        if (image.GetData() != nullptr) {
+            const std::string bytes(reinterpret_cast<const char*>(image.GetData()), (size_t)image.GetWidth() * image.GetHeight() * 4);
+            CreatedTextures()[name] = { image.GetWidth(), image.GetHeight(), Sha256(bytes) };
+        }
         return t;
     }
     xlGraphicsContext* drawTexture(xlVertexTextureAccumulator* va, xlTexture*, int b, uint8_t a, int, int) override {
@@ -267,6 +318,123 @@ std::string Num(float v) {
     char buf[32];
     snprintf(buf, sizeof(buf), "%.9g", (double)v);
     return buf;
+}
+
+// SHA-256 (FIPS 180-4) of a byte string, as 64 lower-case hex digits.
+std::string Sha256(const std::string& data) {
+    static const uint32_t k[64] = {
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be,
+        0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa,
+        0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85,
+        0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3,
+        0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f,
+        0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    };
+    uint32_t h[8] = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
+    std::string msg = data;
+    const uint64_t bits = (uint64_t)data.size() * 8;
+    msg += (char)0x80;
+    while (msg.size() % 64 != 56) msg += (char)0;
+    for (int i = 7; i >= 0; --i) msg += (char)((bits >> (i * 8)) & 0xff);
+    auto rotr = [](uint32_t x, int n) { return (x >> n) | (x << (32 - n)); };
+    for (size_t off = 0; off < msg.size(); off += 64) {
+        uint32_t w[64];
+        for (int i = 0; i < 16; ++i) {
+            w[i] = ((uint32_t)(unsigned char)msg[off + i * 4] << 24) | ((uint32_t)(unsigned char)msg[off + i * 4 + 1] << 16) |
+                   ((uint32_t)(unsigned char)msg[off + i * 4 + 2] << 8) | (uint32_t)(unsigned char)msg[off + i * 4 + 3];
+        }
+        for (int i = 16; i < 64; ++i) {
+            const uint32_t s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
+            const uint32_t s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+        }
+        uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+        for (int i = 0; i < 64; ++i) {
+            const uint32_t s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+            const uint32_t t1 = hh + s1 + ((e & f) ^ (~e & g)) + k[i] + w[i];
+            const uint32_t s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+            const uint32_t t2 = s0 + ((a & b) ^ (a & c) ^ (b & c));
+            hh = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
+        }
+        h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+    }
+    char buf[9];
+    std::string out;
+    for (uint32_t v : h) {
+        snprintf(buf, sizeof(buf), "%08x", v);
+        out += buf;
+    }
+    return out;
+}
+
+bool ReadFile(const std::string& path, std::string& out) {
+    FILE* f = fopen(path.c_str(), "rb");
+    if (f == nullptr) return false;
+    char buf[65536];
+    size_t n;
+    out.clear();
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) out.append(buf, n);
+    fclose(f);
+    return true;
+}
+
+// "meshFiles": the sha256 of every file a mesh load read under xLights'
+// resources/meshobjects: each .obj any context loaded, the .mtl files it names
+// (mtllib), and the images those name (map_*, bump, disp, decal, refl). Keyed
+// by the path under meshobjects/, which is what the viewer ships them as
+// (src/web/meshobjects). A mesh from outside meshobjects (a fixture's own)
+// is not listed.
+std::string MeshFilesJson() {
+    namespace fs = std::filesystem;
+    const std::string marker = "/meshobjects/";
+    std::map<std::string, std::string> hashes; // path under meshobjects/ -> sha256
+    auto add = [&](const std::string& path) -> bool {
+        const size_t at = path.find(marker);
+        std::string bytes;
+        if (at == std::string::npos || !ReadFile(path, bytes)) return false;
+        hashes[path.substr(at + marker.size())] = Sha256(bytes);
+        return true;
+    };
+    auto words = [](const std::string& text, const std::string& key, bool prefix) {
+        std::vector<std::string> out;
+        size_t pos = 0;
+        while (pos < text.size()) {
+            size_t end = text.find('\n', pos);
+            if (end == std::string::npos) end = text.size();
+            std::string line = text.substr(pos, end - pos);
+            pos = end + 1;
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+            const size_t sp = line.find(' ');
+            if (sp == std::string::npos) continue;
+            const std::string head = line.substr(0, sp);
+            if (prefix ? head.rfind(key, 0) == 0 : head == key) {
+                // the last word, which is the file for every statement read here
+                const size_t last = line.find_last_of(' ');
+                out.push_back(line.substr(last + 1));
+            }
+        }
+        return out;
+    };
+    for (const std::string& obj : LoadedMeshFiles()) {
+        std::string text;
+        if (!add(obj) || !ReadFile(obj, text)) continue;
+        const fs::path dir = fs::path(obj).parent_path();
+        for (const std::string& mtl : words(text, "mtllib", false)) {
+            std::string mtlText;
+            const std::string mtlPath = (dir / mtl).string();
+            if (!add(mtlPath) || !ReadFile(mtlPath, mtlText)) continue;
+            for (const char* key : { "map_", "bump", "disp", "decal", "refl" }) {
+                for (const std::string& img : words(mtlText, key, true)) add((fs::path(mtlPath).parent_path() / img).string());
+            }
+        }
+    }
+    std::string out = "{";
+    bool first = true;
+    for (const auto& [path, sha] : hashes) {
+        out += (first ? "\n    " : ",\n    ") + Json(path) + ": " + Json(sha);
+        first = false;
+    }
+    return out + (first ? "}" : "\n  }");
 }
 
 // One draw call, as the recording context saw it run.
@@ -482,6 +650,104 @@ std::string Draws(Model* m, bool is3d) {
         out += "]}";
     }
     return out + (rec.draws.empty() ? "]" : "\n      ]");
+}
+
+// One draw call of a model's lights: drawPoints (a square or smooth pixel
+// style) or drawTriangles (the circle styles), with the point size and smooth
+// flag it was given and the colour of every node as the accumulator held them
+// when it ran (what Model::DisplayModelOnWindow set with SetColor).
+struct LightCall {
+    std::string kind; // "points" or "triangles"
+    float size = 0;
+    bool smooth = false;
+    std::vector<xlColor> colours;
+};
+
+struct LightContext : fakegfx::FakeContext {
+    std::vector<LightCall> calls;
+    xlGraphicsContext* drawPoints(xlVertexIndexedColorAccumulator* v, float size, bool smooth, int, int) override {
+        calls.push_back({ "points", size, smooth, static_cast<fakegfx::RecIVA*>(v)->colors });
+        return this;
+    }
+    xlGraphicsContext* drawTriangles(xlVertexIndexedColorAccumulator* v, int, int) override {
+        calls.push_back({ "triangles", 0.0f, false, static_cast<fakegfx::RecIVA*>(v)->colors });
+        return this;
+    }
+};
+
+// The house preview for a model's lights: an inactive model is not drawn
+// (IsNoCurrentModel), and the point size is what ModelPreview::calcPixelSize
+// gives at a scale of 1 and getViewScale of 1.
+struct LightPreview : fakegfx::FakePreview {
+    LightContext lctx;
+    explicit LightPreview(bool is3d) : fakegfx::FakePreview(1000, 1000, is3d) {
+        noCurrentModel = true;
+        lctx.setContextualValue("modelPreview", static_cast<IModelPreview*>(this));
+    }
+    xlGraphicsContext* getCurrentGraphicsContext() override { return &lctx; }
+    // port of src-ui-wx/layout/ModelPreview.cpp:1637 ModelPreview::calcPixelSize
+    double calcPixelSize(double i) override { return i < 1.0 ? 1.0 : i; }
+};
+
+// What the house preview draws for a model's lights with the nodes as they
+// are set: a list of calls with each one's size and smooth flag and, when
+// asked, every node's colour as [r, g, b, a].
+std::string LightCallsJson(Model* m, bool is3d, bool withColours) {
+    LightPreview preview(is3d);
+    m->DisplayModelOnWindow(&preview, &preview.lctx, preview.solid.get(), preview.transparent.get(), is3d, nullptr, false);
+    preview.solid->runSteps(&preview.lctx);
+    preview.transparent->runSteps(&preview.lctx);
+    std::string out = "[";
+    for (size_t i = 0; i < preview.lctx.calls.size(); ++i) {
+        const LightCall& c = preview.lctx.calls[i];
+        out += (i == 0 ? "" : ", ") + std::string("{\"kind\": ") + Json(c.kind) + ", \"size\": " + Num(c.size) +
+               ", \"smooth\": " + (c.smooth ? "true" : "false");
+        if (withColours) {
+            out += ", \"colours\": [";
+            for (size_t k = 0; k < c.colours.size(); ++k) {
+                const xlColor& col = c.colours[k];
+                out += (k == 0 ? "" : ", ") + ColourJson(col.red, col.green, col.blue, col.alpha);
+            }
+            out += "]";
+        }
+        out += "}";
+    }
+    return out + "]";
+}
+
+// An Image model's textured draws as the house preview makes them with the
+// node as it is set: the picture's brightness and alpha (null when no picture
+// loaded, so xLights draws its red box) and, for a node with colour channels,
+// the overlay's colour.
+std::string ImageFrameJson(Model* m, bool is3d) {
+    fakegfx::FakePreview preview(1000, 1000, is3d);
+    RecordingContext rec;
+    m->DisplayModelOnWindow(&preview, &rec, preview.solid.get(), preview.transparent.get(), is3d, nullptr, false);
+    preview.solid->runSteps(&rec);
+    preview.transparent->runSteps(&rec);
+    std::string picture = "null", overlay = "null";
+    for (const Draw& d : rec.draws) {
+        if (d.kind == "texture" && picture == "null") {
+            picture = "{\"brightness\": " + std::to_string(d.brightness) + ", \"alpha\": " + std::to_string(d.alpha) + "}";
+        } else if (d.kind == "colorTexture" && overlay == "null") {
+            overlay = ColourJson(d.colour.red, d.colour.green, d.colour.blue, d.colour.alpha);
+        }
+    }
+    return "{\"picture\": " + picture + ", \"overlay\": " + overlay + "}";
+}
+
+// What the layout's attributes became in xLights' model, so the test can tell
+// an attribute that took effect from one it misspelt (which loads as its default).
+std::string LookJson(Model* m) {
+    std::string out = "{\"stringType\": " + Json(m->GetStringType()) + ", \"rgbwHandling\": " + Json(m->GetRGBWHandling()) +
+                      ", \"pixelSize\": " + std::to_string(m->GetPixelSize()) + ", \"pixelStyle\": " + std::to_string((int)m->GetPixelStyle()) +
+                      ", \"transparency\": " + std::to_string(m->GetTransparency()) + ", \"blackTransparency\": " + std::to_string(m->GetBlackTransparency()) +
+                      ", \"dimming\": " + (m->GetDimmingCurve() != nullptr ? "true" : "false") +
+                      // StrobeRate is protected; Model::SetNodeCount (Model.cpp:2385) sets it for these two
+                      ", \"strobe\": " + (m->GetStringType() == "Strobes White 3fps" || m->GetStringType() == "Strobes" ? "true" : "false") +
+                      ", \"channelsPerNode\": " + std::to_string(m->GetChanCountPerNode());
+    if (const auto* image = dynamic_cast<const ImageModel*>(m)) out += ", \"offBrightness\": " + std::to_string(image->GetOffBrightness());
+    return out + "}";
 }
 
 // A view object's draws in one program, as "solid" or "transparent" JSON.
@@ -896,7 +1162,7 @@ int main(int argc, char** argv) {
                ", \"active\": " + (m->IsActive() ? "true" : "false") +
                ", \"startChannel\": " + std::to_string(m->GetFirstChannel()) +
                ", \"centre\": [" + Num(m->GetHcenterPos()) + ", " + Num(m->GetVcenterPos()) + ", " + Num(m->GetDcenterPos()) + "]" +
-               ", \"program\": " + Json(program) + ", \"nodes\": [";
+               ", \"program\": " + Json(program) + ", \"look\": " + LookJson(m) + ", \"nodes\": [";
         for (uint32_t n = 0; n < m->GetNodeCount(); ++n) {
             const auto* node = m->GetNode(n);
             out += n == 0 ? "\n" : ",\n";
@@ -953,6 +1219,16 @@ int main(int argc, char** argv) {
         }
         if (m->GetDisplayAs() == DisplayAsType::Image || m->GetDisplayAs() == DisplayAsType::Label) {
             out += ",\n     \"draws\": " + Draws(m, is3d);
+            const auto picture = CreatedTextures().find(name);
+            if (m->GetDisplayAs() == DisplayAsType::Image && picture != CreatedTextures().end()) {
+                const auto overlay = CreatedTextures().find(name + "_color_overlay");
+                out += ",\n     \"textures\": {\"width\": " + std::to_string(picture->second.width) + ", \"height\": " + std::to_string(picture->second.height) +
+                       ", \"base\": " + Json(picture->second.sha) + ", \"overlay\": " +
+                       (overlay != CreatedTextures().end() ? Json(overlay->second.sha) : "null") + "}";
+            }
+        } else if (!m->IsDMXModel()) {
+            // The lights' size and smooth flag with every channel 0.
+            out += ",\n    \"lights\": " + LightCallsJson(m, is3d, false);
         }
         if (m->IsDMXModel() && !frames.empty()) {
             DrawJson(m, std::vector<unsigned char>(1 << 16, 0), is3d, 0);
@@ -967,7 +1243,7 @@ int main(int argc, char** argv) {
     // The frames, each as the house preview draws one: every model's nodes
     // set from it, then each model drawn in turn (a DMX model's draws), a
     // model with a motion parent moved by its parent's part.
-    std::map<Model*, std::vector<std::string>> dmxFrames, motionFrames, movedFrames, bkgFrames, surfaceFrames;
+    std::map<Model*, std::vector<std::string>> dmxFrames, motionFrames, movedFrames, bkgFrames, surfaceFrames, lightFrames, imageFrames;
     for (size_t f = 0; f < frames.size(); ++f) {
         for (Model* m : listed) {
             for (uint32_t n = 0; n < m->GetNodeCount(); ++n) {
@@ -978,6 +1254,16 @@ int main(int argc, char** argv) {
         }
         for (Model* m : listed) {
             if (m->IsDMXModel()) dmxFrames[m].push_back(DrawJson(m, frames[f], is3d, frameTimes[f]));
+        }
+        // The colour each light is drawn with, its point size and smooth
+        // flag, and an Image's brightness and alpha, on this frame.
+        for (Model* m : listed) {
+            if (m->IsDMXModel() || m->GetDisplayAs() == DisplayAsType::Label) continue;
+            if (m->GetDisplayAs() == DisplayAsType::Image) {
+                imageFrames[m].push_back(ImageFrameJson(m, is3d));
+            } else {
+                lightFrames[m].push_back(LightCallsJson(m, is3d, true));
+            }
         }
         for (Model* m : listed) {
             if (m->GetMotionParent().empty()) continue;
@@ -1055,6 +1341,8 @@ int main(int argc, char** argv) {
         list("moved", movedFrames[m]);
         list("movedBackground", bkgFrames[m]);
         list("frameDraws", surfaceFrames[m]);
+        list("lightFrames", lightFrames[m]);
+        list("imageFrames", imageFrames[m]);
         models += "}";
     }
     out = out.substr(0, head) + models;
@@ -1100,6 +1388,7 @@ int main(int argc, char** argv) {
         for (size_t k = 0; k < outsidePreview.size(); ++k) out += (k == 0 ? "" : ", ") + Json(outsidePreview[k]);
         out += "]";
     }
+    out += ",\n  \"meshFiles\": " + MeshFilesJson();
     out += "\n}\n";
     fputs(out.c_str(), stdout);
     return 0;

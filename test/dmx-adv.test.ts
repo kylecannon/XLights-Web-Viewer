@@ -66,9 +66,9 @@ test('the viewer ships each built-in mesh the core names, with a URL for each, a
     .sort();
   assert.deepEqual([...BUILTIN_MESH_FILES].sort(), shipped);
   assert.deepEqual([...BUILTIN_MESH_URL_KEYS].sort(), shipped);
-  // Byte for byte as xLights ships them.
-  const xl = path.join(ROOT, '..', '..', 'xLights', 'resources', 'meshobjects');
-  if (fs.existsSync(xl)) for (const f of shipped) assert.ok(fs.readFileSync(path.join(MESHES, f)).equals(fs.readFileSync(path.join(xl, f))), f);
+  // Byte for byte as xLights ships them: test/xlights-oracle.test.ts compares
+  // each file's sha256 with the one the oracle dump took of xLights' copy at
+  // the pinned commit, so no xLights checkout is needed here.
   const fetcher = (async (url: URL) => new Response(fs.readFileSync(url))) as unknown as typeof fetch;
   // Their edges are l records of two vertices each, which xLights draws as
   // black lines (src/web/mesh.ts ParsedObj.lines).
