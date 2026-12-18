@@ -612,9 +612,10 @@ function corners(m: ArrayLike<number>, b: number[]): Vec3[] {
 // A mesh call: the file, brightness, the file's triangles and bounds as
 // xLights loads them, the colours forced on its materials (those of the
 // call's that the file uses), and its bounding box's corners through the
-// matrix. In 2D the viewer's matrix leaves out the plane the model's
-// flattening moves z to (the Adv's 0.5; 0 for the Servo 3D and Skull), and
-// its normal matrix is xLights' without the flattening (z times 1000 back).
+// matrix. In 2D the viewer's matrix is xLights' (the plane the model's
+// flattening moves z to included: the Adv's 0.5; 0 for the Servo 3D and
+// Skull), and its normal matrix is xLights' without the flattening (z times
+// 1000 back, the plane out).
 function compareMesh(where: string, w: OracleCall, c: DmxCall, is3d: boolean, plane: number): void {
   assert.deepEqual([meshKey(c.image), c.bright], [dumpMeshKey(w.image ?? ''), w.bright], `${where}: mesh file and brightness`);
   const obj = meshObj(c.image);
@@ -647,11 +648,7 @@ function compareMesh(where: string, w: OracleCall, c: DmxCall, is3d: boolean, pl
     assert.equal(c.normal ?? null, null, `${where}: normals turn with the view`);
     close(corners(c.matrix, b), want, 'matrix');
   } else {
-    close(
-      corners(c.matrix, b),
-      want.map((p) => [p[0], p[1], p[2] - plane]),
-      'matrix',
-    );
+    close(corners(c.matrix, b), want, 'matrix');
     assert.ok(c.normal, `${where}: a 2D mesh's normal matrix`);
     close(
       corners(c.normal, b),
@@ -821,6 +818,43 @@ for (const file of layouts) {
           compareCalls(`${where} transparent`, want.transparent, d.transparent, g, layout.is3d, plane);
         }
       }
+    });
+  }
+
+  // A 2D layout's DMX shapes on the 0.5 plane draw in front of the lights at
+  // z = 0, though the line is listed, and so drawn, after them: xLights'
+  // 2D preview has a LEQUAL depth buffer (ModelPreview::RequiresDepthBuffer).
+  // With glm::ortho a higher z is nearer, so "in front" is a greater z.
+  if (name === 'dmx-over-lights-2d') {
+    test(`${name}: the DMX shapes are in front of the lights they overlap, in xLights and in the viewer`, () => {
+      const order = layout.models.map((m) => m.name);
+      assert.ok(order.indexOf('Overlap Line') > order.indexOf('Overlap Head'), 'the line is listed after the head');
+      assert.ok(order.indexOf('Overlap Line') > order.indexOf('Overlap General'), 'the line is listed after the General');
+      const line = oracle.models.find((m) => m.name === 'Overlap Line');
+      assert.ok(line !== undefined);
+      const lightZ = line.nodes.flatMap((n) => n.coords.map((c) => c[2]));
+      assert.ok(lightZ.length > 0 && Math.max(...lightZ) === 0, 'xLights puts the line at z 0');
+      const g = new DmxGeometry();
+      show.fillDmx(frames[0].data, g, imageReady, 0, meshLookup);
+      let lit = 0;
+      for (const model of ['Overlap Head', 'Overlap General']) {
+        const om = oracle.models.find((m) => m.name === model);
+        const d = g.models.find((m) => m.name === model);
+        assert.ok(om !== undefined && d !== undefined, `${model} draws`);
+        const oracleZ = (om.draws as OracleDmxFrame[])[0].solid.flatMap((c) => c.v.map((v) => v[2]));
+        assert.ok(oracleZ.length > 0 && Math.min(...oracleZ) > Math.max(...lightZ), `${model}: xLights draws it in front of the line`);
+        for (const call of [...d.solid, ...d.transparent]) {
+          if (call.kind === DMX_MESH) continue;
+          for (let i = 0; i < call.count; i++) {
+            lit++;
+            const z = g.pos[(call.first + i) * 3 + 2];
+            assert.ok(z > 0.4 && z < 0.6, `${model}: the viewer's vertex ${i} is on the 0.5 plane, z ${z}`);
+          }
+        }
+      }
+      assert.ok(lit > 0);
+      const lights = show.pixels.positions;
+      for (let i = 0; i < lights.length / 3; i++) assert.equal(lights[i * 3 + 2], 0, `light ${i} at z 0`);
     });
   }
 

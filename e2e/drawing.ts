@@ -8,7 +8,7 @@
 // Imported by e2e/shows.ts (which writes the folders) and by the spec (which
 // lists the tests), so it holds the models only.
 
-import { customShape, matrixShape, starPath } from '../src/core/show-writer.ts';
+import { customShape, dmxGeneralShape, dmxMovingHeadShape, matrixShape, singleLineShape, starPath } from '../src/core/show-writer.ts';
 import type { Shape } from '../src/core/show-writer.ts';
 
 export interface SceneModel {
@@ -31,6 +31,12 @@ export interface Scene {
   // Images the show folder holds, by file name: a checkerboard of size x
   // size pixels in squares of cell, made by e2e/shows.ts.
   images?: Record<string, { size: number; cell: number }>;
+  // A 2D layout (LayoutMode3D 0), which offers one camera, fitted to its
+  // models, instead of the gallery's.
+  is3d?: boolean; // default true
+  // The channels' bytes for the whole show, in place of a colour per node:
+  // what the DMX models in it draw from.
+  frame?: () => number[];
 }
 
 // The shape with attributes added after its own.
@@ -117,6 +123,25 @@ export const SCENES: readonly Scene[] = [
         active: false,
       },
     ],
+  },
+  {
+    // A 2D layout: a Moving Head and a General DMX model, then a Single Line
+    // listed after them that runs through both at the same z. The DMX models
+    // park their shapes on the 0.5 plane and the 2D preview's depth test
+    // draws them over the line's lights, though the line is drawn last; with
+    // the line over them, the depth would have been dropped.
+    name: 'DMX Over Lights 2D',
+    is3d: false,
+    models: () => [
+      { name: 'A Head', shape: dmxMovingHeadShape('Moving Head Top', [-140, 200, 0], [200, 200, 200], 2), pixelSize: 8 },
+      { name: 'B General', shape: dmxGeneralShape(6, [150, 200, 0], [200, 200, 50]), pixelSize: 8 },
+      { name: 'C Line', shape: singleLineShape(24, [-300, 200, 0], [300, 200, 0]), pixelSize: 12 },
+    ],
+    frame: () => {
+      const colours = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255], [0, 255, 255]];
+      const line = Array.from({ length: 24 }, (_, i) => colours[i % colours.length]).flat();
+      return [40, 0, 70, 0, 255, 255, 255, 140, 0, 0, 255, 128, 40, 0, 200, 60, ...line];
+    },
   },
 ];
 

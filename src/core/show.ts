@@ -266,12 +266,16 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const inactive: string[] = [];
   const backgrounds: ShowBackground[] = [];
   // A 2D layout's lights all go on z = 0. xLights draws it through an
-  // orthographic projection, which drops z, and only boxed and poly-point
-  // models zero it themselves: two- and three-point models (lines, arches)
-  // keep their WorldPosZ and z2. The viewer's perspective camera would draw
-  // those nearer or further than the rest, so z goes here, and a camera
-  // looking straight down -z then places every light where xLights' 2D
-  // preview does, up to scale.
+  // orthographic projection (glm::ortho) that does not move anything
+  // sideways by z, and only boxed and poly-point models zero it themselves:
+  // two- and three-point models (lines, arches) keep their WorldPosZ and z2.
+  // The viewer's perspective camera would draw those nearer or further than
+  // the rest, so z goes here, and a camera looking straight down -z then
+  // places every light where xLights' 2D preview does, up to scale. The
+  // projection does keep depth, though (ModelPreview::RequiresDepthBuffer,
+  // LEQUAL): the DMX shapes that park on the 0.5 plane keep that z
+  // (src/core/dmx/pen.ts) and draw in front of these lights, and the
+  // renderer tightens its depth range in 2D so the 0.5 is resolved.
   // port of src-ui-wx/layout/ModelPreview.cpp:1764 StartDrawing (2D ProjMatrix glm::ortho, at :1823)
   // and src-core/models/PolyPointScreenLocation.cpp:139 PrepareToDraw (z zeroed when !is_3d, at :160)
   const flat = !layout.is3d;

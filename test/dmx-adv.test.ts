@@ -360,13 +360,13 @@ test('a click goes by the size mesh\'s box times the model\'s scale, as xLights 
   assert.equal(cross, undefined);
 });
 
-test('a 2D head\'s meshes draw at z about 0 with the 0.001 depth, their normals by the model\'s matrix alone', () => {
+test('a 2D head\'s meshes draw on the 0.5 plane with the 0.001 depth, their normals by the model\'s matrix alone', () => {
   const show = buildShow(layoutWith(adv(), false), { storedOffset: (c) => c });
   const g = new DmxGeometry();
   show.fillDmx(new Uint8Array(10), g, () => true, 0, builtinLookup);
   const c = g.models[0].solid[0];
   assert.ok(c.matrix && c.normal);
-  assert.ok(Math.abs(c.matrix[14]) < 1e-9 && Math.abs(c.matrix[10] - 0.001) < 1e-9, `z row ${c.matrix[10]} ${c.matrix[14]}`);
+  assert.ok(Math.abs(c.matrix[14] - 0.5) < 1e-9 && Math.abs(c.matrix[10] - 0.001) < 1e-9, `z row ${c.matrix[10]} ${c.matrix[14]}`);
   assert.ok(Math.abs(c.normal[10] - 1) < 1e-6);
 });
 

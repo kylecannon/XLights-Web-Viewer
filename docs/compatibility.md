@@ -87,7 +87,12 @@ red cross. A pre-2020 model saved as `DisplayAs="DMX"` is drawn as the type
 its `DmxStyle` names, as xLights converts it: `Flood Light` a Floodlight,
 any moving-head style (or none) a Moving Head, and `Skulltronix Skull` a
 Skull. Each type is checked against xLights' own drawing code, vertex by
-vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
+vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`). In a
+2D layout the shapes that xLights flattens to the 0.5 plane (the Moving
+Heads, the General, the red cross) draw in front of any light they overlap,
+whatever the draw order, as xLights' depth test draws them; the Servo,
+Servo 3D, Skull and Floodlight shapes are on the 0 plane with the lights, so
+the later draw covers the earlier there.
 
 - In 3D a Floodlight's or Flood Area's beam is `DmxBeamLength` times the
   smaller of the box's width and height, and the box's depth scale stretches

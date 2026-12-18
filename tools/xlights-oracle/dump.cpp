@@ -93,7 +93,9 @@
 // program, solid then transparent, the draw calls in order, each with its
 // vertices in world space as [x, y, z, r, g, b, a] (lines and triangles) or
 // [x, y, z, u, v] with the texture's file, brightness and alpha (textures),
-// z = 0 in 2D. Each model is drawn once with every channel 0 before the
+// as the model's own matrices leave it: a DMX model's z is not flattened in 2D
+// (most park their shapes on the 0.5 plane scaled by 0.001, in front of the
+// z = 0 lights under the preview's depth test). Each model is drawn once with every channel 0 before the
 // frames, so images are loaded as they are on every draw after xLights'
 // first, and the frames are then drawn in order on the same model, as
 // playback does (a servo at 0 holds the frame before). A <frame ms="..."> is
@@ -672,6 +674,13 @@ std::string DrawJson(Model* m, const std::vector<unsigned char>& data, bool is3d
     }
     std::vector<Call> solid, transparent;
     MatrixPreview preview(is3d, ms);
+    // A DMX model's z is what its own code and the 2D projection leave it:
+    // the 0.5 plane scaled by 0.001 (DmxMovingHead.cpp:189), which the 2D
+    // preview's depth test then draws in front of z = 0 lights. Only an Image
+    // or Label asks the context to flatten (ScaleViewMatrix(1, 1, 0),
+    // ImageModel.cpp:347, LabelModel.cpp:166), which this context does by
+    // dropping z.
+    preview.mctx.flat = !is3d && !m->IsDMXModel();
     m->DisplayModelOnWindow(&preview, &preview.mctx, preview.solid.get(), preview.transparent.get(), is3d);
     preview.mctx.out = &solid;
     preview.solid->runSteps(&preview.mctx);

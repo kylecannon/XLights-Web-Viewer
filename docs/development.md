@@ -172,7 +172,14 @@ compares an Image or Label's draws with the renderer's item for the model,
 glyph by glyph for a Label, and builds the view objects' draws with
 `sceneObjects` (`src/core/view-objects.ts`), compared within 1e-4 of the
 object's size. It draws the same frames with `show.fillDmx` and compares the
-DMX draws and every follower's moved lights, background and draws. It fails when a dump is missing, when a layout or networks file
+DMX draws and every follower's moved lights, background and draws. A DMX
+model's z is recorded as xLights' own matrices leave it in 2D (the dump
+zeroes z there only for an Image or Label, whose `ScaleViewMatrix(1, 1, 0)`
+the fake context cannot apply): the shapes that park on the 0.5 plane keep
+z = 0.5 + 0.001 z, in front of the lights at z = 0.
+`dmx-over-lights-2d` has a Moving Head and a General overlapped by a Single
+Line listed after them, and a test that the DMX vertices are in front of the
+line in the dump and in the viewer. It fails when a dump is missing, when a layout or networks file
 changed since its dump, or when a dump is from another commit than the pin. It
 reads only the committed JSON, so `pnpm test` needs neither Docker nor
 xLights.
@@ -320,7 +327,9 @@ renderer the gallery fails until that one's baselines are written with
 `e2e/drawing.ts` lists made-up shows of a few models each, set up so that one
 thing the house preview does shows on screen: the transparent program, the
 order models are drawn in, circle lights in their model's plane, and a Custom
-model's background image. They are written, opened and compared like the
+model's background image, and, in a 2D layout, DMX shapes covering the lights
+of a Single Line listed after them (`DMX Over Lights 2D`, which sets `is3d` to
+false and gives the channels' bytes in `frame`). They are written, opened and compared like the
 gallery, against `e2e/__screenshots__/<platform>/<renderer>/drawing-<scene>.png`
 with the same tolerance; `pnpm e2e:update --grep "drawing <Scene>"` writes a
 scene's baseline. A scene with further saved cameras (Model Order's

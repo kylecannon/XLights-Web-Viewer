@@ -1,5 +1,5 @@
 {
-  "dumpSources": "0b42d620f291",
+  "dumpSources": "8aec842e89d1",
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
   "variants": [
     {"vendor": "RGB2Go", "model": "RGB2Go-Solo2Go", "variant": "Base", "altVariants": [], "dmxAfterPixels": false, "needsFullUniverseForDMX": false, "supportsUniversePerString": false, "maxPixelPort": 1, "maxSerialPort": 0, "maxLEDPanelMatrixPort": 0, "maxVirtualMatrixPort": 0},
