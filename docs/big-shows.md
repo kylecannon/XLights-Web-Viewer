@@ -27,7 +27,23 @@ one sequence, so it opens straight away.
 | `--name <title>` | optional; letters, digits, spaces and `_ . ( ) -` |
 
 Before writing, the generator loads the layout through the viewer's own
-loader and stops if a model is skipped, warns, or falls outside the sequence.
+loader and stops if a model is skipped, warns, gets a note, falls outside the
+sequence, starts off the channel it was planned on, or shares a channel with
+another model.
+
+The layout is written as xLights saves it after laying the controller ports
+out on opening (ReworkStartChannel): each prop chained on a port names the one
+before it in `ModelChain`, each single-colour string gives its DMX channel,
+and each controller is the size AutoSize leaves it. Folders the tool wrote
+before December 17, 2026 chain props by start channel (`>FS Roof 001:1`) with
+no `ModelChain` and give the single-colour strings no DMX channel, so the
+viewer, like xLights, lays most of their models on the same channels. Write
+such a folder again with the tool; it replaces the folder's layout and
+sequence:
+
+```sh
+node tools/fake-show.ts --pixels 250000 --out local/fake-shows/250k
+```
 
 Measured in December 2026 on an M1 Max in Chrome: every frame plays at
 250,000 nodes, with some judder, and playback falls behind at 500,000, held

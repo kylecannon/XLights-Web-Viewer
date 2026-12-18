@@ -845,6 +845,7 @@ export interface ModelXml {
   pixelSize: number;
   startChannel: string; // as xLights writes it, unescaped: "1", "!Controller:1", ">Model:1"
   controller?: string; // the Controller attribute, when wired to one by name
+  modelChain?: string; // the ModelChain attribute: ">Model", the model before it on its port
   sourceVersion?: string; // the SourceVersion attribute
   children?: string[]; // child elements, one per line, unindented
   transparency?: number; // Transparency, 0..100 (default 0)
@@ -871,6 +872,7 @@ export function modelXml(m: ModelXml): string[] {
     ['name', m.name],
     ['StartChannel', m.startChannel],
     ...(m.controller !== undefined ? [['Controller', m.controller] as [string, string]] : []),
+    ...(m.modelChain !== undefined ? [['ModelChain', m.modelChain] as [string, string]] : []),
     ...m.shape.attrs,
   ];
   const text = attrs.map(([k, v]) => `${k}="${xmlEsc(v)}"`).join(' ');

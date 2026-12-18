@@ -10,7 +10,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { openFseq } from '../src/core/fseq.ts';
 import type { BlockDecoder } from '../src/core/fseq.ts';
-import { buildShow, loadShowLayout } from '../src/core/show.ts';
+import { buildShow, loadShowLayout, showControllers } from '../src/core/show.ts';
+import { networkControllers } from '../src/core/layout.ts';
+import type { ControllerInfo } from '../src/core/layout.ts';
+import { nodeChannel } from '../src/core/geometry/types.ts';
+import { parseXml } from '../src/core/xml.ts';
 import { nodeDecoder } from '../src/node/decoder.ts';
 import { openFileAccess } from '../src/node/file.ts';
 import { zstdBlockDecoder } from '../src/web/zstd.ts';
@@ -115,6 +119,45 @@ for (const { pixels, frames } of CASES) {
     }
   });
 }
+
+// The layout the tool writes as xLights lays it out on opening the show
+// (ReworkStartChannel): every model on its own channels, where the
+// generator planned it, and the controllers the size AutoSize leaves them.
+test('fake show: no two models share a channel, each starts where it was planned, AutoSize changes nothing', () => {
+  for (const [pixels, seed] of [
+    [300, 1],
+    [2000, 1],
+    [2000, 7],
+    [12000, 2],
+    // 12 controllers: a second of each kind, the second HinksPix included
+    [260000, 1],
+  ]) {
+    const label = `${pixels} nodes, seed ${seed}`;
+    const plan = planShow({ pixels, seconds: 1, seed });
+    const layout = loadShowLayout(plan.rgbeffects, plan.networks);
+    assert.deepEqual(layout.notes, [], label);
+    const spans = layout.models.map((m) => {
+      let first = Infinity;
+      let end = -Infinity;
+      for (const n of m.built.nodes) {
+        const c = nodeChannel(m.startChannel, n);
+        first = Math.min(first, c);
+        end = Math.max(end, c + m.channelsPerNode);
+      }
+      return { name: m.name, first, end };
+    });
+    spans.sort((a, b) => a.first - b.first);
+    for (let i = 1; i < spans.length; i++) {
+      const [a, b] = [spans[i - 1], spans[i]];
+      assert.ok(b.first >= a.end, `${label}: ${b.name} (${b.first}..${b.end - 1}) overlaps ${a.name} (${a.first}..${a.end - 1})`);
+    }
+    assert.deepEqual(Object.fromEntries(layout.models.map((m) => [m.name, m.startChannel])), plan.startChannels, label);
+
+    // The outputs as the file has them and as xLights leaves them once open.
+    const outputs = (cs: ControllerInfo[]): string[] => cs.flatMap((c) => c.outputs.map((o) => `${c.name} ${o.type} u${o.universe} ${o.start1}+${o.channels}`));
+    assert.deepEqual(outputs(showControllers(plan.rgbeffects, plan.networks)), outputs(networkControllers(parseXml(plan.networks))), label);
+  }
+});
 
 test('block layout at the generated sizes: 2-frame blocks, 1203 table entries', () => {
   // 100k and 500k shows, 60 s at 25 ms.
