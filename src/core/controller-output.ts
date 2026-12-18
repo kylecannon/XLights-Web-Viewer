@@ -199,17 +199,17 @@ interface PortRule {
   unsetBrightness?: number; // the port's brightness when its first model sets none (else the controller's default)
 }
 
-// Keyed by the <Controller> Vendor, with the older names Controller.cpp:47
-// maps to them.
+// Keyed by the controller's Vendor as Controller::SearchForNewVendor resolves
+// it (src/core/controller-caps.ts resolveControllerVendor), as xLights picks
+// the uploader from the resolved ControllerCaps' ConfigDriver
+// (BaseController.cpp:75). An older vendor name ("AlphaPix", "Holiday Coro",
+// "PixLite") reaches these rules only through the name it resolves to.
 const PORT_RULES = new Map<string, PortRule>([
   ['Falcon', { merge: true }],
   ['HinksPix', { firstBrightness: true, firstGamma: true, intGamma: true }],
   ['SanDevices', { firstBrightness: true }],
   ['HolidayCoro', { firstBrightness: true }],
-  ['Holiday Coro', { firstBrightness: true }],
-  ['AlphaPix', { firstBrightness: true }],
   ['Advatek', { firstBrightness: true, unsetBrightness: 100 }],
-  ['PixLite', { firstBrightness: true, unsetBrightness: 100 }],
 ]);
 
 export interface WiredModel {

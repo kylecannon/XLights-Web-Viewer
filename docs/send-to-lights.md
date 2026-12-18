@@ -14,7 +14,13 @@ hosted site included, has no Lights button.
 
 - The drawer lists every controller it will send to, with its IP and channel
   range, and every one it will not, with the reason: E1.31, Art-Net, serial
-  and other non-DDP outputs, and controllers set inactive in xLights.
+  and other non-DDP outputs, and controllers set inactive in xLights. The
+  ranges are the ones xLights gives the controllers with the show open: an
+  `AutoSize="1"` controller holds the models on its ports, and the
+  controllers after it move (see [compatibility.md](compatibility.md)). That
+  needs `xlights_rgbeffects.xml`; without one that can be read, the sizes in
+  `xlights_networks.xml` are used. A change to either file stops sending and
+  reloads the list.
 - The switch is off every time the page opens.
 - Turning it on opens a confirmation every time. If FPP, xLights or another
   tab sends to the same controllers, the two fight and the lights flicker.

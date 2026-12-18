@@ -184,12 +184,27 @@ test('a model chained onto a "No Controller" model cannot be computed; @ onto it
     undefined,
     fakeBuilders,
   );
-  // ReworkStartChannel puts a model on No Controller after every channel in use: here, none
-  assert.equal(byName(layout, 'NC').startChannel, 0);
+  // no networks file: the controllers are not known, so NC keeps the channel the file gives it
+  assert.equal(byName(layout, 'NC').startChannel, 49);
   assert.equal(byName(layout, 'Chained').startChannel, 2); // xLights' fallback: the number after the colon
   assert.match(byName(layout, 'Chained').built.warnings.join('\n'), /could not be computed/);
-  assert.equal(byName(layout, 'Anchored').startChannel, 1);
+  assert.equal(byName(layout, 'Anchored').startChannel, 50);
   assert.deepEqual(byName(layout, 'Anchored').built.warnings, []);
+  assert.match(layout.notes.join('\n'), /No Controller keep the start channels the file gives them.*: there is no xlights_networks\.xml/);
+});
+
+test('with a networks file, ReworkStartChannel puts a model on No Controller after every channel in use', () => {
+  const layout = loadLayout(
+    xrgb(`
+      <model name="NC" DisplayAs="Single Line" LayoutGroup="Default" Controller="No Controller" StartChannel="50" TestNodes="2"/>
+      <model name="Anchored" DisplayAs="Single Line" LayoutGroup="Default" StartChannel="@NC:2"/>`),
+    parseXml('<Networks><Controller Name="C" Type="Ethernet" IP="192.0.2.80" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.80" MaxChannels="30"/></Controller></Networks>'),
+    fakeBuilders,
+  );
+  // C holds channels 1-30, so NC starts at 31 (0-based 30) and Anchored one after it
+  assert.equal(byName(layout, 'NC').startChannel, 30);
+  assert.equal(byName(layout, 'Anchored').startChannel, 31);
+  assert.deepEqual(layout.notes, []);
 });
 
 test('the house preview shows Default and All Previews models, then members of groups in those', () => {

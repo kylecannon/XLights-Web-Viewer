@@ -7,11 +7,15 @@ import assert from 'node:assert/strict';
 import { mat4Identity } from '../src/core/math.ts';
 import { parseXml } from '../src/core/xml.ts';
 import type { BuiltModel, BuildContext, ModelBuilder } from '../src/core/geometry/types.ts';
+import { UnsupportedModelError } from '../src/core/geometry/types.ts';
 import { loadLayout } from '../src/core/layout.ts';
+import { resolveControllerVendor } from '../src/core/controller-caps.ts';
 import type { Layout } from '../src/core/layout.ts';
 
-// TestNodes nodes, three channels each (RGB Nodes).
+// TestNodes nodes, three channels each (RGB Nodes). TestFail="1" is a model the
+// viewer cannot build (as an exportFirstStrand tree or Advanced="1" model).
 const fake: ModelBuilder = (el, ctx: BuildContext): BuiltModel => {
+  if (el.attrs.TestFail === '1') throw new UnsupportedModelError('TestFail="1" is not supported');
   const n = Number(el.attrs.TestNodes ?? '1');
   const nodes = [];
   for (let i = 0; i < n; i++) nodes.push({ offset: i * ctx.channelsPerNode, coords: [[i, 0, 0] as [number, number, number]] });
@@ -19,12 +23,15 @@ const fake: ModelBuilder = (el, ctx: BuildContext): BuiltModel => {
 };
 
 // <model> with its ControllerConnection; sc is the StartChannel as the file has it.
-function model(name: string, attrs: { controller?: string; sc: string; nodes: number; chain?: string; port?: number; protocol?: string; extra?: string }): string {
+function model(
+  name: string,
+  attrs: { controller?: string; sc: string; nodes: number; chain?: string; port?: number; protocol?: string; extra?: string; fail?: boolean; displayAs?: string },
+): string {
   const cc = attrs.port === undefined ? '' : `<ControllerConnection Port="${attrs.port}" Protocol="${attrs.protocol ?? 'ws2811'}" ${attrs.extra ?? ''}/>`;
   return (
-    `<model name="${name}" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" ` +
+    `<model name="${name}" DisplayAs="${attrs.displayAs ?? 'Single Line'}" LayoutGroup="Default" StringType="RGB Nodes" ` +
     `${attrs.controller === undefined ? '' : `Controller="${attrs.controller}" `}StartChannel="${attrs.sc}" ` +
-    `${attrs.chain === undefined ? '' : `ModelChain="${attrs.chain}" `}TestNodes="${attrs.nodes}">${cc}</model>`
+    `${attrs.chain === undefined ? '' : `ModelChain="${attrs.chain}" `}${attrs.fail === true ? 'TestFail="1" ' : ''}TestNodes="${attrs.nodes}">${cc}</model>`
   );
 }
 
@@ -41,6 +48,8 @@ const E131 = (name: string, ip: string, firstUniverse: number, universes: number
   `<Controller Name="${name}" Type="Ethernet" IP="${ip}" Protocol="${type}" ${extra}>` +
   Array.from({ length: universes }, (_, i) => `<network NetworkType="${type}" ComPort="${ip}" BaudRate="${firstUniverse + i}" MaxChannels="${channels}"/>`).join('') +
   '</Controller>';
+const DDP = (name: string, ip: string, channels: number, extra = ''): string =>
+  `<Controller Name="${name}" Type="Ethernet" IP="${ip}" Protocol="DDP" ${extra}><network NetworkType="DDP" ComPort="${ip}" MaxChannels="${channels}"/></Controller>`;
 const networks = (...controllers: string[]): string => `<Networks>${controllers.join('')}</Networks>`;
 
 test('models on a port are laid end to end in chain order, whatever their start channels say', () => {
@@ -213,4 +222,92 @@ test('a model whose start channel is a model on No Controller can only start fro
   // xLights does not chain after a model on No Controller: After gets its fallback channel 1.
   // Plain ends at channel 25, so Loose starts at 26.
   assert.deepEqual(starts(layout), { After: 1, Loose: 26, Plain: 20 });
+});
+
+test('a controller with a model the viewer cannot build is left as the file has it', () => {
+  const layout = load(
+    [
+      model('A Matrix', { controller: 'C', sc: '!C:1', nodes: 100, port: 1, fail: true }),
+      model('B Next', { controller: 'C', sc: '!C:301', nodes: 10, chain: '>A Matrix', port: 1 }),
+      model('C Port2', { controller: 'C', sc: '!C:331', nodes: 10, port: 2 }),
+      model('D Other', { controller: 'D', sc: '!D:1', nodes: 10, port: 1 }),
+    ],
+    networks(DDP('C', '192.0.2.60', 360, 'AutoSize="1"'), DDP('D', '192.0.2.61', 30, 'AutoSize="1"')),
+  );
+  // xLights counts A Matrix's 300 channels: B Next 301, C Port2 331, and C stays 360 channels
+  assert.deepEqual(starts(layout), { 'B Next': 301, 'C Port2': 331, 'D Other': 361 });
+  assert.ok(
+    layout.notes.some((n) => n.includes('"C"') && n.includes('A Matrix')),
+    `notes: ${layout.notes.join(' | ')}`,
+  );
+  assert.ok(!layout.notes.some((n) => n.includes('"D"')));
+});
+
+test('a model of an unknown type does not stop the pass: xLights does not load it either', () => {
+  const layout = load(
+    [
+      model('Bogus', { controller: 'C', sc: '!C:1', nodes: 5, port: 1, displayAs: 'Not A Type' }),
+      model('Real', { controller: 'C', sc: '!C:99', nodes: 10, port: 1 }),
+      model('After', { controller: 'D', sc: '!D:1', nodes: 1, port: 1 }),
+    ],
+    networks(DDP('C', '192.0.2.60', 360, 'AutoSize="1"'), DDP('D', '192.0.2.61', 30)),
+  );
+  assert.deepEqual(starts(layout), { Real: 1, After: 31 });
+  assert.deepEqual(layout.notes, []);
+});
+
+test('a controller with a LOR Enhanced model is left as the file has it', () => {
+  const layout = load(
+    [
+      model('A Lor', { controller: 'C', sc: '!C:1', nodes: 100, port: 1, protocol: 'LOR Enhanced', extra: 'channel="1"' }),
+      model('B Pix', { controller: 'C', sc: '!C:661', nodes: 10, port: 1 }),
+    ],
+    networks(DDP('C', '192.0.2.60', 2000)),
+  );
+  // xLights spans A Lor's two strings over two unit IDs, 660 channels; the viewer does not know its strings
+  assert.deepEqual(starts(layout), { 'A Lor': 1, 'B Pix': 661 });
+  assert.ok(layout.notes.some((n) => n.includes('"C"') && n.includes('LOR Enhanced')), `notes: ${layout.notes.join(' | ')}`);
+});
+
+test('a model the viewer cannot build leaves the models on No Controller where the file has them', () => {
+  const layout = load(
+    [
+      model('Unbuilt', { sc: '1', nodes: 600, fail: true }),
+      model('Loose', { controller: 'No Controller', sc: '50', nodes: 2 }),
+      model('Fixed', { sc: '20', nodes: 2 }),
+    ],
+    networks(DDP('C', '192.0.2.60', 30)),
+  );
+  assert.deepEqual(starts(layout), { Loose: 50, Fixed: 20 });
+  assert.ok(layout.notes.some((n) => n.includes('No Controller') && n.includes('Unbuilt')), `notes: ${layout.notes.join(' | ')}`);
+});
+
+test('a controller saved under an old model name gets the capabilities xLights finds for it', () => {
+  // HinksPix "PRO" is an old name of the PRO V1/V2 (DMXAfterPixels)
+  const layout = load(
+    [
+      model('Pix', { controller: 'H', sc: '1', nodes: 50, port: 1 }),
+      model('Dmx', { controller: 'H', sc: '1', nodes: 4, port: 1, protocol: 'DMX', extra: 'channel="1"' }),
+    ],
+    networks(E131('H', '192.0.2.62', 1, 1, 'Vendor="HinksPix" Model="PRO" Variant=""')),
+  );
+  assert.deepEqual(starts(layout), { Pix: 1, Dmx: 151 });
+});
+
+test('a controller saved under an old vendor name gets the capabilities xLights finds for it', () => {
+  // "Holiday Coro" is not a vendor; the AlphaPix 16 is HolidayCoro's (NeedsFullUniverseForSerial)
+  const layout = load(
+    [
+      model('Dmx', { controller: 'H', sc: '1', nodes: 2, port: 1, protocol: 'DMX', extra: 'channel="5"' }),
+      model('Pix', { controller: 'H', sc: '1', nodes: 9, port: 1 }),
+    ],
+    networks(E131('H', '192.0.2.62', 1, 2, 'Vendor="Holiday Coro" Model="AlphaPix 16" Variant=""')),
+  );
+  assert.deepEqual(starts(layout), { Dmx: 5, Pix: 511 });
+});
+
+test('the vendor, model and variant xLights resolves an old name to', () => {
+  assert.deepEqual(resolveControllerVendor('Holiday Coro', 'AlphaPix 16', ''), ['HolidayCoro', 'AlphaPix 16', '']);
+  assert.deepEqual(resolveControllerVendor('HinksPix', 'PRO', ''), ['HinksPix', 'PRO V1/V2', '']);
+  assert.deepEqual(resolveControllerVendor('Made Up Vendor', 'Nothing', ''), ['Made Up Vendor', 'Nothing', '']);
 });

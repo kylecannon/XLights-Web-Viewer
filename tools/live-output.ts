@@ -19,7 +19,9 @@
 //   GET  /__live/status  what the server is doing, as JSON, for checks.
 //
 // Where packets go comes from the show folder's xlights_networks.xml (every
-// active DDP controller, src/core/ddp.ts). Environment:
+// active DDP controller, src/core/ddp.ts), sized as xLights sizes them with
+// the show's xlights_rgbeffects.xml open; a change to either file stops
+// sending and reloads them. Environment:
 //   XLWV_DDP_TARGET=host:port  every packet goes there instead, for every
 //                              controller (a test receiver); the FPP check then
 //                              asks no FPP unless XLWV_FPP_URL is set too
@@ -40,6 +42,8 @@ import { Worker } from 'node:worker_threads';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import { networkControllers } from '../src/core/layout.ts';
+import type { ControllerInfo } from '../src/core/layout.ts';
+import { showControllers } from '../src/core/show.ts';
 import { parseXml } from '../src/core/xml.ts';
 import { destinationFor, networksOf, parseDestination, planOutputs, throughRouter } from '../src/core/ddp.ts';
 import type { Destination, LocalAddress, OutputPlan, ShowPlayer } from '../src/core/ddp.ts';
@@ -60,6 +64,7 @@ const SENT_WAIT_MS = 500;
 // thread's own start-up.
 export const ENGINE_SILENT_MS = 3000;
 const NETWORKS_FILE = 'xlights_networks.xml';
+const RGBEFFECTS_FILE = 'xlights_rgbeffects.xml';
 const STATUS_PATH = '/__live/status';
 
 export interface LiveOutputOptions {
@@ -272,15 +277,26 @@ export class LiveOutput {
     return this.root === undefined ? undefined : path.join(this.root, NETWORKS_FILE);
   }
 
-  // Reads the networks file again (at start and when it changes on disk).
+  // Reads the networks file again (at start and when it or the layout changes
+  // on disk). The controllers are sized as xLights sizes them once the show
+  // is open (showControllers: an AutoSize controller holds its models, and the
+  // ones after it move), which needs the layout; without a layout that can be
+  // read, they keep the sizes the networks file gives.
   loadNetworks(): void {
     const file = this.networksPath;
-    if (file === undefined) {
+    if (file === undefined || this.root === undefined) {
       this.plan = { targets: [], notSent: [], players: [] };
       return;
     }
     try {
-      this.plan = planOutputs(networkControllers(parseXml(fs.readFileSync(file, 'utf8'))));
+      const networks = fs.readFileSync(file, 'utf8');
+      let controllers: ControllerInfo[] | undefined;
+      try {
+        controllers = showControllers(fs.readFileSync(path.join(this.root, RGBEFFECTS_FILE), 'utf8'), networks);
+      } catch {
+        controllers = undefined;
+      }
+      this.plan = planOutputs(controllers ?? networkControllers(parseXml(networks)));
     } catch {
       this.plan = { targets: [], notSent: [], players: [] };
     }
@@ -634,12 +650,13 @@ export class LiveOutput {
   }
 
   filesSettled(paths: string[]): void {
-    if (paths.includes(NETWORKS_FILE)) {
+    const changed = [NETWORKS_FILE, RGBEFFECTS_FILE].filter((f) => paths.includes(f));
+    if (changed.length > 0) {
       this.loadNetworks();
       const owner = this.owner;
       if (owner) {
         this.stop('networks');
-        this.stopped = { page: owner.page, text: `The show's ${NETWORKS_FILE} changed, so sending stopped. Switch it on again to send with the new one.` };
+        this.stopped = { page: owner.page, text: `The show's ${changed.join(' and ')} changed, so sending stopped. Switch it on again to send with the new one.` };
         owner.client.send(LIVE_STATUS_EVENT, this.status(owner.page));
       }
     }

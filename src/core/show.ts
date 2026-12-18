@@ -19,8 +19,8 @@
 
 import type { XmlElement } from './xml.ts';
 import { parseXml } from './xml.ts';
-import type { Layout, LayoutModel } from './layout.ts';
-import { loadLayout } from './layout.ts';
+import type { ControllerInfo, Layout, LayoutModel } from './layout.ts';
+import { loadLayout, reworkedControllers } from './layout.ts';
 import { BUILDERS } from './geometry/index.ts';
 import { nodeChannel } from './geometry/types.ts';
 import type { ModelSurface } from './geometry/types.ts';
@@ -214,7 +214,8 @@ export interface Show {
   notStored: ShowModel[];
   // Drawn models some, but not all, of whose channels are stored.
   partlyStored: ShowModel[];
-  // Builder and dimming-curve warnings, prefixed with the model name.
+  // The layout's notes on start channels (Layout.notes), then builder and
+  // dimming-curve warnings, prefixed with the model name.
   warnings: string[];
   // Fills out[node * 4 .. +3] with r, g, b, alpha for every node from one stored
   // frame. frameIndex drives the strobe stand-in. Synchronous and allocation-free.
@@ -252,6 +253,13 @@ export function loadShowLayout(rgbeffectsXml: string, networksXml?: string): Lay
   const rgb = parseXml(rgbeffectsXml);
   const net: XmlElement | undefined = networksXml === undefined ? undefined : parseXml(networksXml);
   return loadLayout(rgb, net, BUILDERS);
+}
+
+// The controllers a show's sequence goes to, with the sizes and start
+// channels xLights gives them once the show is open (reworkedControllers),
+// from the two layout files.
+export function showControllers(rgbeffectsXml: string, networksXml: string): ControllerInfo[] {
+  return reworkedControllers(parseXml(rgbeffectsXml), parseXml(networksXml), BUILDERS);
 }
 
 function clampStyle(s: number): number {
@@ -342,7 +350,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const runNodeStart: number[] = [];
   const models: ShowModel[] = [];
   const surfaces: ShowSurface[] = [];
-  const warnings: string[] = [];
+  const warnings: string[] = [...layout.notes];
   // The DMX models: what each draws with, how a node reads its bytes, and per
   // node where each of those bytes is in a stored frame (-1: not stored, read
   // as 0).

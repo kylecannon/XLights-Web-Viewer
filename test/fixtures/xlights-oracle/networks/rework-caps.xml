@@ -6,6 +6,10 @@
        Caps Holiday  HolidayCoro AlphaPix 4 (NeedsFullUniverseForSerial), 3-4
        Caps Player   FPP Player Only (no ports at all, no outputs)
        Caps Unknown  a Vendor that is not there, so no capabilities, 5
+       Caps Old Pro  saved as HinksPix "PRO", the model's old name (AltName),
+                     which xLights loads as PRO V1/V2 (DMXAfterPixels), 6
+       Caps Old Alpha  saved under the vendor "Holiday Coro", which xLights
+                     finds as HolidayCoro AlphaPix 16 (NeedsFullUniverseForSerial), 7-8
 -->
 <Networks>
   <Controller Name="Caps Hinks" Type="Ethernet" IP="192.0.2.50" Protocol="E131" Vendor="HinksPix" Model="EasyLights Pix16" Variant="">
@@ -19,5 +23,12 @@
   <Controller Name="Caps Player" Type="Ethernet" IP="192.0.2.52" Protocol="Player Only" Vendor="FPP" Model="FPP Player Only" Variant=""/>
   <Controller Name="Caps Unknown" Type="Ethernet" IP="192.0.2.53" Protocol="E131" Vendor="Made Up Vendor" Model="Nothing" Variant="">
     <network NetworkType="E131" ComPort="192.0.2.53" BaudRate="5" MaxChannels="510"/>
+  </Controller>
+  <Controller Name="Caps Old Pro" Type="Ethernet" IP="192.0.2.54" Protocol="E131" Vendor="HinksPix" Model="PRO" Variant="">
+    <network NetworkType="E131" ComPort="192.0.2.54" BaudRate="6" MaxChannels="510"/>
+  </Controller>
+  <Controller Name="Caps Old Alpha" Type="Ethernet" IP="192.0.2.55" Protocol="E131" Vendor="Holiday Coro" Model="AlphaPix 16" Variant="">
+    <network NetworkType="E131" ComPort="192.0.2.55" BaudRate="7" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.55" BaudRate="8" MaxChannels="510"/>
   </Controller>
 </Networks>

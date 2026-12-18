@@ -315,24 +315,43 @@ anything else uses, in name order. A second model on an LED Panel Matrix port
 is moved to No Controller. A model with a Port but no Protocol, or the
 reverse, keeps its stored channel.
 
-What the viewer cannot do the way xLights does:
+A controller's capabilities come from xLights' own `resources/controllers`
+(`src/core/controller-caps.ts`), looked up the way xLights looks them up
+when it loads a controller (`Controller::SearchForNewVendor`): a controller
+saved under a name xLights has since changed (HinksPix `PRO` for the
+`PRO V1/V2`, the vendor `Holiday Coro` for `HolidayCoro`, a variant's old
+name) gets the capabilities, and the vendor name, of the one it is now. A
+controller whose names find nothing there has no capabilities, as in xLights.
+The same resolved vendor picks the per-port brightness rules of the cinematic
+look.
 
-- A model the viewer cannot draw is taken to be absent from this pass, as from
-  the others. Models after it on its port, or on No Controller, can land
-  elsewhere than in xLights.
+Where the viewer cannot count channels the way xLights does, it keeps the
+file's start channels rather than guess, and the Status drawer says so:
+
+- A controller with a model on a port that the viewer cannot draw (an
+  exportFirstStrand matrix or tree, individual start channels with
+  `Advanced="1"`, and the other skipped options) keeps the start channels,
+  chains and size the file gives it, where xLights counts that model's
+  channels and lays the ports out again. A model xLights cannot load either (an
+  unknown or empty `DisplayAs`) is absent from the pass in both.
+- A controller with a model on a LOR Enhanced port is kept the same way: the
+  channels such a model takes depend on its strings' unit IDs
+  (`Model::GetLOREnhancedRuns`), and the builders do not keep its strings.
+- The models on No Controller keep their stored start channels when a
+  controller was kept as above, when any model the viewer cannot draw is in
+  the layout (the last channel in use is then not known), or when there is no
+  `xlights_networks.xml` (the controllers, and the channels they take, are not
+  known).
 - A model with individual start channels (`Advanced="1"`) that the viewer
   skips is, in xLights, given contiguous strings by this pass. It stays
   skipped.
 - A controller with `UPS="TRUE"` (a universe per string) is sized in xLights
   from each string's pixel count, which the viewer's builders do not keep.
   Its outputs stay as the file has them.
-- The channels a serial port takes for a LOR Enhanced model depend on its
-  strings' unit IDs (`Model::GetLOREnhancedRuns`). The viewer counts the
-  model's channels, so models after one on a LOR Enhanced port can differ.
-- Only the capabilities this pass reads are known, for the controllers of
-  xLights' own `resources/controllers` (`src/core/controller-caps.ts`): a
-  controller whose Vendor, Model and Variant name nothing there is treated as
-  one with no capabilities, as xLights does.
+
+Live output to DDP controllers sends each controller the channels it holds
+after this pass, so a resized `AutoSize="1"` controller and the ones after it
+get the sequence's channels xLights sends them.
 
 The xLights look draws models in the house preview's order: back to front by
 their centres through the camera, or in 2D by their z alone, with ties in the

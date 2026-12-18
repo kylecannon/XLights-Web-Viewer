@@ -257,11 +257,22 @@ share images with any other checkout. Each image is about 3 GB;
 removes one.
 
 `test/fixtures/xlights-oracle/caps/controller-caps.json` is the other thing the
-run writes: for every controller variant in xLights' `resources/controllers`,
-what its `ControllerCaps` says that `ReworkStartChannel` reads (the dump's
-`--caps`). `src/core/controller-caps.ts` is the viewer's copy, cut to the
-models that have one of those capabilities, and the oracle test fails when it
-differs. When a bump of the pin changes the file, update the copy by hand.
+run writes (the dump's `--caps`). `variants` is every controller variant in
+xLights' `resources/controllers`, with its old variant names, its model's old
+names (`AltNames`) and what its `ControllerCaps` says that
+`ReworkStartChannel` reads. `resolutions` is what xLights makes of a set of
+old names: each variant under each of its old names, under a vendor that is
+not there, and with its variant given as the model, each loaded as a Null
+controller and read back after `Controller::SearchForNewVendor`.
+`src/core/controller-caps.ts` is the viewer's copy of `variants`, and the
+oracle test fails when it differs or when `resolveControllerVendor` gives any
+of `resolutions` another answer. When a bump of the pin changes the file,
+update the copy by hand.
+
+A layout with no `networks/<name>.xml` was dumped with no controllers at all,
+so the test loads it with an empty `<Networks/>`. The viewer reads a missing
+networks file as controllers it does not know, and keeps the stored start
+channels of the models on No Controller.
 
 A new model type gets its own `layouts/<type>.xml`, with one model per option
 that moves a light. Within a layout no two models may come out with the same

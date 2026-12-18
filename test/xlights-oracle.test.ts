@@ -41,7 +41,7 @@ import type { LayoutModel } from '../src/core/layout.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import type { Show, ShowModel } from '../src/core/show.ts';
 import { nodeChannel } from '../src/core/geometry/types.ts';
-import { CONTROLLER_CAPS, controllerCaps } from '../src/core/controller-caps.ts';
+import { capsRows, controllerCaps, resolveControllerVendor } from '../src/core/controller-caps.ts';
 import { circleTriangles } from '../src/core/draw-order.ts';
 import { transformPoint } from '../src/core/math.ts';
 import type { Vec3 } from '../src/core/math.ts';
@@ -248,6 +248,7 @@ const TODO: Record<string, string> = {};
 const NOT_BUILT: Record<string, string> = {
   'submodel-chains: Chain Half':
     'chained to a subbuffer submodel, whose nodes come from the parent buffer coordinates the builders do not keep (SubModel::initSubbufferRange)',
+  'rework-unbuilt: A Matrix': 'exportFirstStrand="2" moves every node off the model start channel (MatrixModel::InitVMatrix), which the builders do not express',
 };
 
 function sha256(data: string | Uint8Array): string {
@@ -863,7 +864,10 @@ for (const file of layouts) {
   const xml = readFileSync(join(DIR, 'layouts', file), 'utf8');
   const networksPath = join(DIR, 'networks', file);
   const networks = existsSync(networksPath) ? readFileSync(networksPath, 'utf8') : undefined;
-  const layout = loadShowLayout(xml, networks);
+  // The dump of a layout with no networks file ran with an empty
+  // OutputManager: no controllers at all, which is <Networks/>. To the
+  // viewer, no networks file means the controllers are not known.
+  const layout = loadShowLayout(xml, networks ?? '<Networks/>');
   const show = buildShow(layout, { storedOffset: (c) => c });
   const notBuilt = Object.keys(NOT_BUILT)
     .filter((k) => k.startsWith(`${name}: `))
@@ -1308,6 +1312,7 @@ interface CapsVariant {
   model: string;
   variant: string;
   altVariants: string[];
+  altNames: string[];
   dmxAfterPixels: boolean;
   needsFullUniverseForDMX: boolean;
   supportsUniversePerString: boolean;
@@ -1321,6 +1326,7 @@ interface CapsVariant {
     dumpSources: string;
     xlightsCommit: string;
     variants: CapsVariant[];
+    resolutions: { vendor: string; model: string; variant: string; to: [string, string, string] }[];
   };
   const flagsOf = (v: CapsVariant): number =>
     (v.dmxAfterPixels ? 1 : 0) |
@@ -1334,13 +1340,23 @@ interface CapsVariant {
     assert.ok(caps.variants.length > 100);
   });
 
-  test('CONTROLLER_CAPS lists every variant of each model that has one of the four capabilities', () => {
-    const wanted: unknown[] = [];
-    const models = new Set(caps.variants.filter((v) => flagsOf(v) !== 0).map((v) => `${v.vendor}\u0000${v.model}`));
+  test('CONTROLLER_CAPS lists every variant, its old names and its capabilities, in order', () => {
+    assert.deepEqual(
+      capsRows(),
+      caps.variants.map((v) => ({ vendor: v.vendor, model: v.model, variant: v.variant, altVariants: v.altVariants, altNames: v.altNames, flags: flagsOf(v) })),
+    );
+  });
+
+  test('resolveControllerVendor gives every old name, vendor and variant what xLights gives it', () => {
+    assert.ok(caps.resolutions.length > caps.variants.length);
+    // the old names are all there: each AltName, and a model under a vendor that is not its own
     for (const v of caps.variants) {
-      if (models.has(`${v.vendor}\u0000${v.model}`)) wanted.push([v.vendor, v.model, v.variant, v.altVariants, flagsOf(v)]);
+      for (const a of v.altNames) assert.ok(caps.resolutions.some((r) => r.vendor === v.vendor && r.model === a && r.variant === v.variant));
     }
-    assert.deepEqual(CONTROLLER_CAPS, wanted);
+    assert.ok(caps.resolutions.some((r) => r.vendor === 'Holiday Coro' && r.to[0] === 'HolidayCoro'));
+    for (const r of caps.resolutions) {
+      assert.deepEqual(resolveControllerVendor(r.vendor, r.model, r.variant), r.to, `${r.vendor} / ${r.model} / ${r.variant}`);
+    }
   });
 
   test('controllerCaps gives each variant the capabilities xLights gives it', () => {

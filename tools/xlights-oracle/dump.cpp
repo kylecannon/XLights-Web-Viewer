@@ -6,7 +6,8 @@
 //   xlights_oracle_dump --caps <xLights commit>
 //
 // --caps prints the controller capabilities ReworkStartChannel reads, for
-// every variant in resources/controllers (see DumpCaps).
+// every variant in resources/controllers, and the vendor, model and variant a
+// controller loaded under older names ends up with (see DumpCaps).
 //
 // The commit and the sha256 of the layout (and of the networks file) are
 // copied into the JSON, so the test can tell a stale dump from a mismatch. So
@@ -192,6 +193,7 @@
 #include "models/ModelManager.h"
 #include "models/Node.h"
 #include "controllers/ControllerCaps.h"
+#include "outputs/ControllerNull.h"
 #include "outputs/OutputManager.h"
 #include "utils/FileUtils.h"
 
@@ -961,6 +963,14 @@ std::string DrawJson(Model* m, const std::vector<unsigned char>& data, bool is3d
 // resolves each. The names are read off the .xcontroller files (sorted by file
 // name; the order of the variants inside a model is the file's), the values
 // are asked of xLights. src/core/controller-caps.ts is checked against it.
+//
+// "resolutions" is what Controller::SearchForNewVendor (Controller.cpp:411),
+// run by every controller as it loads, makes of a Vendor, Model and Variant:
+// each is loaded as a Null controller and its GetVendor, GetModel and
+// GetVariant read back. The names tried are every variant as it is, under
+// each of its old variant names (AltVariantNames), each of its model's old
+// names (AltNames), under a vendor that is not there, and with its variant
+// name given as the model, plus a few by hand.
 int DumpCaps(const std::string& commit) {
     namespace fs = std::filesystem;
     std::vector<fs::path> files;
@@ -973,6 +983,12 @@ int DumpCaps(const std::string& commit) {
     std::string out = "{\n  \"dumpSources\": " + Json(dumpSources == nullptr ? "" : dumpSources) + ",\n  \"xlightsCommit\": " + Json(commit) +
                       ",\n  \"variants\": [";
     bool first = true;
+    std::vector<std::array<std::string, 3>> probes;
+    std::set<std::array<std::string, 3>> probed;
+    auto probe = [&](const std::string& pv, const std::string& pm, const std::string& pvar) {
+        std::array<std::string, 3> p { pv, pm, pvar };
+        if (probed.insert(p).second) probes.push_back(p);
+    };
     for (const auto& file : files) {
         docs.push_back(std::make_unique<pugi::xml_document>());
         if (!docs.back()->load_file(file.string().c_str())) {
@@ -994,8 +1010,16 @@ int DumpCaps(const std::string& commit) {
                     }
                     std::string alt;
                     for (const auto& a : caps->GetAlternativeVariantNames()) alt += (alt.empty() ? "" : ", ") + Json(a);
+                    std::string altNames;
+                    for (const auto& a : caps->GetAlternativeNames()) altNames += (altNames.empty() ? "" : ", ") + Json(a);
+                    probe(vendor, model, variant);
+                    for (const auto& a : caps->GetAlternativeVariantNames()) probe(vendor, model, a);
+                    for (const auto& a : caps->GetAlternativeNames()) probe(vendor, a, variant);
+                    probe("Made Up Vendor", model, variant);
+                    if (!variant.empty()) probe(vendor, variant, "");
                     out += "{\"vendor\": " + Json(vendor) + ", \"model\": " + Json(model) + ", \"variant\": " + Json(variant) +
                            ", \"altVariants\": [" + alt + "]" +
+                           ", \"altNames\": [" + altNames + "]" +
                            ", \"dmxAfterPixels\": " + (caps->DMXAfterPixels() ? "true" : "false") +
                            ", \"needsFullUniverseForDMX\": " + (caps->NeedsFullUniverseForDMX() ? "true" : "false") +
                            ", \"supportsUniversePerString\": " + (caps->SupportsUniversePerString() ? "true" : "false") +
@@ -1007,6 +1031,29 @@ int DumpCaps(const std::string& commit) {
             }
         }
     }
+    probe("Holiday Coro", "AlphaPix 16", "");
+    probe("AlphaPix", "AlphaPix 4", "");
+    probe("HinksPix", "PRO", "");
+    probe("HinksPix", "PRO", "No Such Variant");
+    probe("", "", "");
+    probe("Made Up Vendor", "Nothing", "");
+    out += "\n  ],\n  \"resolutions\": [";
+    OutputManager om;
+    first = true;
+    for (const auto& p : probes) {
+        pugi::xml_document pd;
+        pugi::xml_node n = pd.append_child("Controller");
+        n.append_attribute("Name") = "Probe";
+        n.append_attribute("Type") = "Null";
+        n.append_attribute("Vendor") = p[0].c_str();
+        n.append_attribute("Model") = p[1].c_str();
+        n.append_attribute("Variant") = p[2].c_str();
+        ControllerNull c(&om, n, "");
+        out += first ? "\n    " : ",\n    ";
+        first = false;
+        out += "{\"vendor\": " + Json(p[0]) + ", \"model\": " + Json(p[1]) + ", \"variant\": " + Json(p[2]) + ", \"to\": [" + Json(c.GetVendor()) +
+               ", " + Json(c.GetModel()) + ", " + Json(c.GetVariant()) + "]}";
+    }
     out += "\n  ]\n}\n";
     fputs(out.c_str(), stdout);
     return 0;
@@ -1017,6 +1064,9 @@ int DumpCaps(const std::string& commit) {
 int main(int argc, char** argv) {
     if (argc == 3 && std::string(argv[1]) == "--caps") {
         spdlog::set_default_logger(spdlog::stderr_logger_mt("oracle"));
+        for (const char* name : { "curl", "job", "opengl", "render", "work" }) {
+            spdlog::stderr_logger_mt(name);
+        }
         FileUtils::SetResourcesDir(XLIGHTS_RESOURCES);
         return DumpCaps(argv[2]);
     }

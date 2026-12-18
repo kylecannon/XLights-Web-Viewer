@@ -25,6 +25,9 @@
 //     them, so the renderer must skip them.
 //   - Host names in controller IPs are not DNS-resolved; the resolved IP is
 //     taken to be the IP as written.
+//   - ReworkStartChannel leaves a controller, or the models on No Controller,
+//     as the file has them where the viewer cannot count the channels as
+//     xLights does (reworkStartChannel), and says so in Layout.notes.
 
 import type { XmlElement } from './xml.ts';
 import { child, children } from './xml.ts';
@@ -32,7 +35,7 @@ import type { BuiltModel, ModelBuilder, BuildContext } from './geometry/types.ts
 import { UnsupportedModelError, nodeChannel } from './geometry/types.ts';
 import { nodeChannelCount } from './strings.ts';
 import { asciiLower, connIsLEDPanelMatrix, connIsPixel, connIsVirtualMatrix, isPixelProtocolName, resolveWiredOutputs } from './controller-output.ts';
-import { controllerCaps } from './controller-caps.ts';
+import { controllerCaps, resolveControllerVendor } from './controller-caps.ts';
 import type { ControllerDefaults, ControllerOutput, ModelConnection, WiredModel } from './controller-output.ts';
 
 export interface LayoutModel {
@@ -117,6 +120,10 @@ export interface Layout {
   settings: Record<string, string>;
   is3d: boolean;
   xlightsVersion: string;
+  // Where the start channels differ from what xLights would give, and why
+  // (ReworkStartChannel left a controller or No Controller as the file has
+  // them), for the Status drawer.
+  notes: string[];
 }
 
 const NO_CONTROLLER = 'No Controller'; // Model.h:59
@@ -282,9 +289,12 @@ export interface ControllerInfo {
   // DefaultGammaUnderFullControl as_float(1.0).
   defaultBrightness: number;
   defaultGamma: number;
-  vendor: string; // Controller.cpp:125 Vendor
-  model: string; // Controller.cpp:126 Model
-  variant: string; // Controller.cpp:127 Variant
+  // Controller.cpp:125-127 Vendor, Model and Variant, as
+  // Controller::SearchForNewVendor (Controller.cpp:411) resolves names
+  // xLights has since changed (src/core/controller-caps.ts)
+  vendor: string;
+  model: string;
+  variant: string;
   // Controller.cpp:118-124: AutoSize "1" and AutoLayout (default "1"), with
   // AutoSize off when AutoLayout is. Controller::IsAutoSize also needs a
   // protocol other than Player Only.
@@ -394,6 +404,9 @@ function loadControllers(networks: XmlElement | undefined): { controllers: Contr
     }
     const activeState = pugiStr(e, 'ActiveState', '');
     const active = activeState === '' ? pugiStr(e, 'Active', '1') !== '0' : activeState !== 'Inactive';
+    // Controller.cpp:125-133: the names as saved, then SearchForNewVendor's
+    // (the base class's VMVChanged it calls there does nothing)
+    const [vendor, model, variant] = resolveControllerVendor(pugiStr(e, 'Vendor', ''), pugiStr(e, 'Model', ''), pugiStr(e, 'Variant', ''));
     controllers.push({
       name,
       type,
@@ -401,9 +414,9 @@ function loadControllers(networks: XmlElement | undefined): { controllers: Contr
       outputs,
       defaultBrightness: pugiInt(e, 'DefaultBrightnessUnderFullControl', 100),
       defaultGamma: pugiFloat(e, 'DefaultGammaUnderFullControl', 1.0),
-      vendor: pugiStr(e, 'Vendor', ''),
-      model: pugiStr(e, 'Model', ''),
-      variant: pugiStr(e, 'Variant', ''),
+      vendor,
+      model,
+      variant,
       autoSize: pugiStr(e, 'AutoSize', '0') === '1' && pugiStr(e, 'AutoLayout', '1') === '1',
       universePerString: type === 'Ethernet' && pugiStr(e, 'UPS', 'FALSE') === 'TRUE',
       ip,
@@ -566,6 +579,10 @@ interface ModelRec {
   subModels: Map<string, SubModelDef>;
   built?: BuiltModel;
   failure?: string;
+  // The failure is one xLights has too (an empty or unknown DisplayAs, which
+  // XmlDeserializingModelFactory::Deserialize throws on), so xLights does
+  // not load the model either. Any other failed model is one xLights has.
+  notInXlights?: true;
   // Model::CouldComputeStartChannel and the 1-based result of
   // Model::GetNumberFromChannelString for the model's start channel.
   couldCompute: boolean;
@@ -1137,17 +1154,38 @@ function setChannelSize(c: ControllerInfo, channels: number, hasModels: boolean)
 // placed after everything else. Only the models and controllers it changes are
 // touched, never anything the file wrote for them again: the start channels
 // are resolved by the recalculation that follows.
-function reworkStartChannel(r: Resolver, ordered: ModelRec[]): void {
+//
+// Where the viewer cannot count a port's channels as xLights does, it does not
+// guess. A controller with a model on a port that the viewer could not build
+// (xLights has it and counts its channels), or a model on a LOR Enhanced port
+// (Model::GetSerialChannelSpan counts unit IDs per physical string, which the
+// builders do not keep), is left as the file has it: its models keep their
+// start channels and chains, and it is not resized. The models on No
+// Controller keep theirs when the controllers are not known (no networks
+// file), when a controller was left alone, or when a model could not be built,
+// since the last channel in use is then not known. Each case adds a note.
+// controllersKnown: the layout came with a networks file.
+function reworkStartChannel(r: Resolver, ordered: ModelRec[], controllersKnown: boolean): string[] {
+  const notes: string[] = [];
   const live = ordered.filter((m) => m.failure === undefined);
+  const inXlights = ordered.filter((m) => m.notInXlights !== true);
+  const leftAlone: string[] = [];
   for (const c of r.controllers) {
     const caps = controllerCaps(c.vendor, c.model, c.variant);
     const serialPrefix = caps?.dmxAfterPixels === true ? 'zzz' : '';
 
     const cmodels = new Map<string, ModelRec[]>();
-    for (const m of live) {
+    let uncounted: string | undefined;
+    for (const m of inXlights) {
       const cc = m.connection;
       // we dont muck with unassigned models or no protocol models
       if (m.controllerName !== c.name || !((cc.port !== 0 && cc.protocol !== '') || caps?.noPorts === true)) continue;
+      if (uncounted === undefined && m.failure !== undefined) {
+        uncounted = `"${m.name}" could not be built (${m.failure}), so its channels are not known`;
+      } else if (uncounted === undefined && asciiLower(cc.protocol) === 'lor enhanced') {
+        // port of src-core/models/Pixels.cpp:356 IsLOREnhancedProtocol
+        uncounted = `"${m.name}" is on a LOR Enhanced port, whose channels xLights counts by unit ID for each string, which the viewer does not do`;
+      }
       const key = asciiLower(
         isPixelProtocolName(cc.protocol)
           ? `${cc.protocol}:${pad2(cc.port)}:${pad2(sortableSmartRemote(m))}`
@@ -1156,6 +1194,11 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[]): void {
       const list = cmodels.get(key);
       if (list === undefined) cmodels.set(key, [m]);
       else list.push(m);
+    }
+    if (uncounted !== undefined) {
+      leftAlone.push(c.name);
+      notes.push(`Controller "${c.name}" keeps the start channels, chains and size the file gives it, where xLights lays its ports out again: ${uncounted}.`);
+      continue;
     }
     const keys = [...cmodels.keys()].sort(compareNames);
 
@@ -1258,9 +1301,9 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[]): void {
           const msc = chstart + dmxChannel - 1;
           itm.modelStartChannel = `!${c.name}:${msc}`;
           last = itm.name;
-          // port of src-core/models/Model.cpp:4561 GetSerialChannelSpan; the
-          // LOR Enhanced runs (:4526 GetLOREnhancedRuns) need the model's strings, which the
-          // builders do not keep, so a model on one of those takes its channel count
+          // port of src-core/models/Model.cpp:4561 GetSerialChannelSpan, which
+          // is the channel count but on a LOR Enhanced port (:4526
+          // GetLOREnhancedRuns); a controller with one of those was left alone above
           ch = Math.max(ch, msc + chanCount(itm));
           // controllers that must start serial outputs on a new universe: pad the last model's universe
           if (fullUniverse && itm === sorted[sorted.length - 1]) {
@@ -1287,6 +1330,18 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[]): void {
 
   // now we want to deal with any models specified as being on "No Controller":
   // first the last channel used by all controllers and models other than those on No Controller
+  const onNoController = live.filter((m) => m.controllerName === NO_CONTROLLER);
+  if (onNoController.length > 0) {
+    const unbuilt = inXlights.find((m) => m.failure !== undefined);
+    let why: string | undefined;
+    if (!controllersKnown) why = 'there is no xlights_networks.xml, so the controllers and their channels are not known';
+    else if (leftAlone.length > 0) why = `${leftAlone.map((n) => `controller "${n}"`).join(', ')} kept the channels the file gives`;
+    else if (unbuilt !== undefined) why = `"${unbuilt.name}" could not be built, so the last channel in use is not known`;
+    if (why !== undefined) {
+      notes.push(`The models on No Controller keep the start channels the file gives them, where xLights places them after every other channel in use: ${why}.`);
+      return notes;
+    }
+  }
   let lastChannel = 0;
   for (const c of r.controllers) {
     if (c.outputs.length === 0) continue;
@@ -1304,6 +1359,7 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[]): void {
     updateChannels(r, m);
     lastChannel = (lastChannel + chanCount(m)) >>> 0;
   }
+  return notes;
 }
 
 // Decides what happens to each model whose start channel could not be
@@ -1538,20 +1594,25 @@ function previewModels(ordered: ModelRec[], groups: Map<string, GroupRec>, model
 
 // ---------------------------------------------------------------------------
 
-// port of src-ui-wx/app-shell/TabSequence.cpp:218 xLightsFrame::LoadEffectsFile
-// (settings, legacy migrations, viewpoints, 3D mode) and
-// src-core/models/ModelManager.cpp:491 ModelManager::LoadModels.
-//
-// builders is keyed by DisplayAs; a model is built by builders[DisplayAs] or,
-// failing that, by the factory key for it ("Matrix", "Tree", "MultiPoint",
-// "DmxServo3d" for the variants xLights folds together). Each builder gets
-// ctx.xlightsVersion = the model's own SourceVersion attribute ('' when absent),
-// which is what IsPre2026Serializer compares with "2026.04".
-export function loadLayout(
-  rgbeffects: XmlElement,
-  networks: XmlElement | undefined,
-  builders: Record<string, ModelBuilder>,
-): Layout {
+interface ResolvedLayout {
+  settings: Record<string, string>;
+  cameras: LayoutCamera[];
+  viewObjects: ViewObject[];
+  is3d: boolean;
+  xlightsVersion: string;
+  controllers: ControllerInfo[]; // as ReworkStartChannel left them
+  models: Map<string, ModelRec>;
+  ordered: ModelRec[]; // by name
+  groups: Map<string, GroupRec>;
+  extra: Map<ModelRec, ModelProps>;
+  skipped: { name: string; displayAs: string; reason: string }[];
+  notes: string[];
+}
+
+// Everything loadLayout does up to the models' settled start channels: the
+// controllers, the models built, and the start channel passes with
+// ReworkStartChannel between them.
+function resolveLayout(rgbeffects: XmlElement, networks: XmlElement | undefined, builders: Record<string, ModelBuilder>): ResolvedLayout {
   if (rgbeffects.name !== 'xrgb') {
     throw new Error(`not an xLights layout: the root element is <${rgbeffects.name}>, not <xrgb>`);
   }
@@ -1677,6 +1738,7 @@ export function loadLayout(
     const info = extra.get(m) as ModelProps;
     if (m.displayAs === '') {
       m.failure = 'Model has an empty DisplayAs attribute';
+      m.notInXlights = true;
       continue;
     }
     // Model chains (>, @, <) need no controller; every other form with a colon
@@ -1688,6 +1750,7 @@ export function loadLayout(
     const key = factoryType(m.displayAs);
     if (key === undefined) {
       m.failure = `Unknown model type: ${m.displayAs}`;
+      m.notInXlights = true;
       continue;
     }
     const builder = builderFor(builders, m.displayAs, key);
@@ -1717,15 +1780,45 @@ export function loadLayout(
   // ReworkStartChannel, which lays out the models on controller ports and on
   // No Controller, and TabSetup.cpp:726 renumbers the outputs it resized.
   const resolver: Resolver = { models, controllers, firstPass: true };
+  let notes: string[] = [];
   for (let pass = 0; pass < 3; pass++) {
     resolver.firstPass = pass === 0;
     if (pass === 2) {
-      reworkStartChannel(resolver, ordered);
+      notes = reworkStartChannel(resolver, ordered, networks !== undefined);
       somethingChanged(controllers);
     }
     recalcStartChannels(resolver, ordered);
   }
   settleStartChannels(ordered, models);
+  return { settings, cameras, viewObjects, is3d, xlightsVersion, controllers, models, ordered, groups, extra, skipped, notes };
+}
+
+// The controllers of a show as xLights has them once it is open: an AutoSize
+// controller resized to hold its models (ReworkStartChannel), the outputs
+// after it renumbered, and the vendor names resolved. What a sequence's
+// channels are sent to (src/core/ddp.ts planOutputs). builders as loadLayout.
+export function reworkedControllers(rgbeffects: XmlElement, networks: XmlElement, builders: Record<string, ModelBuilder>): ControllerInfo[] {
+  return resolveLayout(rgbeffects, networks, builders).controllers;
+}
+
+// port of src-ui-wx/app-shell/TabSequence.cpp:218 xLightsFrame::LoadEffectsFile
+// (settings, legacy migrations, viewpoints, 3D mode) and
+// src-core/models/ModelManager.cpp:491 ModelManager::LoadModels.
+//
+// builders is keyed by DisplayAs; a model is built by builders[DisplayAs] or,
+// failing that, by the factory key for it ("Matrix", "Tree", "MultiPoint",
+// "DmxServo3d" for the variants xLights folds together). Each builder gets
+// ctx.xlightsVersion = the model's own SourceVersion attribute ('' when absent),
+// which is what IsPre2026Serializer compares with "2026.04".
+//
+// networks undefined means the controllers are not known: the models on No
+// Controller keep their start channels (reworkStartChannel).
+export function loadLayout(rgbeffects: XmlElement, networks: XmlElement | undefined, builders: Record<string, ModelBuilder>): Layout {
+  const { settings, cameras, viewObjects, is3d, xlightsVersion, controllers, models, ordered, groups, extra, skipped, notes } = resolveLayout(
+    rgbeffects,
+    networks,
+    builders,
+  );
   const outputs = controllerOutputs(ordered, controllers);
 
   const toLayoutModel = (m: ModelRec, built: BuiltModel): LayoutModel => {
@@ -1797,5 +1890,6 @@ export function loadLayout(
     settings,
     is3d,
     xlightsVersion,
+    notes,
   };
 }

@@ -6,7 +6,9 @@
      first model at its own DMX channel and pads the port to a whole universe.
      "Caps Player" has no ports, so xLights lays out every model on it,
      assigned or not. "Caps Unknown" has no capabilities, as in
-     layouts/rework-ports.xml. -->
+     layouts/rework-ports.xml. "Caps Old Pro" and "Caps Old Alpha" are saved
+     under names xLights has since changed; Controller::SearchForNewVendor
+     finds them, so their DMX ports follow the same rules. -->
 <xrgb>
   <settings>
     <LayoutMode3D value="1"/>
@@ -21,6 +23,10 @@
     <model name="P Loose" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Caps Player" StartChannel="3000" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="60" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
     <model name="U Pixel" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Caps Unknown" StartChannel="2000" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="70" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
     <model name="U Loose" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Caps Unknown" StartChannel="1000" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="80" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="O Pix" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Caps Old Pro" StartChannel="1" NumStrings="1" NodesPerString="50" WorldPosX="0" WorldPosY="100" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="O Dmx" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Caps Old Pro" StartChannel="1" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="110" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="DMX" channel="1"/></model>
+    <model name="Q Dmx" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Caps Old Alpha" StartChannel="1" NumStrings="1" NodesPerString="2" WorldPosX="0" WorldPosY="120" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="DMX" channel="5"/></model>
+    <model name="Q Pix" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Caps Old Alpha" StartChannel="1" NumStrings="1" NodesPerString="9" WorldPosX="0" WorldPosY="130" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
     <model name="Loose A" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="No Controller" StartChannel="1" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="90" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
   </models>
 </xrgb>

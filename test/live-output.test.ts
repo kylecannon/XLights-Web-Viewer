@@ -157,6 +157,34 @@ test('the sequence a page names must be an .fseq inside the show folder', () => 
   }
 });
 
+test('the controllers are sized as xLights sizes them with the layout, and a layout change reloads them', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xlwv-live-'));
+  const live = new LiveOutput({ showDir: dir, ddpTarget: '127.0.0.1:14999' }, () => new FakeEngine());
+  try {
+    fs.writeFileSync(
+      path.join(dir, 'xlights_networks.xml'),
+      `<Networks>
+        <Controller Name="A" Type="Ethernet" IP="192.0.2.50" Protocol="DDP" AutoSize="1"><network NetworkType="DDP" ComPort="192.0.2.50" MaxChannels="100"/></Controller>
+        <Controller Name="B" Type="Ethernet" IP="192.0.2.51" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.51" MaxChannels="300"/></Controller>
+      </Networks>`,
+    );
+    live.filesSettled(['xlights_networks.xml']);
+    // no layout yet: the sizes the networks file gives
+    assert.deepEqual(live.status(null).targets.map((t) => [t.controller, t.start1]), [['A', 1], ['B', 101]]);
+    fs.writeFileSync(
+      path.join(dir, 'xlights_rgbeffects.xml'),
+      `<xrgb><models><model name="M1" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="A" StartChannel="!A:1" ` +
+        `NumStrings="1" NodesPerString="200" X2="10" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model></models></xrgb>`,
+    );
+    live.filesSettled(['xlights_rgbeffects.xml']);
+    // M1's 600 channels grow A, so B moves to 601
+    assert.deepEqual(live.status(null).targets.map((t) => [t.controller, t.start1, t.channels]), [['A', 1, 600], ['B', 601, 300]]);
+  } finally {
+    await live.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // ------------------------------------------------------------------ the flow, with a stand-in engine
 
 class FakeEngine implements EngineHandle {
