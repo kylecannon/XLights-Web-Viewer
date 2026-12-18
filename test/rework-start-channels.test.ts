@@ -253,7 +253,10 @@ test('a model of an unknown type does not stop the pass: xLights does not load i
     networks(DDP('C', '192.0.2.60', 360, 'AutoSize="1"'), DDP('D', '192.0.2.61', 30)),
   );
   assert.deepEqual(starts(layout), { Real: 1, After: 31 });
-  assert.deepEqual(layout.notes, []);
+  // nothing is left as the file has it; only the moves are noted
+  assert.deepEqual(layout.notes, [
+    'Laid out as xLights lays out controller ports (ReworkStartChannel): 2 models moved from the start channels the file gives: After 361 -> 31, Real 99 -> 1.',
+  ]);
 });
 
 test('a controller with a LOR Enhanced model is left as the file has it', () => {
@@ -280,6 +283,23 @@ test('a model the viewer cannot build leaves the models on No Controller where t
   );
   assert.deepEqual(starts(layout), { Loose: 50, Fixed: 20 });
   assert.ok(layout.notes.some((n) => n.includes('No Controller') && n.includes('Unbuilt')), `notes: ${layout.notes.join(' | ')}`);
+});
+
+test('a networks file in the legacy form leaves the models on No Controller where the file has them', () => {
+  // xLights turns the two bare universes into a controller of 1020 channels
+  // (OutputManager::LoadImpl); the viewer does not, so it knows no controller
+  const layout = load(
+    [
+      model('A', { sc: '1', nodes: 10 }),
+      model('L1', { controller: 'No Controller', sc: '1021', nodes: 10 }),
+      model('L2', { controller: 'No Controller', sc: '1051', nodes: 4 }),
+    ],
+    '<Networks><network NetworkType="E131" ComPort="192.0.2.70" BaudRate="1" MaxChannels="510"/><network NetworkType="E131" ComPort="192.0.2.70" BaudRate="2" MaxChannels="510"/></Networks>',
+  );
+  assert.deepEqual(starts(layout), { A: 1, L1: 1021, L2: 1051 });
+  assert.deepEqual(layout.notes, [
+    'The models on No Controller keep the start channels the file gives them, where xLights places them after every other channel in use: xlights_networks.xml is in the legacy form, which the viewer does not convert, so the controllers and their channels are not known.',
+  ]);
 });
 
 test('a model moved off an LED panel port keeps its file channel when No Controller is not placed', () => {
@@ -317,6 +337,72 @@ test('a controller saved under an old vendor name gets the capabilities xLights 
     networks(E131('H', '192.0.2.62', 1, 2, 'Vendor="Holiday Coro" Model="AlphaPix 16" Variant=""')),
   );
   assert.deepEqual(starts(layout), { Dmx: 5, Pix: 511 });
+});
+
+test('a controller with no Name is named as xLights names it, and takes no model by accident', () => {
+  // OutputManager::UniqueName("Controller_"): "Controller_", then "Controller_1", ...
+  const layout = load(
+    [
+      model('Loose', { sc: '700', nodes: 2, port: 1 }),
+      model('On Second', { controller: 'Controller_1', sc: '1', nodes: 2, port: 1 }),
+    ],
+    '<Networks>' +
+      '<Controller Type="Ethernet" IP="192.0.2.80" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.80" MaxChannels="30"/></Controller>' +
+      '<Controller Type="Ethernet" IP="192.0.2.81" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.81" MaxChannels="30"/></Controller>' +
+      '<Controller Name="Controller_2" Type="Ethernet" IP="192.0.2.82" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.82" MaxChannels="30"/></Controller>' +
+      '<Controller Type="Ethernet" IP="192.0.2.83" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.83" MaxChannels="30"/></Controller>' +
+      '</Networks>',
+  );
+  assert.deepEqual(layout.controllerNames, ['Controller_', 'Controller_1', 'Controller_2', 'Controller_3']);
+  // Loose names no controller, so the pass leaves it alone (an unnamed
+  // controller named '' would have taken it to channel 1)
+  assert.deepEqual(starts(layout), { Loose: 700, 'On Second': 31 });
+});
+
+test('a model the pass moves is noted, with where the file had it', () => {
+  const layout = load(
+    [
+      model('Arch', { controller: 'C', sc: '!C:1', nodes: 150, port: 1 }),
+      model('Flood', { controller: 'C', sc: '!C:1', nodes: 2, port: 2 }),
+      model('Kept', { controller: 'C', sc: '!C:457', nodes: 1, port: 3 }),
+    ],
+    networks(E131('C', '192.0.2.60', 1, 1)),
+  );
+  assert.deepEqual(starts(layout), { Arch: 1, Flood: 451, Kept: 457 });
+  assert.deepEqual(layout.notes, [
+    'Laid out as xLights lays out controller ports (ReworkStartChannel): 1 model moved from the start channels the file gives: Flood 1 -> 451.',
+  ]);
+});
+
+test('many moved models: the count, the first five by name, and how many more', () => {
+  const layout = load(
+    Array.from({ length: 7 }, (_, i) => model(`M${i + 1}`, { controller: 'C', sc: '!C:1', nodes: 1, port: i + 1 })),
+    networks(DDP('C', '192.0.2.60', 33)),
+  );
+  assert.deepEqual(layout.notes, [
+    'Laid out as xLights lays out controller ports (ReworkStartChannel): 6 models moved from the start channels the file gives: M2 1 -> 4, M3 1 -> 7, M4 1 -> 10, M5 1 -> 13, M6 1 -> 16, and 1 more.',
+  ]);
+});
+
+test('a controller xLights\' controller list does not have is laid out, and noted', () => {
+  const layout = load(
+    [
+      model('A', { controller: 'X', sc: '!X:1', nodes: 3, port: 1 }),
+      model('B', { controller: 'X', sc: '!X:9', nodes: 1, port: 2 }),
+    ],
+    networks(
+      E131('X', '192.0.2.60', 1, 1, 'Vendor="Made Up Vendor" Model="Nothing" Variant="Big"'),
+      // listed, with none of the capabilities the pass reads: nothing to note
+      DDP('F', '192.0.2.61', 30, 'Vendor="Falcon" Model="F16V5" Variant=""'),
+      // no vendor or model: nothing to look up
+      DDP('N', '192.0.2.62', 30, 'Vendor="" Model=""'),
+    ),
+  );
+  assert.deepEqual(starts(layout), { A: 1, B: 10 });
+  assert.deepEqual(layout.notes, [
+    'Controller "X" is laid out as one with no special capabilities: the controller list of the xLights the viewer follows has no Vendor "Made Up Vendor", Model "Nothing", Variant "Big".',
+    'Laid out as xLights lays out controller ports (ReworkStartChannel): 1 model moved from the start channels the file gives: B 9 -> 10.',
+  ]);
 });
 
 test('the vendor, model and variant xLights resolves an old name to', () => {

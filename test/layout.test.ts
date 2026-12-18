@@ -204,7 +204,10 @@ test('with a networks file, ReworkStartChannel puts a model on No Controller aft
   // C holds channels 1-30, so NC starts at 31 (0-based 30) and Anchored one after it
   assert.equal(byName(layout, 'NC').startChannel, 30);
   assert.equal(byName(layout, 'Anchored').startChannel, 31);
-  assert.deepEqual(layout.notes, []);
+  // nothing is kept as the file has it; the two moves are noted
+  assert.deepEqual(layout.notes, [
+    'Laid out as xLights lays out controller ports (ReworkStartChannel): 2 models moved from the start channels the file gives: Anchored 51 -> 32, NC 50 -> 31.',
+  ]);
 });
 
 test('the house preview shows Default and All Previews models, then members of groups in those', () => {

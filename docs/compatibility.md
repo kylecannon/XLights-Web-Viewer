@@ -315,13 +315,25 @@ anything else uses, in name order. A second model on an LED Panel Matrix port
 is moved to No Controller. A model with a Port but no Protocol, or the
 reverse, keeps its stored channel.
 
+So a model's channels follow the rules and the controller list of the
+xLights version the viewer follows (see `src/core/controller-caps.ts`), not
+only the start channel the file stores. Each model this pass moves off the
+channel the file's own start channels give it is counted in one note in the
+Status drawer, which names the first five with both channels
+(`Flood 1 -> 451`). A file xLights saved after opening the show has nothing
+to move. A controller with no `Name` attribute is named as xLights names it,
+`Controller_`, then `Controller_1` and on, so it never takes a model that
+names no controller.
+
 A controller's capabilities come from xLights' own `resources/controllers`
 (`src/core/controller-caps.ts`), looked up the way xLights looks them up
 when it loads a controller (`Controller::SearchForNewVendor`): a controller
 saved under a name xLights has since changed (HinksPix `PRO` for the
 `PRO V1/V2`, the vendor `Holiday Coro` for `HolidayCoro`, a variant's old
 name) gets the capabilities, and the vendor name, of the one it is now. A
-controller whose names find nothing there has no capabilities, as in xLights.
+controller whose names find nothing there has no capabilities, as in xLights,
+and is laid out without them; when it has a vendor and a model, the Status
+drawer notes it, since a newer xLights may know it.
 The same resolved vendor picks the per-port brightness rules of the cinematic
 look.
 
@@ -340,8 +352,9 @@ file's start channels rather than guess, and the Status drawer says so:
 - The models on No Controller keep their stored start channels when a
   controller was kept as above, when any model the viewer cannot draw is in
   the layout (the last channel in use is then not known), or when there is no
-  `xlights_networks.xml` (the controllers, and the channels they take, are not
-  known).
+  `xlights_networks.xml` or it is in the legacy form of bare `<network>`
+  elements, which xLights converts to controllers and the viewer does not
+  (the controllers, and the channels they take, are not known).
 - A model with individual start channels (`Advanced="1"`) that the viewer
   skips is, in xLights, given contiguous strings by this pass. It stays
   skipped.

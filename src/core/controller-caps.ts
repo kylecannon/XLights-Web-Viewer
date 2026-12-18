@@ -420,6 +420,12 @@ export function resolveControllerVendor(vendor: string, model: string, variant: 
   return [v, m, va];
 }
 
+// Whether xLights' controller list has a controller of these (resolved)
+// names (GetControllerConfig finds one), whatever its capabilities.
+export function controllerListed(vendor: string, model: string, variant: string): boolean {
+  return getControllerConfig(vendor, model, variant) !== undefined;
+}
+
 // The capabilities ReworkStartChannel reads of a controller with these
 // (resolved) names, through GetControllerConfig. undefined when xLights has
 // none, or none of the four.

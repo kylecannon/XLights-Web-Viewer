@@ -27,7 +27,11 @@
 //     taken to be the IP as written.
 //   - ReworkStartChannel leaves a controller, or the models on No Controller,
 //     as the file has them where the viewer cannot count the channels as
-//     xLights does (reworkStartChannel), and says so in Layout.notes.
+//     xLights does (reworkStartChannel), and says so in Layout.notes. The
+//     models it moves are noted there too.
+//   - A networks file in the legacy form (bare <network> elements) is not
+//     converted to controllers (OutputManager::LoadImpl does): the layout then
+//     has no controllers.
 
 import type { XmlElement } from './xml.ts';
 import { child, children } from './xml.ts';
@@ -35,7 +39,7 @@ import type { BuiltModel, ModelBuilder, BuildContext } from './geometry/types.ts
 import { UnsupportedModelError, nodeChannel } from './geometry/types.ts';
 import { nodeChannelCount } from './strings.ts';
 import { asciiLower, connIsLEDPanelMatrix, connIsPixel, connIsVirtualMatrix, isPixelProtocolName, resolveWiredOutputs } from './controller-output.ts';
-import { controllerCaps, resolveControllerVendor } from './controller-caps.ts';
+import { controllerCaps, controllerListed, resolveControllerVendor } from './controller-caps.ts';
 import type { ControllerDefaults, ControllerOutput, ModelConnection, WiredModel } from './controller-output.ts';
 
 export interface LayoutModel {
@@ -120,9 +124,12 @@ export interface Layout {
   settings: Record<string, string>;
   is3d: boolean;
   xlightsVersion: string;
-  // Where the start channels differ from what xLights would give, and why
-  // (ReworkStartChannel left a controller or No Controller as the file has
-  // them), for the Status drawer.
+  // What ReworkStartChannel did that the file does not show, for the Status
+  // drawer: the models it moved off the start channels the file gives them,
+  // a controller laid out with no capabilities because xLights' controller
+  // list does not have it, and where the start channels differ from what
+  // xLights would give, and why (a controller, or No Controller, left as the
+  // file has it).
   notes: string[];
 }
 
@@ -390,7 +397,9 @@ function loadControllers(networks: XmlElement | undefined): { controllers: Contr
       const o = createOutput(n);
       if (o !== undefined) outputs.push(o);
     }
-    const name = xlTrim(pugiStr(e, 'Name', ''));
+    // Controller.cpp:114-115: a controller with no Name attribute is named
+    // from the ones loaded before it
+    const name = xlTrim(pugiStr(e, 'Name', uniqueName(controllers, `${e.name}_`)));
     const protocol = type === 'Null' ? '' : pugiStr(e, 'Protocol', '');
     let ip = '';
     if (type === 'Ethernet') {
@@ -425,6 +434,25 @@ function loadControllers(networks: XmlElement | undefined): { controllers: Contr
   }
   somethingChanged(controllers);
   return { controllers, legacy };
+}
+
+// port of src-core/outputs/OutputManager.cpp:1252 OutputManager::UniqueName
+// with string_utils.h:143 AfterLast, :150 BeforeLast and
+// UtilFunctions.cpp:530 ExtractInt: the prefix itself when no controller has
+// that name, else "<before the last _>_<n>" from n = the number after the
+// last _ (1 when there is none) up to the first name not taken.
+function uniqueName(controllers: ControllerInfo[], prefix: string): string {
+  if (getController(controllers, prefix) === undefined) return prefix;
+  const at = prefix.lastIndexOf('_');
+  let nprefix = at === -1 ? '' : prefix.substring(0, at);
+  if (nprefix === '') nprefix = prefix;
+  const digits = (/^[0-9]*/.exec(at === -1 ? '' : prefix.substring(at + 1)) as RegExpExecArray)[0];
+  let i = digits === '' ? 1 : strtol(digits);
+  let n: string;
+  do {
+    n = `${nprefix}_${i++}`;
+  } while (getController(controllers, n) !== undefined);
+  return n;
 }
 
 // The controllers of an xlights_networks.xml with their outputs' start
@@ -1162,10 +1190,13 @@ function setChannelSize(c: ControllerInfo, channels: number, hasModels: boolean)
 // builders do not keep), is left as the file has it: its models keep their
 // start channels and chains, and it is not resized. The models on No
 // Controller keep theirs when the controllers are not known (no networks
-// file), when a controller was left alone, or when a model could not be built,
-// since the last channel in use is then not known. Each case adds a note.
-// controllersKnown: the layout came with a networks file.
-function reworkStartChannel(r: Resolver, ordered: ModelRec[], controllersKnown: boolean): string[] {
+// file, or one in the legacy form), when a controller was left alone, or when
+// a model could not be built, since the last channel in use is then not
+// known. Each case adds a note, and so does a controller whose vendor and
+// model xLights' controller list does not have (it is laid out with no
+// capabilities, as xLights lays it out).
+// unknownControllers: why the controllers are not known; undefined when they are.
+function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers: string | undefined): string[] {
   const notes: string[] = [];
   const live = ordered.filter((m) => m.failure === undefined);
   const inXlights = ordered.filter((m) => m.notInXlights !== true);
@@ -1174,6 +1205,12 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], controllersKnown: 
   const movedOffPanel: ModelRec[] = [];
   for (const c of r.controllers) {
     const caps = controllerCaps(c.vendor, c.model, c.variant);
+    if (c.vendor !== '' && c.model !== '' && !controllerListed(c.vendor, c.model, c.variant)) {
+      const variant = c.variant === '' ? '' : `, Variant "${c.variant}"`;
+      notes.push(
+        `Controller "${c.name}" is laid out as one with no special capabilities: the controller list of the xLights the viewer follows has no Vendor "${c.vendor}", Model "${c.model}"${variant}.`,
+      );
+    }
     const serialPrefix = caps?.dmxAfterPixels === true ? 'zzz' : '';
 
     const cmodels = new Map<string, ModelRec[]>();
@@ -1337,7 +1374,7 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], controllersKnown: 
   if (onNoController.length > 0) {
     const unbuilt = inXlights.find((m) => m.failure !== undefined);
     let why: string | undefined;
-    if (!controllersKnown) why = 'there is no xlights_networks.xml, so the controllers and their channels are not known';
+    if (unknownControllers !== undefined) why = unknownControllers;
     else if (leftAlone.length > 0) why = `${leftAlone.map((n) => `controller "${n}"`).join(', ')} kept the channels the file gives`;
     else if (unbuilt !== undefined) why = `"${unbuilt.name}" could not be built, so the last channel in use is not known`;
     if (why !== undefined) {
@@ -1366,6 +1403,16 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], controllersKnown: 
     lastChannel = (lastChannel + chanCount(m)) >>> 0;
   }
   return notes;
+}
+
+// The note for the models ReworkStartChannel moved off the start channels the
+// file gives them (1-based, in name order): the count and the first five.
+const MOVED_SHOWN = 5;
+function movedNote(moved: readonly ModelRec[], fileStarts: ReadonlyMap<ModelRec, number>): string {
+  const shown = moved.slice(0, MOVED_SHOWN).map((m) => `${m.name} ${fileStarts.get(m)} -> ${m.start1}`);
+  const more = moved.length > MOVED_SHOWN ? `, and ${moved.length - MOVED_SHOWN} more` : '';
+  const count = `${moved.length} model${moved.length === 1 ? '' : 's'}`;
+  return `Laid out as xLights lays out controller ports (ReworkStartChannel): ${count} moved from the start channels the file gives: ${shown.join(', ')}${more}.`;
 }
 
 // Decides what happens to each model whose start channel could not be
@@ -1786,15 +1833,26 @@ function resolveLayout(rgbeffects: XmlElement, networks: XmlElement | undefined,
   // ReworkStartChannel, which lays out the models on controller ports and on
   // No Controller, and TabSetup.cpp:726 renumbers the outputs it resized.
   const resolver: Resolver = { models, controllers, firstPass: true };
+  const unknownControllers =
+    networks === undefined
+      ? 'there is no xlights_networks.xml, so the controllers and their channels are not known'
+      : legacyNetworks
+        ? 'xlights_networks.xml is in the legacy form, which the viewer does not convert, so the controllers and their channels are not known'
+        : undefined;
   let notes: string[] = [];
+  // each model's start channel as the file's own start channels give it
+  const fileStarts = new Map<ModelRec, number>();
   for (let pass = 0; pass < 3; pass++) {
     resolver.firstPass = pass === 0;
     if (pass === 2) {
-      notes = reworkStartChannel(resolver, ordered, networks !== undefined);
+      for (const m of ordered) if (m.failure === undefined && m.couldCompute) fileStarts.set(m, m.start1);
+      notes = reworkStartChannel(resolver, ordered, unknownControllers);
       somethingChanged(controllers);
     }
     recalcStartChannels(resolver, ordered);
   }
+  const moved = ordered.filter((m) => m.failure === undefined && m.couldCompute && fileStarts.has(m) && fileStarts.get(m) !== m.start1);
+  if (moved.length > 0) notes.push(movedNote(moved, fileStarts));
   settleStartChannels(ordered, models);
   return { settings, cameras, viewObjects, is3d, xlightsVersion, controllers, models, ordered, groups, extra, skipped, notes };
 }
@@ -1817,8 +1875,9 @@ export function reworkedControllers(rgbeffects: XmlElement, networks: XmlElement
 // ctx.xlightsVersion = the model's own SourceVersion attribute ('' when absent),
 // which is what IsPre2026Serializer compares with "2026.04".
 //
-// networks undefined means the controllers are not known: the models on No
-// Controller keep their start channels (reworkStartChannel).
+// networks undefined, or a networks file in the legacy form, means the
+// controllers are not known: the models on No Controller keep their start
+// channels (reworkStartChannel).
 export function loadLayout(rgbeffects: XmlElement, networks: XmlElement | undefined, builders: Record<string, ModelBuilder>): Layout {
   const { settings, cameras, viewObjects, is3d, xlightsVersion, controllers, models, ordered, groups, extra, skipped, notes } = resolveLayout(
     rgbeffects,
