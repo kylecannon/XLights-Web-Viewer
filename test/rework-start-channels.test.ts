@@ -282,6 +282,19 @@ test('a model the viewer cannot build leaves the models on No Controller where t
   assert.ok(layout.notes.some((n) => n.includes('No Controller') && n.includes('Unbuilt')), `notes: ${layout.notes.join(' | ')}`);
 });
 
+test('a model moved off an LED panel port keeps its file channel when No Controller is not placed', () => {
+  const layout = load(
+    [
+      model('Panel', { controller: 'C', sc: '1', nodes: 4, port: 1, protocol: 'LED Panel Matrix' }),
+      model('Second', { controller: 'C', sc: '40', nodes: 2, chain: '>Panel', port: 1, protocol: 'LED Panel Matrix' }),
+      model('Unbuilt', { sc: '900', nodes: 1, fail: true }),
+    ],
+    networks(E131('C', '192.0.2.60', 1, 1)),
+  );
+  assert.deepEqual(starts(layout), { Panel: 1, Second: 40 });
+  assert.deepEqual(layout.models.find((m) => m.name === 'Second')?.built.warnings, []);
+});
+
 test('a controller saved under an old model name gets the capabilities xLights finds for it', () => {
   // HinksPix "PRO" is an old name of the PRO V1/V2 (DMXAfterPixels)
   const layout = load(

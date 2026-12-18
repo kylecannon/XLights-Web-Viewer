@@ -185,6 +185,42 @@ test('the controllers are sized as xLights sizes them with the layout, and a lay
   }
 });
 
+test('a layout save that leaves the controllers alone keeps sending; one that moves them stops it', async () => {
+  const dir = showFolder();
+  fs.writeFileSync(
+    path.join(dir, 'xlights_networks.xml'),
+    `<Networks>
+      <Controller Name="A" Type="Ethernet" IP="192.0.2.50" Protocol="DDP" AutoSize="1"><network NetworkType="DDP" ComPort="192.0.2.50" MaxChannels="30"/></Controller>
+      <Controller Name="B" Type="Ethernet" IP="192.0.2.51" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.51" MaxChannels="300"/></Controller>
+    </Networks>`,
+  );
+  const layout = (nodes: number): string =>
+    `<xrgb><models><model name="M1" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="A" StartChannel="!A:1" ` +
+    `NumStrings="1" NodesPerString="${nodes}" X2="10" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model></models></xrgb>`;
+  fs.writeFileSync(path.join(dir, 'xlights_rgbeffects.xml'), layout(10));
+  const engine = new FakeEngine();
+  const live = new LiveOutput({ showDir: dir, ddpTarget: '127.0.0.1:14999' }, () => engine);
+  const a = new FakeClient();
+  try {
+    await live.message({ kind: 'sequence', page: 'a', path: 'Seq/Test.fseq', load: 1 }, a, 0);
+    await live.message({ kind: 'start', page: 'a', force: true }, a, 0);
+    assert.equal(a.last.sending, true);
+    // saved again with the same models: the same plan, still sending
+    fs.writeFileSync(path.join(dir, 'xlights_rgbeffects.xml'), layout(10).replace('X2="10"', 'X2="20"'));
+    live.filesSettled(['xlights_rgbeffects.xml']);
+    assert.equal(live.status('a').sending, true);
+    // M1 grows to 20 nodes: A takes 60 channels and B moves, so sending stops
+    fs.writeFileSync(path.join(dir, 'xlights_rgbeffects.xml'), layout(20));
+    live.filesSettled(['xlights_rgbeffects.xml']);
+    assert.equal(a.last.sending, false);
+    assert.match(a.last.stopped ?? '', /xlights_rgbeffects\.xml changed/);
+    assert.deepEqual(a.last.targets.map((t) => [t.controller, t.start1]), [['A', 1], ['B', 61]]);
+  } finally {
+    await live.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // ------------------------------------------------------------------ the flow, with a stand-in engine
 
 class FakeEngine implements EngineHandle {

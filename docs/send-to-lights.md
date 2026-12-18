@@ -19,8 +19,9 @@ hosted site included, has no Lights button.
   `AutoSize="1"` controller holds the models on its ports, and the
   controllers after it move (see [compatibility.md](compatibility.md)). That
   needs `xlights_rgbeffects.xml`; without one that can be read, the sizes in
-  `xlights_networks.xml` are used. A change to either file stops sending and
-  reloads the list.
+  `xlights_networks.xml` are used. Both files are read again when they change
+  on disk. A change to `xlights_networks.xml` stops sending; a change to
+  `xlights_rgbeffects.xml` stops it only when the list or a range moves.
 - The switch is off every time the page opens.
 - Turning it on opens a confirmation every time. If FPP, xLights or another
   tab sends to the same controllers, the two fight and the lights flicker.

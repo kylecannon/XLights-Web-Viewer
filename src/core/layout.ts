@@ -1170,6 +1170,8 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], controllersKnown: 
   const live = ordered.filter((m) => m.failure === undefined);
   const inXlights = ordered.filter((m) => m.notInXlights !== true);
   const leftAlone: string[] = [];
+  // Models this pass moved off an LED panel port to No Controller, with no start channel.
+  const movedOffPanel: ModelRec[] = [];
   for (const c of r.controllers) {
     const caps = controllerCaps(c.vendor, c.model, c.variant);
     const serialPrefix = caps?.dmxAfterPixels === true ? 'zzz' : '';
@@ -1287,6 +1289,7 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], controllersKnown: 
             itm.modelStartChannel = '';
             itm.modelChain = '';
             itm.connection = { ...itm.connection, port: 0 };
+            movedOffPanel.push(itm);
           } else {
             itm.modelStartChannel = `!${c.name}:${chstart}`;
             last = itm.name;
@@ -1339,6 +1342,9 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], controllersKnown: 
     else if (unbuilt !== undefined) why = `"${unbuilt.name}" could not be built, so the last channel in use is not known`;
     if (why !== undefined) {
       notes.push(`The models on No Controller keep the start channels the file gives them, where xLights places them after every other channel in use: ${why}.`);
+      // a model this pass took off an LED panel port has no start channel of
+      // its own left; it keeps the file's too
+      for (const m of movedOffPanel) m.modelStartChannel = pugiStr(m.el, 'StartChannel', '1');
       return notes;
     }
   }

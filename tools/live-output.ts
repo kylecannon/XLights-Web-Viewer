@@ -20,8 +20,9 @@
 //
 // Where packets go comes from the show folder's xlights_networks.xml (every
 // active DDP controller, src/core/ddp.ts), sized as xLights sizes them with
-// the show's xlights_rgbeffects.xml open; a change to either file stops
-// sending and reloads them. Environment:
+// the show's xlights_rgbeffects.xml open. Both are read again when they
+// change; a networks change stops sending, a layout change only when the
+// plan moves. Environment:
 //   XLWV_DDP_TARGET=host:port  every packet goes there instead, for every
 //                              controller (a test receiver); the FPP check then
 //                              asks no FPP unless XLWV_FPP_URL is set too
@@ -652,9 +653,13 @@ export class LiveOutput {
   filesSettled(paths: string[]): void {
     const changed = [NETWORKS_FILE, RGBEFFECTS_FILE].filter((f) => paths.includes(f));
     if (changed.length > 0) {
+      const before = JSON.stringify(this.plan);
       this.loadNetworks();
+      // xLights saves the layout on every layout edit; one that leaves where
+      // the channels go alone does not stop the lights
+      const moved = changed.includes(NETWORKS_FILE) || JSON.stringify(this.plan) !== before;
       const owner = this.owner;
-      if (owner) {
+      if (owner && moved) {
         this.stop('networks');
         this.stopped = { page: owner.page, text: `The show's ${changed.join(' and ')} changed, so sending stopped. Switch it on again to send with the new one.` };
         owner.client.send(LIVE_STATUS_EVENT, this.status(owner.page));
