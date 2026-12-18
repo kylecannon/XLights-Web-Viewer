@@ -32,8 +32,9 @@
 //
 // The node count is exact: the last props are sized to land on --pixels.
 // Before writing the sequence the layout is loaded through the viewer's own
-// loader (src/core/show.ts) and the run stops if any model is skipped, warns,
-// or the node count is off. Every channel offset and light position the
+// loader (src/core/show.ts) and the run stops if any model is skipped, warns
+// or gets a note, starts off its planned channel, shares a channel with
+// another, or the node count is off. Every channel offset and light position the
 // effects use comes from that load, so the effects land on the nodes the
 // viewer draws.
 

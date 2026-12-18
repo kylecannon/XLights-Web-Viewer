@@ -129,8 +129,8 @@ test('fake show: no two models share a channel, each starts where it was planned
     [2000, 1],
     [2000, 7],
     [12000, 2],
-    // 12 controllers: a second of each kind, the second HinksPix included
-    [260000, 1],
+    // 11 controllers: a second of each kind, the second HinksPix included
+    [261003, 1],
   ]) {
     const label = `${pixels} nodes, seed ${seed}`;
     const plan = planShow({ pixels, seconds: 1, seed });
