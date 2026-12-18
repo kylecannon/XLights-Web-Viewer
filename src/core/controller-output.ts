@@ -69,6 +69,11 @@ export interface ModelConnection extends ModelOutputSettings {
   port: number; // Port, 0 when absent
   protocol: string; // Protocol, '' when absent
   smartRemote: number; // SmartRemote, 0 when absent
+  // Where ModelManager::ReworkStartChannel lays the model out (layout.ts):
+  // channel, a DMX model's channel on its port (ControllerConnection::SetDMXChannel
+  // keeps the 1 it starts with for a value under 1), and SRMaxCascade.
+  dmxChannel?: number;
+  srMaxCascade?: number;
   startNulls?: number; // nullNodes
   endNulls?: number; // endNullNodes
   reverse?: number; // Reverse, or the legacy reverse
@@ -130,6 +135,54 @@ const SERIAL_PROTOCOLS = new Set([
   'pixelnet-open',
 ]);
 const MATRIX_PROTOCOLS = new Set(['LED Panel Matrix', 'LED Panel Matrix - Hat/Cap/Cape', 'LED Panel Matrix - ColorLight', 'Virtual Matrix']);
+
+// port of src-core/models/Pixels.cpp:337 IsPixelProtocol: the protocol,
+// lowercased, is one of GetAllPixelTypes(false, true): __equivalentPixels
+// (:122, the empty "no protocol" among them). The matrix names and "PWM" it
+// also lists have capitals, which a lowercased protocol never matches. Unlike
+// ControllerConnection::IsPixelProtocol (onPixelPort) it looks only at the name.
+const PIXEL_PROTOCOLS = new Set([
+  '',
+  'ws2811', 'apa104', 'apa106', 'cs8812', 'ge8822', 'gs8202', 'gs8206', 'gs8208', 'ink1002', 'ink1003', 'lb1908', 'lpd1882',
+  'lx1203', 'p9883', 'pl9823', 'sk6812', 'sk6813', 'sk6822', 'sm16703', 'sm16711', 'sm16712', 'tm1803', 'tm1804', 'tm1809',
+  'tm1812', 'tm1914', 'ucs1903', 'ucs1904', 'ucs1909', 'ucs1912', 'ucs2903', 'ucs2909', 'ucs2912', 'ucs9812',
+  'ws2812', 'ws2812b', 'ws2813', 'ws2815', 'ws2818',
+  'tm18xx', 'ws281x', 'ws2811v1.4', 'ws2811 slow', 'gs820x', 'gs8206/8',
+  '9pdot', '9pdot (16)', 'apa101', 'apa102', 'apa102c', 'hd107s', 'sk9822',
+  'apa109', 'sk6812rgbw', 'sk6818', 'sm16704', 'sm16804', 'ucs2904', 'ws2814',
+  'dm412', 'dmx512p', 'dmx512', 'ucs512', 'ws2822', 'dmx512p-4', 'ucs512c4', 'gece', 'gw6205',
+  'd705', 'lpd1101', 'lpd6803', 'ucs6909', 'ucs6912s', 'lpd8803', 'lpd8806', 'lpd8809', 'ucs8812',
+  'mib6020', 'my9221', 'my9291', 'p9813', 'sj1221', 'rgb+2', 'sm16716', 'sm16726', 'sm16714', 'spxl', 'spxl (16)',
+  'cy3005', 'tls3001', 'tls3002', 'qed3001', 'tlc5973', 'tls3008', 'tm1814', 'tm1814a', 'tm1829', 'rm2021',
+  'ucs8903', 'ucs8903 (16)', 'ucs8904', 'ucs8904 (16)', 'my9231', 'ws2801', 'ws2803', 'rgb+', 'rgbw+',
+  'ucs7604', 'rgbw+2', 'sm16825', 'sm16825 (16)',
+]);
+
+export function isPixelProtocolName(protocol: string): boolean {
+  return PIXEL_PROTOCOLS.has(asciiLower(protocol));
+}
+
+// std::transform(..., ::tolower) in the C locale: A-Z only.
+export function asciiLower(s: string): string {
+  return s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
+}
+
+// port of src-core/models/ControllerConnection.cpp:37-59: the member tests,
+// which look at the port and the protocol's family. GetCtrlPort(1) is the
+// port itself (GetPortSR returns _port for string 1).
+export function connIsSerial(c: ModelConnection): boolean {
+  return c.port !== 0 && SERIAL_PROTOCOLS.has(asciiLower(c.protocol));
+}
+export function connIsLEDPanelMatrix(c: ModelConnection): boolean {
+  return c.port !== 0 && LED_PANEL_PROTOCOLS.has(c.protocol);
+}
+export function connIsVirtualMatrix(c: ModelConnection): boolean {
+  return c.port !== 0 && c.protocol === 'Virtual Matrix';
+}
+export function connIsPixel(c: ModelConnection): boolean {
+  return c.port !== 0 && !SERIAL_PROTOCOLS.has(asciiLower(c.protocol)) && !MATRIX_PROTOCOLS.has(c.protocol) && c.protocol !== 'PWM';
+}
+const LED_PANEL_PROTOCOLS = new Set(['LED Panel Matrix', 'LED Panel Matrix - Hat/Cap/Cape', 'LED Panel Matrix - ColorLight']);
 
 // port of src-core/models/ControllerConnection.cpp:37 IsPixelProtocol, with
 // :62 IsValid's Port > 0 (Rescan skips an invalid connection). An empty or

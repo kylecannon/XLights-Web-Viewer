@@ -1,0 +1,247 @@
+{
+  "dumpSources": "0b42d620f291",
+  "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "89cab6af4fd95071350219d20221ac0f8d02e66d2cb2e215cbe37ac703539a89",
+  "networksSha256": "ca7346cf4cb203ad09426be25906c3c6a469185a107fc83f82e8143c82a50f0b",
+  "is3d": true,
+  "models": [
+    {"name": "A One", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 94, "centre": [15, 0, 0], "program": "solid", "nodes": [
+      {"ch": 94, "coords": [[0, 0, 0]]},
+      {"ch": 97, "coords": [[3.33333349, 0, 0]]},
+      {"ch": 100, "coords": [[6.66666698, 0, 0]]},
+      {"ch": 103, "coords": [[10, 0, 0]]},
+      {"ch": 106, "coords": [[13.333334, 0, 0]]},
+      {"ch": 109, "coords": [[16.6666679, 0, 0]]},
+      {"ch": 112, "coords": [[20, 0, 0]]},
+      {"ch": 115, "coords": [[23.333334, 0, 0]]},
+      {"ch": 118, "coords": [[26.6666679, 0, 0]]},
+      {"ch": 121, "coords": [[30, 0, 0]]}
+    ]},
+    {"name": "A Three", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 184, "centre": [15, 20, 0], "program": "solid", "nodes": [
+      {"ch": 184, "coords": [[0, 20, 0]]},
+      {"ch": 187, "coords": [[7.5, 20, 0]]},
+      {"ch": 190, "coords": [[15, 20, 0]]},
+      {"ch": 193, "coords": [[22.5, 20, 0]]},
+      {"ch": 196, "coords": [[30, 20, 0]]}
+    ]},
+    {"name": "A Two", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 124, "centre": [15, 10, 0], "program": "solid", "nodes": [
+      {"ch": 124, "coords": [[0, 10, 0]]},
+      {"ch": 127, "coords": [[1.57894742, 10, 0]]},
+      {"ch": 130, "coords": [[3.15789485, 10, 0]]},
+      {"ch": 133, "coords": [[4.73684216, 10, 0]]},
+      {"ch": 136, "coords": [[6.3157897, 10, 0]]},
+      {"ch": 139, "coords": [[7.89473677, 10, 0]]},
+      {"ch": 142, "coords": [[9.47368431, 10, 0]]},
+      {"ch": 145, "coords": [[11.0526314, 10, 0]]},
+      {"ch": 148, "coords": [[12.6315784, 10, 0]]},
+      {"ch": 151, "coords": [[14.2105255, 10, 0]]},
+      {"ch": 154, "coords": [[15.7894726, 10, 0]]},
+      {"ch": 157, "coords": [[17.3684196, 10, 0]]},
+      {"ch": 160, "coords": [[18.9473667, 10, 0]]},
+      {"ch": 163, "coords": [[20.5263138, 10, 0]]},
+      {"ch": 166, "coords": [[22.1052608, 10, 0]]},
+      {"ch": 169, "coords": [[23.6842079, 10, 0]]},
+      {"ch": 172, "coords": [[25.2631569, 10, 0]]},
+      {"ch": 175, "coords": [[26.8421021, 10, 0]]},
+      {"ch": 178, "coords": [[28.421051, 10, 0]]},
+      {"ch": 181, "coords": [[29.9999962, 10, 0]]}
+    ]},
+    {"name": "B One", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 334, "centre": [15, 30, 0], "program": "solid", "nodes": [
+      {"ch": 334, "coords": [[0, 30, 0]]},
+      {"ch": 337, "coords": [[4.28571463, 30, 0]]},
+      {"ch": 340, "coords": [[8.57142925, 30, 0]]},
+      {"ch": 343, "coords": [[12.8571434, 30, 0]]},
+      {"ch": 346, "coords": [[17.1428585, 30, 0]]},
+      {"ch": 349, "coords": [[21.4285717, 30, 0]]},
+      {"ch": 352, "coords": [[25.7142868, 30, 0]]},
+      {"ch": 355, "coords": [[30, 30, 0]]}
+    ]},
+    {"name": "B Two", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 358, "centre": [15, 40, 0], "program": "solid", "nodes": [
+      {"ch": 358, "coords": [[0, 40, 0]]},
+      {"ch": 361, "coords": [[10, 40, 0]]},
+      {"ch": 364, "coords": [[20, 40, 0]]},
+      {"ch": 367, "coords": [[30, 40, 0]]}
+    ]},
+    {"name": "C One", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 199, "centre": [15, 50, 0], "program": "solid", "nodes": [
+      {"ch": 199, "coords": [[0, 50, 0]]},
+      {"ch": 202, "coords": [[6, 50, 0]]},
+      {"ch": 205, "coords": [[12, 50, 0]]},
+      {"ch": 208, "coords": [[18, 50, 0]]},
+      {"ch": 211, "coords": [[24, 50, 0]]},
+      {"ch": 214, "coords": [[30, 50, 0]]}
+    ]},
+    {"name": "C Two", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 217, "centre": [15, 60, 0], "program": "solid", "nodes": [
+      {"ch": 217, "coords": [[0, 60, 0]]},
+      {"ch": 220, "coords": [[15, 60, 0]]},
+      {"ch": 223, "coords": [[30, 60, 0]]}
+    ]},
+    {"name": "D One", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 226, "centre": [15, 70, 0], "program": "solid", "nodes": [
+      {"ch": 226, "coords": [[0, 70, 0]]},
+      {"ch": 229, "coords": [[4.99999952, 70, 0]]},
+      {"ch": 232, "coords": [[9.99999905, 70, 0]]},
+      {"ch": 235, "coords": [[15, 70, 0]]},
+      {"ch": 238, "coords": [[19.9999981, 70, 0]]},
+      {"ch": 241, "coords": [[24.9999981, 70, 0]]},
+      {"ch": 244, "coords": [[29.9999962, 70, 0]]}
+    ]},
+    {"name": "D Two", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 247, "centre": [15, 80, 0], "program": "solid", "nodes": [
+      {"ch": 247, "coords": [[0, 80, 0]]},
+      {"ch": 250, "coords": [[30, 80, 0]]}
+    ]},
+    {"name": "E One", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 253, "centre": [15, 90, 0], "program": "solid", "nodes": [
+      {"ch": 253, "coords": [[0, 90, 0]]},
+      {"ch": 256, "coords": [[3.75, 90, 0]]},
+      {"ch": 259, "coords": [[7.5, 90, 0]]},
+      {"ch": 262, "coords": [[11.25, 90, 0]]},
+      {"ch": 265, "coords": [[15, 90, 0]]},
+      {"ch": 268, "coords": [[18.75, 90, 0]]},
+      {"ch": 271, "coords": [[22.5, 90, 0]]},
+      {"ch": 274, "coords": [[26.25, 90, 0]]},
+      {"ch": 277, "coords": [[30, 90, 0]]}
+    ]},
+    {"name": "E Two", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 253, "centre": [15, 100, 0], "program": "solid", "nodes": [
+      {"ch": 253, "coords": [[0, 100, 0]]},
+      {"ch": 256, "coords": [[10, 100, 0]]},
+      {"ch": 259, "coords": [[20, 100, 0]]},
+      {"ch": 262, "coords": [[30, 100, 0]]}
+    ]},
+    {"name": "F One", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 298, "centre": [15, 110, 0], "program": "solid", "nodes": [
+      {"ch": 298, "coords": [[0, 110, 0]]},
+      {"ch": 301, "coords": [[7.5, 110, 0]]},
+      {"ch": 304, "coords": [[15, 110, 0]]},
+      {"ch": 307, "coords": [[22.5, 110, 0]]},
+      {"ch": 310, "coords": [[30, 110, 0]]}
+    ]},
+    {"name": "F Three", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 313, "centre": [15, 130, 0], "program": "solid", "nodes": [
+      {"ch": 313, "coords": [[0, 130, 0]]},
+      {"ch": 316, "coords": [[30, 130, 0]]}
+    ]},
+    {"name": "F Two", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 280, "centre": [15, 120, 0], "program": "solid", "nodes": [
+      {"ch": 280, "coords": [[0, 120, 0]]},
+      {"ch": 283, "coords": [[6, 120, 0]]},
+      {"ch": 286, "coords": [[12, 120, 0]]},
+      {"ch": 289, "coords": [[18, 120, 0]]},
+      {"ch": 292, "coords": [[24, 120, 0]]},
+      {"ch": 295, "coords": [[30, 120, 0]]}
+    ]},
+    {"name": "G One", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 49, "centre": [15, 140, 0], "program": "solid", "nodes": [
+      {"ch": 49, "coords": [[0, 140, 0]]},
+      {"ch": 52, "coords": [[15, 140, 0]]},
+      {"ch": 55, "coords": [[30, 140, 0]]}
+    ]},
+    {"name": "Ghost One", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 2999, "centre": [15, 260, 0], "program": "solid", "nodes": [
+      {"ch": 2999, "coords": [[0, 260, 0]]},
+      {"ch": 3002, "coords": [[3.33333349, 260, 0]]},
+      {"ch": 3005, "coords": [[6.66666698, 260, 0]]},
+      {"ch": 3008, "coords": [[10, 260, 0]]},
+      {"ch": 3011, "coords": [[13.333334, 260, 0]]},
+      {"ch": 3014, "coords": [[16.6666679, 260, 0]]},
+      {"ch": 3017, "coords": [[20, 260, 0]]},
+      {"ch": 3020, "coords": [[23.333334, 260, 0]]},
+      {"ch": 3023, "coords": [[26.6666679, 260, 0]]},
+      {"ch": 3026, "coords": [[30, 260, 0]]}
+    ]},
+    {"name": "H One", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 59, "centre": [15, 150, 0], "program": "solid", "nodes": [
+      {"ch": 59, "coords": [[0, 150, 0]]},
+      {"ch": 62, "coords": [[15, 150, 0]]},
+      {"ch": 65, "coords": [[30, 150, 0]]}
+    ]},
+    {"name": "I One", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 319, "centre": [15, 160, 0], "program": "solid", "nodes": [
+      {"ch": 319, "coords": [[0, 160, 0]]},
+      {"ch": 322, "coords": [[7.5, 160, 0]]},
+      {"ch": 325, "coords": [[15, 160, 0]]},
+      {"ch": 328, "coords": [[22.5, 160, 0]]},
+      {"ch": 331, "coords": [[30, 160, 0]]}
+    ]},
+    {"name": "L One", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 58, "centre": [15, 210, 0], "program": "solid", "nodes": [
+      {"ch": 58, "coords": [[0, 210, 0]]},
+      {"ch": 61, "coords": [[2.72727275, 210, 0]]},
+      {"ch": 64, "coords": [[5.4545455, 210, 0]]},
+      {"ch": 67, "coords": [[8.18181896, 210, 0]]},
+      {"ch": 70, "coords": [[10.909091, 210, 0]]},
+      {"ch": 73, "coords": [[13.636364, 210, 0]]},
+      {"ch": 76, "coords": [[16.363636, 210, 0]]},
+      {"ch": 79, "coords": [[19.0909081, 210, 0]]},
+      {"ch": 82, "coords": [[21.818182, 210, 0]]},
+      {"ch": 85, "coords": [[24.5454559, 210, 0]]},
+      {"ch": 88, "coords": [[27.272728, 210, 0]]},
+      {"ch": 91, "coords": [[30, 210, 0]]}
+    ]},
+    {"name": "L Two", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 9029, "centre": [15, 220, 0], "program": "solid", "nodes": [
+      {"ch": 9029, "coords": [[0, 220, 0]]},
+      {"ch": 9032, "coords": [[10, 220, 0]]},
+      {"ch": 9035, "coords": [[20, 220, 0]]},
+      {"ch": 9038, "coords": [[30, 220, 0]]}
+    ]},
+    {"name": "Loose After", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 0, "centre": [15, 290, 0], "program": "solid", "nodes": [
+      {"ch": 0, "coords": [[0, 290, 0]]},
+      {"ch": 3, "coords": [[30, 290, 0]]}
+    ]},
+    {"name": "Loose From", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 9057, "centre": [15, 300, 0], "program": "solid", "nodes": [
+      {"ch": 9057, "coords": [[0, 300, 0]]},
+      {"ch": 9060, "coords": [[30, 300, 0]]}
+    ]},
+    {"name": "Loose One", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 9041, "centre": [15, 270, 0], "program": "solid", "nodes": [
+      {"ch": 9041, "coords": [[0, 270, 0]]},
+      {"ch": 9044, "coords": [[7.5, 270, 0]]},
+      {"ch": 9047, "coords": [[15, 270, 0]]},
+      {"ch": 9050, "coords": [[22.5, 270, 0]]},
+      {"ch": 9053, "coords": [[30, 270, 0]]}
+    ]},
+    {"name": "Loose Two", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 9056, "centre": [15, 280, 0], "program": "solid", "nodes": [
+      {"ch": 9056, "coords": [[0, 280, 0]]},
+      {"ch": 9059, "coords": [[15, 280, 0]]},
+      {"ch": 9062, "coords": [[30, 280, 0]]}
+    ]},
+    {"name": "S Four", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 0, "centre": [15, 200, 0], "program": "solid", "nodes": [
+      {"ch": 0, "coords": [[15, 200, 0]]}
+    ]},
+    {"name": "S One", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 0, "centre": [15, 170, 0], "program": "solid", "nodes": [
+      {"ch": 0, "coords": [[0, 170, 0]]},
+      {"ch": 3, "coords": [[10, 170, 0]]},
+      {"ch": 6, "coords": [[20, 170, 0]]},
+      {"ch": 9, "coords": [[30, 170, 0]]}
+    ]},
+    {"name": "S Three", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 49, "centre": [15, 190, 0], "program": "solid", "nodes": [
+      {"ch": 49, "coords": [[0, 190, 0]]},
+      {"ch": 52, "coords": [[15, 190, 0]]},
+      {"ch": 55, "coords": [[30, 190, 0]]}
+    ]},
+    {"name": "S Two", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 19, "centre": [15, 180, 0], "program": "solid", "nodes": [
+      {"ch": 19, "coords": [[0, 180, 0]]},
+      {"ch": 22, "coords": [[30, 180, 0]]}
+    ]},
+    {"name": "T One", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 1530, "centre": [15, 230, 0], "program": "solid", "nodes": [
+      {"ch": 1530, "coords": [[0, 230, 0]]},
+      {"ch": 1533, "coords": [[3.33333349, 230, 0]]},
+      {"ch": 1536, "coords": [[6.66666698, 230, 0]]},
+      {"ch": 1539, "coords": [[10, 230, 0]]},
+      {"ch": 1542, "coords": [[13.333334, 230, 0]]},
+      {"ch": 1545, "coords": [[16.6666679, 230, 0]]},
+      {"ch": 1548, "coords": [[20, 230, 0]]},
+      {"ch": 1551, "coords": [[23.333334, 230, 0]]},
+      {"ch": 1554, "coords": [[26.6666679, 230, 0]]},
+      {"ch": 1557, "coords": [[30, 230, 0]]}
+    ]},
+    {"name": "T Two", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 1560, "centre": [15, 240, 0], "program": "solid", "nodes": [
+      {"ch": 1560, "coords": [[0, 240, 0]]},
+      {"ch": 1563, "coords": [[3.33333349, 240, 0]]},
+      {"ch": 1566, "coords": [[6.66666698, 240, 0]]},
+      {"ch": 1569, "coords": [[10, 240, 0]]},
+      {"ch": 1572, "coords": [[13.333334, 240, 0]]},
+      {"ch": 1575, "coords": [[16.6666679, 240, 0]]},
+      {"ch": 1578, "coords": [[20, 240, 0]]},
+      {"ch": 1581, "coords": [[23.333334, 240, 0]]},
+      {"ch": 1584, "coords": [[26.6666679, 240, 0]]},
+      {"ch": 1587, "coords": [[30, 240, 0]]}
+    ]},
+    {"name": "Two Direct", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 2229, "centre": [15, 250, 0], "program": "solid", "nodes": [
+      {"ch": 2229, "coords": [[0, 250, 0]]},
+      {"ch": 2232, "coords": [[15, 250, 0]]},
+      {"ch": 2235, "coords": [[30, 250, 0]]}
+    ]}
+  ],
+  "viewObjects": [
+  ],
+  "notLoaded": []
+}

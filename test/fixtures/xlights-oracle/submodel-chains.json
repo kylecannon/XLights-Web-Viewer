@@ -1,14 +1,14 @@
 {
-  "dumpSources": "84b3b7bebf00",
+  "dumpSources": "0b42d620f291",
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
   "layoutSha256": "498ae83ff442c8a84b48586b0ddb4ad7fb5229d16325d5ccd15db51c92511236",
   "networksSha256": "",
   "is3d": true,
   "models": [
-    {"name": "After Loose", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 306, "centre": [15, 210, 0], "program": "solid", "nodes": [
-      {"ch": 306, "coords": [[0, 140, 0]]},
-      {"ch": 309, "coords": [[15.0000029, 210, 0]]},
-      {"ch": 312, "coords": [[30.0000057, 280, 0]]}
+    {"name": "After Loose", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 321, "centre": [15, 210, 0], "program": "solid", "nodes": [
+      {"ch": 321, "coords": [[0, 140, 0]]},
+      {"ch": 324, "coords": [[15.0000029, 210, 0]]},
+      {"ch": 327, "coords": [[30.0000057, 280, 0]]}
     ]},
     {"name": "After Tail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 108, "centre": [15, 180, 0], "program": "solid", "nodes": [
       {"ch": 108, "coords": [[0, 120, 0]]},
@@ -68,11 +68,11 @@
       {"ch": 105, "coords": [[40, 198, 0]]},
       {"ch": 108, "coords": [[50, 220, 0]]}
     ]},
-    {"name": "Loose Rail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 300, "centre": [20, 195, 0], "program": "solid", "nodes": [
-      {"ch": 300, "coords": [[0, 130, 0]]},
-      {"ch": 303, "coords": [[13.3333349, 173.333344, 0]]},
-      {"ch": 306, "coords": [[26.6666698, 216.666672, 0]]},
-      {"ch": 309, "coords": [[40.0000038, 260, 0]]}
+    {"name": "Loose Rail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 315, "centre": [20, 195, 0], "program": "solid", "nodes": [
+      {"ch": 315, "coords": [[0, 130, 0]]},
+      {"ch": 318, "coords": [[13.3333349, 173.333344, 0]]},
+      {"ch": 321, "coords": [[26.6666698, 216.666672, 0]]},
+      {"ch": 324, "coords": [[40.0000038, 260, 0]]}
     ]},
     {"name": "Rail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 60, "centre": [45, 0, 0], "program": "solid", "nodes": [
       {"ch": 60, "coords": [[0, 0, 0]]},

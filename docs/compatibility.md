@@ -291,8 +291,43 @@ subbuffer submodel is skipped and listed: that submodel's nodes come from the
 parent's buffer coordinates, which the viewer does not keep. Start channels
 are resolved in the three passes xLights runs when it opens a show folder, so
 a chain through a submodel whose parent is itself chained lands where the
-xLights app shows it. xLights' rewrite of the start channels on controller
-ports it lays out itself (`ReworkStartChannel`) is not ported.
+xLights app shows it.
+
+The stored start channel of a model on a controller port or on No Controller
+is not where xLights draws it. Between the second and third of those passes
+xLights runs `ModelManager::ReworkStartChannel`, and the viewer runs it too.
+A model with a Port and a Protocol on a controller of the networks file is
+given `!Controller:channel`: the models of each port follow one another in the
+order their `ModelChain` gives (a model chained to a model that is not on its
+port starts the port; two models with no chain share its first channel), DMX
+models start at their own `channel`, and the ports go in the order of
+protocol and port number (a controller whose capabilities say
+`DMXAfterPixels` puts its serial ports last). A controller with
+`AutoSize="1"` is then resized to hold them, which moves every controller
+after it, and every model whose start channel names a controller or a
+universe; the models on No Controller are placed after the last channel
+anything else uses, in name order. A second model on an LED Panel Matrix port
+is moved to No Controller. A model with a Port but no Protocol, or the
+reverse, keeps its stored channel.
+
+What the viewer cannot do the way xLights does:
+
+- A model the viewer cannot draw is taken to be absent from this pass, as from
+  the others. Models after it on its port, or on No Controller, can land
+  elsewhere than in xLights.
+- A model with individual start channels (`Advanced="1"`) that the viewer
+  skips is, in xLights, given contiguous strings by this pass. It stays
+  skipped.
+- A controller with `UPS="TRUE"` (a universe per string) is sized in xLights
+  from each string's pixel count, which the viewer's builders do not keep.
+  Its outputs stay as the file has them.
+- The channels a serial port takes for a LOR Enhanced model depend on its
+  strings' unit IDs (`Model::GetLOREnhancedRuns`). The viewer counts the
+  model's channels, so models after one on a LOR Enhanced port can differ.
+- Only the capabilities this pass reads are known, for the controllers of
+  xLights' own `resources/controllers` (`src/core/controller-caps.ts`): a
+  controller whose Vendor, Model and Variant name nothing there is treated as
+  one with no capabilities, as xLights does.
 
 The xLights look draws models in the house preview's order: back to front by
 their centres through the camera, or in 2D by their z alone, with ties in the

@@ -125,7 +125,10 @@ is a made-up layout. `test/fixtures/xlights-oracle/networks/<name>.xml`, when
 there is one, is that layout's `xlights_networks.xml`, for start channels
 written against controllers. `test/fixtures/xlights-oracle/<name>.json` is
 what xLights draws for the layout once it has loaded the models and run the
-two more start channel passes the app runs when it opens a show folder: per
+start channel passes the app runs when it opens a show folder (two more
+`RecalcStartChannels`, with `ReworkStartChannel` between them, which rewrites
+the stored start channels of models on controller ports and on No Controller;
+the `rework-*` layouts cover it): per
 model, whether it is active, the centre the house preview sorts the models on
 every frame, and per node the node's start channel and each light's world
 position as `[x, y, z]` (a coord's `bufX` and `bufY` are not dumped: past the
@@ -209,6 +212,13 @@ the repository `<name>` instead of `xlwv-oracle`, for a run that should not
 share images with any other checkout. Each image is about 3 GB;
 `docker images xlwv-oracle` lists them and `docker image rm xlwv-oracle:<tag>`
 removes one.
+
+`test/fixtures/xlights-oracle/caps/controller-caps.json` is the other thing the
+run writes: for every controller variant in xLights' `resources/controllers`,
+what its `ControllerCaps` says that `ReworkStartChannel` reads (the dump's
+`--caps`). `src/core/controller-caps.ts` is the viewer's copy, cut to the
+models that have one of those capabilities, and the oracle test fails when it
+differs. When a bump of the pin changes the file, update the copy by hand.
 
 A new model type gets its own `layouts/<type>.xml`, with one model per option
 that moves a light. Within a layout no two models may come out with the same

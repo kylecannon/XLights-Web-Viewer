@@ -1,0 +1,87 @@
+{
+  "dumpSources": "0b42d620f291",
+  "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "29e3c6c335b77cea48cdf5965676a8edd10d3ded7c7f303a091fbc574937b334",
+  "networksSha256": "34d53803eee7a2c8e2fbd4fc997d6f85609bc42441cdf8b10cf3d4b66bf905a8",
+  "is3d": true,
+  "models": [
+    {"name": "H Dmx", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 51, "centre": [15, 20, 0], "program": "solid", "nodes": [
+      {"ch": 51, "coords": [[0, 20, 0]]},
+      {"ch": 54, "coords": [[10, 20, 0]]},
+      {"ch": 57, "coords": [[20, 20, 0]]},
+      {"ch": 60, "coords": [[30, 20, 0]]}
+    ]},
+    {"name": "H Pixel One", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 0, "centre": [15, 0, 0], "program": "solid", "nodes": [
+      {"ch": 0, "coords": [[0, 0, 0]]},
+      {"ch": 3, "coords": [[3.33333349, 0, 0]]},
+      {"ch": 6, "coords": [[6.66666698, 0, 0]]},
+      {"ch": 9, "coords": [[10, 0, 0]]},
+      {"ch": 12, "coords": [[13.333334, 0, 0]]},
+      {"ch": 15, "coords": [[16.6666679, 0, 0]]},
+      {"ch": 18, "coords": [[20, 0, 0]]},
+      {"ch": 21, "coords": [[23.333334, 0, 0]]},
+      {"ch": 24, "coords": [[26.6666679, 0, 0]]},
+      {"ch": 27, "coords": [[30, 0, 0]]}
+    ]},
+    {"name": "H Pixel Two", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 30, "centre": [15, 10, 0], "program": "solid", "nodes": [
+      {"ch": 30, "coords": [[0, 10, 0]]},
+      {"ch": 33, "coords": [[4.99999952, 10, 0]]},
+      {"ch": 36, "coords": [[9.99999905, 10, 0]]},
+      {"ch": 39, "coords": [[15, 10, 0]]},
+      {"ch": 42, "coords": [[19.9999981, 10, 0]]},
+      {"ch": 45, "coords": [[24.9999981, 10, 0]]},
+      {"ch": 48, "coords": [[29.9999962, 10, 0]]}
+    ]},
+    {"name": "Loose A", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 9029, "centre": [15, 90, 0], "program": "solid", "nodes": [
+      {"ch": 9029, "coords": [[0, 90, 0]]},
+      {"ch": 9032, "coords": [[7.5, 90, 0]]},
+      {"ch": 9035, "coords": [[15, 90, 0]]},
+      {"ch": 9038, "coords": [[22.5, 90, 0]]},
+      {"ch": 9041, "coords": [[30, 90, 0]]}
+    ]},
+    {"name": "P Assigned", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 0, "centre": [15, 50, 0], "program": "solid", "nodes": [
+      {"ch": 0, "coords": [[0, 50, 0]]},
+      {"ch": 3, "coords": [[15, 50, 0]]},
+      {"ch": 6, "coords": [[30, 50, 0]]}
+    ]},
+    {"name": "P Loose", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 0, "centre": [15, 60, 0], "program": "solid", "nodes": [
+      {"ch": 0, "coords": [[0, 60, 0]]},
+      {"ch": 3, "coords": [[7.5, 60, 0]]},
+      {"ch": 6, "coords": [[15, 60, 0]]},
+      {"ch": 9, "coords": [[22.5, 60, 0]]},
+      {"ch": 12, "coords": [[30, 60, 0]]}
+    ]},
+    {"name": "U Loose", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 999, "centre": [15, 80, 0], "program": "solid", "nodes": [
+      {"ch": 999, "coords": [[0, 80, 0]]},
+      {"ch": 1002, "coords": [[10, 80, 0]]},
+      {"ch": 1005, "coords": [[20, 80, 0]]},
+      {"ch": 1008, "coords": [[30, 80, 0]]}
+    ]},
+    {"name": "U Pixel", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 2040, "centre": [15, 70, 0], "program": "solid", "nodes": [
+      {"ch": 2040, "coords": [[0, 70, 0]]},
+      {"ch": 2043, "coords": [[6, 70, 0]]},
+      {"ch": 2046, "coords": [[12, 70, 0]]},
+      {"ch": 2049, "coords": [[18, 70, 0]]},
+      {"ch": 2052, "coords": [[24, 70, 0]]},
+      {"ch": 2055, "coords": [[30, 70, 0]]}
+    ]},
+    {"name": "Y Dmx", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 1024, "centre": [15, 30, 0], "program": "solid", "nodes": [
+      {"ch": 1024, "coords": [[0, 30, 0]]},
+      {"ch": 1027, "coords": [[30, 30, 0]]}
+    ]},
+    {"name": "Y Pixel", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 1530, "centre": [15, 40, 0], "program": "solid", "nodes": [
+      {"ch": 1530, "coords": [[0, 40, 0]]},
+      {"ch": 1533, "coords": [[3.75, 40, 0]]},
+      {"ch": 1536, "coords": [[7.5, 40, 0]]},
+      {"ch": 1539, "coords": [[11.25, 40, 0]]},
+      {"ch": 1542, "coords": [[15, 40, 0]]},
+      {"ch": 1545, "coords": [[18.75, 40, 0]]},
+      {"ch": 1548, "coords": [[22.5, 40, 0]]},
+      {"ch": 1551, "coords": [[26.25, 40, 0]]},
+      {"ch": 1554, "coords": [[30, 40, 0]]}
+    ]}
+  ],
+  "viewObjects": [
+  ],
+  "notLoaded": []
+}

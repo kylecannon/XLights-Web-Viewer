@@ -33,6 +33,7 @@ import type { LayoutModel } from '../src/core/layout.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import type { Show, ShowModel } from '../src/core/show.ts';
 import { nodeChannel } from '../src/core/geometry/types.ts';
+import { CONTROLLER_CAPS, controllerCaps } from '../src/core/controller-caps.ts';
 import { circleTriangles } from '../src/core/draw-order.ts';
 import { transformPoint } from '../src/core/math.ts';
 import type { Vec3 } from '../src/core/math.ts';
@@ -961,4 +962,65 @@ for (const file of layouts) {
       compareViewDraws(`${ov.name} transparent`, ov.transparent, so.transparent, tol);
     });
   }
+}
+
+// The controller capabilities ReworkStartChannel reads
+// (src/core/controller-caps.ts), against what xLights' ControllerCaps gives
+// every variant in the pinned commit's resources/controllers (the dump's --caps).
+interface CapsVariant {
+  vendor: string;
+  model: string;
+  variant: string;
+  altVariants: string[];
+  dmxAfterPixels: boolean;
+  needsFullUniverseForDMX: boolean;
+  supportsUniversePerString: boolean;
+  maxPixelPort: number;
+  maxSerialPort: number;
+  maxLEDPanelMatrixPort: number;
+  maxVirtualMatrixPort: number;
+}
+{
+  const caps = JSON.parse(readFileSync(join(DIR, 'caps', 'controller-caps.json'), 'utf8')) as {
+    dumpSources: string;
+    xlightsCommit: string;
+    variants: CapsVariant[];
+  };
+  const flagsOf = (v: CapsVariant): number =>
+    (v.dmxAfterPixels ? 1 : 0) |
+    (v.needsFullUniverseForDMX ? 2 : 0) |
+    (v.supportsUniversePerString ? 4 : 0) |
+    (v.maxPixelPort === 0 && v.maxSerialPort === 0 && v.maxLEDPanelMatrixPort === 0 && v.maxVirtualMatrixPort === 0 ? 8 : 0);
+
+  test('caps/controller-caps.json is from the pinned xLights commit and these oracle sources', () => {
+    assert.equal(caps.dumpSources, dumpSources, `controller-caps.json was made by ${caps.dumpSources}, the oracle sources are ${dumpSources}; ${REGENERATE}`);
+    assert.equal(caps.xlightsCommit, pin, `controller-caps.json is from xLights ${caps.xlightsCommit}, the pin is ${pin}; ${REGENERATE}`);
+    assert.ok(caps.variants.length > 100);
+  });
+
+  test('CONTROLLER_CAPS lists every variant of each model that has one of the four capabilities', () => {
+    const wanted: unknown[] = [];
+    const models = new Set(caps.variants.filter((v) => flagsOf(v) !== 0).map((v) => `${v.vendor}\u0000${v.model}`));
+    for (const v of caps.variants) {
+      if (models.has(`${v.vendor}\u0000${v.model}`)) wanted.push([v.vendor, v.model, v.variant, v.altVariants, flagsOf(v)]);
+    }
+    assert.deepEqual(CONTROLLER_CAPS, wanted);
+  });
+
+  test('controllerCaps gives each variant the capabilities xLights gives it', () => {
+    for (const v of caps.variants) {
+      const f = flagsOf(v);
+      const got = controllerCaps(v.vendor, v.model, v.variant);
+      assert.deepEqual(
+        got ?? { dmxAfterPixels: false, needsFullUniverseForDMX: false, supportsUniversePerString: false, noPorts: false },
+        {
+          dmxAfterPixels: (f & 1) !== 0,
+          needsFullUniverseForDMX: (f & 2) !== 0,
+          supportsUniversePerString: (f & 4) !== 0,
+          noPorts: (f & 8) !== 0,
+        },
+        `${v.vendor} / ${v.model} / ${v.variant}`,
+      );
+    }
+  });
 }

@@ -11,7 +11,9 @@
 # The checkout only has to hold the pinned commit; what it has checked out does
 # not matter. A layout with test/fixtures/xlights-oracle/networks/<layout>.xml
 # loads that file as its xlights_networks.xml. A <layout>.json with no
-# layouts/<layout>.xml is deleted. test/fixtures/xlights-oracle/images/ is
+# layouts/<layout>.xml is deleted. caps/controller-caps.json is the capabilities
+# of every controller in xLights' resources/controllers (the dump's --caps).
+# test/fixtures/xlights-oracle/images/ is
 # mounted at /images, so a layout can name a picture (a DMX servo's) as
 # /images/<file>.
 #
@@ -131,6 +133,11 @@ for xml in "${layouts[@]}"; do
     mv "$fixtures/$name.json.tmp" "$fixtures/$name.json"
     echo "wrote test/fixtures/xlights-oracle/$name.json"
 done
+mkdir -p "$fixtures/caps"
+docker run --rm --platform "$platform" --network none -e "XLWV_DUMP_SOURCES=$sources" \
+    "$image" --caps "$commit" > "$fixtures/caps/controller-caps.json.tmp"
+mv "$fixtures/caps/controller-caps.json.tmp" "$fixtures/caps/controller-caps.json"
+echo "wrote test/fixtures/xlights-oracle/caps/controller-caps.json"
 for json in "$fixtures"/*.json; do
     name="$(basename "$json" .json)"
     if [ ! -f "$fixtures/layouts/$name.xml" ]; then

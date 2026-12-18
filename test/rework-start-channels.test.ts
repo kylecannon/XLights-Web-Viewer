@@ -1,0 +1,216 @@
+// ModelManager::ReworkStartChannel as the viewer ports it (src/core/layout.ts
+// reworkStartChannel). test/xlights-oracle.test.ts checks the same pass against
+// xLights' own output on layouts/rework-*.xml; these cases pin each rule on a
+// layout small enough to read, with start channels worked out by hand.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mat4Identity } from '../src/core/math.ts';
+import { parseXml } from '../src/core/xml.ts';
+import type { BuiltModel, BuildContext, ModelBuilder } from '../src/core/geometry/types.ts';
+import { loadLayout } from '../src/core/layout.ts';
+import type { Layout } from '../src/core/layout.ts';
+
+// TestNodes nodes, three channels each (RGB Nodes).
+const fake: ModelBuilder = (el, ctx: BuildContext): BuiltModel => {
+  const n = Number(el.attrs.TestNodes ?? '1');
+  const nodes = [];
+  for (let i = 0; i < n; i++) nodes.push({ offset: i * ctx.channelsPerNode, coords: [[i, 0, 0] as [number, number, number]] });
+  return { nodes, channelCount: n * ctx.channelsPerNode, warnings: [], placement: { matrix: mat4Identity(), centre: [0, 0, 0], span: 2 } };
+};
+
+// <model> with its ControllerConnection; sc is the StartChannel as the file has it.
+function model(name: string, attrs: { controller?: string; sc: string; nodes: number; chain?: string; port?: number; protocol?: string; extra?: string }): string {
+  const cc = attrs.port === undefined ? '' : `<ControllerConnection Port="${attrs.port}" Protocol="${attrs.protocol ?? 'ws2811'}" ${attrs.extra ?? ''}/>`;
+  return (
+    `<model name="${name}" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" ` +
+    `${attrs.controller === undefined ? '' : `Controller="${attrs.controller}" `}StartChannel="${attrs.sc}" ` +
+    `${attrs.chain === undefined ? '' : `ModelChain="${attrs.chain}" `}TestNodes="${attrs.nodes}">${cc}</model>`
+  );
+}
+
+function load(models: string[], networks: string): Layout {
+  return loadLayout(parseXml(`<xrgb><models>${models.join('')}</models></xrgb>`), parseXml(networks), { 'Single Line': fake });
+}
+
+// the 1-based start channel of each model, by name
+function starts(layout: Layout): Record<string, number> {
+  return Object.fromEntries(layout.models.map((m) => [m.name, m.startChannel + 1]));
+}
+
+const E131 = (name: string, ip: string, firstUniverse: number, universes: number, extra = '', type = 'E131', channels = 510): string =>
+  `<Controller Name="${name}" Type="Ethernet" IP="${ip}" Protocol="${type}" ${extra}>` +
+  Array.from({ length: universes }, (_, i) => `<network NetworkType="${type}" ComPort="${ip}" BaudRate="${firstUniverse + i}" MaxChannels="${channels}"/>`).join('') +
+  '</Controller>';
+const networks = (...controllers: string[]): string => `<Networks>${controllers.join('')}</Networks>`;
+
+test('models on a port are laid end to end in chain order, whatever their start channels say', () => {
+  const layout = load(
+    [
+      model('Third', { controller: 'C', sc: '5', nodes: 2, chain: '>Second', port: 1 }),
+      model('First', { controller: 'C', sc: '900', nodes: 10, port: 1 }),
+      model('Second', { controller: 'C', sc: '7', nodes: 5, chain: 'First', port: 1 }),
+    ],
+    networks(E131('C', '192.0.2.60', 1, 2)),
+  );
+  // First 30 channels, Second 15, then Third
+  assert.deepEqual(starts(layout), { First: 1, Second: 31, Third: 46 });
+});
+
+test('a port starts after the ports before it, and the next controller starts where its outputs do', () => {
+  const layout = load(
+    [
+      model('B1', { controller: 'C', sc: '1', nodes: 4, port: 2 }),
+      model('A1', { controller: 'C', sc: '1', nodes: 3, port: 1 }),
+      model('D1', { controller: 'D', sc: '1', nodes: 1, port: 1 }),
+    ],
+    networks(E131('C', '192.0.2.60', 1, 1), E131('D', '192.0.2.61', 2, 1)),
+  );
+  // ws2811:01:200 then ws2811:02:200 on C (channels 1-510); D starts at 511
+  assert.deepEqual(starts(layout), { A1: 1, B1: 10, D1: 511 });
+});
+
+test('a model chained to one that is not on its port goes to the start of the port', () => {
+  const layout = load(
+    [
+      model('Lost', { controller: 'C', sc: '99', nodes: 2, chain: '>Nowhere', port: 1 }),
+      model('Other', { controller: 'C', sc: '98', nodes: 2, port: 2 }),
+      model('Chained', { controller: 'C', sc: '97', nodes: 2, chain: '>Other', port: 1 }),
+    ],
+    networks(E131('C', '192.0.2.60', 1, 1)),
+  );
+  // Lost and Chained are on port 1: Lost is the beginning, Chained's chain is on port 2
+  assert.deepEqual(starts(layout), { Lost: 1, Chained: 1, Other: 7 });
+});
+
+test('a model with a port but no protocol, or a protocol but no port, is left alone', () => {
+  const layout = load(
+    [
+      model('Port Only', { controller: 'C', sc: '300', nodes: 1, port: 3, protocol: '' }),
+      model('Protocol Only', { controller: 'C', sc: '400', nodes: 1, port: 0 }),
+      model('On Port', { controller: 'C', sc: '500', nodes: 1, port: 1 }),
+    ],
+    networks(E131('C', '192.0.2.60', 1, 1)),
+  );
+  assert.deepEqual(starts(layout), { 'On Port': 1, 'Port Only': 300, 'Protocol Only': 400 });
+});
+
+test('a protocol in capitals shares its port with the same one in lower case', () => {
+  const layout = load(
+    [model('Upper', { controller: 'C', sc: '1', nodes: 2, port: 1, protocol: 'WS2812B' }), model('Lower', { controller: 'C', sc: '1', nodes: 2, chain: '>Upper', port: 1, protocol: 'ws2812b' })],
+    networks(E131('C', '192.0.2.60', 1, 1)),
+  );
+  assert.deepEqual(starts(layout), { Upper: 1, Lower: 7 });
+});
+
+test('two models at the start of a port both take its first channel', () => {
+  const layout = load(
+    [model('E1', { controller: 'C', sc: '1', nodes: 3, port: 1 }), model('E2', { controller: 'C', sc: '50', nodes: 3, port: 1 })],
+    networks(E131('C', '192.0.2.60', 1, 1)),
+  );
+  assert.deepEqual(starts(layout), { E1: 1, E2: 1 });
+});
+
+test('DMX models start at their own channel, after nothing else on the port', () => {
+  const layout = load(
+    [
+      model('Late', { controller: 'C', sc: '1', nodes: 2, port: 1, protocol: 'DMX', extra: 'channel="20"' }),
+      model('Early', { controller: 'C', sc: '1', nodes: 2, port: 1, protocol: 'DMX', extra: 'channel="1"' }),
+      model('Under', { controller: 'C', sc: '1', nodes: 1, chain: '>Early', port: 1, protocol: 'DMX', extra: 'channel="0"' }),
+    ],
+    networks(E131('C', '192.0.2.60', 1, 1)),
+  );
+  // a channel under 1 is 1, so Under shares Early's start
+  assert.deepEqual(starts(layout), { Early: 1, Under: 1, Late: 20 });
+});
+
+test('a controller with DMXAfterPixels puts its DMX port after its pixel ports', () => {
+  const dmx = model('Dmx', { controller: 'H', sc: '1', nodes: 2, port: 1, protocol: 'DMX' });
+  const pixel = model('Pixel', { controller: 'H', sc: '1', nodes: 5, port: 4 });
+  const hinks = networks(E131('H', '192.0.2.62', 1, 1, 'Vendor="HinksPix" Model="EasyLights Pix16" Variant=""'));
+  const plain = networks(E131('H', '192.0.2.62', 1, 1));
+  assert.deepEqual(starts(load([dmx, pixel], hinks)), { Pixel: 1, Dmx: 16 });
+  assert.deepEqual(starts(load([dmx, pixel], plain)), { Dmx: 1, Pixel: 7 });
+});
+
+test('a controller that needs a whole universe for serial pads the DMX port to one', () => {
+  const layout = load(
+    [model('Dmx', { controller: 'H', sc: '1', nodes: 2, port: 1, protocol: 'DMX', extra: 'channel="5"' }), model('Pixel', { controller: 'H', sc: '1', nodes: 5, port: 1 })],
+    networks(E131('H', '192.0.2.62', 1, 2, 'Vendor="HolidayCoro" Model="AlphaPix 4" Variant=""')),
+  );
+  // Dmx: the first model starts at channel 5 and its universe is padded, so Pixel starts in the next
+  assert.deepEqual(starts(layout), { Dmx: 5, Pixel: 511 });
+});
+
+test('a second model on an LED panel port is moved to No Controller', () => {
+  const layout = load(
+    [
+      model('Panel', { controller: 'C', sc: '1', nodes: 4, port: 1, protocol: 'LED Panel Matrix' }),
+      model('Second', { controller: 'C', sc: '1', nodes: 2, chain: '>Panel', port: 1, protocol: 'LED Panel Matrix' }),
+    ],
+    networks(E131('C', '192.0.2.60', 1, 1)),
+  );
+  // Panel is on the controller; Second follows the last channel in use (the controller's 510)
+  assert.deepEqual(starts(layout), { Panel: 1, Second: 511 });
+});
+
+test('an AutoSize controller grows to hold its models and the controller after it moves', () => {
+  const models = [
+    model('Big', { controller: 'A', sc: '1', nodes: 300, port: 1 }), // 900 channels
+    model('After', { controller: 'B', sc: '1', nodes: 1, port: 1 }),
+    model('Direct', { controller: 'B', sc: '!B:10', nodes: 1 }),
+  ];
+  const grown = load(models, networks(E131('A', '192.0.2.60', 1, 1, 'AutoSize="1"'), E131('B', '192.0.2.61', 5, 1)));
+  // A needs two universes, so B starts at 1021
+  assert.deepEqual(starts(grown), { Big: 1, After: 1021, Direct: 1030 });
+  const fixed = load(models, networks(E131('A', '192.0.2.60', 1, 1), E131('B', '192.0.2.61', 5, 1)));
+  assert.deepEqual(starts(fixed), { Big: 1, After: 511, Direct: 520 });
+});
+
+test('an AutoSize controller with more universes than it needs loses the last ones', () => {
+  const layout = load(
+    [model('Small', { controller: 'A', sc: '1', nodes: 10, port: 1 }), model('After', { controller: 'B', sc: '1', nodes: 1, port: 1 })],
+    networks(E131('A', '192.0.2.60', 1, 3, 'AutoSize="1"'), E131('B', '192.0.2.61', 5, 1)),
+  );
+  assert.deepEqual(starts(layout), { Small: 1, After: 511 });
+});
+
+test('a DDP controller takes its whole size on its one output', () => {
+  const layout = load(
+    [model('Big', { controller: 'A', sc: '1', nodes: 400, port: 1 }), model('After', { controller: 'B', sc: '1', nodes: 1, port: 1 })],
+    networks(E131('A', '192.0.2.60', 1, 1, 'AutoSize="1"', 'DDP', 512), E131('B', '192.0.2.61', 5, 1)),
+  );
+  assert.deepEqual(starts(layout), { Big: 1, After: 1201 });
+});
+
+test('AutoSize does nothing when AutoLayout is off', () => {
+  const layout = load(
+    [model('Big', { controller: 'A', sc: '1', nodes: 300, port: 1 }), model('After', { controller: 'B', sc: '1', nodes: 1, port: 1 })],
+    networks(E131('A', '192.0.2.60', 1, 1, 'AutoSize="1" AutoLayout="0"'), E131('B', '192.0.2.61', 5, 1)),
+  );
+  assert.deepEqual(starts(layout), { Big: 1, After: 511 });
+});
+
+test('models on No Controller are placed after everything else, in name order', () => {
+  const layout = load(
+    [
+      model('Zed', { controller: 'No Controller', sc: '1', nodes: 2 }),
+      model('Alpha', { controller: 'No Controller', sc: '4000', nodes: 3 }),
+      model('Loose From', { sc: '@Alpha:3', nodes: 1 }),
+      model('Fixed', { sc: '700', nodes: 5 }), // channels 700-714
+    ],
+    networks(E131('C', '192.0.2.60', 1, 1)),
+  );
+  // the last channel in use is Fixed's 714 (the controller's is 510): Alpha 715-723, Zed 724-729,
+  // and Loose From, which starts from Alpha, is not counted in it
+  assert.deepEqual(starts(layout), { Alpha: 715, Zed: 724, 'Loose From': 717, Fixed: 700 });
+});
+
+test('a model whose start channel is a model on No Controller can only start from it', () => {
+  const layout = load(
+    [model('Loose', { controller: 'No Controller', sc: '1', nodes: 2 }), model('After', { sc: '>Loose:1', nodes: 1 }), model('Plain', { sc: '20', nodes: 2 })],
+    '<Networks/>',
+  );
+  // xLights does not chain after a model on No Controller: After gets its fallback channel 1.
+  // Plain ends at channel 25, so Loose starts at 26.
+  assert.deepEqual(starts(layout), { After: 1, Loose: 26, Plain: 20 });
+});

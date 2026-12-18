@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The xlights_networks.xml for layouts/rework-caps.xml: controllers on
+     192.0.2.0/24 (a documentation range) that name a vendor and model in
+     xLights' resources/controllers:
+       Caps Hinks    HinksPix EasyLights Pix16 (DMXAfterPixels), universes 1-2
+       Caps Holiday  HolidayCoro AlphaPix 4 (NeedsFullUniverseForSerial), 3-4
+       Caps Player   FPP Player Only (no ports at all, no outputs)
+       Caps Unknown  a Vendor that is not there, so no capabilities, 5
+-->
+<Networks>
+  <Controller Name="Caps Hinks" Type="Ethernet" IP="192.0.2.50" Protocol="E131" Vendor="HinksPix" Model="EasyLights Pix16" Variant="">
+    <network NetworkType="E131" ComPort="192.0.2.50" BaudRate="1" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.50" BaudRate="2" MaxChannels="510"/>
+  </Controller>
+  <Controller Name="Caps Holiday" Type="Ethernet" IP="192.0.2.51" Protocol="E131" Vendor="HolidayCoro" Model="AlphaPix 4" Variant="">
+    <network NetworkType="E131" ComPort="192.0.2.51" BaudRate="3" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.51" BaudRate="4" MaxChannels="510"/>
+  </Controller>
+  <Controller Name="Caps Player" Type="Ethernet" IP="192.0.2.52" Protocol="Player Only" Vendor="FPP" Model="FPP Player Only" Variant=""/>
+  <Controller Name="Caps Unknown" Type="Ethernet" IP="192.0.2.53" Protocol="E131" Vendor="Made Up Vendor" Model="Nothing" Variant="">
+    <network NetworkType="E131" ComPort="192.0.2.53" BaudRate="5" MaxChannels="510"/>
+  </Controller>
+</Networks>

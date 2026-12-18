@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The xlights_networks.xml for layouts/rework-ports.xml: two E1.31
+     controllers on 192.0.2.0/24 (a documentation range) with no Vendor, so
+     xLights finds no capabilities for them. "Rework One" holds channels
+     1-1530 (universes 1 to 3), "Rework Two" 1531-2550 (universes 4 and 5).
+     Neither is AutoSize. -->
+<Networks>
+  <Controller Name="Rework One" Type="Ethernet" IP="192.0.2.30" Protocol="E131">
+    <network NetworkType="E131" ComPort="192.0.2.30" BaudRate="1" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.30" BaudRate="2" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.30" BaudRate="3" MaxChannels="510"/>
+  </Controller>
+  <Controller Name="Rework Two" Type="Ethernet" IP="192.0.2.31" Protocol="E131">
+    <network NetworkType="E131" ComPort="192.0.2.31" BaudRate="4" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.31" BaudRate="5" MaxChannels="510"/>
+  </Controller>
+</Networks>

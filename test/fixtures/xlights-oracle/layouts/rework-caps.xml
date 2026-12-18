@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ReworkStartChannel on controllers with capabilities, with
+     networks/rework-caps.xml as the networks file. "Caps Hinks"
+     (DMXAfterPixels) puts its DMX port after its pixel ports whatever their
+     numbers. "Caps Holiday" (NeedsFullUniverseForSerial) starts a DMX port's
+     first model at its own DMX channel and pads the port to a whole universe.
+     "Caps Player" has no ports, so xLights lays out every model on it,
+     assigned or not. "Caps Unknown" has no capabilities, as in
+     layouts/rework-ports.xml. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="H Pixel One" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Caps Hinks" StartChannel="9000" NumStrings="1" NodesPerString="10" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="2" Protocol="ws2811"/></model>
+    <model name="H Pixel Two" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Caps Hinks" StartChannel="8000" NumStrings="1" NodesPerString="7" WorldPosX="0" WorldPosY="10" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="3" Protocol="ws2811"/></model>
+    <model name="H Dmx" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Caps Hinks" StartChannel="7000" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="20" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="DMX" channel="1"/></model>
+    <model name="Y Dmx" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Caps Holiday" StartChannel="6000" NumStrings="1" NodesPerString="2" WorldPosX="0" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="DMX" channel="5"/></model>
+    <model name="Y Pixel" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Caps Holiday" StartChannel="5000" NumStrings="1" NodesPerString="9" WorldPosX="0" WorldPosY="40" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="P Assigned" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Caps Player" StartChannel="4000" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="50" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="P Loose" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Caps Player" StartChannel="3000" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="60" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="U Pixel" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Caps Unknown" StartChannel="2000" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="70" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="U Loose" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Caps Unknown" StartChannel="1000" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="80" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Loose A" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="No Controller" StartChannel="1" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="90" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+  </models>
+</xrgb>

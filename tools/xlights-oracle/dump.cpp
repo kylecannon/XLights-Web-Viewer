@@ -3,6 +3,10 @@
 //
 //   xlights_oracle_dump <xlights_rgbeffects.xml> <xLights commit> <layout sha256>
 //                       [<networks sha256> <show folder>]
+//   xlights_oracle_dump --caps <xLights commit>
+//
+// --caps prints the controller capabilities ReworkStartChannel reads, for
+// every variant in resources/controllers (see DumpCaps).
 //
 // The commit and the sha256 of the layout (and of the networks file) are
 // copied into the JSON, so the test can tell a stale dump from a mismatch. So
@@ -135,7 +139,9 @@
 // also gives each such material as [name, r, g, b, a] ("forced"); a call
 // with none has no "forced".
 
+#include <algorithm>
 #include <array>
+#include <filesystem>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -157,6 +163,7 @@
 #include "models/Model.h"
 #include "models/ModelManager.h"
 #include "models/Node.h"
+#include "controllers/ControllerCaps.h"
 #include "outputs/OutputManager.h"
 #include "utils/FileUtils.h"
 
@@ -673,9 +680,71 @@ std::string DrawJson(Model* m, const std::vector<unsigned char>& data, bool is3d
     return "{\"solid\": " + CallsJson(solid) + ", \"transparent\": " + CallsJson(transparent) + "}";
 }
 
+// --caps: what ModelManager::ReworkStartChannel reads of a controller's
+// capabilities (ControllerCaps), for every vendor / model / variant in
+// resources/controllers, as xLights' own ControllerCaps::GetControllerConfig
+// resolves each. The names are read off the .xcontroller files (sorted by file
+// name; the order of the variants inside a model is the file's), the values
+// are asked of xLights. src/core/controller-caps.ts is checked against it.
+int DumpCaps(const std::string& commit) {
+    namespace fs = std::filesystem;
+    std::vector<fs::path> files;
+    for (const auto& entry : fs::directory_iterator(std::string(XLIGHTS_RESOURCES) + "/controllers")) {
+        if (entry.is_regular_file() && entry.path().extension() == ".xcontroller") files.push_back(entry.path());
+    }
+    std::sort(files.begin(), files.end());
+    std::vector<std::unique_ptr<pugi::xml_document>> docs;
+    const char* dumpSources = std::getenv("XLWV_DUMP_SOURCES");
+    std::string out = "{\n  \"dumpSources\": " + Json(dumpSources == nullptr ? "" : dumpSources) + ",\n  \"xlightsCommit\": " + Json(commit) +
+                      ",\n  \"variants\": [";
+    bool first = true;
+    for (const auto& file : files) {
+        docs.push_back(std::make_unique<pugi::xml_document>());
+        if (!docs.back()->load_file(file.string().c_str())) {
+            fprintf(stderr, "cannot read %s\n", file.string().c_str());
+            return 1;
+        }
+        for (pugi::xml_node v : docs.back()->children("Vendor")) {
+            const std::string vendor = v.attribute("Name").as_string("");
+            for (pugi::xml_node c : v.children("Controller")) {
+                const std::string model = c.attribute("Name").as_string("");
+                for (pugi::xml_node var : c.children("Variant")) {
+                    const std::string variant = var.attribute("Name").as_string("");
+                    ControllerCaps* caps = ControllerCaps::GetControllerConfig(vendor, model, variant);
+                    out += first ? "\n    " : ",\n    ";
+                    first = false;
+                    if (caps == nullptr) {
+                        out += "{\"vendor\": " + Json(vendor) + ", \"model\": " + Json(model) + ", \"variant\": " + Json(variant) + ", \"caps\": null}";
+                        continue;
+                    }
+                    std::string alt;
+                    for (const auto& a : caps->GetAlternativeVariantNames()) alt += (alt.empty() ? "" : ", ") + Json(a);
+                    out += "{\"vendor\": " + Json(vendor) + ", \"model\": " + Json(model) + ", \"variant\": " + Json(variant) +
+                           ", \"altVariants\": [" + alt + "]" +
+                           ", \"dmxAfterPixels\": " + (caps->DMXAfterPixels() ? "true" : "false") +
+                           ", \"needsFullUniverseForDMX\": " + (caps->NeedsFullUniverseForDMX() ? "true" : "false") +
+                           ", \"supportsUniversePerString\": " + (caps->SupportsUniversePerString() ? "true" : "false") +
+                           ", \"maxPixelPort\": " + std::to_string(caps->GetMaxPixelPort()) +
+                           ", \"maxSerialPort\": " + std::to_string(caps->GetMaxSerialPort()) +
+                           ", \"maxLEDPanelMatrixPort\": " + std::to_string(caps->GetMaxLEDPanelMatrixPort()) +
+                           ", \"maxVirtualMatrixPort\": " + std::to_string(caps->GetMaxVirtualMatrixPort()) + "}";
+                }
+            }
+        }
+    }
+    out += "\n  ]\n}\n";
+    fputs(out.c_str(), stdout);
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--caps") {
+        spdlog::set_default_logger(spdlog::stderr_logger_mt("oracle"));
+        FileUtils::SetResourcesDir(XLIGHTS_RESOURCES);
+        return DumpCaps(argv[2]);
+    }
     if (argc != 4 && argc != 6) {
         fprintf(stderr,
                 "usage: %s <xlights_rgbeffects.xml> <xLights commit> <layout sha256> "
@@ -723,9 +792,12 @@ int main(int argc, char** argv) {
     // left: the immediate WORK_CALCULATE_START_CHANNELS (TabSetup.cpp:702,
     // run by xLightsFrame::RecalcModels at xLightsMain.cpp:3085), then
     // TabSetup.cpp:727. A start channel chained to a submodel whose parent
-    // comes later in a pass only settles there. ReworkStartChannel
-    // (TabSetup.cpp:722) is left out; the viewer does not port it.
+    // comes later in a pass only settles there. Between them, TabSetup.cpp:722
+    // runs ReworkStartChannel, which rewrites the start channels of the models
+    // on a controller's ports and of the models on "No Controller".
     mm.RecalcStartChannels();
+    mm.ReworkStartChannel();
+    om.SomethingChanged(); // TabSetup.cpp:726
     mm.RecalcStartChannels();
 
     // <oracleFrames>: the channel data of each frame drawn for the DMX models.

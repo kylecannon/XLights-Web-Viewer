@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ModelManager::ReworkStartChannel on controllers with no capabilities, with
+     networks/rework-ports.xml as the networks file. xLights runs it when it
+     opens a show, so every StartChannel on a model that has a Port and a
+     Protocol here is stale: it is rewritten as !controller:channel, the
+     models of each port laid end to end in the order their ModelChain gives.
+     Ports on "Rework One": 1 a chain of three; 2 the same protocol written
+     in two cases, the second model's ModelChain without its ">"; 3 a model
+     chained to one that is not there; 4 two models chained to each other (no
+     beginning); 5 two models with no chain (two beginnings); 6 Smart Remote
+     models, one with SRMaxCascade 1 and one with 3; 7 a Port with no
+     Protocol and 0 a Protocol with no Port (both left alone); 8 DMX models
+     with their own channels and a chained one; 9 LED Panel Matrix with a
+     chained second model, which xLights moves to No Controller; 10 a model
+     chained to a model on another port. "Rework Two" has a chain, and a
+     model with a plain !controller:channel and no port. "Ghost One" is on a
+     controller the networks lack, so its channels raise where the models on
+     No Controller start. Those are two models with their own start
+     channels, one that chains to the first (not on No Controller itself) and
+     one that starts from the second; a group holds both. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="A One" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="9000" NumStrings="1" NodesPerString="10" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="A Two" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="7" ModelChain=">A One" NumStrings="1" NodesPerString="20" WorldPosX="0" WorldPosY="10" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="A Three" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="1" ModelChain=">A Two" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="20" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="B One" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="400" NumStrings="1" NodesPerString="8" WorldPosX="0" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="2" Protocol="WS2812B"/></model>
+    <model name="B Two" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="2" ModelChain="B One" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="40" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="2" Protocol="ws2812b"/></model>
+    <model name="C One" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="500" ModelChain=">Nowhere" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="50" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="3" Protocol="ws2811"/></model>
+    <model name="C Two" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="3" ModelChain=">C One" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="60" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="3" Protocol="ws2811"/></model>
+    <model name="D One" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="600" ModelChain=">D Two" NumStrings="1" NodesPerString="7" WorldPosX="0" WorldPosY="70" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="4" Protocol="ws2811"/></model>
+    <model name="D Two" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="4" ModelChain=">D One" NumStrings="1" NodesPerString="2" WorldPosX="0" WorldPosY="80" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="4" Protocol="ws2811"/></model>
+    <model name="E One" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="700" NumStrings="1" NodesPerString="9" WorldPosX="0" WorldPosY="90" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="5" Protocol="ws2811"/></model>
+    <model name="E Two" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="5" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="100" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="5" Protocol="ws2811"/></model>
+    <model name="F One" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="800" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="110" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="6" Protocol="ws2811" SmartRemote="1" SRMaxCascade="1"/></model>
+    <model name="F Two" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="6" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="120" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="6" Protocol="ws2811" SmartRemote="2" SRMaxCascade="3"/></model>
+    <model name="F Three" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="7" ModelChain=">F One" NumStrings="1" NodesPerString="2" WorldPosX="0" WorldPosY="130" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="6" Protocol="ws2811" SmartRemote="1" SRMaxCascade="1"/></model>
+    <model name="G One" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="50" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="140" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="7" Protocol=""/></model>
+    <model name="H One" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="60" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="150" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="0" Protocol="ws2811"/></model>
+    <model name="I One" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="900" ModelChain=">A One" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="160" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="10" Protocol="ws2811"/></model>
+    <model name="S One" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="1000" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="170" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="8" Protocol="DMX" channel="1"/></model>
+    <model name="S Two" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="1001" NumStrings="1" NodesPerString="2" WorldPosX="0" WorldPosY="180" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="8" Protocol="DMX" channel="20"/></model>
+    <model name="S Three" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="1002" ModelChain=">S Two" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="190" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="8" Protocol="DMX" channel="50"/></model>
+    <model name="S Four" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="1003" ModelChain=">S One" NumStrings="1" NodesPerString="1" WorldPosX="0" WorldPosY="200" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="8" Protocol="DMX" channel="0"/></model>
+    <model name="L One" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="1100" NumStrings="1" NodesPerString="12" WorldPosX="0" WorldPosY="210" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="9" Protocol="LED Panel Matrix"/></model>
+    <model name="L Two" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework One" StartChannel="1200" ModelChain=">L One" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="220" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="9" Protocol="LED Panel Matrix"/></model>
+    <model name="T One" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework Two" StartChannel="1300" NumStrings="1" NodesPerString="10" WorldPosX="0" WorldPosY="230" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="T Two" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework Two" StartChannel="1301" ModelChain=">T One" NumStrings="1" NodesPerString="10" WorldPosX="0" WorldPosY="240" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Two Direct" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Rework Two" StartChannel="!Rework Two:700" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="250" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Ghost One" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Ghost Controller" StartChannel="3000" NumStrings="1" NodesPerString="10" WorldPosX="0" WorldPosY="260" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Loose One" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="No Controller" StartChannel="1" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="270" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Loose Two" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="No Controller" StartChannel="2000" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="280" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Loose After" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">Loose One:1" NumStrings="1" NodesPerString="2" WorldPosX="0" WorldPosY="290" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Loose From" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="@Loose Two:2" NumStrings="1" NodesPerString="2" WorldPosX="0" WorldPosY="300" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+  </models>
+  <modelGroups>
+    <modelGroup name="Loose Group" models="Loose One,Loose Two" layout="minimalGrid" LayoutGroup="Default"/>
+  </modelGroups>
+</xrgb>

@@ -184,10 +184,11 @@ test('a model chained onto a "No Controller" model cannot be computed; @ onto it
     undefined,
     fakeBuilders,
   );
-  assert.equal(byName(layout, 'NC').startChannel, 49);
+  // ReworkStartChannel puts a model on No Controller after every channel in use: here, none
+  assert.equal(byName(layout, 'NC').startChannel, 0);
   assert.equal(byName(layout, 'Chained').startChannel, 2); // xLights' fallback: the number after the colon
   assert.match(byName(layout, 'Chained').built.warnings.join('\n'), /could not be computed/);
-  assert.equal(byName(layout, 'Anchored').startChannel, 50);
+  assert.equal(byName(layout, 'Anchored').startChannel, 1);
   assert.deepEqual(byName(layout, 'Anchored').built.warnings, []);
 });
 

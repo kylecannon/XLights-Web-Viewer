@@ -9,7 +9,8 @@
 //   3. every <model>: common attributes, then the builder (ModelManager::LoadModels).
 //      A builder never needs the start channel, so all models are built first.
 //   4. start channels (ModelManager::RecalcStartChannels, Model::UpdateChannels,
-//      Model::GetNumberFromChannelString)
+//      Model::GetNumberFromChannelString), twice, then the auto layout pass
+//      xLights runs between them (ModelManager::ReworkStartChannel), then once more
 //   5. the house preview's model list (xLightsFrame::LoadModels, PreviewModels)
 //
 // Where this differs from xLights:
@@ -30,7 +31,8 @@ import { child, children } from './xml.ts';
 import type { BuiltModel, ModelBuilder, BuildContext } from './geometry/types.ts';
 import { UnsupportedModelError, nodeChannel } from './geometry/types.ts';
 import { nodeChannelCount } from './strings.ts';
-import { resolveWiredOutputs } from './controller-output.ts';
+import { asciiLower, connIsLEDPanelMatrix, connIsPixel, connIsVirtualMatrix, isPixelProtocolName, resolveWiredOutputs } from './controller-output.ts';
+import { controllerCaps } from './controller-caps.ts';
 import type { ControllerDefaults, ControllerOutput, ModelConnection, WiredModel } from './controller-output.ts';
 
 export interface LayoutModel {
@@ -282,6 +284,13 @@ export interface ControllerInfo {
   defaultGamma: number;
   vendor: string; // Controller.cpp:125 Vendor
   model: string; // Controller.cpp:126 Model
+  variant: string; // Controller.cpp:127 Variant
+  // Controller.cpp:118-124: AutoSize "1" and AutoLayout (default "1"), with
+  // AutoSize off when AutoLayout is. Controller::IsAutoSize also needs a
+  // protocol other than Player Only.
+  autoSize: boolean;
+  // ControllerEthernet.cpp:72 UPS "TRUE" (an Ethernet controller only)
+  universePerString: boolean;
   ip: string; // an Ethernet controller's IP as SetIP cleans it, else ''
   // Controller.cpp:100-109 and :553 IsActive: ActiveState "Active", or
   // "xLights Only" (xLights itself outputs to it), or with no ActiveState the
@@ -394,6 +403,9 @@ function loadControllers(networks: XmlElement | undefined): { controllers: Contr
       defaultGamma: pugiFloat(e, 'DefaultGammaUnderFullControl', 1.0),
       vendor: pugiStr(e, 'Vendor', ''),
       model: pugiStr(e, 'Model', ''),
+      variant: pugiStr(e, 'Variant', ''),
+      autoSize: pugiStr(e, 'AutoSize', '0') === '1' && pugiStr(e, 'AutoLayout', '1') === '1',
+      universePerString: type === 'Ethernet' && pugiStr(e, 'UPS', 'FALSE') === 'TRUE',
       ip,
       active,
     });
@@ -501,7 +513,16 @@ function readControllerConnection(el: XmlElement): ModelConnection {
     const has = (name: string): boolean => Object.hasOwn(cc.attrs, name);
     // SetCtrlPort ignores -999 and keeps the default 0
     const port = pugiInt(cc, 'Port', 0);
-    out = { port: port === -999 ? 0 : port, protocol: pugiStr(cc, 'Protocol', ''), smartRemote: pugiInt(cc, 'SmartRemote', 0) };
+    // SetDMXChannel keeps what the connection has (1 to start with) for a channel under 1
+    const channel = pugiInt(cc, 'channel', 1);
+    const keptChannel = out.dmxChannel ?? 1;
+    out = {
+      port: port === -999 ? 0 : port,
+      protocol: pugiStr(cc, 'Protocol', ''),
+      smartRemote: pugiInt(cc, 'SmartRemote', 0),
+      dmxChannel: channel > 0 ? channel : keptChannel,
+      srMaxCascade: pugiInt(cc, 'SRMaxCascade', 1),
+    };
     if (has('Brightness')) out.brightness = pugiInt(cc, 'Brightness', 100);
     else if (has('brightness')) out.brightness = pugiInt(cc, 'brightness', 100);
     if (has('gamma')) out.gamma = pugiFloat(cc, 'gamma', 1.0);
@@ -552,6 +573,17 @@ interface ModelRec {
   // Model::UpdateChannels has run in this RecalcStartChannels.
   updated: boolean;
   connection: ModelConnection;
+  // Model::GetModelChain: '' (the start of a port) or ">Name", as
+  // Model::SetModelChain keeps it. ReworkStartChannel reads and sets it.
+  modelChain: string;
+}
+
+// port of src-core/models/Model.cpp:4590 Model::SetModelChain (the value kept)
+function normalizeModelChain(chain: string): string {
+  let mc = chain;
+  if (mc !== '' && mc !== 'Beginning' && !mc.startsWith('>')) mc = `>${mc}`;
+  if (mc === 'Beginning' || mc === '>') mc = '';
+  return mc;
 }
 
 // A <subModel> as XmlSerialize::ParseSubModelNode reads it: the parts that
@@ -1020,6 +1052,260 @@ function recalcStartChannels(r: Resolver, ordered: ModelRec[]): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// ModelManager::ReworkStartChannel
+
+const E131_OUTPUT = 'E131'; // Output.h:30
+const ARTNET_OUTPUT = 'ArtNet'; // Output.h:33
+// the Ethernet protocols whose outputs ControllerEthernet::SetChannelSize can add
+const SIZED_OUTPUTS = new Set(['E131', 'ArtNet', 'KINET', 'xxx Ethernet', 'OPC']);
+// the Ethernet protocols that keep one output of any size (SetChannelSize)
+const ONE_OUTPUT = new Set(['ZCPP', 'DDP', 'Twinkly']);
+
+// fmt::format("{:02d}")
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+// port of src-core/models/ControllerConnection.cpp:267 GetSortableSmartRemote:
+// a remote that cascades over one port sorts after the ones that span several
+function sortableSmartRemote(m: ModelRec): number {
+  const sr = m.connection.smartRemote;
+  return (m.connection.srMaxCascade ?? 1) === 1 ? sr + 200 : sr;
+}
+
+// port of src-core/models/ModelManager.cpp:1447 ModelHasNoDependencyOnNoController
+// with ModelManager::GetModel (:257), which finds a submodel too. A submodel
+// has no controller name; its CouldComputeStartChannel is the one
+// subModelTarget gives, and its own start channel is a number, so the chain
+// ends there.
+function hasNoDependencyOnNoController(r: Resolver, m: ModelRec, visited: Set<string>): boolean {
+  if (visited.has(m.name)) return false;
+  visited.add(m.name);
+  if (!m.couldCompute) return false; // this stops a chain loop
+  const sc = m.modelStartChannel;
+  if (sc !== '' && (sc[0] === '>' || sc[0] === '@')) {
+    const rest = sc.substring(1);
+    const colon = rest.indexOf(':');
+    const found = getModel(r.models, colon === -1 ? rest : rest.substring(0, colon));
+    if (found !== undefined) {
+      if (found.kind === 'submodel') return subModelTarget(r, found.parent, found.sub, new Set()).couldCompute;
+      if (found.rec.controllerName === NO_CONTROLLER) return false;
+      return hasNoDependencyOnNoController(r, found.rec, visited);
+    }
+  }
+  return true;
+}
+
+// port of src-core/outputs/ControllerEthernet.cpp:828 ControllerEthernet::SetChannelSize
+// and src-core/outputs/Controller.cpp:750 Controller::SetChannelSize, for the
+// controller sizes ReworkStartChannel asks for, with the 510 channel universe
+// it passes. A controller that takes a universe per string is sized from
+// each string's pixel count (:845-866, :943-981), which the builders do not
+// keep, so its outputs are left as the file has them.
+function setChannelSize(c: ControllerInfo, channels: number, hasModels: boolean): void {
+  if (c.outputs.length === 0) return;
+  if (c.type !== 'Ethernet') {
+    c.outputs[0].channels = channels;
+    return;
+  }
+  if (ONE_OUTPUT.has(c.protocol)) {
+    c.outputs[0].channels = channels;
+    return;
+  }
+  if (c.universePerString && hasModels) return;
+  const supportsUps = controllerCaps(c.vendor, c.model, c.variant)?.supportsUniversePerString ?? false;
+  let perUniverse = 510;
+  if (!supportsUps) {
+    perUniverse = c.outputs[0].channels;
+    if (perUniverse <= 0) perUniverse = 510;
+  }
+  const universes = Math.max(1, Math.floor((channels + perUniverse - 1) / perUniverse));
+  const front = c.outputs[0];
+  if (!c.universePerString && supportsUps) c.outputs.length = 0;
+  c.outputs.length = Math.min(c.outputs.length, universes);
+  while (c.outputs.length < universes && SIZED_OUTPUTS.has(c.protocol)) {
+    const last = c.outputs.length === 0 ? 0 : c.outputs[c.outputs.length - 1].universe;
+    c.outputs.push({ ...front, channels: perUniverse, universe: last + 1, start1: 0 });
+  }
+}
+
+// port of src-core/models/ModelManager.cpp:1116 ModelManager::ReworkStartChannel
+// The models on a controller's ports take "!controller:channel" start
+// channels in port order, chained models one after the other; an AutoSize
+// controller is resized to hold them; the models on No Controller are then
+// placed after everything else. Only the models and controllers it changes are
+// touched, never anything the file wrote for them again: the start channels
+// are resolved by the recalculation that follows.
+function reworkStartChannel(r: Resolver, ordered: ModelRec[]): void {
+  const live = ordered.filter((m) => m.failure === undefined);
+  for (const c of r.controllers) {
+    const caps = controllerCaps(c.vendor, c.model, c.variant);
+    const serialPrefix = caps?.dmxAfterPixels === true ? 'zzz' : '';
+
+    const cmodels = new Map<string, ModelRec[]>();
+    for (const m of live) {
+      const cc = m.connection;
+      // we dont muck with unassigned models or no protocol models
+      if (m.controllerName !== c.name || !((cc.port !== 0 && cc.protocol !== '') || caps?.noPorts === true)) continue;
+      const key = asciiLower(
+        isPixelProtocolName(cc.protocol)
+          ? `${cc.protocol}:${pad2(cc.port)}:${pad2(sortableSmartRemote(m))}`
+          : `${serialPrefix}${cc.protocol}:${pad2(cc.port)}`,
+      );
+      const list = cmodels.get(key);
+      if (list === undefined) cmodels.set(key, [m]);
+      else list.push(m);
+    }
+    const keys = [...cmodels.keys()].sort(compareNames);
+
+    // first of all fix any weirdness ...
+    for (const key of keys) {
+      const group = cmodels.get(key) as ModelRec[];
+      const names = group.map((m) => m.name);
+      // a model that refers to a chained model not on the port goes to the beginning
+      let beginningFound = false;
+      for (const m of group) {
+        if (m.modelChain === '') {
+          beginningFound = true;
+        } else if (!names.includes(m.modelChain.substring(1))) {
+          m.modelChain = '';
+          beginningFound = true;
+        }
+      }
+      // if no model is the beginning then the first one is
+      if (!beginningFound) group[0].modelChain = '';
+    }
+
+    let ch = 1;
+    const allSorted: ModelRec[] = [];
+    for (const key of keys) {
+      const remaining = [...(cmodels.get(key) as ModelRec[])];
+      const sorted: ModelRec[] = [];
+      let last = '';
+      const chstart = ch;
+      const front = remaining[0];
+      if (connIsPixel(front.connection) || connIsVirtualMatrix(front.connection)) {
+        while (remaining.length > 0) {
+          const at = remaining.findIndex((m) => (m.modelChain === '' && last === '') || m.modelChain === last || m.modelChain === `>${last}`);
+          if (at === -1) {
+            // chain is broken ... so just put the rest in in the original order
+            sorted.push(...remaining);
+            remaining.length = 0;
+          } else {
+            const [m] = remaining.splice(at, 1);
+            sorted.push(m);
+            last = m.name;
+          }
+        }
+      } else if (connIsLEDPanelMatrix(front.connection)) {
+        sorted.push(...remaining);
+        remaining.length = 0;
+      } else {
+        // dmx protocols work differently ... they can be chained or by specified dmx channel
+        let maxdmx = 512;
+        for (const m of remaining) maxdmx = Math.max(maxdmx, m.connection.dmxChannel ?? 1);
+        let dmx = 1;
+        while (remaining.length > 0 && dmx <= maxdmx) {
+          const at = remaining.findIndex(
+            (m) =>
+              (m.modelChain === '' && (m.connection.dmxChannel ?? 1) === dmx) ||
+              (last !== '' && (m.modelChain === last || m.modelChain === `>${last}`)),
+          );
+          if (at !== -1) {
+            const [m] = remaining.splice(at, 1);
+            sorted.push(m);
+            last = m.name;
+          }
+          dmx++;
+        }
+        // models left over so stuff them on the end
+        sorted.push(...remaining);
+        remaining.length = 0;
+      }
+
+      for (const itm of sorted) {
+        const dmxChannel = itm.connection.dmxChannel ?? 1;
+        if (connIsPixel(itm.connection) || connIsVirtualMatrix(itm.connection)) {
+          if (itm.modelChain === last || itm.modelChain === `>${last}` || (itm.modelChain === '' && last === '')) {
+            itm.modelStartChannel = `!${c.name}:${ch}`;
+            last = itm.name;
+            ch += chanCount(itm);
+          } else {
+            itm.modelStartChannel = `!${c.name}:${chstart}`;
+            last = itm.name;
+            ch = Math.max(ch, chstart + chanCount(itm));
+          }
+        } else if (connIsLEDPanelMatrix(itm.connection)) {
+          // This code only allows one model on a LED Matrix panel: a chained
+          // model is moved off the controller (Model::SetControllerName)
+          if (itm.modelChain !== '') {
+            itm.controllerName = NO_CONTROLLER;
+            itm.modelStartChannel = '';
+            itm.modelChain = '';
+            itm.connection = { ...itm.connection, port: 0 };
+          } else {
+            itm.modelStartChannel = `!${c.name}:${chstart}`;
+            last = itm.name;
+            ch = Math.max(ch, chstart + chanCount(itm));
+          }
+        } else {
+          const fullUniverse = (c.protocol === E131_OUTPUT || c.protocol === ARTNET_OUTPUT) && caps?.needsFullUniverseForDMX === true;
+          // controllers that must start serial outputs on a new universe and the first model is not DMX port 1
+          if (itm === sorted[0] && fullUniverse) ch += dmxChannel - 1;
+          // The first branch of xLights' if, a model chained after the last one
+          // when its DMX channel is 0, cannot be taken: a channel is never under 1.
+          const msc = chstart + dmxChannel - 1;
+          itm.modelStartChannel = `!${c.name}:${msc}`;
+          last = itm.name;
+          // port of src-core/models/Model.cpp:4561 GetSerialChannelSpan; the
+          // LOR Enhanced runs (:4526 GetLOREnhancedRuns) need the model's strings, which the
+          // builders do not keep, so a model on one of those takes its channel count
+          ch = Math.max(ch, msc + chanCount(itm));
+          // controllers that must start serial outputs on a new universe: pad the last model's universe
+          if (fullUniverse && itm === sorted[sorted.length - 1]) {
+            const unisize = c.outputs[0]?.channels ?? 0;
+            if (unisize > 0 && (ch - 1) % unisize !== 0) ch += unisize - ((ch - 1) % unisize);
+          }
+        }
+      }
+      allSorted.push(...sorted);
+    }
+
+    if (c.autoSize && c.protocol !== OUTPUT_PLAYER_ONLY) {
+      const total = c.outputs.reduce((n, o) => n + o.channels, 0);
+      const wanted = Math.max(1, ch - 1);
+      const eth = c.type === 'Ethernet';
+      const supportsUps = eth && (controllerCaps(c.vendor, c.model, c.variant)?.supportsUniversePerString ?? false);
+      if (total !== wanted || supportsUps) {
+        setChannelSize(c, wanted, allSorted.length > 0);
+        // OutputManager::SomethingChanged renumbers the outputs that follow
+        somethingChanged(r.controllers);
+      }
+    }
+  }
+
+  // now we want to deal with any models specified as being on "No Controller":
+  // first the last channel used by all controllers and models other than those on No Controller
+  let lastChannel = 0;
+  for (const c of r.controllers) {
+    if (c.outputs.length === 0) continue;
+    const lastOutput = c.outputs[c.outputs.length - 1];
+    lastChannel = Math.max(lastChannel, (lastOutput.start1 + lastOutput.channels - 1) >>> 0);
+  }
+  const toSet: ModelRec[] = [];
+  for (const m of live) {
+    if (m.controllerName === NO_CONTROLLER) toSet.push(m);
+    else if (hasNoDependencyOnNoController(r, m, new Set())) lastChannel = Math.max(lastChannel, (lastChannel0(m) + 1) >>> 0);
+  }
+  // then in a deterministic order, which is by name
+  for (const m of toSet) {
+    m.modelStartChannel = String((lastChannel + 1) >>> 0);
+    updateChannels(r, m);
+    lastChannel = (lastChannel + chanCount(m)) >>> 0;
+  }
+}
+
 // Decides what happens to each model whose start channel could not be
 // computed: skipped when it sits in a chain cycle or depends on a model that is
 // missing, is a subbuffer submodel, or is itself skipped (or is a submodel of
@@ -1338,6 +1624,8 @@ export function loadLayout(
       start1: 1,
       updated: false,
       connection: readControllerConnection(el),
+      // Model::SetControllerName clears the chain of a model put on No Controller
+      modelChain: controllerName === NO_CONTROLLER ? '' : normalizeModelChain(pugiStr(el, 'ModelChain', '')),
     };
     const earlier = models.get(name);
     if (earlier !== undefined) {
@@ -1425,11 +1713,16 @@ export function loadLayout(
   // (TabSetup.cpp:702, xLightsFrame::RecalcModels at xLightsMain.cpp:3085),
   // and at TabSetup.cpp:727. Each pass starts from the channels the last one
   // left, so a chain through a submodel whose parent comes later in a pass
-  // settles only in a later one. ReworkStartChannel (TabSetup.cpp:722), which
-  // can rewrite start channels on auto-layout controller ports, is not ported.
+  // settles only in a later one. Between the last two, TabSetup.cpp:722 runs
+  // ReworkStartChannel, which lays out the models on controller ports and on
+  // No Controller, and TabSetup.cpp:726 renumbers the outputs it resized.
   const resolver: Resolver = { models, controllers, firstPass: true };
   for (let pass = 0; pass < 3; pass++) {
     resolver.firstPass = pass === 0;
+    if (pass === 2) {
+      reworkStartChannel(resolver, ordered);
+      somethingChanged(controllers);
+    }
     recalcStartChannels(resolver, ordered);
   }
   settleStartChannels(ordered, models);
