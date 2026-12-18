@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The xlights_networks.xml for layouts/rework-autosize.xml: controllers on
+     192.0.2.0/24 (a documentation range) with no Vendor, in this order, each
+     AutoSize="1" but "Auto After":
+       Auto Grow    E1.31, one universe of 510 (channels 1-510)
+       Auto Shrink  E1.31, three universes of 510 (511-2040)
+       Auto Ddp     DDP, 512 channels (2041-2552)
+       Auto Serial  one DMX output of 512 channels (2553-3064)
+       Auto After   E1.31, universes 10 and 11 of 510, not AutoSize (3065-4084)
+-->
+<Networks>
+  <Controller Name="Auto Grow" Type="Ethernet" IP="192.0.2.40" Protocol="E131" AutoSize="1">
+    <network NetworkType="E131" ComPort="192.0.2.40" BaudRate="1" MaxChannels="510"/>
+  </Controller>
+  <Controller Name="Auto Shrink" Type="Ethernet" IP="192.0.2.41" Protocol="E131" AutoSize="1">
+    <network NetworkType="E131" ComPort="192.0.2.41" BaudRate="1" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.41" BaudRate="2" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.41" BaudRate="3" MaxChannels="510"/>
+  </Controller>
+  <Controller Name="Auto Ddp" Type="Ethernet" IP="192.0.2.42" Protocol="DDP" AutoSize="1">
+    <network NetworkType="DDP" ComPort="192.0.2.42" MaxChannels="512"/>
+  </Controller>
+  <Controller Name="Auto Serial" Type="Serial" Protocol="DMX" AutoSize="1">
+    <network NetworkType="DMX" ComPort="COM9" MaxChannels="512"/>
+  </Controller>
+  <Controller Name="Auto After" Type="Ethernet" IP="192.0.2.43" Protocol="E131">
+    <network NetworkType="E131" ComPort="192.0.2.43" BaudRate="10" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.43" BaudRate="11" MaxChannels="510"/>
+  </Controller>
+</Networks>

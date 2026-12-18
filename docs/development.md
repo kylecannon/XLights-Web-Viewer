@@ -125,10 +125,18 @@ is a made-up layout. `test/fixtures/xlights-oracle/networks/<name>.xml`, when
 there is one, is that layout's `xlights_networks.xml`, for start channels
 written against controllers. `test/fixtures/xlights-oracle/<name>.json` is
 what xLights draws for the layout once it has loaded the models and run the
-two more start channel passes the app runs when it opens a show folder: per
+start channel passes the app runs when it opens a show folder (two more
+`RecalcStartChannels`, with `ReworkStartChannel` between them, which rewrites
+the stored start channels of models on controller ports and on No Controller;
+the `rework-*` layouts cover it): per
 model, whether it is active, the centre the house preview sorts the models on
 every frame, and per node the node's start channel and each light's world
-position as `[x, y, z, bufX, bufY]`. From drawing each model through the fake
+position as `[x, y, z]` (a coord's `bufX` and `bufY` are not dumped: past the
+first coord they are uninitialised memory for nodes a model's own code never
+reaches, so they differ from run to run). Each file also carries
+`dumpSources`, the hash of `Dockerfile`, `CMakeLists.txt` and `dump.cpp` that
+names the image, and the test fails a fixture whose `dumpSources` is not the
+current one. From drawing each model through the fake
 graphics context of xLights' unit tests
 (`tests/unit/core/test_modelcore_fakegfx.h`) it also has the program the
 model's lights went to (solid or transparent) and, for the circle pixel
@@ -164,7 +172,50 @@ compares an Image or Label's draws with the renderer's item for the model,
 glyph by glyph for a Label, and builds the view objects' draws with
 `sceneObjects` (`src/core/view-objects.ts`), compared within 1e-4 of the
 object's size. It draws the same frames with `show.fillDmx` and compares the
-DMX draws and every follower's moved lights, background and draws. It fails when a dump is missing, when a layout or networks file
+DMX draws and every follower's moved lights, background and draws. A DMX
+model's z is recorded as xLights' own matrices leave it in 2D (the dump
+zeroes z there only for an Image or Label, whose `ScaleViewMatrix(1, 1, 0)`
+the fake context cannot apply): the shapes that park on the 0.5 plane keep
+z = 0.5 + 0.001 z, in front of the lights at z = 0.
+`dmx-over-lights-2d` has a Moving Head and a General overlapped by a Single
+Line listed after them, and a test that the DMX vertices are in front of the
+line in the dump and in the viewer.
+
+The dump also records how xLights draws ordinary lights. For every model
+drawn as lights it records the `drawPoints` call (the point size and smooth
+flag; the circle styles' `drawTriangles`), and for a layout with
+`<oracleFrames>` the colour each node is handed to the graphics context with,
+frame by frame, after RGBW handling, the dimming curve, ModelBrightness and
+Transparency. For an Image it records the picture's brightness and alpha and
+its colour overlay. The test compares them with the viewer: the size
+(`max(PixelSize, 1)`) and smoothing of every light in every layout, every
+node's colour byte for byte against `show.fillColours`, and an Image's
+brightness and alpha against `imageBrightness(offBrightness,
+imageChannelValue(r, g, b))` and `imageAlpha`. `light-colours.xml` holds the
+colour cases: RGB, GRB, RGBW, WRGB, 4 Channel, RGBWW and Superstring strings,
+each RGBWHandling, dimming curves, ModelBrightness, Transparency with
+BlackTransparency on dark colours, every pixel style, and Images with
+OffBrightness. The dump echoes what each attribute became in xLights (`look`),
+and the test checks it against the layout, so a misspelt attribute (which
+xLights loads as its default) fails; control models with the same channels
+must draw differently. A StrobeRate string is drawn with `rand()` and is not
+compared. The oracle is a plain Linux build and the shipped macOS build is
+built with `-ffast-math`, which `src/core/color.ts` follows, so a byte can
+differ by one: today the Custom colour's HSV conversion at a rounding
+boundary (`Ramp Custom` and `Col Node Single`), where compiling the pinned
+`NodeClassCustom::GetColor` and `xlColor` HSV code with and without
+`-ffast-math` gives the oracle's and the viewer's value. Each such byte is
+named in `LIGHT_TIES` in the test, with both values, and the test fails for a
+difference not listed and for a listed one that went away. There is no
+blanket tolerance, and `src/core/color.ts` follows the shipped build.
+
+The dump also holds `meshFiles`, the sha256 of every mesh, material and
+texture file under xLights' `resources/meshobjects` that a model or view
+object loaded. The test compares them with the files in `src/web/meshobjects`
+and fails if the viewer ships a file no fixture loads, so it needs no xLights
+checkout.
+
+The test fails when a dump is missing, when a layout or networks file
 changed since its dump, or when a dump is from another commit than the pin. It
 reads only the committed JSON, so `pnpm test` needs neither Docker nor
 xLights.
@@ -204,6 +255,24 @@ the repository `<name>` instead of `xlwv-oracle`, for a run that should not
 share images with any other checkout. Each image is about 3 GB;
 `docker images xlwv-oracle` lists them and `docker image rm xlwv-oracle:<tag>`
 removes one.
+
+`test/fixtures/xlights-oracle/caps/controller-caps.json` is the other thing the
+run writes (the dump's `--caps`). `variants` is every controller variant in
+xLights' `resources/controllers`, with its old variant names, its model's old
+names (`AltNames`) and what its `ControllerCaps` says that
+`ReworkStartChannel` reads. `resolutions` is what xLights makes of a set of
+old names: each variant under each of its old names, under a vendor that is
+not there, and with its variant given as the model, each loaded as a Null
+controller and read back after `Controller::SearchForNewVendor`.
+`src/core/controller-caps.ts` is the viewer's copy of `variants`, and the
+oracle test fails when it differs or when `resolveControllerVendor` gives any
+of `resolutions` another answer. When a bump of the pin changes the file,
+update the copy by hand.
+
+A layout with no `networks/<name>.xml` was dumped with no controllers at all,
+so the test loads it with an empty `<Networks/>`. The viewer reads a missing
+networks file as controllers it does not know, and keeps the stored start
+channels of the models on No Controller.
 
 A new model type gets its own `layouts/<type>.xml`, with one model per option
 that moves a light. Within a layout no two models may come out with the same
@@ -305,7 +374,9 @@ renderer the gallery fails until that one's baselines are written with
 `e2e/drawing.ts` lists made-up shows of a few models each, set up so that one
 thing the house preview does shows on screen: the transparent program, the
 order models are drawn in, circle lights in their model's plane, and a Custom
-model's background image. They are written, opened and compared like the
+model's background image, and, in a 2D layout, DMX shapes covering the lights
+of a Single Line listed after them (`DMX Over Lights 2D`, which sets `is3d` to
+false and gives the channels' bytes in `frame`). They are written, opened and compared like the
 gallery, against `e2e/__screenshots__/<platform>/<renderer>/drawing-<scene>.png`
 with the same tolerance; `pnpm e2e:update --grep "drawing <Scene>"` writes a
 scene's baseline. A scene with further saved cameras (Model Order's

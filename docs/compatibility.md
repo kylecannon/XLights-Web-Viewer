@@ -87,7 +87,12 @@ red cross. A pre-2020 model saved as `DisplayAs="DMX"` is drawn as the type
 its `DmxStyle` names, as xLights converts it: `Flood Light` a Floodlight,
 any moving-head style (or none) a Moving Head, and `Skulltronix Skull` a
 Skull. Each type is checked against xLights' own drawing code, vertex by
-vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
+vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`). In a
+2D layout the shapes that xLights flattens to the 0.5 plane (the Moving
+Heads, the General, the red cross) draw in front of any light they overlap,
+whatever the draw order, as xLights' depth test draws them; the Servo,
+Servo 3D, Skull and Floodlight shapes are on the 0 plane with the lights, so
+the later draw covers the earlier there.
 
 - In 3D a Floodlight's or Flood Area's beam is `DmxBeamLength` times the
   smaller of the box's width and height, and the box's depth scale stretches
@@ -291,8 +296,75 @@ subbuffer submodel is skipped and listed: that submodel's nodes come from the
 parent's buffer coordinates, which the viewer does not keep. Start channels
 are resolved in the three passes xLights runs when it opens a show folder, so
 a chain through a submodel whose parent is itself chained lands where the
-xLights app shows it. xLights' rewrite of the start channels on controller
-ports it lays out itself (`ReworkStartChannel`) is not ported.
+xLights app shows it.
+
+The stored start channel of a model on a controller port or on No Controller
+is not where xLights draws it. Between the second and third of those passes
+xLights runs `ModelManager::ReworkStartChannel`, and the viewer runs it too.
+A model with a Port and a Protocol on a controller of the networks file is
+given `!Controller:channel`: the models of each port follow one another in the
+order their `ModelChain` gives (a model chained to a model that is not on its
+port starts the port; two models with no chain share its first channel), DMX
+models start at their own `channel`, and the ports go in the order of
+protocol and port number (a controller whose capabilities say
+`DMXAfterPixels` puts its serial ports last). A controller with
+`AutoSize="1"` is then resized to hold them, which moves every controller
+after it, and every model whose start channel names a controller or a
+universe; the models on No Controller are placed after the last channel
+anything else uses, in name order. A second model on an LED Panel Matrix port
+is moved to No Controller. A model with a Port but no Protocol, or the
+reverse, keeps its stored channel.
+
+So a model's channels follow the rules and the controller list of the
+xLights version the viewer follows (see `src/core/controller-caps.ts`), not
+only the start channel the file stores. Each model this pass moves off the
+channel the file's own start channels give it is counted in one note in the
+Status drawer, which names the first five with both channels
+(`Flood 1 -> 451`). A file xLights saved after opening the show has nothing
+to move. A controller with no `Name` attribute is named as xLights names it,
+`Controller_`, then `Controller_1` and on, so it never takes a model that
+names no controller.
+
+A controller's capabilities come from xLights' own `resources/controllers`
+(`src/core/controller-caps.ts`), looked up the way xLights looks them up
+when it loads a controller (`Controller::SearchForNewVendor`): a controller
+saved under a name xLights has since changed (HinksPix `PRO` for the
+`PRO V1/V2`, the vendor `Holiday Coro` for `HolidayCoro`, a variant's old
+name) gets the capabilities, and the vendor name, of the one it is now. A
+controller whose names find nothing there has no capabilities, as in xLights,
+and is laid out without them; when it has a vendor and a model, the Status
+drawer notes it, since a newer xLights may know it.
+The same resolved vendor picks the per-port brightness rules of the cinematic
+look.
+
+Where the viewer cannot count channels the way xLights does, it keeps the
+file's start channels rather than guess, and the Status drawer says so:
+
+- A controller with a model on a port that the viewer cannot draw (an
+  exportFirstStrand matrix or tree, individual start channels with
+  `Advanced="1"`, and the other skipped options) keeps the start channels,
+  chains and size the file gives it, where xLights counts that model's
+  channels and lays the ports out again. A model xLights cannot load either (an
+  unknown or empty `DisplayAs`) is absent from the pass in both.
+- A controller with a model on a LOR Enhanced port is kept the same way: the
+  channels such a model takes depend on its strings' unit IDs
+  (`Model::GetLOREnhancedRuns`), and the builders do not keep its strings.
+- The models on No Controller keep their stored start channels when a
+  controller was kept as above, when any model the viewer cannot draw is in
+  the layout (the last channel in use is then not known), or when there is no
+  `xlights_networks.xml` or it is in the legacy form of bare `<network>`
+  elements, which xLights converts to controllers and the viewer does not
+  (the controllers, and the channels they take, are not known).
+- A model with individual start channels (`Advanced="1"`) that the viewer
+  skips is, in xLights, given contiguous strings by this pass. It stays
+  skipped.
+- A controller with `UPS="TRUE"` (a universe per string) is sized in xLights
+  from each string's pixel count, which the viewer's builders do not keep.
+  Its outputs stay as the file has them.
+
+Live output to DDP controllers sends each controller the channels it holds
+after this pass, so a resized `AutoSize="1"` controller and the ones after it
+get the sequence's channels xLights sends them.
 
 The xLights look draws models in the house preview's order: back to front by
 their centres through the camera, or in 2D by their z alone, with ties in the
@@ -336,7 +408,11 @@ In Chromium on an Apple M1 Max:
 - Song and house mesh found by themselves, with `.mtl` materials and textures.
 - Picture and sound in sync: on every sample the frame on screen equalled
   `floor(time * 1000 / stepMs)`.
-- The exact-colour gate (`/dev/gate.html`) in the xLights look.
+- The exact-colour gate (`/dev/gate.html`) in the xLights look. It is a
+  renderer-versus-`src/core/color.ts` check: it reads back the pixels the
+  renderer draws and compares them with the bytes `color.ts` computes, so it
+  says nothing about xLights. The colours xLights itself draws are compared
+  in `test/xlights-oracle.test.ts` (docs/development.md, "The xLights oracle").
 - Time of day at Night drew the same pixels as before the slider existed;
   Dusk and Day, sun shadows and flood lamps were checked by eye.
 

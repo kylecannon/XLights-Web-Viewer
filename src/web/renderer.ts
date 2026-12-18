@@ -32,6 +32,7 @@
 import type { Mat4, Vec3 } from '../core/math.ts';
 import type { Look, LookRenderer } from './types.ts';
 import { link } from './render/gl.ts';
+import { flatDepthProjection } from './camera.ts';
 import { FaithfulMeshProgram, fitsTexture, meshWorldBox, releaseMesh, uploadMesh } from './render/meshgpu.ts';
 import type { MeshBatch, MeshGpu, MeshTexture } from './render/meshgpu.ts';
 import { Cinematic, DEFAULT_CINEMATIC } from './render/cinematic.ts';
@@ -1406,6 +1407,9 @@ export class Renderer implements LookRenderer {
   render(view: Float64Array, proj: Float64Array): void {
     const gl = this.gl;
     if (this.disposed || this.lost || gl.isContextLost()) return;
+    // A 2D layout keeps xLights' depth order (DMX shapes on the 0.5 plane in
+    // front of the lights at z = 0), so its depth range is fitted to resolve it.
+    if (this.flat) proj = flatDepthProjection(view, proj);
     if (this.currentLook === 'cinematic' && this.cinematicError === null) {
       try {
         this.renderCinematic(view, proj);
@@ -1441,8 +1445,9 @@ export class Renderer implements LookRenderer {
     // ModelPreview::EndDrawing in 3D (src-ui-wx/layout/ModelPreview.cpp:1920):
     // solidViewObjectProgram, solidProgram, transparentViewObjectProgram,
     // transparentProgram. In 2D (:1932) each view-object program runs after
-    // its model program instead; everything there is at z = 0, so with
-    // depth LESS_EQUAL the later draw covers the earlier.
+    // its model program instead; the lights and view objects there are at
+    // z = 0, so with depth LESS_EQUAL the later draw covers the earlier, and
+    // the DMX shapes on the 0.5 plane (z = 0.5 + 0.001 z) cover both.
     // 1. The view objects' solid steps in name order: each mesh's opaque
     //    submeshes (drawMeshSolids) or wireframe, grid lines, opaque
     //    pictures, a controller's enclosure, LED and label.

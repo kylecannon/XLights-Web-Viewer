@@ -43,6 +43,28 @@ export function projectionMatrix(widthPx: number, heightPx: number): Mat4 {
   return mat4Perspective(radians(45), aspect, 1, 200000);
 }
 
+// A 2D layout's projection with its depth range fitted to the layout. The
+// 2D preview xLights draws has a LEQUAL depth buffer that keeps the 0.5 plane
+// the DMX shapes sit on in front of the lights at z = 0 (ModelPreview.h:223
+// RequiresDepthBuffer, glm::ortho), and the viewer's perspective camera has to
+// resolve that half unit. With the near and far planes at 1 and 200000 a
+// 24-bit buffer steps by about distance^2 / (near * 2^24), which is 0.24 at
+// 2000 and over 1 at 4000, so the planes go to a tenth and ten times the
+// distance of the layout's plane from the eye (view[14]: the eye-space z of
+// the world origin, where a straight-on view puts every light), which steps
+// by about distance * 6e-7. A copy; the same proj when the distance is too
+// small for that to be a valid range.
+export function flatDepthProjection(view: ArrayLike<number>, proj: Float64Array): Float64Array {
+  const d = Math.abs(view[14]);
+  if (!(d >= 10)) return proj;
+  const near = 0.1 * d;
+  const far = 10 * d;
+  const out = Float64Array.from(proj);
+  out[10] = -(far + near) / (far - near);
+  out[14] = -(2 * far * near) / (far - near);
+  return out;
+}
+
 // The 3D preview camera for a saved viewpoint. xLights uses this path only for
 // is_3d cameras; 2D viewpoints (an ortho projection over the virtual canvas)
 // are not ported, and this returns the 3D matrices for them too. A 2D layout

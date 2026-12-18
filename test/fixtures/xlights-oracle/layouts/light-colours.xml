@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Light colours: what xLights' house preview draws each light with, for the
+     colour pipeline in src/core/color.ts and the size and image brightness
+     the renderer uses. <oracleFrames> sets the channels of three frames (the
+     first all 0) and the dump records, per model and frame, the colour of
+     every node as DisplayModelOnWindow hands it to the graphics context, the
+     size and smooth flag of its drawPoints, and for an Image the brightness
+     and alpha of its textured draw (test/xlights-oracle.test.ts).
+     Covered: RGB, GRB, RGBW, WRGB, 4 Channel RGBW and WRGB, RGBWW and
+     Superstring strings; every RGBWHandling on the RGBW strings ("Col RGBW"
+     leaves it unset, "Col RGBW Same" writes the default, the rest change it);
+     single colour strings, a Custom and an Intensity colour; strobing (random
+     in xLights, so not compared); dimming curves (all channels, per channel,
+     gamma, brightness) and ModelBrightness; Transparency and BlackTransparency
+     on dark colours (the maximum colour below 64 blends towards the black's
+     transparency); every pixel style and several pixel sizes; Image models
+     with OffBrightness, Transparency and a missing picture.
+     The four "Ramp" models share channels 1-256, one node per channel, so
+     every byte value goes through each one. Frame 2 sets one RGB colour or
+     colour with white per node, hand picked to tell the handlings apart and to
+     put brightness fractions that truncate and round apart on the Images. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="0"/>
+  </settings>
+  <models>
+    <model name="Ramp Custom" DisplayAs="Single Line" LayoutGroup="Default" StringType="Single Color Custom" StartChannel="1" NumStrings="256" NodesPerString="1" CustomColor="#0019b4" WorldPosX="0" WorldPosY="12" WorldPosZ="0" X2="250" Y2="0" Z2="0"/>
+    <model name="Ramp Gamma" DisplayAs="Single Line" LayoutGroup="Default" StringType="Single Color White" StartChannel="1" NumStrings="256" NodesPerString="1" WorldPosX="0" WorldPosY="24" WorldPosZ="0" X2="250" Y2="0" Z2="0"><dimmingCurve><all gamma="2.2" brightness="0"/></dimmingCurve></model>
+    <model name="Ramp Intensity" DisplayAs="Single Line" LayoutGroup="Default" StringType="Single Color Intensity" StartChannel="1" NumStrings="256" NodesPerString="1" CustomColor="#ff8000" WorldPosX="0" WorldPosY="36" WorldPosZ="0" X2="250" Y2="0" Z2="0"/>
+    <model name="Ramp White" DisplayAs="Single Line" LayoutGroup="Default" StringType="Single Color White" StartChannel="1" NumStrings="256" NodesPerString="1" WorldPosX="0" WorldPosY="48" WorldPosZ="0" X2="250" Y2="0" Z2="0"/>
+    <model name="Col RGB" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="257" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="60" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col GRB" DisplayAs="Single Line" LayoutGroup="Default" StringType="GRB Nodes" StartChannel="275" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="72" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col RGBW" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGBW Nodes" StartChannel="293" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="84" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col RGBW Same" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGBW Nodes" StartChannel="317" NumStrings="1" NodesPerString="6" RGBWHandling="R=G=B -&gt; W" WorldPosX="0" WorldPosY="96" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col RGBW RgbOnly" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGBW Nodes" StartChannel="341" NumStrings="1" NodesPerString="6" RGBWHandling="RGB Only" WorldPosX="0" WorldPosY="108" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col RGBW WhiteOnly" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGBW Nodes" StartChannel="365" NumStrings="1" NodesPerString="6" RGBWHandling="White Only" WorldPosX="0" WorldPosY="120" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col RGBW Advanced" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGBW Nodes" StartChannel="389" NumStrings="1" NodesPerString="6" RGBWHandling="Advanced" WorldPosX="0" WorldPosY="132" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col RGBW WhiteAll" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGBW Nodes" StartChannel="413" NumStrings="1" NodesPerString="6" RGBWHandling="White On All" WorldPosX="0" WorldPosY="144" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col WRGB" DisplayAs="Single Line" LayoutGroup="Default" StringType="WRGB Nodes" StartChannel="437" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="156" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col WRGB Advanced" DisplayAs="Single Line" LayoutGroup="Default" StringType="WRGB Nodes" StartChannel="461" NumStrings="1" NodesPerString="6" RGBWHandling="Advanced" WorldPosX="0" WorldPosY="168" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col 4 RGBW" DisplayAs="Single Line" LayoutGroup="Default" StringType="4 Channel RGBW" StartChannel="485" NumStrings="6" NodesPerString="1" WorldPosX="0" WorldPosY="180" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col 4 WRGB" DisplayAs="Single Line" LayoutGroup="Default" StringType="4 Channel WRGB" StartChannel="509" NumStrings="6" NodesPerString="1" RGBWHandling="White Only" WorldPosX="0" WorldPosY="192" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col RGBWW" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGBWW Nodes" StartChannel="533" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="204" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col RGBWW Advanced" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGBWW Nodes" StartChannel="563" NumStrings="1" NodesPerString="6" RGBWHandling="Advanced" WorldPosX="0" WorldPosY="216" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col Super" DisplayAs="Single Line" LayoutGroup="Default" StringType="Superstring" StartChannel="593" NumStrings="6" NodesPerString="1" SuperStringColour0="#ff0000" SuperStringColour1="#00ff00" SuperStringColour2="#0000ff" WorldPosX="0" WorldPosY="228" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col Super Two" DisplayAs="Single Line" LayoutGroup="Default" StringType="Superstring" StartChannel="611" NumStrings="4" NodesPerString="1" SuperStringColour0="#ffa000" SuperStringColour1="#10c0e0" WorldPosX="0" WorldPosY="240" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col Red" DisplayAs="Single Line" LayoutGroup="Default" StringType="Single Color Red" StartChannel="619" NumStrings="4" NodesPerString="1" WorldPosX="0" WorldPosY="252" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col Node Single" DisplayAs="Single Line" LayoutGroup="Default" StringType="Node Single Color" StartChannel="623" NumStrings="1" NodesPerString="4" CustomColor="#3070c0" WorldPosX="0" WorldPosY="264" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col Strobe" DisplayAs="Single Line" LayoutGroup="Default" StringType="Strobes White 3fps" StartChannel="627" NumStrings="4" NodesPerString="1" WorldPosX="0" WorldPosY="276" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col Gamma" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="631" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="288" WorldPosZ="0" X2="100" Y2="0" Z2="0"><dimmingCurve><all gamma="2.2" brightness="0"/></dimmingCurve></model>
+    <model name="Col Dim" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="649" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="300" WorldPosZ="0" X2="100" Y2="0" Z2="0"><dimmingCurve><all gamma="1.0" brightness="-50"/></dimmingCurve></model>
+    <model name="Col Channels" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="667" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="312" WorldPosZ="0" X2="100" Y2="0" Z2="0"><dimmingCurve><red gamma="1.6" brightness="20"/><green gamma="2.0" brightness="-20"/></dimmingCurve></model>
+    <model name="Col Brightness Down" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="685" NumStrings="1" NodesPerString="6" ModelBrightness="-30" WorldPosX="0" WorldPosY="324" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col Brightness Up" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="703" NumStrings="1" NodesPerString="6" ModelBrightness="50" WorldPosX="0" WorldPosY="336" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col Trans" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="721" NumStrings="1" NodesPerString="8" Transparency="40" WorldPosX="0" WorldPosY="348" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col BlackTrans" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="745" NumStrings="1" NodesPerString="8" BlackTransparency="60" WorldPosX="0" WorldPosY="360" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col Both" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="769" NumStrings="1" NodesPerString="8" Transparency="30" BlackTransparency="80" WorldPosX="0" WorldPosY="372" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col Style0" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="793" NumStrings="1" NodesPerString="4" Antialias="0" PixelSize="1" WorldPosX="0" WorldPosY="384" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col Style1" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="805" NumStrings="1" NodesPerString="4" Antialias="1" PixelSize="5" WorldPosX="0" WorldPosY="396" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col Style2" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="817" NumStrings="1" NodesPerString="4" Antialias="2" PixelSize="8" WorldPosX="0" WorldPosY="408" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col Style3" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="829" NumStrings="1" NodesPerString="4" Antialias="3" PixelSize="3" Transparency="20" WorldPosX="0" WorldPosY="420" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Col Big" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="841" NumStrings="1" NodesPerString="4" PixelSize="24" WorldPosX="0" WorldPosY="432" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Img OffBrightness" DisplayAs="Image" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="853" Image="/layouts/oracle-picture.png" OffBrightness="65" WorldPosX="20" WorldPosY="444" WorldPosZ="0" ScaleX="30" ScaleY="30" ScaleZ="1"/>
+    <model name="Img Default" DisplayAs="Image" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="856" Image="/layouts/oracle-picture.png" WorldPosX="80" WorldPosY="456" WorldPosZ="0" ScaleX="30" ScaleY="30" ScaleZ="1"/>
+    <model name="Img White" DisplayAs="Image" LayoutGroup="Default" StringType="Single Color White" StartChannel="859" Image="/layouts/oracle-picture.png" OffBrightness="30" WorldPosX="140" WorldPosY="468" WorldPosZ="0" ScaleX="30" ScaleY="30" ScaleZ="1"/>
+    <model name="Img Trans" DisplayAs="Image" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="860" Image="/layouts/oracle-picture.png" OffBrightness="10" Transparency="25" WorldPosX="-200" WorldPosY="480" WorldPosZ="0" ScaleX="30" ScaleY="30" ScaleZ="1"/>
+    <model name="Img Missing" DisplayAs="Image" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="863" Image="pictures/missing.png" OffBrightness="50" WorldPosX="-140" WorldPosY="492" WorldPosZ="0" ScaleX="30" ScaleY="30" ScaleZ="1"/>
+  </models>
+  <oracleFrames>
+    <frame/>
+    <frame>
+      <set ch="1" values="0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179,180,181,182,183,184,185,186,187,188,189,190,191,192,193,194,195,196,197,198,199,200,201,202,203,204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,224,225,226,227,228,229,230,231,232,233,234,235,236,237,238,239,240,241,242,243,244,245,246,247,248,249,250,251,252,253,254,255"/>
+      <set ch="257" values="20,30,0,0,0,63,0,0,64,0,0,255,255,255,128,128,128,17"/>
+      <set ch="275" values="34,51,1,1,1,90,0,200,0,63,0,0,0,64,31,31,31,63"/>
+      <set ch="293" values="63,63,200,100,50,10,20,30,0,0,0,63,0,0,64,0,0,255,255,255,128,128,128,17"/>
+      <set ch="317" values="34,51,1,1,1,90,0,200,0,63,0,0,0,64,31,31,31,63,63,63,200,100,50,10"/>
+      <set ch="341" values="20,30,0,0,0,63,0,0,64,0,0,255,255,255,128,128,128,17,34,51,1,1,1,90"/>
+      <set ch="365" values="0,200,0,63,0,0,0,64,31,31,31,63,63,63,200,100,50,10,20,30,0,0,0,63"/>
+      <set ch="389" values="0,0,64,0,0,255,255,255,128,128,128,17,34,51,1,1,1,90,0,200,0,63,0,0"/>
+      <set ch="413" values="0,64,31,31,31,63,63,63,200,100,50,10,20,30,0,0,0,63,0,0,64,0,0,255"/>
+      <set ch="437" values="255,255,128,128,128,17,34,51,1,1,1,90,0,200,0,63,0,0,0,64,31,31,31,63"/>
+      <set ch="461" values="63,63,200,100,50,10,20,30,0,0,0,63,0,0,64,0,0,255,255,255,128,128,128,17"/>
+      <set ch="485" values="34,51,1,1,1,90,0,200,0,63,0,0,0,64,31,31,31,63,63,63,200,100,50,10"/>
+      <set ch="509" values="20,30,0,0,0,63,0,0,64,0,0,255,255,255,128,128,128,17,34,51,1,1,1,90"/>
+      <set ch="533" values="0,200,0,63,0,0,0,64,31,31,31,63,63,63,200,100,50,10,20,30,0,0,0,63,0,0,64,0,0,255"/>
+      <set ch="563" values="255,255,128,128,128,17,34,51,1,1,1,90,0,200,0,63,0,0,0,64,31,31,31,63,63,63,200,100,50,10"/>
+      <set ch="593" values="20,30,0,0,0,63,0,0,64,0,0,255,255,255,128,128,128,17"/>
+      <set ch="611" values="34,51,1,1,1,90,0,200"/>
+      <set ch="619" values="0,63,0,0"/>
+      <set ch="623" values="0,64,31,31"/>
+      <set ch="627" values="31,63,63,63"/>
+      <set ch="631" values="200,100,50,10,20,30,0,0,0,63,0,0,64,0,0,255,255,255"/>
+      <set ch="649" values="128,128,128,17,34,51,1,1,1,90,0,200,0,63,0,0,0,64"/>
+      <set ch="667" values="31,31,31,63,63,63,200,100,50,10,20,30,0,0,0,63,0,0"/>
+      <set ch="685" values="64,0,0,255,255,255,128,128,128,17,34,51,1,1,1,90,0,200"/>
+      <set ch="703" values="0,63,0,0,0,64,31,31,31,63,63,63,200,100,50,10,20,30"/>
+      <set ch="721" values="0,0,0,63,0,0,64,0,0,255,255,255,128,128,128,17,34,51,1,1,1,90,0,200"/>
+      <set ch="745" values="0,63,0,0,0,64,31,31,31,63,63,63,200,100,50,10,20,30,0,0,0,63,0,0"/>
+      <set ch="769" values="64,0,0,255,255,255,128,128,128,17,34,51,1,1,1,90,0,200,0,63,0,0,0,64"/>
+      <set ch="793" values="31,31,31,63,63,63,200,100,50,10,20,30"/>
+      <set ch="805" values="0,0,0,63,0,0,64,0,0,255,255,255"/>
+      <set ch="817" values="128,128,128,17,34,51,1,1,1,90,0,200"/>
+      <set ch="829" values="0,63,0,0,0,64,31,31,31,63,63,63"/>
+      <set ch="841" values="200,100,50,10,20,30,0,0,0,63,0,0"/>
+      <set ch="853" values="64,0,0"/>
+      <set ch="856" values="255,255,255"/>
+      <set ch="859" values="128"/>
+      <set ch="860" values="128,128,17"/>
+      <set ch="863" values="34,51,1"/>
+    </frame>
+    <frame>
+      <set ch="257" values="200,100,50,0,0,0,90,90,90,90,90,90,255,255,255,10,20,30"/>
+      <set ch="275" values="200,100,50,0,0,0,90,90,90,90,90,90,255,255,255,10,20,30"/>
+      <set ch="293" values="200,100,50,0,0,0,0,180,90,90,90,0,90,90,90,60,255,255,255,255,10,20,30,40"/>
+      <set ch="317" values="200,100,50,0,0,0,0,180,90,90,90,0,90,90,90,60,255,255,255,255,10,20,30,40"/>
+      <set ch="341" values="200,100,50,0,0,0,0,180,90,90,90,0,90,90,90,60,255,255,255,255,10,20,30,40"/>
+      <set ch="365" values="200,100,50,0,0,0,0,180,90,90,90,0,90,90,90,60,255,255,255,255,10,20,30,40"/>
+      <set ch="389" values="200,100,50,0,0,0,0,180,90,90,90,0,90,90,90,60,255,255,255,255,10,20,30,40"/>
+      <set ch="413" values="200,100,50,0,0,0,0,180,90,90,90,0,90,90,90,60,255,255,255,255,10,20,30,40"/>
+      <set ch="437" values="200,100,50,0,0,0,0,180,90,90,90,0,90,90,90,60,255,255,255,255,10,20,30,40"/>
+      <set ch="461" values="200,100,50,0,0,0,0,180,90,90,90,0,90,90,90,60,255,255,255,255,10,20,30,40"/>
+      <set ch="485" values="200,100,50,0,0,0,0,180,90,90,90,0,90,90,90,60,255,255,255,255,10,20,30,40"/>
+      <set ch="509" values="200,100,50,0,0,0,0,180,90,90,90,0,90,90,90,60,255,255,255,255,10,20,30,40"/>
+      <set ch="533" values="200,100,50,0,0,0,0,0,180,0,90,90,90,0,0,90,90,90,60,0,255,255,255,255,255,10,20,30,40,50"/>
+      <set ch="563" values="200,100,50,0,0,0,0,0,180,0,90,90,90,0,0,90,90,90,60,0,255,255,255,255,255,10,20,30,40,50"/>
+      <set ch="593" values="200,100,50,0,0,0,90,90,90,90,90,90,255,255,255,10,20,30"/>
+      <set ch="611" values="200,100,0,0,90,90,90,90"/>
+      <set ch="619" values="200,0,90,90"/>
+      <set ch="623" values="200,0,90,90"/>
+      <set ch="627" values="200,0,90,90"/>
+      <set ch="631" values="200,100,50,0,0,0,90,90,90,90,90,90,255,255,255,10,20,30"/>
+      <set ch="649" values="200,100,50,0,0,0,90,90,90,90,90,90,255,255,255,10,20,30"/>
+      <set ch="667" values="200,100,50,0,0,0,90,90,90,90,90,90,255,255,255,10,20,30"/>
+      <set ch="685" values="200,100,50,0,0,0,90,90,90,90,90,90,255,255,255,10,20,30"/>
+      <set ch="703" values="200,100,50,0,0,0,90,90,90,90,90,90,255,255,255,10,20,30"/>
+      <set ch="721" values="200,100,50,0,0,0,90,90,90,90,90,90,255,255,255,10,20,30,0,0,0,33,66,99"/>
+      <set ch="745" values="200,100,50,0,0,0,90,90,90,90,90,90,255,255,255,10,20,30,0,0,0,33,66,99"/>
+      <set ch="769" values="200,100,50,0,0,0,90,90,90,90,90,90,255,255,255,10,20,30,0,0,0,33,66,99"/>
+      <set ch="793" values="200,100,50,0,0,0,90,90,90,90,90,90"/>
+      <set ch="805" values="200,100,50,0,0,0,90,90,90,90,90,90"/>
+      <set ch="817" values="200,100,50,0,0,0,90,90,90,90,90,90"/>
+      <set ch="829" values="200,100,50,0,0,0,90,90,90,90,90,90"/>
+      <set ch="841" values="200,100,50,0,0,0,90,90,90,90,90,90"/>
+      <set ch="853" values="10,100,30"/>
+      <set ch="856" values="200,50,120"/>
+      <set ch="859" values="130"/>
+      <set ch="860" values="150,20,90"/>
+      <set ch="863" values="255,255,255"/>
+    </frame>
+  </oracleFrames>
+</xrgb>

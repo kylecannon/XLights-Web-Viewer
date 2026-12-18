@@ -8,8 +8,11 @@
 // keeps the same stack and applies it to each vertex as it is added, which is
 // the matrix in force when xLights' draw step runs. ctx->Rotate takes degrees
 // and turns them with 3.14159f (xlMetalGraphicsContext.mm:1900), so that is
-// used here. A 2D layout's geometry goes to z = 0, as show.ts puts every light
-// there: xLights draws 2D through an orthographic projection that drops z.
+// used here. A 2D layout's geometry keeps the z its matrices give it: xLights
+// draws 2D through glm::ortho with a LEQUAL depth test, which does not drop z
+// (ModelPreview::RequiresDepthBuffer, src-ui-wx/layout/ModelPreview.h:223), so the shapes that
+// move to the 0.5 plane (translate, then z scaled by 0.001) draw in front of
+// the lights at z = 0 whatever the draw order.
 //
 // A mesh call carries no vertices: it names the mesh file and the matrix in
 // force (Mesh::Draw's ApplyMatrix on top of the stack), and the renderer
@@ -181,7 +184,10 @@ export class Pen {
     const fz = f32(z);
     const wx = m[0] * fx + m[4] * fy + m[8] * fz + m[12];
     const wy = m[1] * fx + m[5] * fy + m[9] * fz + m[13];
-    const wz = this.flat ? 0 : m[2] * fx + m[6] * fy + m[10] * fz + m[14];
+    // z stays what the matrices make it in 2D too: the models that flatten
+    // translate to the 0.5 plane and scale z by 0.001, and the 2D preview's
+    // depth test then draws them in front of the z = 0 lights.
+    const wz = m[2] * fx + m[6] * fy + m[10] * fz + m[14];
     this.g.vertex([wx, wy, wz], c, u, v);
     if (this.call) this.call.count++;
   }
@@ -223,17 +229,18 @@ export class Pen {
   // A mesh drawn through the matrix in force times local (Mesh::Draw's
   // PushMatrix, ApplyMatrix(m), drawMeshSolids/Wireframe/Transparents). In
   // 2D the matrix keeps its 0.001 z scale, so the mesh's own faces still
-  // hide one another, but not the plane the model's flattening moves z to
-  // (the Adv's 0.5; 0 for a model that moves it nowhere), so it draws at z
-  // about 0 as every other 2D vertex does; its normals turn by the model's
-  // matrix alone (drawMeshSolids(..., is3d false)), without the 0.001.
+  // hide one another, and the plane the model's flattening moves z to (the
+  // Adv's 0.5; 0 for a model that moves it nowhere), so the mesh draws in
+  // front of z = 0 lights as xLights' depth test puts it. Its normals turn
+  // by the model's matrix alone (drawMeshSolids(..., is3d false)), without
+  // the 0.001 and without that plane (a translation, which they ignore).
   // colors are the material colours the model forces on it, if any.
   mesh(list: DmxCall[], file: string, bright: number, wire: boolean, local: Mat4, plane: number, colors: MeshColor[] | null = null): void {
-    let matrix = mat4Multiply(this.m, local);
+    const matrix = mat4Multiply(this.m, local);
     let normal: Mat4 | null = null;
     if (this.flat) {
-      if (plane !== 0) matrix = mat4Multiply(mat4Translate(mat4Identity(), [0, 0, -plane]), matrix);
-      normal = mat4Multiply(mat4Scale(mat4Identity(), [1, 1, 1000]), matrix);
+      const level = plane !== 0 ? mat4Multiply(mat4Translate(mat4Identity(), [0, 0, -plane]), matrix) : matrix;
+      normal = mat4Multiply(mat4Scale(mat4Identity(), [1, 1, 1000]), level);
     }
     const call: DmxCall = { kind: DMX_MESH, first: this.g.count, count: 0, image: file, bright, alpha: 255, matrix, normal, wire };
     if (colors !== null && colors.length > 0) call.colors = colors;

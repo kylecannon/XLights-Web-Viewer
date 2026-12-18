@@ -19,8 +19,8 @@
 
 import type { XmlElement } from './xml.ts';
 import { parseXml } from './xml.ts';
-import type { Layout, LayoutModel } from './layout.ts';
-import { loadLayout } from './layout.ts';
+import type { ControllerInfo, Layout, LayoutModel } from './layout.ts';
+import { loadLayout, reworkedControllers } from './layout.ts';
 import { BUILDERS } from './geometry/index.ts';
 import { nodeChannel } from './geometry/types.ts';
 import type { ModelSurface } from './geometry/types.ts';
@@ -214,7 +214,8 @@ export interface Show {
   notStored: ShowModel[];
   // Drawn models some, but not all, of whose channels are stored.
   partlyStored: ShowModel[];
-  // Builder and dimming-curve warnings, prefixed with the model name.
+  // The layout's notes on start channels (Layout.notes), then builder and
+  // dimming-curve warnings, prefixed with the model name.
   warnings: string[];
   // Fills out[node * 4 .. +3] with r, g, b, alpha for every node from one stored
   // frame. frameIndex drives the strobe stand-in. Synchronous and allocation-free.
@@ -254,6 +255,13 @@ export function loadShowLayout(rgbeffectsXml: string, networksXml?: string): Lay
   return loadLayout(rgb, net, BUILDERS);
 }
 
+// The controllers a show's sequence goes to, with the sizes and start
+// channels xLights gives them once the show is open (reworkedControllers),
+// from the two layout files.
+export function showControllers(rgbeffectsXml: string, networksXml: string): ControllerInfo[] {
+  return reworkedControllers(parseXml(rgbeffectsXml), parseXml(networksXml), BUILDERS);
+}
+
 function clampStyle(s: number): number {
   return s >= 0 && s <= 3 ? s | 0 : 1;
 }
@@ -266,12 +274,16 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const inactive: string[] = [];
   const backgrounds: ShowBackground[] = [];
   // A 2D layout's lights all go on z = 0. xLights draws it through an
-  // orthographic projection, which drops z, and only boxed and poly-point
-  // models zero it themselves: two- and three-point models (lines, arches)
-  // keep their WorldPosZ and z2. The viewer's perspective camera would draw
-  // those nearer or further than the rest, so z goes here, and a camera
-  // looking straight down -z then places every light where xLights' 2D
-  // preview does, up to scale.
+  // orthographic projection (glm::ortho) that does not move anything
+  // sideways by z, and only boxed and poly-point models zero it themselves:
+  // two- and three-point models (lines, arches) keep their WorldPosZ and z2.
+  // The viewer's perspective camera would draw those nearer or further than
+  // the rest, so z goes here, and a camera looking straight down -z then
+  // places every light where xLights' 2D preview does, up to scale. The
+  // projection does keep depth, though (ModelPreview::RequiresDepthBuffer,
+  // LEQUAL): the DMX shapes that park on the 0.5 plane keep that z
+  // (src/core/dmx/pen.ts) and draw in front of these lights, and the
+  // renderer tightens its depth range in 2D so the 0.5 is resolved.
   // port of src-ui-wx/layout/ModelPreview.cpp:1764 StartDrawing (2D ProjMatrix glm::ortho, at :1823)
   // and src-core/models/PolyPointScreenLocation.cpp:139 PrepareToDraw (z zeroed when !is_3d, at :160)
   const flat = !layout.is3d;
@@ -338,7 +350,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const runNodeStart: number[] = [];
   const models: ShowModel[] = [];
   const surfaces: ShowSurface[] = [];
-  const warnings: string[] = [];
+  const warnings: string[] = [...layout.notes];
   // The DMX models: what each draws with, how a node reads its bytes, and per
   // node where each of those bytes is in a stored frame (-1: not stored, read
   // as 0).

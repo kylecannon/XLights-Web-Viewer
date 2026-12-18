@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ReworkStartChannel resizing an AutoSize controller to the channels its
+     models take, with networks/rework-autosize.xml as the networks file.
+     "Auto Grow" (one universe) is given 1050 channels, so it gains two
+     universes; "Auto Shrink" (three) is given 30, so it loses two; "Auto Ddp"
+     is given 1500 on its one output; "Auto Serial" is given 60. Each
+     controller after a resized one moves, so the models after them move: a
+     "!Auto After:100" start channel, a "#10:7" universe start channel, and
+     the models on No Controller, whose first channel follows the last
+     controller's. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Grow A" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Auto Grow" StartChannel="9000" NumStrings="1" NodesPerString="100" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Grow B" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Auto Grow" StartChannel="1" ModelChain=">Grow A" NumStrings="1" NodesPerString="200" WorldPosX="0" WorldPosY="10" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Grow C" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Auto Grow" StartChannel="1" NumStrings="1" NodesPerString="50" WorldPosX="0" WorldPosY="20" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="2" Protocol="ws2811"/></model>
+    <model name="Shrink A" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Auto Shrink" StartChannel="9000" NumStrings="1" NodesPerString="10" WorldPosX="0" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Ddp A" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Auto Ddp" StartChannel="9000" NumStrings="1" NodesPerString="400" WorldPosX="0" WorldPosY="40" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Ddp B" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Auto Ddp" StartChannel="1" ModelChain=">Ddp A" NumStrings="1" NodesPerString="100" WorldPosX="0" WorldPosY="50" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Ser A" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Auto Serial" StartChannel="9000" NumStrings="1" NodesPerString="20" WorldPosX="0" WorldPosY="60" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="DMX" channel="1"/></model>
+    <model name="After A" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Auto After" StartChannel="9000" NumStrings="1" NodesPerString="10" WorldPosX="0" WorldPosY="70" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="After Direct" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Auto After" StartChannel="!Auto After:100" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="80" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="After Hash" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="#10:7" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="90" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Loose A" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="No Controller" StartChannel="1" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="100" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Loose After" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">Loose A:1" NumStrings="1" NodesPerString="2" WorldPosX="0" WorldPosY="110" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+  </models>
+</xrgb>

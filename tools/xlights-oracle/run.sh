@@ -11,7 +11,9 @@
 # The checkout only has to hold the pinned commit; what it has checked out does
 # not matter. A layout with test/fixtures/xlights-oracle/networks/<layout>.xml
 # loads that file as its xlights_networks.xml. A <layout>.json with no
-# layouts/<layout>.xml is deleted. test/fixtures/xlights-oracle/images/ is
+# layouts/<layout>.xml is deleted. caps/controller-caps.json is the capabilities
+# of every controller in xLights' resources/controllers (the dump's --caps).
+# test/fixtures/xlights-oracle/images/ is
 # mounted at /images, so a layout can name a picture (a DMX servo's) as
 # /images/<file>.
 #
@@ -23,7 +25,10 @@
 # <commit> is the first 12 hex digits of the xLights commit and <sources> the
 # first 12 of a sha256 over the files of this folder that go into the image
 # (Dockerfile, CMakeLists.txt, dump.cpp), so two checkouts with different
-# dump sources never build into, or run, each other's image.
+# dump sources never build into, or run, each other's image. The same hash goes
+# into every JSON as "dumpSources" (the dump reads it from XLWV_DUMP_SOURCES),
+# and test/xlights-oracle.test.ts recomputes it, so a fixture that a different
+# dump wrote fails the test.
 # XLWV_ORACLE_IMAGE names another repository than xlwv-oracle. The dump runs
 # with no network, one throwaway container per layout.
 set -euo pipefail
@@ -123,11 +128,16 @@ for xml in "${layouts[@]}"; do
         args+=("$(sha256 "$net")" /show)
         mounts+=(-v "$net:/show/xlights_networks.xml:ro")
     fi
-    docker run --rm --platform "$platform" --network none "${mounts[@]}" \
+    docker run --rm --platform "$platform" --network none -e "XLWV_DUMP_SOURCES=$sources" "${mounts[@]}" \
         "$image" "${args[@]}" > "$fixtures/$name.json.tmp"
     mv "$fixtures/$name.json.tmp" "$fixtures/$name.json"
     echo "wrote test/fixtures/xlights-oracle/$name.json"
 done
+mkdir -p "$fixtures/caps"
+docker run --rm --platform "$platform" --network none -e "XLWV_DUMP_SOURCES=$sources" \
+    "$image" --caps "$commit" > "$fixtures/caps/controller-caps.json.tmp"
+mv "$fixtures/caps/controller-caps.json.tmp" "$fixtures/caps/controller-caps.json"
+echo "wrote test/fixtures/xlights-oracle/caps/controller-caps.json"
 for json in "$fixtures"/*.json; do
     name="$(basename "$json" .json)"
     if [ ! -f "$fixtures/layouts/$name.xml" ]; then

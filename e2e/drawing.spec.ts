@@ -23,7 +23,7 @@ for (const scene of SCENES) {
     const drawn = scene.models().filter((m) => m.active !== false).length;
     await expect(page.getByRole('button', { name: /^Models/ })).toHaveText(`Models ${drawn}`);
     expect((await playerState(page)).skipped).toEqual([]);
-    await expect(page.getByRole('button', { name: `Camera: ${GALLERY_CAMERA}` })).toBeVisible();
+    if (scene.is3d !== false) await expect(page.getByRole('button', { name: `Camera: ${GALLERY_CAMERA}` })).toBeVisible();
 
     await page.getByRole('button', { name: 'xLights', exact: true }).click();
     await expect.poll(async () => (await playerState(page)).look).toBe('faithful');

@@ -1,4 +1,5 @@
 {
+  "dumpSources": "dd8aa61e222f",
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
   "layoutSha256": "f0e34effe3925ae9da313ee2892d271190bee01e9ffd57d770c2fbecbcf149e0",
   "networksSha256": "6911ece0d646b239a8f75e2f5c255e33c9251c349b199377150ecfeb5ba81c50",
@@ -75,5 +76,9 @@
       ],
       "transparent": []}
   ],
-  "notLoaded": []
+  "notLoaded": [],
+  "meshFiles": {
+    "controller/controller.mtl": "832eb99c5186ad8a96888383fc301aa8dc1a57665b707b5eecf3ed9fa1788051",
+    "controller/controller.obj": "afc8b8853b4fbf6e16ecf2b5b48f1f71d4ccdab7fa387b5316f2a087f4fc4495"
+  }
 }

@@ -1,4 +1,5 @@
 {
+  "dumpSources": "dd8aa61e222f",
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
   "layoutSha256": "4f09c10fe216b13c150a14f2636f33e24dc1a10b8b8bcb310fb9383d6b57e1d5",
   "networksSha256": "",
@@ -73,5 +74,6 @@
       ],
       "transparent": []}
   ],
-  "notLoaded": []
+  "notLoaded": [],
+  "meshFiles": {}
 }

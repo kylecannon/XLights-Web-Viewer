@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { copyRuns, ddpPackets, destinationFor, fillTarget, isLoopback, parseDestination, planOutputs } from '../src/core/ddp.ts';
 import { networkControllers } from '../src/core/layout.ts';
+import { showControllers } from '../src/core/show.ts';
 import { parseXml } from '../src/core/xml.ts';
 
 function bytes(n: number, f: (i: number) => number): Uint8Array {
@@ -98,6 +99,31 @@ test('the plan: DDP controllers numbered after the ones before them, the rest li
     { controller: 'Spare DDP', ip: '192.0.2.12', protocol: 'DDP', reason: 'inactive in xLights' },
   ]);
   assert.deepEqual(plan.players, [{ controller: 'Show Player', ip: '192.0.2.20' }]);
+});
+
+test('the plan follows an AutoSize controller to the size xLights gives it with the show open', () => {
+  const networks = `<Networks>
+    <Controller Name="A" Type="Ethernet" IP="192.0.2.50" Protocol="DDP" AutoSize="1"><network NetworkType="DDP" ComPort="192.0.2.50" MaxChannels="100"/></Controller>
+    <Controller Name="B" Type="Ethernet" IP="192.0.2.51" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.51" MaxChannels="300"/></Controller>
+  </Networks>`;
+  const line = (name: string, attrs: string, nodes: number, cc: string): string =>
+    `<model name="${name}" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" ${attrs} NumStrings="1" NodesPerString="${nodes}" ` +
+    `X2="10" Y2="0" Z2="0">${cc}</model>`;
+  const rgbeffects = `<xrgb><models>
+    ${line('M1', 'Controller="A" StartChannel="!A:1"', 200, '<ControllerConnection Port="1" Protocol="ws2811"/>')}
+    ${line('M2', 'StartChannel="!B:1"', 100, '')}
+  </models></xrgb>`;
+  // M1's 600 channels grow A from 100 to 600, so B starts at 601
+  const plan = planOutputs(showControllers(rgbeffects, networks));
+  assert.deepEqual(
+    plan.targets.map((t) => [t.controller, t.start1, t.channels]),
+    [
+      ['A', 1, 600],
+      ['B', 601, 300],
+    ],
+  );
+  // the networks file alone has A at its saved 100 channels
+  assert.equal(planOutputs(networkControllers(parseXml(networks))).targets[1].start1, 101);
 });
 
 test('the legacy Active attribute when there is no ActiveState', () => {

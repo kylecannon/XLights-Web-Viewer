@@ -845,6 +845,7 @@ export interface ModelXml {
   pixelSize: number;
   startChannel: string; // as xLights writes it, unescaped: "1", "!Controller:1", ">Model:1"
   controller?: string; // the Controller attribute, when wired to one by name
+  modelChain?: string; // the ModelChain attribute: ">Model", the model before it on its port
   sourceVersion?: string; // the SourceVersion attribute
   children?: string[]; // child elements, one per line, unindented
   transparency?: number; // Transparency, 0..100 (default 0)
@@ -871,6 +872,7 @@ export function modelXml(m: ModelXml): string[] {
     ['name', m.name],
     ['StartChannel', m.startChannel],
     ...(m.controller !== undefined ? [['Controller', m.controller] as [string, string]] : []),
+    ...(m.modelChain !== undefined ? [['ModelChain', m.modelChain] as [string, string]] : []),
     ...m.shape.attrs,
   ];
   const text = attrs.map(([k, v]) => `${k}="${xmlEsc(v)}"`).join(' ');
@@ -916,11 +918,14 @@ export function rgbeffectsXml(o: RgbeffectsXml): string {
 // xlights_networks.xml with one DDP controller of `channels` channels, as
 // the demo show and the gallery shows have. tools/fake-show.ts writes its
 // own, for E1.31 and DDP controllers with brightness and gamma.
+// The models of those shows have plain start channels and no port, so the
+// controller is not AutoSize: ReworkStartChannel would size it to the one
+// channel its (empty) ports need.
 export function ddpNetworksXml(computer: string, name: string, ip: string, channels: number): string {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<Networks computer="${xmlEsc(computer)}">`,
-    `\t<Controller Id="1" Name="${xmlEsc(name)}" Type="Ethernet" Vendor="" Model="" Protocol="DDP" IP="${ip}" ActiveState="Active" AutoLayout="1" AutoSize="1" FullxLightsControl="1">`,
+    `\t<Controller Id="1" Name="${xmlEsc(name)}" Type="Ethernet" Vendor="" Model="" Protocol="DDP" IP="${ip}" ActiveState="Active" AutoLayout="1" AutoSize="0" FullxLightsControl="1">`,
     `\t\t<network NetworkType="DDP" ComPort="${ip}" BaudRate="1" MaxChannels="${channels}" KeepChannelNumbers="1" ChannelsPerPacket="1440"/>`,
     '\t</Controller>',
     '</Networks>',

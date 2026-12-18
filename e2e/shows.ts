@@ -95,7 +95,10 @@ export function writeSceneShow(scene: string, dir: string): { nodes: number } {
   const xlId = `e2e-${sceneSlug(scene)}`;
   const models = entry.models();
   const camera = [GALLERY_CAMERA_XML, ...(entry.cameras ?? []).map((c) => galleryCameraXml(c.name, c.angleY))].join('\n    ');
-  const r = writeShow(scene, models.map((m, i) => ({ ...m, xlId: models.length === 1 ? xlId : `${xlId}-${i + 1}` })), dir, camera, []);
+  const r = writeShow(scene, models.map((m, i) => ({ ...m, xlId: models.length === 1 ? xlId : `${xlId}-${i + 1}` })), dir, camera, [], {
+    is3d: entry.is3d,
+    frame: entry.frame?.(),
+  });
   for (const [file, { size, cell }] of Object.entries(entry.images ?? {})) fs.writeFileSync(path.join(dir, file), checkerPng(size, cell));
   return r;
 }
