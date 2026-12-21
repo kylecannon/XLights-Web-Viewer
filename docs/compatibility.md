@@ -281,8 +281,10 @@ layout its flat body, lamp and label are lit the same way, and the lights
 draw over the body, since the Cinematic look draws every light after the
 house. A view object drawn in the plane of one drawn before it covers it, as
 in the xLights look: a Terrain's grid shows on its picture. The ground
-sits under the lights, meshes, enclosures and pictures, so a grid or ruler
-below all of them is hidden under it.
+sits under the lights, meshes and pictures, so a grid, a ruler or a
+controller's enclosure below all of them is hidden under it. A show with
+nothing but enclosures has its ground under those. A flood lamp aims itself
+at the house meshes, whatever enclosure or picture stands in between.
 
 Individual start channels (`Advanced="1"`) are drawn only for a model with one
 string whose `String1` is written the same as its `StartChannel`. Icicles,
@@ -393,10 +395,10 @@ interface on a stand-in player, and with test doubles.
   picked through it.
 - A fly-to frames the model in the whole window, so the bottom of a low prop
   can sit under the control bar.
-- By day only the house meshes cast shadows; props, bulbs and the ground cast
-  none, and translucent materials let the sun through. The sun follows the
-  opening camera's heading, so a layout whose first saved camera faces the
-  back of the house is lit from the back.
+- By day only the house meshes and the controllers' enclosures cast shadows;
+  props, bulbs and the ground cast none, and translucent materials let the
+  sun through. The sun follows the opening camera's heading, so a layout whose
+  first saved camera faces the back of the house is lit from the back.
 - The sun's shadow map covers the meshes, so a large yard mesh makes shadow
   edges softer.
 - Without `EXT_color_buffer_float`, sunlit walls brighter than 1.0 clip to one

@@ -414,6 +414,7 @@ export class Renderer implements LookRenderer {
   private spacing = 4;
   private lightBox: { min: [number, number, number]; max: [number, number, number] } | null = null;
   private meshBoxes: ({ min: [number, number, number]; max: [number, number, number] } | null)[] = [];
+  private houseMeshes = 0; // how many of the meshes, from the first, are the house's (setMeshes)
   private pictureBoxes: { min: [number, number, number]; max: [number, number, number] }[] = [];
   // The options as set (the night settings and the time of day), and what a
   // frame is drawn with: those blended to the time of day (daylight.ts).
@@ -1104,11 +1105,14 @@ export class Renderer implements LookRenderer {
   // The meshes, with their materials and decoded textures, and the layout's
   // other view objects as the steps of xLights' two view-object programs
   // (render/viewobjects.ts), which place each mesh among them; without steps
-  // the meshes alone are drawn, in order. The renderer keeps the batches and
+  // the meshes alone are drawn, in order. The first house of them are the
+  // layout's own; the rest, the controllers' enclosures, are no part of the
+  // scene the ground goes under (sceneBox). The renderer keeps the batches and
   // steps (and so the textures' images) to rebuild after a context loss.
-  setMeshes(m: MeshBatch[], steps?: SceneSteps): void {
+  setMeshes(m: MeshBatch[], steps?: SceneSteps, house = m.length): void {
     this.meshes = m.slice();
     this.meshBoxes = this.meshes.map((mb) => meshWorldBox(mb));
+    this.houseMeshes = house;
     this.sceneSteps = steps ?? null;
     this.pictureBoxes = steps ? pictureBoxes(steps) : [];
     this.meshVersion++;
@@ -1783,7 +1787,9 @@ export class Renderer implements LookRenderer {
 
   // The scene extent: lights, meshes (a Moving Head Adv's too) and the Image
   // and Terrain pictures together. Grid and ruler lines are left out: the default grid spans
-  // 2,000 units and would spread the ground, fog and shadows thin.
+  // 2,000 units and would spread the ground, fog and shadows thin. So are the
+  // controllers' enclosures, unless there is nothing else: one hung low or
+  // far off would take the ground down from the house or its fog off centre.
   private sceneBox(): { min: [number, number, number]; max: [number, number, number] } | null {
     let box: { min: [number, number, number]; max: [number, number, number] } | null = this.lightBox
       ? { min: [...this.lightBox.min], max: [...this.lightBox.max] }
@@ -1796,8 +1802,10 @@ export class Renderer implements LookRenderer {
           box.max[k] = Math.max(box.max[k], max[k]);
         }
     };
-    for (const mb of [...this.meshBoxes, ...this.pictureBoxes, ...this.dmxReach]) if (mb) add(mb.min, mb.max);
+    const house = this.meshBoxes.slice(0, this.houseMeshes);
+    for (const mb of [...house, ...this.pictureBoxes, ...this.dmxReach]) if (mb) add(mb.min, mb.max);
     for (const s of this.surfaceItems) add(s.boxMin, s.boxMax);
+    if (!box) for (const mb of this.meshBoxes.slice(this.houseMeshes)) if (mb) add(mb.min, mb.max);
     return box;
   }
 

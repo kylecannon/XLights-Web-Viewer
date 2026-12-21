@@ -400,9 +400,12 @@ export class Player {
   private motionRest: FollowerRest[] = [];
   private motionPicked = -1;
   // Each prop's settings by xlId (setPropSettings), and the show's auto-aims
-  // by lamp position, kept until another show loads.
+  // by lamp position, kept until another show loads. A flood aims at the
+  // house alone: a Controller's box or a picture in the yard is a surface for
+  // the Picker, and not the wall a lamp stands in front of.
   private propSettings: (xlId: string) => PropSettings = () => ({});
   private autoAims = new Map<string, Aim | null>();
+  private house: SurfaceHits | null = null;
   // Aiming a flood prop by hand (startAim): its xlId and name, and which of
   // its lamps drawn (lampsOf) the next click aims, and whether the last click
   // missed.
@@ -993,7 +996,7 @@ export class Player {
     const box = modelsBox(infos);
     this.rendererImpl.setPixels(s.pixels, lightsBox(s));
     this.rendererImpl.setSurfaces(pictures);
-    this.rendererImpl.setMeshes(scene.meshes, scene.steps);
+    this.rendererImpl.setMeshes(scene.meshes, scene.steps, scene.houseMeshes);
     for (const w of this.rendererImpl.meshWarnings) notes.push(`Mesh: ${w}`);
     for (const w of this.rendererImpl.viewObjectWarnings) notes.push(`Picture: ${w}`);
     this.rendererImpl.setBackgrounds(backgrounds);
@@ -1026,6 +1029,9 @@ export class Player {
     this.motionRest = followerRest(s, this.modelInfos, (mi) => hitBoxes[mi] ?? s.models[mi].box ?? (s.models[mi].lightCount === 0 ? squares[mi] : undefined));
     this.motionPicked = -1;
     this.autoAims = new Map();
+    // The same triangles for both when the house is all there is.
+    const others = scene.meshes.length - scene.houseMeshes + scene.surfaces.length;
+    this.house = others === 0 ? surfaces : new SurfaceHits(scene.meshes.slice(0, scene.houseMeshes), null);
     this.endAim();
     this.applyPropSettings();
     this.glideMin = glideMinDistance(ground ? ground.radius : 0);
@@ -1379,7 +1385,7 @@ export class Player {
     // A DMX model draws its own shape, never bulbs or lamps.
     const dmx = new Set(s.dmxModels);
     const models = dmx.size === 0 ? s.models : s.models.filter((m) => !dmx.has(m.name));
-    const { lamps, leftOver } = floodLamps(models, s.pixels, this.propSettings, this.picker?.surfaces ?? null, this.autoAims);
+    const { lamps, leftOver } = floodLamps(models, s.pixels, this.propSettings, this.house, this.autoAims);
     this.floodsPastMax = leftOver;
     const was = this.rendererImpl.floodNote();
     this.rendererImpl.setFloods(lamps, leftOver);
@@ -1815,6 +1821,7 @@ export class Player {
     this.endAim();
     this.onAim = null;
     this.picker = null;
+    this.house = null;
     this.selectedInfo = undefined;
     if (this.overlay && this.overlay2d) this.overlay2d.clearRect(0, 0, this.overlay.width, this.overlay.height);
     this.overlay = null;
