@@ -175,7 +175,7 @@ function deserializePolyLine(model: XmlElement, ctx: BuildContext): PolyLineStat
   parseDropSizes(s);
 
   for (const c of model.children) {
-    if (c.name === 'ControllerConnection') s.smartTs = pugiInt(c, 'SmartRemoteTs', 0);
+    if (c.name === 'ControllerConnection') s.smartTs = pugiInt(c, 'ts', 0);
   }
 
   // ReadLightsPerNodeAttr
@@ -299,7 +299,7 @@ function calcChannelsPerString(s: PolyLineState): number {
 // port of src-core/models/Model.cpp:1375 Model::SetStringStartChannels
 // Individual start channels never reach here with more than one string (see
 // deserializePolyLine); with one string the model's own start stands in for
-// String1, since offsets are taken from the lowest channel anyway.
+// String1.
 function setStringStartChannels(s: PolyLineState, numberOfStrings: number, startChannel: number, channelsPerString: number): void {
   const n = s.strings === 1 ? numberOfStrings : s.strings;
   s.stringStartChan = [];
@@ -846,8 +846,10 @@ function distributeLightsAcrossSegment(
 }
 
 // port of src-core/models/Model.cpp:1085 Model::UpdateChannels
-// The start channel is taken as 1: offsets are relative to the model's lowest
-// channel, so the absolute start does not change them.
+// The start channel is taken as 1, so every ActChan is the offset from the
+// model's first channel. The lowest one need not be 0: a node can start after
+// it (start nodes that begin after 1) or before it (strings run right to left
+// that end inside a drop).
 function updateChannels(s: PolyLineState): void {
   setStringStartChannels(s, s.strings, 1, calcChannelsPerString(s));
   s.nodes = [];
@@ -868,20 +870,21 @@ export const buildPolyLine: ModelBuilder = (model: XmlElement, ctx: BuildContext
   const warnings = s.warnings.filter((w, i, a) => a.indexOf(w) === i);
   const { mainMatrix, centre } = prepareToDraw(s.loc, ctx.is3d, s.renderHt);
   const placement = { matrix: mainMatrix, centre, span: matrixSpan(mainMatrix) };
-  if (s.nodes.length === 0 || s.totalLightCount === 0) {
+  if (s.nodes.length === 0) {
     warnings.push(`Poly Line "${s.name}": no lights`);
     return { nodes: [], channelCount: 0, warnings, placement };
   }
-
-  let first = Infinity;
-  let last = -Infinity;
-  for (const n of s.nodes) {
-    first = Math.min(first, n.actChan);
-    last = Math.max(last, n.actChan + s.ncc - 1);
+  if (s.totalLightCount === 0) {
+    // Model::SetNodeCount still makes a node, with no light, that keeps ActChan 0.
+    warnings.push(`Poly Line "${s.name}": no lights`);
+    return { nodes: [{ offset: 0, coords: [], absolute: true }], channelCount: s.ncc, warnings, placement };
   }
+
+  let channelCount = 0;
+  for (const n of s.nodes) channelCount = Math.max(channelCount, n.actChan + s.ncc);
   const nodes: BuiltNode[] = s.nodes.map((n) => ({
-    offset: n.actChan - first,
+    offset: n.actChan,
     coords: n.coords.map((c) => translatePoint(mainMatrix, [c.screenX, c.screenY, c.screenZ])),
   }));
-  return { nodes, channelCount: last - first + 1, warnings, placement };
+  return { nodes, channelCount, warnings, placement };
 };

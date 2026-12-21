@@ -812,9 +812,10 @@ function firstChannel0(m: ModelRec): number {
 // channelCount past the start. Otherwise the nodes are walked in order with
 // xLights' unsigned arithmetic, including its early return for a node at
 // 0xFFFFFFFF. Every node of a model has the same channel count, so it is
-// channelCount less the highest offset. An absolute node (a Circle or Star
-// node no layer reaches) sits at its own channel, never below 0 and never past the
-// model's relative nodes, so it is left out of the offsets.
+// channelCount less the highest offset. An absolute node (an Arches, Circle or
+// Star node no layer reaches) sits at its own channel, never below 0 and never
+// past the model's relative nodes, so it is left out of the offsets. When
+// every node is absolute, channelCount is counted from channel 0.
 function lastChannel0(m: ModelRec): number {
   const built = m.built;
   if (built === undefined || built.nodes.length === 0) return 0;
@@ -826,7 +827,8 @@ function lastChannel0(m: ModelRec): number {
     minOffset = Math.min(minOffset, n.offset);
     maxOffset = Math.max(maxOffset, n.offset);
   }
-  if (minOffset === Infinity || base + minOffset >= 0) return base + built.channelCount - 1;
+  if (minOffset === Infinity) return built.channelCount - 1;
+  if (base + minOffset >= 0) return base + built.channelCount - 1;
   const chanCount = built.channelCount - maxOffset;
   let last = 0;
   for (const n of built.nodes) {
@@ -845,9 +847,14 @@ function chanCount(m: ModelRec): number {
   if (built === undefined || built.nodes.length === 0) return 0;
   const base = m.start1 - 1;
   let min = 999999999;
-  for (const n of built.nodes) min = Math.min(min, nodeChannel(base, n));
-  // the highest ActChan + GetChanCount() is the builder's channelCount past the start
-  const max = Math.max(0, base + built.channelCount);
+  let absolute = true;
+  for (const n of built.nodes) {
+    min = Math.min(min, nodeChannel(base, n));
+    if (n.absolute !== true) absolute = false;
+  }
+  // the highest ActChan + GetChanCount() is the builder's channelCount past the
+  // start, or past channel 0 when every node is absolute
+  const max = Math.max(0, (absolute ? 0 : base) + built.channelCount);
   return max - min;
 }
 
@@ -898,17 +905,22 @@ function modelTarget(m: ModelRec): ChainTarget {
 // not run yet in this pass (a parent chained to a model later in name order),
 // xLights still has the channels the parent kept from the pass before; in
 // LoadModels' pass, those it got as the layout loaded, which the viewer takes
-// to be what its start channel gives now.
+// to be what its start channel gives now. A model that starts after a submodel
+// of its own (self is the parent) was not in the ModelManager yet when it
+// loaded, so it got the number after the colon, xLights' fallback, and each
+// pass then moves it on.
 // port of src-core/models/SubModel.cpp:581 SubModel::Setup (ranges)
 // with src-core/models/Model.cpp:1633 Model::GetLastChannel and
 // src-core/models/Model.cpp:1650 Model::GetFirstChannel over the cloned nodes
-function subModelTarget(r: Resolver, parent: ModelRec, sub: SubModelDef, seen: Set<ModelRec>): ChainTarget {
+function subModelTarget(r: Resolver, self: ModelRec, parent: ModelRec, sub: SubModelDef, seen: Set<ModelRec>): ChainTarget {
   const nodes = parent.built?.nodes ?? [];
   const none: ChainTarget = { couldCompute: false, controllerName: '', first: () => -1, last: () => 0 };
   // port of src-core/models/SubModel.cpp:385 initRangeXY (ModelStartChannel from the unset _startChannel)
   if (!sub.ranges || sub.keepXY || nodes.length === 0) return none;
   let base1 = parent.start1;
-  if (r.firstPass && !parent.updated && !seen.has(parent)) {
+  if (r.firstPass && parent === self) {
+    base1 = Math.max(1, strtol(xlTrim(self.modelStartChannel).split(':')[1] ?? ''));
+  } else if (r.firstPass && !parent.updated && !seen.has(parent)) {
     seen.add(parent);
     base1 = getNumberFromChannelString(r, parent, parent.modelStartChannel, seen).value;
   }
@@ -929,7 +941,7 @@ function subModelAt(sub: SubModelDef, parent: BuiltModel, base: number): ChainTa
   // Every node of a model has the same channel count.
   let maxOffset = -Infinity;
   for (const n of nodes) if (n.absolute !== true) maxOffset = Math.max(maxOffset, n.offset);
-  const chanCount = maxOffset === -Infinity ? 1 : parent.channelCount - maxOffset;
+  const chanCount = maxOffset === -Infinity ? parent.channelCount : parent.channelCount - maxOffset;
   const acts = idx.map((i) => nodeChannel(base, nodes[i]) >>> 0);
   const first = acts.reduce((a, b) => Math.min(a, b), 0xffffffff);
   let last = 0;
@@ -983,7 +995,7 @@ function getNumberFromChannelString(r: Resolver, self: ModelRec, str: string, se
       } else {
         const found = getModel(r.models, start);
         const m =
-          found === undefined ? undefined : found.kind === 'model' ? modelTarget(found.rec) : subModelTarget(r, found.parent, found.sub, seen);
+          found === undefined ? undefined : found.kind === 'model' ? modelTarget(found.rec) : subModelTarget(r, self, found.parent, found.sub, seen);
         if (m !== undefined && m.couldCompute && (!chain || m.controllerName !== NO_CONTROLLER)) {
           if (fromStart) {
             const i = m.first();
@@ -1155,7 +1167,7 @@ function hasNoDependencyOnNoController(r: Resolver, m: ModelRec, visited: Set<st
     const colon = rest.indexOf(':');
     const found = getModel(r.models, colon === -1 ? rest : rest.substring(0, colon));
     if (found !== undefined) {
-      if (found.kind === 'submodel') return subModelTarget(r, found.parent, found.sub, new Set()).couldCompute;
+      if (found.kind === 'submodel') return subModelTarget(r, m, found.parent, found.sub, new Set()).couldCompute;
       if (found.rec.controllerName === NO_CONTROLLER) return false;
       return hasNoDependencyOnNoController(r, found.rec, visited);
     }

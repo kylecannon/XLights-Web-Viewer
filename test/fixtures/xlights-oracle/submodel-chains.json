@@ -1,7 +1,7 @@
 {
   "dumpSources": "dd8aa61e222f",
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
-  "layoutSha256": "498ae83ff442c8a84b48586b0ddb4ad7fb5229d16325d5ccd15db51c92511236",
+  "layoutSha256": "ae183f8bb126444e780266054e20676ac1cefff3830ccf1cf8d5e8474e505545",
   "networksSha256": "",
   "is3d": true,
   "models": [
@@ -85,6 +85,13 @@
       {"ch": 318, "coords": [[13.3333349, 173.333344, 0]]},
       {"ch": 321, "coords": [[26.6666698, 216.666672, 0]]},
       {"ch": 324, "coords": [[40.0000038, 260, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Own Tail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 43, "centre": [20, 225, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 43, "coords": [[0, 150, 0]]},
+      {"ch": 46, "coords": [[13.3333349, 200, 0]]},
+      {"ch": 49, "coords": [[26.6666698, 250, 0]]},
+      {"ch": 52, "coords": [[40.0000038, 300, 0]]}
     ],
     "lights": [{"kind": "points", "size": 2, "smooth": true}]},
     {"name": "Rail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 60, "centre": [45, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [

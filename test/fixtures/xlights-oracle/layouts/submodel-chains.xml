@@ -5,8 +5,9 @@
      reversed, one empty, one past the parent's last node and one subbuffer
      submodel. Parents: a plain one, one chained to another model, and one
      on No Controller. Two models chain after a model that chains to a
-     submodel, one named before it and one after. No networks file: no start
-     channel here names a controller. -->
+     submodel, one named before it and one after. "Own Tail" starts after a
+     submodel of its own, so each of the three passes moves it on. No networks
+     file: no start channel here names a controller. -->
 <xrgb>
   <settings>
     <LayoutMode3D value="1"/>
@@ -39,5 +40,8 @@
       <subModel name="Pair" layout="horizontal" type="ranges" line0="1-2"/>
     </model>
     <model name="After Loose" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">Loose Rail/Pair:1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="140" WorldPosZ="0" X2="30" Y2="140" Z2="0"/>
+    <model name="Own Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">Own Tail/Pair:5" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="150" WorldPosZ="0" X2="40" Y2="150" Z2="0">
+      <subModel name="Pair" layout="horizontal" type="ranges" line0="2-3"/>
+    </model>
   </models>
 </xrgb>

@@ -37,9 +37,10 @@ export interface WorkCoord {
 
 // The parts of xLights NodeBaseClass geometry needs.
 export interface WorkNode {
-  actChan: number; // relative to the model's first channel
+  actChan: number; // relative to the model's first channel, unless absolute
   stringNum: number;
   coords: WorkCoord[];
+  absolute?: true; // actChan is absolute (see BuiltNode.absolute)
 }
 
 // Model fields every builder here reads, after Model::Setup.
@@ -233,17 +234,19 @@ export function setStringStartChannels(numberOfStrings: number, channelsPerStrin
 // CPU form), and computes the channel span.
 // channelCount ports src-core/models/Model.cpp:1633 Model::GetLastChannel: the
 // next chained model starts at GetLastChannel() + 1, so the span is
-// max(ActChan + chanCount) relative to the model start.
+// max(ActChan + chanCount) relative to the model start, absolute nodes left out.
 // centre is the location's GetH/V/DcenterPos (types.ts ModelPlacement); the
 // location's TranslatePoint is the matrix.
 export function finishModel(nodes: WorkNode[], matrix: Mat4, chanPerNode: number, warnings: string[], centre: Vec3): BuiltModel {
   const built: BuiltNode[] = [];
   let channelCount = 0;
   for (const n of nodes) {
-    built.push({
-      offset: n.actChan,
-      coords: n.coords.map((c) => translatePoint(matrix, [c.screenX, c.screenY, c.screenZ])),
-    });
+    const coords = n.coords.map((c) => translatePoint(matrix, [c.screenX, c.screenY, c.screenZ]));
+    if (n.absolute === true) {
+      built.push({ offset: n.actChan, coords, absolute: true });
+      continue;
+    }
+    built.push({ offset: n.actChan, coords });
     channelCount = Math.max(channelCount, n.actChan + chanPerNode);
   }
   return { nodes: built, channelCount, warnings, placement: { matrix, centre, span: matrixSpan(matrix) } };

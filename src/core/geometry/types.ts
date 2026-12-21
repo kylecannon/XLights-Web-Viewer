@@ -11,8 +11,9 @@ import type { DmxSpec } from '../dmx/model.ts';
 // the screen-location transform, 3D).
 // absolute: offset is the node's 0-based absolute channel rather than an offset
 // from the model's first channel. A node xLights' InitModel never assigns keeps
-// ActChan 0 whatever the model's start (Circle and Star nodes no layer
-// reaches). Such a node counts for Model::GetFirstChannel but not for the builder's channelCount.
+// ActChan 0 whatever the model's start (Arches, Circle and Star nodes no layer
+// reaches, the one node of a Poly Line with no lights). Such a node counts for
+// Model::GetFirstChannel but not for the builder's channelCount.
 export interface BuiltNode {
   offset: number;
   coords: Vec3[];
@@ -61,7 +62,8 @@ export interface ModelBackground {
 
 // nodes: in xLights node index order.
 // channelCount: the highest offset plus the channels of one node, the same for
-// every node of a model, absolute nodes left out. layout.ts reads '>Model'
+// every node of a model, absolute nodes left out; when every node is absolute,
+// the channels of one node, counted from channel 0. layout.ts reads '>Model'
 // chaining and the controller port's end channel from it.
 export interface BuiltModel {
   nodes: BuiltNode[];

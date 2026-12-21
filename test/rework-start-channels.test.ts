@@ -10,6 +10,8 @@ import type { BuiltModel, BuildContext, ModelBuilder } from '../src/core/geometr
 import { UnsupportedModelError } from '../src/core/geometry/types.ts';
 import { loadLayout } from '../src/core/layout.ts';
 import { resolveControllerVendor } from '../src/core/controller-caps.ts';
+import { planOutputs } from '../src/core/ddp.ts';
+import { loadShowLayout, showControllers } from '../src/core/show.ts';
 import type { Layout } from '../src/core/layout.ts';
 
 // TestNodes nodes, three channels each (RGB Nodes). TestFail="1" is a model the
@@ -404,6 +406,46 @@ test('a controller xLights\' controller list does not have is laid out, and note
     'Laid out as xLights lays out controller ports (ReworkStartChannel): 1 model moved from the start channels the file gives: B 9 -> 10.',
   ]);
 });
+
+// A layered Arch and a Star as xLights saves them with nodes no layer
+// reaches: those nodes stay on the show's first channel, so the model counts
+// every channel before it too (test/xlights-oracle.test.ts,
+// rework-short-layers, has xLights' own numbers for such models).
+for (const [what, prop, next, size] of [
+  [
+    'a layered Arch whose LayerSizes add up to less than NodesPerArch',
+    '<model name="M Prop" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" Controller="Roof" StartChannel="!Roof:31" NumArches="1" NodesPerArch="50" LayerSizes="25,20" X2="50" Height="1">',
+    196,
+    225,
+  ],
+  [
+    'a single-node Star of two strings and one layer',
+    '<model name="M Prop" DisplayAs="Star" LayoutGroup="Default" StringType="3 Channel RGB" Controller="Roof" StartChannel="!Roof:31" NumStrings="2" NodesPerString="25" StarPoints="5">',
+    64,
+    93,
+  ],
+] as const) {
+  test(`${what} moves nothing after it, and the next controller is sent its own channels`, () => {
+    const line = (name: string, controller: string, sc: string, port: number): string =>
+      `<model name="${name}" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="${controller}" StartChannel="${sc}" NumStrings="1" NodesPerString="10" X2="30">` +
+      `<ControllerConnection Port="${port}" Protocol="ws2811"/></model>`;
+    const rgb =
+      '<xrgb><settings><LayoutMode3D value="1"/></settings><models>' +
+      `${line('A Line', 'Roof', '!Roof:1', 1)}${prop}<ControllerConnection Port="2" Protocol="ws2811"/></model>` +
+      `${line('Z Line', 'Roof', `!Roof:${next}`, 3)}${line('Fence', 'Shed', '!Shed:1', 1)}</models></xrgb>`;
+    const net = networks(DDP('Roof', '192.0.2.60', size, 'AutoSize="1"'), DDP('Shed', '192.0.2.61', 30, 'AutoSize="1"'));
+    const layout = loadShowLayout(rgb, net);
+    assert.deepEqual(starts(layout), { 'A Line': 1, 'M Prop': 31, 'Z Line': next, Fence: size + 1 });
+    assert.deepEqual(layout.notes, []);
+    assert.deepEqual(
+      planOutputs(showControllers(rgb, net)).targets.map((t) => [t.controller, t.start1, t.channels]),
+      [
+        ['Roof', 1, size],
+        ['Shed', size + 1, 30],
+      ],
+    );
+  });
+}
 
 test('the vendor, model and variant xLights resolves an old name to', () => {
   assert.deepEqual(resolveControllerVendor('Holiday Coro', 'AlphaPix 16', ''), ['HolidayCoro', 'AlphaPix 16', '']);

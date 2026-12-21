@@ -1,7 +1,7 @@
 {
   "dumpSources": "dd8aa61e222f",
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
-  "layoutSha256": "32ca3649a6cea3e775995c6cdfaf51e30321d990a6c26cab3e28fcc9bb5bd2bd",
+  "layoutSha256": "6891a4f3b99489aac67c45e32c89885c0e11f2f23a8aa522bdae593c4ac05e0c",
   "networksSha256": "",
   "is3d": true,
   "models": [
@@ -165,6 +165,10 @@
       {"ch": 1600, "coords": [[6.66666603, 0, 0], [20, 0, 0], [33.3333321, 0, 0], [40, 6.66666412, 0], [40, 19.9999962, 0], [39.9999962, 33.3333282, 0]]}
     ],
     "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Poly Dumb Strings", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1703, "centre": [20, 20, 0], "program": "solid", "look": {"stringType": "Single Color Green", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
+      {"ch": 1703, "coords": [[13.3333321, 0, 0], [40, 0, 0], [40, 26.6666641, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
     {"name": "Poly Lights", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1100, "centre": [20, 20, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 1100, "coords": [[2.66666675, 0, 0], [8, 0, 0], [13.333334, 0, 0]]},
       {"ch": 1103, "coords": [[18.6666679, 0, 0], [24, 0, 0], [29.3333359, 0, 0]]},
@@ -200,6 +204,51 @@
       {"ch": 1400, "coords": [[59.9999962, 33.75, 0]]}
     ],
     "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Poly Right Drops", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1892, "centre": [25, 15, 0], "program": "solid", "look": {"stringType": "Node Single Color", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
+      {"ch": 1899, "coords": [[8, 0, 0]]},
+      {"ch": 1900, "coords": [[8, -10, 0]]},
+      {"ch": 1901, "coords": [[8, -20, 0]]},
+      {"ch": 1902, "coords": [[8, -30, 0]]},
+      {"ch": 1903, "coords": [[8, -40, 0]]},
+      {"ch": 1897, "coords": [[24, 0, 0]]},
+      {"ch": 1898, "coords": [[24, -10, 0]]},
+      {"ch": 1892, "coords": [[40, 0, 0]]},
+      {"ch": 1893, "coords": [[40, -10, 0]]},
+      {"ch": 1907, "coords": [[40, -20, 0]]},
+      {"ch": 1908, "coords": [[40, -30, 0]]},
+      {"ch": 1909, "coords": [[40, -40, 0]]},
+      {"ch": 1903, "coords": [[50, 6, 0]]},
+      {"ch": 1904, "coords": [[50, -4, 0]]},
+      {"ch": 1911, "coords": [[49.9999962, 22, 0]]},
+      {"ch": 1912, "coords": [[49.9999962, 12, 0]]},
+      {"ch": 1913, "coords": [[49.9999962, 1.99999988, 0]]},
+      {"ch": 1914, "coords": [[49.9999962, -8, 0]]},
+      {"ch": 1915, "coords": [[49.9999962, -18, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Poly Right Smart Ts", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1958, "centre": [30, 20, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 2015, "coords": [[2.5, 0, 0]]},
+      {"ch": 2012, "coords": [[7.5, 0, 0]]},
+      {"ch": 2009, "coords": [[12.5, 0, 0]]},
+      {"ch": 2006, "coords": [[17.5, 0, 0]]},
+      {"ch": 2003, "coords": [[22.5, 0, 0]]},
+      {"ch": 2000, "coords": [[27.5, 0, 0]]},
+      {"ch": 1997, "coords": [[32.5, 0, 0]]},
+      {"ch": 1994, "coords": [[37.5, 0, 0]]},
+      {"ch": 1991, "coords": [[42.5, 0, 0]]},
+      {"ch": 1988, "coords": [[47.5, 0, 0]]},
+      {"ch": 1985, "coords": [[52.5, 0, 0]]},
+      {"ch": 1982, "coords": [[57.5, 0, 0]]},
+      {"ch": 1979, "coords": [[60, 2.5, 0]]},
+      {"ch": 1976, "coords": [[60, 7.5, 0]]},
+      {"ch": 1973, "coords": [[60, 12.5, 0]]},
+      {"ch": 1970, "coords": [[60, 17.5, 0]]},
+      {"ch": 1967, "coords": [[60, 22.5, 0]]},
+      {"ch": 1964, "coords": [[59.9999962, 27.5, 0]]},
+      {"ch": 1961, "coords": [[59.9999962, 32.5, 0]]},
+      {"ch": 1958, "coords": [[59.9999962, 37.5, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
     {"name": "Poly Segments", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 200, "centre": [15, 15, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
       {"ch": 200, "coords": [[7.5, 0, 0]]},
       {"ch": 203, "coords": [[22.5, 0, 0]]},
@@ -210,6 +259,22 @@
       {"ch": 218, "coords": [[25, 30, 0]]},
       {"ch": 221, "coords": [[15, 30, 0]]},
       {"ch": 224, "coords": [[5.00000048, 30, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Poly Starts Late", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1806, "centre": [25, 15, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 1806, "coords": [[3.07692313, 0, 0]]},
+      {"ch": 1809, "coords": [[9.23076916, 0, 0]]},
+      {"ch": 1812, "coords": [[15.3846149, 0, 0]]},
+      {"ch": 1815, "coords": [[21.5384617, 0, 0]]},
+      {"ch": 1818, "coords": [[27.6923084, 0, 0]]},
+      {"ch": 1821, "coords": [[33.8461533, 0, 0]]},
+      {"ch": 1824, "coords": [[40, 0, 0]]},
+      {"ch": 1821, "coords": [[46.1538467, 0, 0]]},
+      {"ch": 1824, "coords": [[50, 2.30769348, 0]]},
+      {"ch": 1827, "coords": [[50, 8.46154022, 0]]},
+      {"ch": 1830, "coords": [[50, 14.615387, 0]]},
+      {"ch": 1833, "coords": [[49.9999962, 20.7692337, 0]]},
+      {"ch": 1836, "coords": [[49.9999962, 26.9230804, 0]]}
     ],
     "lights": [{"kind": "points", "size": 2, "smooth": true}]},
     {"name": "Poly String Starts", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1300, "centre": [25, 15, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [

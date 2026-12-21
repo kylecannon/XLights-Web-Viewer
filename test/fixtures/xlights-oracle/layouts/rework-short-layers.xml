@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ReworkStartChannel with models that have nodes no layer reaches, with
+     networks/rework-short-layers.xml as the networks file. Such a node keeps
+     ActChan 0, the show's first channel, whatever the model's start channel,
+     and Model::GetChanCount spans from the lowest to the highest channel. So
+     each of these models counts every channel before it as well, and pushes
+     what comes after it on its controller by that much: the ports after it,
+     and, the controllers being AutoSize, the next controller and the models
+     on No Controller. "B Arch" and "G Arch Dumb" are layered Arches whose
+     LayerSizes add up to less than NodesPerArch; "D Star" and "N Star" are
+     single-node Stars of two strings and one layer; "J Circle" is a Circle
+     of the same kind. "P After" and "Q From" are chained to "B Arch", whose
+     first channel is 0. "HA Poly None" is a Poly Line with no lights on any
+     segment: xLights gives it one node with no light, on channel 0, so it
+     takes 3 channels on its port wherever that starts. No Arch here has LightsPerNode above 1: where xLights
+     draws the second and later lights of a node no layer reaches is
+     uninitialised memory (Node.h CoordVec::resize), not the same twice. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="A Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Short House" StartChannel="5993" NumStrings="1" NodesPerString="10" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="B Arch" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" Controller="Short House" StartChannel="4217" NumArches="1" NodesPerArch="50" LayerSizes="25,20" Hollow="40" WorldPosX="0" WorldPosY="40" WorldPosZ="0" X2="100" Y2="0" Z2="0" Height="1"><ControllerConnection Port="2" Protocol="ws2811"/></model>
+    <model name="C Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Short House" StartChannel="31" NumStrings="1" NodesPerString="11" WorldPosX="0" WorldPosY="20" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="3" Protocol="ws2811"/></model>
+    <model name="D Star" DisplayAs="Star" LayoutGroup="Default" StringType="3 Channel RGB" Controller="Short House" StartChannel="877" NumStrings="2" NodesPerString="50" StarPoints="5" StarStartLocation="Bottom Ctr-CW" WorldPosX="-80" WorldPosY="40" WorldPosZ="0"><ControllerConnection Port="4" Protocol="ws2811"/></model>
+    <model name="E Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Short House" StartChannel="93" NumStrings="1" NodesPerString="12" WorldPosX="0" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="5" Protocol="ws2811"/></model>
+    <model name="F Fence" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Short Yard" StartChannel="1289" NumStrings="1" NodesPerString="20" WorldPosX="0" WorldPosY="-10" WorldPosZ="0" X2="60" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="G Arch Dumb" DisplayAs="Arches" LayoutGroup="Default" StringType="Single Color White" Controller="Short Yard" StartChannel="617" NumArches="1" NodesPerArch="12" LayerSizes="5,3" Hollow="30" WorldPosX="120" WorldPosY="40" WorldPosZ="0" X2="100" Y2="0" Z2="0" Height="1"><ControllerConnection Port="2" Protocol="ws2811"/></model>
+    <model name="H Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Short Yard" StartChannel="77" NumStrings="1" NodesPerString="13" WorldPosX="0" WorldPosY="-20" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="3" Protocol="ws2811"/></model>
+    <model name="HA Poly None" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Short Yard" StartChannel="83" NodesPerString="9" Seg1="0" Seg2="0" NumPoints="3" PointData="0,0,0,40,0,0,40,40,0" WorldPosX="0" WorldPosY="-100" WorldPosZ="0"><ControllerConnection Port="4" Protocol="ws2811"/></model>
+    <model name="HB Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Short Yard" StartChannel="89" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="-90" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="5" Protocol="ws2811"/></model>
+    <model name="HC After None" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;HA Poly None:1" NumStrings="1" NodesPerString="7" WorldPosX="0" WorldPosY="-95" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="I Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="No Controller" StartChannel="2111" NumStrings="1" NodesPerString="14" WorldPosX="0" WorldPosY="-30" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="J Circle" DisplayAs="Circle" LayoutGroup="Default" StringType="3 Channel RGB" Controller="No Controller" StartChannel="41" NumStrings="3" NodesPerString="16" LayerSizes="16,16" WorldPosX="-140" WorldPosY="40" WorldPosZ="0"/>
+    <model name="K Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="No Controller" StartChannel="53" NumStrings="1" NodesPerString="15" WorldPosX="0" WorldPosY="-40" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="L Arch" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" Controller="No Controller" StartChannel="3301" NumArches="1" NodesPerArch="25" LayerSizes="10,10" Hollow="55" WorldPosX="0" WorldPosY="100" WorldPosZ="0" X2="100" Y2="0" Z2="0" Height="1"/>
+    <model name="M Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="No Controller" StartChannel="67" NumStrings="1" NodesPerString="16" WorldPosX="0" WorldPosY="-50" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="N Star" DisplayAs="Star" LayoutGroup="Default" StringType="Single Color White" Controller="No Controller" StartChannel="71" NumStrings="2" NodesPerString="30" StarPoints="6" StarStartLocation="Top Ctr-CW" WorldPosX="-200" WorldPosY="40" WorldPosZ="0"/>
+    <model name="O Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="No Controller" StartChannel="73" NumStrings="1" NodesPerString="17" WorldPosX="0" WorldPosY="-60" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="P After" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel=">B Arch:1" NumStrings="1" NodesPerString="18" WorldPosX="0" WorldPosY="-70" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Q From" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="@B Arch:5" NumStrings="1" NodesPerString="19" WorldPosX="0" WorldPosY="-80" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+  </models>
+</xrgb>

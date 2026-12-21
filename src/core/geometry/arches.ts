@@ -111,9 +111,12 @@ export interface ArchesLayout {
   nodes: WorkNode[];
   renderWi: number;
   renderHt: number;
-  // Nodes the layered loop never reached (LayerSizes sum below NodesPerArch).
-  // xLights leaves their ActChan at 0, an absolute channel this builder cannot
-  // express relative to the model, so they are dropped from the tail.
+  // Nodes at the end that the layered loop never reached (LayerSizes add up to
+  // less than NodesPerArch). They keep ActChan 0, an absolute channel, and
+  // buffer position 0, 0, the left end of the inner layer. With several lights
+  // to a node xLights leaves the buffer positions after the first
+  // uninitialised (Node.h CoordVec::resize), so where it draws those lights is
+  // arbitrary; here they are 0, 0 too.
   unassigned: number;
 }
 
@@ -318,6 +321,7 @@ export function initArchesModel(
     }
   }
   const unassigned = Math.max(0, nodes.length - idx);
+  for (let n = nodes.length - unassigned; n < nodes.length; n++) nodes[n].absolute = true;
   const size = setLayerdArchCoord(nodes, p, loc, lcount, maxLen);
   return { nodes, renderWi: size.renderWi, renderHt: size.renderHt, unassigned };
 }
@@ -334,15 +338,13 @@ export const buildArches: ModelBuilder = (model: XmlElement, ctx: BuildContext):
   const stringStartChan = setStringStartChannels(params.numArches, archesChannelsPerString(common, params));
   const layout = initArchesModel(common, params, loc, stringStartChan);
 
-  let nodes = layout.nodes;
   if (layout.unassigned > 0) {
     warnings.push(
-      `LayerSizes="${params.layerSizes.join(',')}" covers fewer nodes than NodesPerArch=${params.nodesPerArch}; ` +
-        `the last ${layout.unassigned} node(s) have no channel in xLights (ActChan 0) and were dropped`,
+      `LayerSizes="${params.layerSizes.join(',')}" adds up to fewer than NodesPerArch=${params.nodesPerArch}; ` +
+        `the last ${layout.unassigned} node(s) sit at the left end of the inner layer on channel 1, as xLights leaves them (ActChan 0)`,
     );
-    nodes = nodes.slice(0, nodes.length - layout.unassigned);
   }
 
   const prepared = prepareThreePoint(loc, layout.renderWi, ARCHES_LOCATION_OPTIONS);
-  return finishModel(nodes, prepared.matrix, common.nodeChannelCount, warnings, twoPointCentre(loc));
+  return finishModel(layout.nodes, prepared.matrix, common.nodeChannelCount, warnings, twoPointCentre(loc));
 };
