@@ -37,6 +37,7 @@ import type { XmlElement } from './xml.ts';
 import { child, children } from './xml.ts';
 import type { BuiltModel, ModelBuilder, BuildContext } from './geometry/types.ts';
 import { UnsupportedModelError, nodeChannel } from './geometry/types.ts';
+import { MAX_CHANNELS } from './decode-limit.ts';
 import { nodeChannelCount } from './strings.ts';
 import { asciiLower, connIsLEDPanelMatrix, connIsPixel, connIsVirtualMatrix, isPixelProtocolName, resolveWiredOutputs } from './controller-output.ts';
 import { controllerCaps, controllerListed, resolveControllerVendor, runsFpp } from './controller-caps.ts';
@@ -909,15 +910,14 @@ function modelTarget(m: ModelRec): ChainTarget {
 // The parent's channels are those of its last UpdateChannels. When that has
 // not run yet in this pass (a parent chained to a model later in name order),
 // xLights still has the channels the parent kept from the pass before; in
-// LoadModels' pass, those it got as the layout loaded, which the viewer takes
-// to be what its start channel gives now. A model that starts after a submodel
-// of its own (self is the parent) was not in the ModelManager yet when it
-// loaded, so it got the number after the colon, xLights' fallback, and each
-// pass then moves it on.
+// LoadModels' pass, those it got as the layout loaded (loadedStarts). A model
+// that starts after a submodel of its own (self is the parent) was not in the
+// ModelManager yet when it loaded, so it got the number after the colon,
+// xLights' fallback, and each pass then moves it on.
 // port of src-core/models/SubModel.cpp:581 SubModel::Setup (ranges)
 // with src-core/models/Model.cpp:1633 Model::GetLastChannel and
 // src-core/models/Model.cpp:1650 Model::GetFirstChannel over the cloned nodes
-function subModelTarget(r: Resolver, self: ModelRec, parent: ModelRec, sub: SubModelDef, seen: Set<ModelRec>): ChainTarget {
+function subModelTarget(r: Resolver, self: ModelRec, parent: ModelRec, sub: SubModelDef): ChainTarget {
   const nodes = parent.built?.nodes ?? [];
   const none: ChainTarget = { couldCompute: false, controllerName: '', first: () => -1, last: () => 0 };
   // port of src-core/models/SubModel.cpp:385 initRangeXY (ModelStartChannel from the unset _startChannel)
@@ -925,9 +925,8 @@ function subModelTarget(r: Resolver, self: ModelRec, parent: ModelRec, sub: SubM
   let base1 = parent.start1;
   if (r.firstPass && parent === self) {
     base1 = Math.max(1, strtol(xlTrim(self.modelStartChannel).split(':')[1] ?? ''));
-  } else if (r.firstPass && !parent.updated && !seen.has(parent)) {
-    seen.add(parent);
-    base1 = getNumberFromChannelString(r, parent, parent.modelStartChannel, seen).value;
+  } else if (r.firstPass && !parent.updated) {
+    base1 = r.loaded.get(parent) ?? parent.start1;
   }
   // Worked out once for each place the parent starts, not once per pass and
   // per model chained to it.
@@ -966,6 +965,30 @@ interface Resolver {
   // In LoadModels' RecalcStartChannels, the first: no model has channels from
   // an earlier pass.
   firstPass: boolean;
+  // The start channel (1-based) a parent of submodels got as the layout
+  // loaded, for the first pass (loadedStarts).
+  loaded: Map<ModelRec, number>;
+}
+
+// Works out what the parents behind a model's start channel got as the layout
+// loaded: the parent of the submodel it names, when this pass has not come to
+// it yet, the parent of the one that parent names, and so on. The viewer takes
+// that to be what each one's own start channel gives now. A loop, not a
+// recursion, and each parent once: a layout can hold any number in a row.
+function loadedStarts(r: Resolver, m: ModelRec): void {
+  const waiting: ModelRec[] = [];
+  const seen = new Set<ModelRec>();
+  for (let cur = m; ; ) {
+    const name = chainTarget(cur.modelStartChannel);
+    const found = name === undefined ? undefined : getModel(r.models, name);
+    if (found === undefined || found.kind === 'model') break;
+    const p = found.parent;
+    if (p === cur || p.updated || seen.has(p) || r.loaded.has(p)) break;
+    seen.add(p);
+    waiting.push(p);
+    cur = p;
+  }
+  for (const p of waiting.reverse()) r.loaded.set(p, getNumberFromChannelString(r, p, p.modelStartChannel).value);
 }
 
 // The model a chained start channel ("@M:n", ">M:n", "<M:n") refers to, parsed
@@ -982,7 +1005,7 @@ function chainTarget(str: string): string | undefined {
 
 // port of src-core/models/Model.cpp:910 Model::GetNumberFromChannelString
 // Returns the 1-based channel and whether it could be computed.
-function getNumberFromChannelString(r: Resolver, self: ModelRec, str: string, seen: Set<ModelRec> = new Set()): { value: number; valid: boolean } {
+function getNumberFromChannelString(r: Resolver, self: ModelRec, str: string): { value: number; valid: boolean } {
   let sc = xlTrim(str);
   let valid = true;
   const colon = sc.indexOf(':');
@@ -1000,7 +1023,7 @@ function getNumberFromChannelString(r: Resolver, self: ModelRec, str: string, se
       } else {
         const found = getModel(r.models, start);
         const m =
-          found === undefined ? undefined : found.kind === 'model' ? modelTarget(found.rec) : subModelTarget(r, self, found.parent, found.sub, seen);
+          found === undefined ? undefined : found.kind === 'model' ? modelTarget(found.rec) : subModelTarget(r, self, found.parent, found.sub);
         if (m !== undefined && m.couldCompute && (!chain || m.controllerName !== NO_CONTROLLER)) {
           if (fromStart) {
             const i = m.first();
@@ -1071,6 +1094,7 @@ function getNumberFromChannelString(r: Resolver, self: ModelRec, str: string, se
 // channel part; the builder already laid the nodes out from channel 0).
 function updateChannels(r: Resolver, m: ModelRec): void {
   m.couldCompute = false;
+  if (r.firstPass) loadedStarts(r, m);
   const { value, valid } = getNumberFromChannelString(r, m, m.modelStartChannel);
   m.couldCompute = valid;
   m.start1 = value;
@@ -1105,34 +1129,43 @@ function recalcStartChannels(r: Resolver, ordered: ModelRec[]): void {
     if (m.controllerName === NO_CONTROLLER) modelsOnNoController.add(m.name);
   }
 
-  // now go through all undone models that depend on something
-  let workDone: boolean;
-  do {
-    workDone = false;
-    for (const m of live) {
-      const first = startChar(m);
-      if ((first === '>' || first === '@') && !m.couldCompute) {
-        const t = xlTrim(m.modelStartChannel);
-        const colon = t.indexOf(':');
-        const dependsOn = xlTrim(colon === -1 ? t.substring(1) : t.substring(1, colon));
-        if (first === '>' && modelsOnNoController.has(dependsOn)) modelsOnNoController.add(m.name);
-        if (modelsDone.has(dependsOn) && !modelsOnNoController.has(dependsOn)) {
-          modelsDone.add(m.name);
-          updateChannels(r, m);
-          if (m.couldCompute) workDone = true;
-        }
-      }
-    }
-  } while (workDone);
-
-  // now process anything unprocessed
-  for (const m of live) {
+  // now go through all undone models that depend on something. xLights goes
+  // round them in name order until a round computes none, which takes as many
+  // rounds as a chain is long when the names run against it. Here each model
+  // follows the one it depends on, as soon as that is done and again if it was
+  // done without a channel and then got one, which comes to the same: a model
+  // is worked out from the one it names and nothing else. xLights follows no
+  // model that is on No Controller here, and none chained to one with >. The
+  // second kind is not followed itself, so it is never done, and only the first
+  // needs checking for.
+  const chained = live.filter((m) => {
     const first = startChar(m);
-    if ((first === '>' || first === '@') && !m.couldCompute) {
+    return first === '>' || first === '@';
+  });
+  const followers = new Map<string, ModelRec[]>();
+  for (const m of chained) {
+    const t = xlTrim(m.modelStartChannel);
+    const colon = t.indexOf(':');
+    const dependsOn = xlTrim(colon === -1 ? t.substring(1) : t.substring(1, colon));
+    const list = followers.get(dependsOn);
+    if (list === undefined) followers.set(dependsOn, [m]);
+    else list.push(m);
+  }
+  const done = [...modelsDone];
+  while (done.length > 0) {
+    const name = done.pop() as string;
+    if (modelsOnNoController.has(name)) continue;
+    for (const m of followers.get(name) ?? []) {
+      if (m.couldCompute) continue;
+      const again = modelsDone.has(m.name);
       modelsDone.add(m.name);
       updateChannels(r, m);
+      if (m.couldCompute || !again) done.push(m.name);
     }
   }
+
+  // now process anything unprocessed
+  for (const m of chained) if (!m.couldCompute) updateChannels(r, m);
 }
 
 // ---------------------------------------------------------------------------
@@ -1161,23 +1194,29 @@ function sortableSmartRemote(m: ModelRec): number {
 // with ModelManager::GetModel (:257), which finds a submodel too. A submodel
 // has no controller name; its CouldComputeStartChannel is the one
 // subModelTarget gives, and its own start channel is a number, so the chain
-// ends there.
-function hasNoDependencyOnNoController(r: Resolver, m: ModelRec, visited: Set<string>): boolean {
-  if (visited.has(m.name)) return false;
-  visited.add(m.name);
-  if (!m.couldCompute) return false; // this stops a chain loop
-  const sc = m.modelStartChannel;
-  if (sc !== '' && (sc[0] === '>' || sc[0] === '@')) {
-    const rest = sc.substring(1);
-    const colon = rest.indexOf(':');
-    const found = getModel(r.models, colon === -1 ? rest : rest.substring(0, colon));
-    if (found !== undefined) {
-      if (found.kind === 'submodel') return subModelTarget(r, m, found.parent, found.sub, new Set()).couldCompute;
-      if (found.rec.controllerName === NO_CONTROLLER) return false;
-      return hasNoDependencyOnNoController(r, found.rec, visited);
-    }
+// ends there. xLights recurses down the chain for every model; here a loop
+// follows it, and known keeps the answer, which is the same for every model
+// passed on the way (false for all of a chain that runs in a circle).
+function hasNoDependencyOnNoController(r: Resolver, from: ModelRec, known: Map<ModelRec, boolean>): boolean {
+  const passed: ModelRec[] = [];
+  let answer: boolean | undefined;
+  for (let m = from; answer === undefined; ) {
+    answer = known.get(m);
+    if (answer !== undefined) break;
+    known.set(m, false); // met again on this walk: a circle
+    passed.push(m);
+    const sc = m.modelStartChannel;
+    const chained = sc !== '' && (sc[0] === '>' || sc[0] === '@');
+    const colon = sc.indexOf(':');
+    const found = chained ? getModel(r.models, colon === -1 ? sc.substring(1) : sc.substring(1, colon)) : undefined;
+    if (!m.couldCompute) answer = false;
+    else if (found === undefined) answer = true;
+    else if (found.kind === 'submodel') answer = subModelTarget(r, m, found.parent, found.sub).couldCompute;
+    else if (found.rec.controllerName === NO_CONTROLLER) answer = false;
+    else m = found.rec;
   }
-  return true;
+  for (const m of passed) known.set(m, answer);
+  return answer;
 }
 
 // port of src-core/outputs/ControllerEthernet.cpp:828 ControllerEthernet::SetChannelSize
@@ -1185,18 +1224,22 @@ function hasNoDependencyOnNoController(r: Resolver, m: ModelRec, visited: Set<st
 // controller sizes ReworkStartChannel asks for, with the 510 channel universe
 // it passes. A controller that takes a universe per string is sized from
 // each string's pixel count (:845-866, :943-981), which the builders do not
-// keep, so its outputs are left as the file has them.
-function setChannelSize(c: ControllerInfo, channels: number, hasModels: boolean): void {
-  if (c.outputs.length === 0) return;
+// keep, so its outputs are left as the file has them ('strings'). So are those
+// of a controller that would get more channels than a sequence can have here,
+// or more new outputs than room ('size'): one DMX channel number in the file
+// asks for either. undefined when the controller has the size asked for.
+function setChannelSize(c: ControllerInfo, channels: number, hasModels: boolean, room: number): 'strings' | 'size' | undefined {
+  if (c.outputs.length === 0) return undefined;
+  if (c.universePerString && hasModels && !ONE_OUTPUT.has(c.protocol)) return 'strings';
+  if (channels > MAX_CHANNELS) return 'size';
   if (c.type !== 'Ethernet') {
     c.outputs[0].channels = channels;
-    return;
+    return undefined;
   }
   if (ONE_OUTPUT.has(c.protocol)) {
     c.outputs[0].channels = channels;
-    return;
+    return undefined;
   }
-  if (c.universePerString && hasModels) return;
   const supportsUps = controllerCaps(c.vendor, c.model, c.variant)?.supportsUniversePerString ?? false;
   let perUniverse = 510;
   if (!supportsUps) {
@@ -1204,6 +1247,7 @@ function setChannelSize(c: ControllerInfo, channels: number, hasModels: boolean)
     if (perUniverse <= 0) perUniverse = 510;
   }
   const universes = Math.max(1, Math.floor((channels + perUniverse - 1) / perUniverse));
+  if (SIZED_OUTPUTS.has(c.protocol) && universes - c.outputs.length > room) return 'size';
   const front = c.outputs[0];
   if (!c.universePerString && supportsUps) c.outputs.length = 0;
   c.outputs.length = Math.min(c.outputs.length, universes);
@@ -1211,6 +1255,26 @@ function setChannelSize(c: ControllerInfo, channels: number, hasModels: boolean)
     const last = c.outputs.length === 0 ? 0 : c.outputs[c.outputs.length - 1].universe;
     c.outputs.push({ ...front, channels: perUniverse, universe: last + 1, start1: 0 });
   }
+  return undefined;
+}
+
+// The outputs setChannelSize may add to all of a show's controllers together:
+// E1.31 numbers its universes 1 to 63999.
+const MAX_ADDED_OUTPUTS = 63_999;
+
+function totalChannels(c: ControllerInfo): number {
+  return c.outputs.reduce((n, o) => n + o.channels, 0);
+}
+
+// What ReworkStartChannel did, for the notes (reworkNotes).
+interface Reworked {
+  notes: string[]; // the start channels left as the file has them, and why
+  // AutoSize controllers setChannelSize did not size, with what their ports take
+  keptSize: { name: string; why: 'strings' | 'size'; size: number; wanted: number }[];
+  resized: { name: string; from: number; to: number }[]; // AutoSize controllers whose channel count changed
+  // The controllers laid out that xLights' controller list does not have, with
+  // the models on their ports.
+  unlisted: { controller: ControllerInfo; models: ReadonlySet<ModelRec> }[];
 }
 
 // port of src-core/models/ModelManager.cpp:1116 ModelManager::ReworkStartChannel
@@ -1230,12 +1294,16 @@ function setChannelSize(c: ControllerInfo, channels: number, hasModels: boolean)
 // Controller keep theirs when the controllers are not known (no networks
 // file, or one in the legacy form), when a controller was left alone, or when
 // a model could not be built, since the last channel in use is then not
-// known. Each case adds a note, and so does a controller whose vendor and
-// model xLights' controller list does not have (it is laid out with no
-// capabilities, as xLights lays it out).
+// known. A controller setChannelSize does not size keeps the size the file
+// gives it. Each case adds a note.
 // unknownControllers: why the controllers are not known; undefined when they are.
-function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers: string | undefined): string[] {
+function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers: string | undefined): Reworked {
   const notes: string[] = [];
+  const keptSize: Reworked['keptSize'] = [];
+  const resized: Reworked['resized'] = [];
+  const unlisted: Reworked['unlisted'] = [];
+  const out: Reworked = { notes, keptSize, resized, unlisted };
+  let room = MAX_ADDED_OUTPUTS;
   const live = ordered.filter((m) => m.failure === undefined);
   const inXlights = ordered.filter((m) => m.notInXlights !== true);
   const leftAlone: string[] = [];
@@ -1243,12 +1311,6 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers
   const movedOffPanel: ModelRec[] = [];
   for (const c of r.controllers) {
     const caps = controllerCaps(c.vendor, c.model, c.variant);
-    if (c.vendor !== '' && c.model !== '' && !controllerListed(c.vendor, c.model, c.variant)) {
-      const variant = c.variant === '' ? '' : `, Variant "${c.variant}"`;
-      notes.push(
-        `Controller "${c.name}" is laid out as one with no special capabilities: the controller list of the xLights the viewer follows has no Vendor "${c.vendor}", Model "${c.model}"${variant}.`,
-      );
-    }
     const serialPrefix = caps?.dmxAfterPixels === true ? 'zzz' : '';
 
     const cmodels = new Map<string, ModelRec[]>();
@@ -1282,13 +1344,13 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers
     // first of all fix any weirdness ...
     for (const key of keys) {
       const group = cmodels.get(key) as ModelRec[];
-      const names = group.map((m) => m.name);
+      const names = new Set(group.map((m) => m.name));
       // a model that refers to a chained model not on the port goes to the beginning
       let beginningFound = false;
       for (const m of group) {
         if (m.modelChain === '') {
           beginningFound = true;
-        } else if (!names.includes(m.modelChain.substring(1))) {
+        } else if (!names.has(m.modelChain.substring(1))) {
           m.modelChain = '';
           beginningFound = true;
         }
@@ -1323,9 +1385,16 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers
         remaining.length = 0;
       } else {
         // dmx protocols work differently ... they can be chained or by specified dmx channel
+        // xLights tries every channel from 1 to the highest in use, 512 at
+        // least, and takes one model at most at each. A model chained to the
+        // last one taken goes at any channel, so when a channel takes none, none
+        // goes before the next channel a model asks for.
         let maxdmx = 512;
         for (const m of remaining) maxdmx = Math.max(maxdmx, m.connection.dmxChannel ?? 1);
+        const asked = remaining.filter((m) => m.modelChain === '').map((m) => m.connection.dmxChannel ?? 1);
+        asked.sort((a, b) => a - b);
         let dmx = 1;
+        let nextAsked = 0;
         while (remaining.length > 0 && dmx <= maxdmx) {
           const at = remaining.findIndex(
             (m) =>
@@ -1336,8 +1405,12 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers
             const [m] = remaining.splice(at, 1);
             sorted.push(m);
             last = m.name;
+            dmx++;
+          } else {
+            while (nextAsked < asked.length && asked[nextAsked] <= dmx) nextAsked++;
+            if (nextAsked === asked.length) break;
+            dmx = asked[nextAsked];
           }
-          dmx++;
         }
         // models left over so stuff them on the end
         sorted.push(...remaining);
@@ -1393,15 +1466,24 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers
       allSorted.push(...sorted);
     }
 
+    if (allSorted.length > 0 && c.vendor !== '' && c.model !== '' && !controllerListed(c.vendor, c.model, c.variant)) {
+      unlisted.push({ controller: c, models: new Set(allSorted) });
+    }
+
     if (c.autoSize && c.protocol !== OUTPUT_PLAYER_ONLY) {
-      const total = c.outputs.reduce((n, o) => n + o.channels, 0);
+      const total = totalChannels(c);
       const wanted = Math.max(1, ch - 1);
       const eth = c.type === 'Ethernet';
       const supportsUps = eth && (controllerCaps(c.vendor, c.model, c.variant)?.supportsUniversePerString ?? false);
       if (total !== wanted || supportsUps) {
-        setChannelSize(c, wanted, allSorted.length > 0);
+        const outputs = c.outputs.length;
+        const kept = setChannelSize(c, wanted, allSorted.length > 0, room);
+        room -= Math.max(0, c.outputs.length - outputs);
         // OutputManager::SomethingChanged renumbers the outputs that follow
         somethingChanged(r.controllers);
+        const now = totalChannels(c);
+        if (kept !== undefined) keptSize.push({ name: c.name, why: kept, size: now, wanted });
+        else if (now !== total) resized.push({ name: c.name, from: total, to: now });
       }
     }
   }
@@ -1409,19 +1491,18 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers
   // now we want to deal with any models specified as being on "No Controller":
   // first the last channel used by all controllers and models other than those on No Controller
   const onNoController = live.filter((m) => m.controllerName === NO_CONTROLLER);
-  if (onNoController.length > 0) {
-    const unbuilt = inXlights.find((m) => m.failure !== undefined);
-    let why: string | undefined;
-    if (unknownControllers !== undefined) why = unknownControllers;
-    else if (leftAlone.length > 0) why = `${leftAlone.map((n) => `controller "${n}"`).join(', ')} kept the channels the file gives`;
-    else if (unbuilt !== undefined) why = `"${unbuilt.name}" could not be built, so the last channel in use is not known`;
-    if (why !== undefined) {
-      notes.push(`The models on No Controller keep the start channels the file gives them, where xLights places them after every other channel in use: ${why}.`);
-      // a model this pass took off an LED panel port has no start channel of
-      // its own left; it keeps the file's too
-      for (const m of movedOffPanel) m.modelStartChannel = pugiStr(m.el, 'StartChannel', '1');
-      return notes;
-    }
+  if (onNoController.length === 0) return out;
+  const unbuilt = inXlights.find((m) => m.failure !== undefined);
+  let why: string | undefined;
+  if (unknownControllers !== undefined) why = unknownControllers;
+  else if (leftAlone.length > 0) why = `${leftAlone.map((n) => `controller "${n}"`).join(', ')} kept the channels the file gives`;
+  else if (unbuilt !== undefined) why = `"${unbuilt.name}" could not be built, so the last channel in use is not known`;
+  if (why !== undefined) {
+    notes.push(`The models on No Controller keep the start channels the file gives them, where xLights places them after every other channel in use: ${why}.`);
+    // a model this pass took off an LED panel port has no start channel of
+    // its own left; it keeps the file's too
+    for (const m of movedOffPanel) m.modelStartChannel = pugiStr(m.el, 'StartChannel', '1');
+    return out;
   }
   let lastChannel = 0;
   for (const c of r.controllers) {
@@ -1429,28 +1510,70 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers
     const lastOutput = c.outputs[c.outputs.length - 1];
     lastChannel = Math.max(lastChannel, (lastOutput.start1 + lastOutput.channels - 1) >>> 0);
   }
-  const toSet: ModelRec[] = [];
+  const known = new Map<ModelRec, boolean>();
   for (const m of live) {
-    if (m.controllerName === NO_CONTROLLER) toSet.push(m);
-    else if (hasNoDependencyOnNoController(r, m, new Set())) lastChannel = Math.max(lastChannel, (lastChannel0(m) + 1) >>> 0);
+    if (m.controllerName !== NO_CONTROLLER && hasNoDependencyOnNoController(r, m, known)) lastChannel = Math.max(lastChannel, (lastChannel0(m) + 1) >>> 0);
   }
   // then in a deterministic order, which is by name
-  for (const m of toSet) {
+  for (const m of onNoController) {
     m.modelStartChannel = String((lastChannel + 1) >>> 0);
     updateChannels(r, m);
     lastChannel = (lastChannel + chanCount(m)) >>> 0;
   }
-  return notes;
+  return out;
 }
 
-// The note for the models ReworkStartChannel moved off the start channels the
-// file gives them (1-based, in name order): the count and the first five.
-const MOVED_SHOWN = 5;
-function movedNote(moved: readonly ModelRec[], fileStarts: ReadonlyMap<ModelRec, number>): string {
-  const shown = moved.slice(0, MOVED_SHOWN).map((m) => `${m.name} ${fileStarts.get(m)} -> ${m.start1}`);
-  const more = moved.length > MOVED_SHOWN ? `, and ${moved.length - MOVED_SHOWN} more` : '';
-  const count = `${moved.length} model${moved.length === 1 ? '' : 's'}`;
-  return `Laid out as xLights lays out controller ports (ReworkStartChannel): ${count} moved from the start channels the file gives: ${shown.join(', ')}${more}.`;
+// "a, b, c", the first five and how many more.
+const NOTE_SHOWN = 5;
+function firstFew(items: readonly string[]): string {
+  const more = items.length > NOTE_SHOWN ? `, and ${items.length - NOTE_SHOWN} more` : '';
+  return `${items.slice(0, NOTE_SHOWN).join(', ')}${more}`;
+}
+
+// The notes for what ReworkStartChannel changed, each one note however many
+// controllers or models it is about, and none for a show it changed nothing
+// in. moved: the models it moved off the start channels the file gives them
+// (fileStarts, 1-based), in name order. A controller xLights' list does not
+// have is named only when something on it changed: with nothing changed, the
+// file has what xLights gave it.
+function reworkNotes(out: Reworked, moved: readonly ModelRec[], fileStarts: ReadonlyMap<ModelRec, number>): string[] {
+  const notes = [...out.notes];
+  const channels = (n: number): string => `${n} channel${n === 1 ? '' : 's'}`;
+  const strings = out.keptSize.filter((k) => k.why === 'strings');
+  if (strings.length > 0) {
+    notes.push(
+      `${strings.length} AutoSize controller${strings.length === 1 ? ' keeps' : 's keep'} the size the file gives, because each string there takes universes of its own (UPS), which the viewer does not count: ${firstFew(strings.map((k) => `${k.name} (${channels(k.size)})`))}. What comes after can start elsewhere in xLights.`,
+    );
+  }
+  const tooBig = out.keptSize.filter((k) => k.why === 'size');
+  if (tooBig.length > 0) {
+    notes.push(
+      `${tooBig.length} AutoSize controller${tooBig.length === 1 ? ' keeps' : 's keep'} the size the file gives, because the models on the ports take more than this viewer lays out: ${firstFew(tooBig.map((k) => `${k.name} (${channels(k.size)}, not ${k.wanted})`))}. What comes after can start elsewhere in xLights.`,
+    );
+  }
+  const resizedNames = new Set(out.resized.map((c) => c.name));
+  const movedModels = new Set(moved);
+  const unlisted = out.unlisted.filter((u) => resizedNames.has(u.controller.name) || [...u.models].some((m) => movedModels.has(m)));
+  if (unlisted.length > 0) {
+    const named = unlisted.map(({ controller: c }) => `"${c.name}" (Vendor "${c.vendor}", Model "${c.model}"${c.variant === '' ? '' : `, Variant "${c.variant}"`})`);
+    const [are, them] = unlisted.length === 1 ? ['controller is', 'it'] : ['controllers are', 'them'];
+    notes.push(
+      `${unlisted.length} ${are} laid out with no special capabilities, because the controller list of the xLights the viewer follows does not have ${them}: ${firstFew(named)}.`,
+    );
+  }
+  if (out.resized.length > 0) {
+    const count = `${out.resized.length} controller${out.resized.length === 1 ? '' : 's'}`;
+    notes.push(
+      `Sized as xLights sizes AutoSize controllers, to the models on their ports: ${count} changed from the channel counts the file gives: ${firstFew(out.resized.map((c) => `${c.name} ${c.from} -> ${c.to}`))}.`,
+    );
+  }
+  if (moved.length > 0) {
+    const count = `${moved.length} model${moved.length === 1 ? '' : 's'}`;
+    notes.push(
+      `Laid out as xLights lays out controller ports (ReworkStartChannel): ${count} moved from the start channels the file gives: ${firstFew(moved.map((m) => `${m.name} ${fileStarts.get(m)} -> ${m.start1}`))}.`,
+    );
+  }
+  return notes;
 }
 
 // Decides what happens to each model whose start channel could not be
@@ -1458,6 +1581,7 @@ function movedNote(moved: readonly ModelRec[], fileStarts: ReadonlyMap<ModelRec,
 // missing, is a subbuffer submodel, or is itself skipped (or is a submodel of
 // one); otherwise it keeps xLights' fallback channel and a warning. A chain
 // through a submodel goes on from its parent.
+const CYCLE_SHOWN = 6; // the models of a cycle a reason names
 function settleStartChannels(ordered: ModelRec[], models: Map<string, ModelRec>): void {
   const target = new Map<string, string>();
   for (const m of ordered) {
@@ -1469,34 +1593,44 @@ function settleStartChannels(ordered: ModelRec[], models: Map<string, ModelRec>)
     return found === undefined ? undefined : found.kind === 'model' ? found.rec : found.parent;
   };
 
-  // cycles: follow the chain from each unresolved model
-  for (const m of ordered) {
-    if (m.failure !== undefined || m.couldCompute || !target.has(m.name)) continue;
-    const path: string[] = [m.name];
-    let cur = target.get(m.name) as string;
-    for (;;) {
-      const next = owner(cur);
-      if (next === undefined) break;
-      const at = path.indexOf(next.name);
-      if (at !== -1) {
-        if (at === 0) {
-          const cycle = [...path, cur].join(' -> ');
-          m.failure = `start channel "${m.modelStartChannel}" is in a chain cycle: ${cycle}`;
-        }
-        break;
-      }
-      if (!target.has(next.name)) break;
-      path.push(next.name);
-      cur = target.get(next.name) as string;
+  const unresolved = (m: ModelRec): boolean => m.failure === undefined && !m.couldCompute && target.has(m.name);
+
+  // cycles: each model names one other, so walking down every chain once comes
+  // to each cycle there is
+  const walked = new Set<ModelRec>();
+  for (const from of ordered) {
+    const path = new Map<ModelRec, number>();
+    let m: ModelRec | undefined = from;
+    while (m !== undefined && target.has(m.name) && !walked.has(m)) {
+      walked.add(m);
+      path.set(m, path.size);
+      m = owner(target.get(m.name) as string);
     }
+    const at = m === undefined ? undefined : path.get(m);
+    if (at === undefined) continue;
+    const cycle = [...path.keys()].slice(at);
+    cycle.forEach((c, i) => {
+      if (!unresolved(c)) return;
+      const names = Array.from({ length: Math.min(cycle.length, CYCLE_SHOWN) }, (_, k) => cycle[(i + k) % cycle.length].name);
+      if (cycle.length > CYCLE_SHOWN) names.push(`(${cycle.length - CYCLE_SHOWN} more)`);
+      names.push(target.get(cycle[(i + cycle.length - 1) % cycle.length].name) as string);
+      c.failure = `start channel "${c.modelStartChannel}" is in a chain cycle: ${names.join(' -> ')}`;
+    });
   }
 
-  // dependencies that are missing, subbuffer submodels or skipped; repeat until settled
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const m of ordered) {
-      if (m.failure !== undefined || m.couldCompute || !target.has(m.name)) continue;
+  // Dependencies that are missing, subbuffer submodels or skipped: down each
+  // chain to a model that is settled, then back up. quoted is what a model's
+  // failure says of the one it depends on; a run of skipped models all quote
+  // the second of them, so the reason does not grow with the run.
+  const quoted = new Map<ModelRec, string>();
+  const judged = new Set<ModelRec>();
+  for (const from of ordered) {
+    const chain: ModelRec[] = [];
+    for (let m: ModelRec | undefined = from; m !== undefined && unresolved(m) && !judged.has(m); m = owner(target.get(m.name) as string)) {
+      judged.add(m);
+      chain.push(m);
+    }
+    for (const m of chain.reverse()) {
       const dep = target.get(m.name) as string;
       const found = getModel(models, dep);
       const rec = found === undefined ? undefined : found.kind === 'model' ? found.rec : found.parent;
@@ -1505,9 +1639,9 @@ function settleStartChannels(ordered: ModelRec[], models: Map<string, ModelRec>)
       } else if (found.kind === 'submodel' && !found.sub.ranges) {
         m.failure = `start channel "${m.modelStartChannel}" depends on "${dep}", a subbuffer submodel, which is not supported`;
       } else if (rec !== undefined && rec.failure !== undefined) {
-        m.failure = `start channel "${m.modelStartChannel}" depends on skipped model "${rec.name}" (${rec.failure})`;
+        m.failure = `start channel "${m.modelStartChannel}" depends on skipped model "${rec.name}" (${quoted.get(rec) ?? rec.failure})`;
+        quoted.set(m, quoted.get(rec) ?? m.failure);
       }
-      if (m.failure !== undefined) changed = true;
     }
   }
 
@@ -1870,27 +2004,27 @@ function resolveLayout(rgbeffects: XmlElement, networks: XmlElement | undefined,
   // settles only in a later one. Between the last two, TabSetup.cpp:722 runs
   // ReworkStartChannel, which lays out the models on controller ports and on
   // No Controller, and TabSetup.cpp:726 renumbers the outputs it resized.
-  const resolver: Resolver = { models, controllers, firstPass: true };
+  const resolver: Resolver = { models, controllers, firstPass: true, loaded: new Map() };
   const unknownControllers =
     networks === undefined
       ? 'there is no xlights_networks.xml, so the controllers and their channels are not known'
       : legacyNetworks
         ? 'xlights_networks.xml is in the legacy form, which the viewer does not convert, so the controllers and their channels are not known'
         : undefined;
-  let notes: string[] = [];
+  let reworked: Reworked = { notes: [], keptSize: [], resized: [], unlisted: [] };
   // each model's start channel as the file's own start channels give it
   const fileStarts = new Map<ModelRec, number>();
   for (let pass = 0; pass < 3; pass++) {
     resolver.firstPass = pass === 0;
     if (pass === 2) {
       for (const m of ordered) if (m.failure === undefined && m.couldCompute) fileStarts.set(m, m.start1);
-      notes = reworkStartChannel(resolver, ordered, unknownControllers);
+      reworked = reworkStartChannel(resolver, ordered, unknownControllers);
       somethingChanged(controllers);
     }
     recalcStartChannels(resolver, ordered);
   }
   const moved = ordered.filter((m) => m.failure === undefined && m.couldCompute && fileStarts.has(m) && fileStarts.get(m) !== m.start1);
-  if (moved.length > 0) notes.push(movedNote(moved, fileStarts));
+  const notes = reworkNotes(reworked, moved, fileStarts);
   settleStartChannels(ordered, models);
   return { settings, cameras, viewObjects, is3d, xlightsVersion, controllers, models, ordered, groups, extra, skipped, notes };
 }

@@ -255,8 +255,9 @@ test('a model of an unknown type does not stop the pass: xLights does not load i
     networks(DDP('C', '192.0.2.60', 360, 'AutoSize="1"'), DDP('D', '192.0.2.61', 30)),
   );
   assert.deepEqual(starts(layout), { Real: 1, After: 31 });
-  // nothing is left as the file has it; only the moves are noted
+  // nothing is left as the file has it; only the new size and the moves are noted
   assert.deepEqual(layout.notes, [
+    'Sized as xLights sizes AutoSize controllers, to the models on their ports: 1 controller changed from the channel counts the file gives: C 360 -> 30.',
     'Laid out as xLights lays out controller ports (ReworkStartChannel): 2 models moved from the start channels the file gives: After 361 -> 31, Real 99 -> 1.',
   ]);
 });
@@ -386,6 +387,125 @@ test('many moved models: the count, the first five by name, and how many more', 
   ]);
 });
 
+// ---------------------------------------------------------------- files with very large or very long values
+// Only a damaged or hand-made file has these. Each opened at once on main,
+// froze the page for seconds or minutes with ReworkStartChannel ported step
+// for step, or stopped the show from opening. The bounds are far above what
+// each takes now (under a second), for a busy machine.
+
+function within<T>(ms: number, what: string, run: () => T): T {
+  const from = performance.now();
+  const r = run();
+  const took = performance.now() - from;
+  assert.ok(took < ms, `${what} took ${took.toFixed(0)} ms`);
+  return r;
+}
+
+test('a DMX channel number in the billions costs no time, and the order on the port is the same', () => {
+  const layout = within(3000, 'the layout', () =>
+    load(
+      [
+        model('Far', { controller: 'C', sc: '1', nodes: 2, port: 1, protocol: 'DMX', extra: 'channel="2147483000"' }),
+        model('Farther', { controller: 'C', sc: '1', nodes: 1, port: 1, protocol: 'DMX', extra: 'channel="2147483600"' }),
+        // chained after Far, so it is laid out next; its own channel still says where
+        model('After Far', { controller: 'C', sc: '1', nodes: 1, chain: '>Far', port: 1, protocol: 'DMX', extra: 'channel="40"' }),
+        model('Near', { controller: 'C', sc: '1', nodes: 1, port: 1, protocol: 'DMX', extra: 'channel="700"' }),
+      ],
+      networks(E131('C', '192.0.2.60', 1, 1)),
+    ),
+  );
+  assert.deepEqual(starts(layout), { 'After Far': 40, Far: 2147483000, Farther: 2147483600, Near: 700 });
+});
+
+test('DMX models at one channel, chained models and leftovers keep the order the walk over every channel gave', () => {
+  // A universe is padded after the last model in the port's order, so that
+  // order shows in where the next port starts.
+  const last = (models: string[]): number =>
+    starts(load([...models, model('Zz Pixel', { controller: 'H', sc: '1', nodes: 1, port: 1 })], networks(E131('H', '192.0.2.62', 1, 9, 'Vendor="HolidayCoro" Model="AlphaPix 4" Variant=""'))))['Zz Pixel'];
+  const dmx = (name: string, channel: number, chain?: string): string =>
+    model(name, { controller: 'H', sc: '1', nodes: 1, chain, port: 1, protocol: 'DMX', extra: `channel="${channel}"` });
+  // first on the port is A at 1; all inside one universe
+  assert.equal(last([dmx('A', 1), dmx('B', 1), dmx('C', 9, '>A')]), 511);
+  // the first model of the port (by channel) starts it that much later
+  assert.equal(last([dmx('A', 600), dmx('B', 200)]), 1021);
+});
+
+test('an AutoSize controller is not given more channels or outputs than a show can have', () => {
+  const dmx = (channel: number): string => model('Far', { controller: 'C', sc: '1', nodes: 1, port: 1, protocol: 'DMX', extra: `channel="${channel}"` });
+  const after = model('Next', { controller: 'D', sc: '1', nodes: 1, port: 1 });
+  // 50,000,002 channels in universes of one channel
+  const small = networks(E131('C', '192.0.2.60', 1, 1, 'AutoSize="1"', 'E131', 1), DDP('D', '192.0.2.61', 30));
+  const universes = within(3000, 'the universes', () => load([dmx(50_000_000), after], small));
+  assert.deepEqual(starts(universes), { Far: 50_000_000, Next: 2 });
+  const kept = (layout: Layout): string[] => layout.notes.filter((n) => n.includes('the size the file gives'));
+  assert.deepEqual(kept(universes), [
+    '1 AutoSize controller keeps the size the file gives, because the models on the ports take more than this viewer lays out: C (1 channel, not 50000002). What comes after can start elsewhere in xLights.',
+  ]);
+  // one output of 2,147,483,002 channels
+  const ddp = networks(DDP('C', '192.0.2.60', 30, 'AutoSize="1"'), DDP('D', '192.0.2.61', 30));
+  const one = within(3000, 'the one output', () => load([dmx(2_147_483_000), after], ddp));
+  assert.deepEqual(starts(one), { Far: 2_147_483_000, Next: 31 });
+  assert.match(kept(one).join(' | '), /: C \(30 channels, not 2147483002\)\./);
+  // The outputs of all controllers together are limited, not each one's.
+  const many = Array.from({ length: 40 }, (_, i) => i);
+  const layout = within(3000, 'forty controllers', () =>
+    load(
+      many.map((i) => model(`M${i}`, { controller: `C${i}`, sc: '1', nodes: 1, port: 1, protocol: 'DMX', extra: 'channel="60000"' })),
+      networks(...many.map((i) => E131(`C${i}`, '192.0.2.60', 1, 1, 'AutoSize="1"', 'E131', 1))),
+    ),
+  );
+  assert.match(kept(layout).join(' | '), /^39 AutoSize controllers keep the size .*: C1 \(1 channel, not 60002\), .*, and 34 more\. [^|]*$/);
+});
+
+test('a long run of models chained by start channel opens, in either name order and with one on No Controller', () => {
+  const N = 12_000;
+  const name = (i: number): string => `M${String(i).padStart(6, '0')}`;
+  const run = (order: (i: number) => number, extra: string[] = []): Layout =>
+    load([...Array.from({ length: N }, (_, i) => model(name(order(i)), { sc: i === 0 ? '5993' : `>${name(order(i - 1))}:1`, nodes: 2 })), ...extra], networks());
+  const forward = within(5000, 'forward', () => run((i) => i));
+  assert.equal(forward.models.length, N);
+  assert.equal(starts(forward)[name(N - 1)], 5993 + 6 * (N - 1));
+  // xLights places a model on No Controller after the last channel in use.
+  const loose = within(5000, 'one on No Controller', () => run((i) => i, [model('Loose', { controller: 'No Controller', sc: '1', nodes: 1 })]));
+  assert.equal(starts(loose).Loose, 5993 + 6 * N);
+  // Reversed names: each round of xLights' own recalculation settles one model.
+  const back = within(20000, 'backward', () => run((i) => N - i));
+  assert.equal(starts(back)[name(1)], 5993 + 6 * (N - 1));
+});
+
+test('a long run of models chained to each other\'s submodels opens', () => {
+  const N = 12_000;
+  const name = (i: number): string => `M${String(i).padStart(6, '0')}`;
+  const line = (i: number, sc: string): string =>
+    `<model name="${name(i)}" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="${sc}" TestNodes="2"><subModel name="S" type="ranges" layout="horizontal" line0="1"/></model>`;
+  // each starts after the first node of the next in name order
+  const layout = within(20000, 'the layout', () => load(Array.from({ length: N }, (_, i) => line(N - i, i === 0 ? '5993' : `>${name(N - i + 1)}/S:1`)), networks()));
+  assert.equal(layout.models.length, N);
+  assert.equal(starts(layout)[name(1)], 5993 + 3 * (N - 1));
+});
+
+test('a long run of models that depend on a missing one is skipped, each with its reason', () => {
+  const N = 6_000;
+  const name = (i: number): string => `M${String(i).padStart(6, '0')}`;
+  const layout = within(10000, 'the layout', () => load(Array.from({ length: N }, (_, i) => model(name(i), { sc: i === 0 ? '>Nowhere:1' : `>${name(i - 1)}:1`, nodes: 1 })), networks()));
+  assert.equal(layout.skipped.length, N);
+  const reason = (i: number): string | undefined => layout.skipped.find((s) => s.name === name(i))?.reason;
+  const second = 'start channel ">M000000:1" depends on skipped model "M000000" (start channel ">Nowhere:1" depends on model "Nowhere", which does not exist)';
+  assert.equal(reason(1), second);
+  // The reason names the model it depends on and how the run starts, not all between.
+  assert.equal(reason(N - 1), `start channel ">M005998:1" depends on skipped model "M005998" (${second})`);
+
+  // a run that ends in a circle of 4,000 names six of it
+  const circle = within(10000, 'the circle', () =>
+    load(Array.from({ length: N }, (_, i) => model(name(i), { sc: `>${name(i === N - 1 ? 2000 : i + 1)}:1`, nodes: 1 })), networks()),
+  );
+  assert.equal(circle.skipped.length, N);
+  assert.equal(
+    circle.skipped.find((s) => s.name === name(5998))?.reason,
+    'start channel ">M005999:1" is in a chain cycle: M005998 -> M005999 -> M002000 -> M002001 -> M002002 -> M002003 -> (3994 more) -> M005998',
+  );
+});
+
 test('a controller xLights\' controller list does not have is laid out, and noted', () => {
   const layout = load(
     [
@@ -402,9 +522,70 @@ test('a controller xLights\' controller list does not have is laid out, and note
   );
   assert.deepEqual(starts(layout), { A: 1, B: 10 });
   assert.deepEqual(layout.notes, [
-    'Controller "X" is laid out as one with no special capabilities: the controller list of the xLights the viewer follows has no Vendor "Made Up Vendor", Model "Nothing", Variant "Big".',
+    '1 controller is laid out with no special capabilities, because the controller list of the xLights the viewer follows does not have it: "X" (Vendor "Made Up Vendor", Model "Nothing", Variant "Big").',
     'Laid out as xLights lays out controller ports (ReworkStartChannel): 1 model moved from the start channels the file gives: B 9 -> 10.',
   ]);
+});
+
+test('controllers xLights\' list does not have share one note, and only the ones something changed on', () => {
+  // the names xLights gave ESPixelSticks from old networks files
+  const stick = (i: number): string => DDP(`S${i}`, `192.0.2.${100 + i}`, 30, 'Vendor="ESPixelStick" Model="ESPixelStick"');
+  const twelve = Array.from({ length: 12 }, (_, i) => i + 1);
+  const on = (i: number, sc: number): string => model(`M${String(i).padStart(2, '0')}`, { controller: `S${i}`, sc: `!S${i}:${sc}`, nodes: 10, port: 1 });
+  // as xLights saves them: every start channel right already
+  assert.deepEqual(load(twelve.map((i) => on(i, 1)), networks(...twelve.map(stick))).notes, []);
+  assert.deepEqual(load(twelve.map((i) => on(i, 2)), networks(...twelve.map(stick))).notes, [
+    '12 controllers are laid out with no special capabilities, because the controller list of the xLights the viewer follows does not have them: ' +
+      '"S1" (Vendor "ESPixelStick", Model "ESPixelStick"), "S2" (Vendor "ESPixelStick", Model "ESPixelStick"), "S3" (Vendor "ESPixelStick", Model "ESPixelStick"), "S4" (Vendor "ESPixelStick", Model "ESPixelStick"), "S5" (Vendor "ESPixelStick", Model "ESPixelStick"), and 7 more.',
+    'Laid out as xLights lays out controller ports (ReworkStartChannel): 12 models moved from the start channels the file gives: M01 2 -> 1, M02 32 -> 31, M03 62 -> 61, M04 92 -> 91, M05 122 -> 121, and 7 more.',
+  ]);
+  // Nothing on its ports: nothing is laid out on it.
+  assert.deepEqual(load([model('A', { sc: '700', nodes: 1 })], networks(stick(1))).notes, []);
+  // Left as the file has it: said once, and not that it was laid out.
+  const lor = load([model('A', { controller: 'S1', sc: '!S1:3', nodes: 4, port: 1, protocol: 'LOR Enhanced' })], networks(stick(1)));
+  assert.equal(lor.notes.length, 1);
+  assert.match(lor.notes[0], /^Controller "S1" keeps the start channels, chains and size/);
+});
+
+test('an AutoSize controller whose size the pass changes is noted, with both sizes', () => {
+  // Its one model starts on it but is on no port, so xLights sizes it to 1 channel.
+  const loose = model('A', { sc: '!Roof:1', nodes: 100 });
+  assert.deepEqual(load([loose], networks(DDP('Roof', '192.0.2.60', 300, 'AutoSize="1"'))).notes, [
+    'Sized as xLights sizes AutoSize controllers, to the models on their ports: 1 controller changed from the channel counts the file gives: Roof 300 -> 1.',
+  ]);
+  assert.deepEqual(load([loose], networks(DDP('Roof', '192.0.2.60', 300))).notes, []);
+});
+
+test('an AutoSize controller that gives each string its own universes keeps its size, and says so', () => {
+  const layout = load(
+    [
+      model('A', { controller: 'H', sc: '1', nodes: 400, port: 1 }),
+      model('B', { controller: 'H', sc: '9000', nodes: 400, chain: '>A', port: 1 }),
+      model('Next', { controller: 'D', sc: '!D:1', nodes: 1, port: 1 }),
+    ],
+    networks(E131('H', '192.0.2.62', 1, 1, 'Vendor="HinksPix" Model="PRO V3" Variant="" AutoSize="1" UPS="TRUE"'), DDP('D', '192.0.2.61', 30)),
+  );
+  // xLights gives A and B three universes each and puts Next at 2401; the viewer leaves H at its 510
+  assert.deepEqual(starts(layout), { A: 1, B: 1201, Next: 511 });
+  assert.deepEqual(layout.notes, [
+    '1 AutoSize controller keeps the size the file gives, because each string there takes universes of its own (UPS), which the viewer does not count: H (510 channels). What comes after can start elsewhere in xLights.',
+    'Laid out as xLights lays out controller ports (ReworkStartChannel): 1 model moved from the start channels the file gives: B 9000 -> 1201.',
+  ]);
+});
+
+test('a show xLights saved after laying it out has no notes', () => {
+  const layout = load(
+    [
+      model('A', { controller: 'Roof', sc: '!Roof:1', nodes: 200, port: 1 }),
+      model('B', { controller: 'Roof', sc: '!Roof:601', nodes: 50, chain: '>A', port: 1 }),
+      model('C', { controller: 'Yard', sc: '!Yard:1', nodes: 200, port: 1 }),
+      model('D', { controller: 'Yard', sc: '!Yard:601', nodes: 6, port: 1, protocol: 'DMX', extra: 'channel="1"' }),
+      model('Loose', { controller: 'No Controller', sc: '1771', nodes: 2 }),
+    ],
+    networks(DDP('Roof', '192.0.2.60', 750, 'Vendor="Falcon" Model="F16V5" AutoSize="1"'), E131('Yard', '192.0.2.61', 1, 2, 'Vendor="HinksPix" Model="PRO V3" AutoSize="1"')),
+  );
+  assert.deepEqual(starts(layout), { A: 1, B: 601, C: 751, D: 1351, Loose: 1771 });
+  assert.deepEqual(layout.notes, []);
 });
 
 // A layered Arch and a Star as xLights saves them with nodes no layer

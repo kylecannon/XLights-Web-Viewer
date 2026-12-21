@@ -349,8 +349,27 @@ xLights version the viewer follows (see `src/core/controller-caps.ts`), not
 only the start channel the file stores. Each model this pass moves off the
 channel the file's own start channels give it is counted in one note in the
 Status drawer, which names the first five with both channels
-(`Flood 1 -> 451`). A file xLights saved after opening the show has nothing
-to move. A controller with no `Name` attribute is named as xLights names it,
+(`Flood 1 -> 451`). Another note counts the `AutoSize` controllers whose
+channel count it changed, with both counts (`Roof 300 -> 1`): one with no
+model on any port gets a single channel, as in xLights, and Send to lights
+then sends it that one. A show with nothing changed gets neither note.
+
+A layout saved with the Save button of xLights' Layout tab has nothing to
+move, as a rule: with any controller on Auto Layout, xLights runs this pass
+before it writes the file. Its other ways of saving do not (Ctrl+S, the
+prompt on closing, the `saveLayout` command). A file they write soon after
+xLights resized a controller can hold a channel it had not worked out again,
+for a model on No Controller, and that model moves when the show is next
+opened. A folder saved by an older xLights, or edited by hand, can move too.
+
+A sequence rendered before a move has its data on the old channels, and the
+viewer reads it on the new ones. A moved model, or every model after a
+resized controller, can then show another model's colours or stay dark until
+the sequence is rendered again in xLights. By its source, xLights does the
+same when the show's channel count still matches the `.fseq`; when it does
+not, xLights drops the rendered frames and shows nothing until you render.
+
+A controller with no `Name` attribute is named as xLights names it,
 `Controller_`, then `Controller_1` and on, so it never takes a model that
 names no controller.
 
@@ -361,8 +380,9 @@ saved under a name xLights has since changed (HinksPix `PRO` for the
 `PRO V1/V2`, the vendor `Holiday Coro` for `HolidayCoro`, a variant's old
 name) gets the capabilities, and the vendor name, of the one it is now. A
 controller whose names find nothing there has no capabilities, as in xLights,
-and is laid out without them; when it has a vendor and a model, the Status
-drawer notes it, since a newer xLights may know it.
+and is laid out without them. When it has a vendor and a model, and the pass
+moved a model on it or changed its size, one note in the Status drawer names
+it, since a newer xLights may know it.
 The same resolved vendor picks the per-port brightness rules of the cinematic
 look.
 
@@ -387,9 +407,15 @@ file's start channels rather than guess, and the Status drawer says so:
 - A model with individual start channels (`Advanced="1"`) that the viewer
   skips is, in xLights, given contiguous strings by this pass. It stays
   skipped.
-- A controller with `UPS="TRUE"` (a universe per string) is sized in xLights
-  from each string's pixel count, which the viewer's builders do not keep.
-  Its outputs stay as the file has them.
+- An `AutoSize` controller with `UPS="TRUE"` (a universe per string) is sized
+  in xLights from each string's pixel count, which the viewer's builders do
+  not keep. Its models are laid out, and its outputs stay as the file has
+  them.
+- An `AutoSize` controller keeps its size when its ports take more than
+  4,194,304 channels, the most a sequence can have here, or when the show's
+  controllers would gain more than 63,999 universes between them. Only a
+  damaged or hand-made file asks for that, with a DMX channel number in the
+  millions.
 
 Live output to DDP controllers sends each controller the channels it holds
 after this pass, so a resized `AutoSize="1"` controller and the ones after it

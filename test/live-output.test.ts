@@ -185,6 +185,35 @@ test('the controllers are sized as xLights sizes them with the layout, and a lay
   }
 });
 
+test('a layout with a DMX channel number in the millions neither stalls the dev server nor fills its memory', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xlwv-live-'));
+  try {
+    fs.writeFileSync(
+      path.join(dir, 'xlights_networks.xml'),
+      `<Networks>
+        <Controller Name="A" Type="Ethernet" IP="192.0.2.50" Protocol="E131" AutoSize="1"><network NetworkType="E131" ComPort="192.0.2.50" BaudRate="1" MaxChannels="1"/></Controller>
+        <Controller Name="B" Type="Ethernet" IP="192.0.2.51" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.51" MaxChannels="300"/></Controller>
+      </Networks>`,
+    );
+    fs.writeFileSync(
+      path.join(dir, 'xlights_rgbeffects.xml'),
+      '<xrgb><models><model name="M1" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="A" StartChannel="1" NumStrings="1" NodesPerString="2" X2="10">' +
+        '<ControllerConnection Port="1" Protocol="dmx" channel="50000000"/></model></models></xrgb>',
+    );
+    const from = performance.now();
+    const live = new LiveOutput({ showDir: dir, ddpTarget: '127.0.0.1:14999' }, () => new FakeEngine());
+    const took = performance.now() - from;
+    try {
+      assert.ok(took < 3000, `reading the show took ${took.toFixed(0)} ms`);
+      assert.deepEqual(live.status(null).targets.map((t) => [t.controller, t.start1, t.channels]), [['B', 2, 300]]);
+    } finally {
+      await live.close();
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a layout save that leaves the controllers alone keeps sending; one that moves them stops it', async () => {
   const dir = showFolder();
   fs.writeFileSync(
