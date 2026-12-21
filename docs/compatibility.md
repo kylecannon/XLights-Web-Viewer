@@ -121,6 +121,10 @@ Always, and bound to a controller in `xlights_networks.xml`.
 - Terrain: its grid in the grid colour and its picture, each unless hidden.
 - Ruler: the magenta line between its two ends.
 
+The viewer draws at most 10,000,000 vertices of grids and terrains, which one
+terrain of 1,000 by 1,000 points with a picture nearly fills. One that does
+not fit after those before it is left out, with a note in the Status drawer.
+
 In the Cinematic look the pictures are lit surfaces, as a house mesh is: lit
 by the show's lights at night and by the sun by day, casting no shadow. Their
 own alpha blends as in the xLights look, so a soft or cut-out edge stays soft
