@@ -200,12 +200,13 @@ export function calcChannelsPerString(nodesPerString: number, cm: CommonModel): 
 // channel resolved against the controllers, which a builder cannot express as
 // an offset from the model start. One string whose String1 equals StartChannel
 // lands where the plain start channel would, so that case builds; any other
-// use throws.
+// use throws, as readModelCommon (singleline.ts) does. That includes a missing
+// or empty String1, which xLights reads as channel 1.
 export function checkIndividualStartChannels(el: XmlElement, cm: CommonModel, numStrings: number): void {
   if (!cm.hasIndivChans) return;
   const start = pugiStr(el, 'StartChannel', '1');
   const s1 = pugiStr(el, 'String1', '');
-  if (numStrings > 1 || (s1 !== '' && s1 !== start)) {
+  if (numStrings > 1 || s1 !== start) {
     throw new UnsupportedModelError(
       `Advanced="1" (individual start channels) with ${numStrings} string(s), String1="${s1}", StartChannel="${start}" is not supported`,
     );

@@ -322,6 +322,34 @@ test('cube: individual start channels throw unless String1 is the start channel'
   assert.deepEqual(offsets(m), [0, 3]);
 });
 
+// xLights reads a missing or empty String1 as channel 1, whatever StartChannel
+// says (Model.cpp:1384; tools/xlights-oracle put every one of these on it).
+for (const [displayAs, size] of [
+  ['Circle', 'NumStrings="1" NodesPerString="16"'],
+  ['Cube', 'CubeWidth="2" CubeHeight="2" CubeDepth="2"'],
+  ['Sphere', 'NumStrings="1" NodesPerString="16"'],
+  ['Spinner', 'NumStrings="1" NodesPerString="16"'],
+  ['Star', 'NumStrings="1" NodesPerString="16"'],
+  ['Wreath', 'NumStrings="1" NodesPerString="16"'],
+  ['Horiz Matrix', 'NumStrings="1" NodesPerString="16"'],
+  ['Tree 360', 'NumStrings="1" NodesPerString="16"'],
+  ['Window Frame', 'TopNodes="4" SideNodes="4" BottomNodes="4"'],
+  ['Custom', 'CustomModel="1,2,3"'],
+]) {
+  test(`${displayAs}: individual start channels with no String1 are not drawn on StartChannel; the Status drawer lists the model`, () => {
+    const load = (attrs: string) =>
+      loadShowLayout(`<xrgb><models><model name="Prop" DisplayAs="${displayAs}" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="5993" ${size} ${attrs}/></models></xrgb>`);
+    for (const attrs of ['Advanced="1"', 'Advanced="1" String1=""']) {
+      const layout = load(attrs);
+      assert.deepEqual(layout.models, [], attrs);
+      assert.equal(layout.skipped.length, 1);
+      assert.match(layout.skipped[0].reason, /String1="", StartChannel="5993" is not supported/);
+    }
+    assert.equal(load('Advanced="1" String1="5993"').models[0].startChannel, 5992);
+    assert.equal(load('').models[0].startChannel, 5992);
+  });
+}
+
 // ---------------------------------------------------------------- the owner's show (XLWV_SHOW)
 
 // Node counts per type, smallest first. No model names: the show's names stay
