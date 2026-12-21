@@ -270,7 +270,8 @@ notes nothing, then compares `gallery-view-objects.png` in the xLights look
 and `gallery-view-objects-cinematic.png` in the Cinematic look by day.
 
 A missing baseline fails the test and writes nothing. Only
-`pnpm e2e:update` writes baselines. To add a type, add its line to `GALLERY`
+`pnpm e2e:update` writes baselines, and it writes every one it draws, also one
+that differs by less than the tolerance. To add a type, add its line to `GALLERY`
 in `e2e/gallery.ts`, then run `pnpm e2e:update --grep "gallery <Type>"`. Look
 at the new PNG before committing it. A change that redraws an existing type on
 purpose updates that type's baseline the same way. Baselines exist for
