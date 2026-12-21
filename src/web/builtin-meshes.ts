@@ -24,6 +24,7 @@ const URLS: Readonly<Record<string, URL>> = {
   'MovingHead3D/MovingHead3D_Base.obj': new URL('./meshobjects/MovingHead3D/MovingHead3D_Base.obj', import.meta.url),
   'MovingHead3D/MovingHead3D_Base.mtl': new URL('./meshobjects/MovingHead3D/MovingHead3D_Base.mtl', import.meta.url),
   'MovingHead3D/MovingHead3DX_Head.obj': new URL('./meshobjects/MovingHead3D/MovingHead3DX_Head.obj', import.meta.url),
+  'MovingHead3D/MovingHead3D_Head.obj': new URL('./meshobjects/MovingHead3D/MovingHead3D_Head.obj', import.meta.url),
   'MovingHead3D/MovingHead3D_Head.mtl': new URL('./meshobjects/MovingHead3D/MovingHead3D_Head.mtl', import.meta.url),
   'Skull/SkullHead.obj': new URL('./meshobjects/Skull/SkullHead.obj', import.meta.url),
   'Skull/SkullHead.mtl': new URL('./meshobjects/Skull/SkullHead.mtl', import.meta.url),

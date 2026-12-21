@@ -67,9 +67,13 @@ test('the viewer ships each built-in mesh the core names, with a URL for each, a
     .sort();
   assert.deepEqual([...BUILTIN_MESH_FILES].sort(), shipped);
   assert.deepEqual([...BUILTIN_MESH_URL_KEYS].sort(), shipped);
-  // Byte for byte as xLights ships them.
+  // Byte for byte as xLights ships them, and every mesh of the three folders.
   const xl = path.join(ROOT, '..', '..', 'xLights', 'resources', 'meshobjects');
-  if (fs.existsSync(xl)) for (const f of shipped) assert.ok(fs.readFileSync(path.join(MESHES, f)).equals(fs.readFileSync(path.join(xl, f))), f);
+  if (fs.existsSync(xl)) {
+    for (const f of shipped) assert.ok(fs.readFileSync(path.join(MESHES, f)).equals(fs.readFileSync(path.join(xl, f))), f);
+    const theirs = ['SimpleMovingHead', 'MovingHead3D', 'Skull'].flatMap((d) => fs.readdirSync(path.join(xl, d)).filter((f) => /\.(obj|mtl)$/.test(f)).map((f) => `${d}/${f}`));
+    assert.deepEqual(theirs.sort(), shipped.filter((f) => /\.(obj|mtl)$/.test(f)));
+  }
   const fetcher = (async (url: URL) => new Response(fs.readFileSync(url))) as unknown as typeof fetch;
   // Their edges are l records of two vertices each, which xLights draws as
   // black lines (src/web/mesh.ts ParsedObj.lines).
@@ -78,6 +82,7 @@ test('the viewer ships each built-in mesh the core names, with a URL for each, a
     'SimpleMovingHead/MovingHeadYoke.obj': 40,
     'SimpleMovingHead/MovingHead.obj': 152,
     'MovingHead3D/MovingHead3D_Base.obj': 37,
+    'MovingHead3D/MovingHead3D_Head.obj': 196,
     'MovingHead3D/MovingHead3DX_Head.obj': 0,
     'Skull/SkullHead.obj': 0,
     'Skull/SkullJaw.obj': 0,
@@ -108,6 +113,9 @@ test('a mesh path names a built-in by its "/meshobjects/" part, else by file nam
   assert.equal(builtinMeshByPath('C:\\xLights\\resources\\meshobjects\\SimpleMovingHead\\MovingHead.obj'), null);
   assert.equal(builtinMeshByPath('/x/meshobjects/Other/Thing.obj'), null);
   assert.equal(builtinMeshByName('C:\\Shows\\meshobjects\\SimpleMovingHead\\MovingHeadYoke.obj'), 'SimpleMovingHead/MovingHeadYoke.obj');
+  // The head a person can pick, not the one a legacy model is given.
+  assert.equal(builtinMeshByPath('/Applications/xLights.app/Contents/Resources/meshobjects/MovingHead3D/MovingHead3D_Head.obj'), 'MovingHead3D/MovingHead3D_Head.obj');
+  assert.equal(builtinMeshByName('D:\\xLights\\meshobjects\\MovingHead3D\\MovingHead3D_Head.obj'), 'MovingHead3D/MovingHead3D_Head.obj');
   assert.equal(builtinMeshByName('MovingHead3D_Head.mtl'), 'MovingHead3D/MovingHead3D_Head.mtl');
   assert.equal(builtinMeshByName('MovingHead.png'), null);
   assert.equal(builtinMeshByName('missing.obj'), null);
