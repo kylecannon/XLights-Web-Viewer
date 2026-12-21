@@ -102,7 +102,14 @@ export class DmxGpu {
     this.textures.clear();
     this.warnings.length = 0;
     const max = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+    // One file under two names in the layout is one picture and one texture.
+    const uploaded = new Map<MeshTexture, WebGLTexture>();
     for (const [file, src] of images) {
+      const same = uploaded.get(src);
+      if (same) {
+        this.textures.set(file, same);
+        continue;
+      }
       const t = uploadTexture(gl, src, max);
       if (!t) {
         this.warnings.push(`${file}: a ${src.width}x${src.height} picture exceeds this GPU's ${max} limit and is not drawn`);
@@ -112,6 +119,7 @@ export class DmxGpu {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      uploaded.set(src, t);
       this.textures.set(file, t);
     }
   }

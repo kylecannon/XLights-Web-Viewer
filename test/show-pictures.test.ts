@@ -1,7 +1,9 @@
 // The pictures a show names, as Player.load reads them: an Image model's, a
 // Custom model's background, an Image view object's, a Terrain's and a DMX
 // servo's. One that cannot be read is a missing one with a note, and never
-// stops the show.
+// stops the show; one that many of them name is decoded once
+// (src/web/show-pictures.ts). e2e/drawing.spec.ts checks the browser's half,
+// the textures and the bitmaps freed.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +14,7 @@ import { openFseq } from '../src/core/fseq.ts';
 import { Player } from '../src/web/player.ts';
 import type { BackgroundQuad, SceneTextureStep } from '../src/web/renderer.ts';
 import type { SurfaceItem } from '../src/web/render/surfaces.ts';
+import { ShowPictures } from '../src/web/show-pictures.ts';
 import type { FileResolver, ShowInputs } from '../src/web/types.ts';
 import { zstdBlockDecoder } from '../src/web/zstd.ts';
 import { buildV2, makeFrames, memoryAccess } from './fixtures/make.ts';
@@ -36,9 +39,9 @@ const KINDS: [string, string][] = [
   ['hill.png', 'Terrain "Hill" is drawn without its picture: hill.png could not be read.'],
 ];
 
-function layoutXml(): string {
+function layoutXml(shapes = SHAPES): string {
   let next = 1;
-  const models = SHAPES.flatMap(([name, shape]) => {
+  const models = shapes.flatMap(([name, shape]) => {
     const lines = modelXml({ shape, name, xlId: `x-${name}`, pixelSize: 4, startChannel: String(next) });
     next += shape.channels;
     return lines;
@@ -56,7 +59,7 @@ interface Started {
 
 // Player.load with no canvas or renderer (as test/load-race.test.ts): start()
 // is the moment the show goes on screen, and keeps what it was given.
-async function load(resolve: FileResolver): Promise<{ shown: boolean; error?: string; got?: Started }> {
+async function load(resolve: FileResolver, xml = layoutXml()): Promise<{ shown: boolean; error?: string; got?: Started }> {
   const p = Object.create(Player.prototype) as Record<string, unknown>;
   let got: Started | undefined;
   let error: string | undefined;
@@ -74,7 +77,7 @@ async function load(resolve: FileResolver): Promise<{ shown: boolean; error?: st
     update: (c: { status?: string; message?: string }) => {
       if (c.status === 'error') error = c.message;
     },
-    rendererImpl: { readImagePixels: (b: { width: number; height: number }) => ({ width: b.width, height: b.height, rgba: new Uint8Array(b.width * b.height * 4).fill(200) }) },
+    rendererImpl: { readImagePixels: (b: { width: number; height: number }) => ({ width: b.width, height: b.height, rgba: new Uint8Array(b.width * b.height * 4).map((_, i) => (i % 4 === 3 ? 255 : 200)) }) },
     start: (_label: string, _f: unknown, _s: unknown, scene: { steps: Started['steps'] }, items: SurfaceItem[], backgrounds: BackgroundQuad[], dmx: Map<string, unknown>, ...rest: unknown[]) => {
       const [, , , notes] = rest; // after the timing tracks, the clock and the song
       got = { notes: notes as string[], steps: scene.steps, items, backgrounds, dmx };
@@ -83,7 +86,7 @@ async function load(resolve: FileResolver): Promise<{ shown: boolean; error?: st
   const inputs: ShowInputs = {
     sequence: { name: 'a.fseq', size: 1 },
     fseq: await openFseq(memoryAccess(buildV2({ channelCount: 64, frames: makeFrames(4, 64) }).bytes), zstdBlockDecoder),
-    rgbeffects: new Blob([layoutXml()]),
+    rgbeffects: new Blob([xml]),
     networks: new Blob(['<Networks/>']),
     resolve,
     label: 'A',
@@ -125,4 +128,75 @@ test('a picture that cannot be read is a missing one with a note, whatever names
   assert.equal(none.shown, true, 'no picture can be read');
   assert.deepEqual([...(none.got?.notes ?? [])].sort(), KINDS.map(([, n]) => n).sort());
   assert.deepEqual([none.got?.backgrounds.length, none.got?.dmx.size, none.got?.items[0].image?.pixels], [0, 0, null]);
+});
+
+test('a picture many models and objects name is read and decoded once, and they share what it becomes', async (t) => {
+  const g = globalThis as { createImageBitmap?: unknown };
+  let decoded = 0;
+  g.createImageBitmap = async () => ({ width: 2, height: 2, n: ++decoded, close: () => undefined });
+  t.after(() => delete g.createImageBitmap);
+
+  // Two of each kind, all on one file, the Images in each way one is drawn.
+  const again = (s: Shape, attrs: Record<string, string>): Shape => ({ ...s, attrs: s.attrs.map(([k, v]) => [k, attrs[k] ?? v]) });
+  const one = (s: Shape): Shape => ({
+    ...again(s, { Image: 'flake.png', CustomBkgImage: 'flake.png' }),
+    children: s.children?.map((c) => c.replace(/base\.png|arm\.png/, 'flake.png')),
+  });
+  const [pic, star, wag] = SHAPES.map(([, s]) => one(s));
+  const rgb: Shape = { ...pic, stringType: 'RGB Nodes', channels: 3 };
+  const shapes: [string, Shape][] = [
+    ['Pic 1', pic],
+    ['Pic 2', pic],
+    ['Pic White', again(pic, { WhiteAsAlpha: 'True' })],
+    ['Pic RGB 1', rgb],
+    ['Pic RGB 2', rgb],
+    ['Twirl 1', star],
+    ['Twirl 2', star],
+    ['Wag 1', wag],
+    ['Wag 2', wag],
+  ];
+  const xml = layoutXml(shapes).replace(/poster\.png|hill\.png/g, 'flake.png');
+  assert.equal(xml.match(/flake\.png/g)?.length, 13);
+  const file = picture('flake.png');
+  const r = await load(async (p) => (p === 'flake.png' ? file : undefined), xml);
+  assert.deepEqual([r.shown, r.got?.notes], [true, []]);
+  assert.equal(decoded, 1);
+
+  const got = r.got!;
+  const texture = got.backgrounds[0].image;
+  assert.deepEqual([...got.backgrounds.map((b) => b.image === texture), ...[...got.dmx.values()].map((v) => v === texture)], [true, true, true]);
+  assert.deepEqual(got.steps.solid.filter((s) => s.kind === 'texture').map((s) => s.image === texture), [true, true]);
+  // In name order: Pic 1, Pic 2, Pic RGB 1, Pic RGB 2, Pic White.
+  const bytes = got.items.map((it) => it.image?.pixels);
+  assert.equal(bytes[0]?.base, bytes[1]?.base, 'the same picture drawn the same way');
+  assert.equal(bytes[2]?.base, bytes[3]?.base);
+  assert.equal(bytes[2]?.overlay, bytes[3]?.overlay);
+  assert.equal(new Set(bytes.map((b) => b?.base)).size, 3, 'as it is, in the node colour, and White As Alpha');
+  assert.deepEqual(bytes.map((b) => b?.base[0]), [200, 200, 66, 66, 200], 'one is not worked out from another');
+  assert.deepEqual(bytes.map((b) => b?.base[3]), [255, 255, 255, 255, 200]);
+});
+
+test('a show\'s bitmaps are freed with it, and one read in passing at once', async () => {
+  const open = new Set<number>();
+  let next = 0;
+  const decode = async (): Promise<ImageBitmap> => {
+    const n = ++next;
+    open.add(n);
+    return { width: 1, height: 1, close: () => open.delete(n) } as unknown as ImageBitmap;
+  };
+  const [a, b] = [picture('a'), picture('b')];
+  const files = new ShowPictures(async (p) => (p === 'a' ? a : b), decode);
+  assert.equal(await files.file('b'), b);
+  const kept = await files.bitmap(a);
+  assert.equal(await files.bitmap(a), kept);
+  assert.equal(await files.read(b, (x) => x.width), 1);
+  assert.deepEqual([...open], [1], 'b was only read');
+  assert.equal(await files.read(a, (x) => x === kept), true, 'a kept one is read as it is');
+  await assert.rejects(files.read(b, () => { throw new Error('no context'); }), /no context/);
+  assert.deepEqual([...open], [1]);
+  const late = files.bitmap(b); // still being decoded when the show goes
+  files.close();
+  await late;
+  await Promise.resolve();
+  assert.deepEqual([...open], []);
 });

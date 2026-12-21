@@ -8,7 +8,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { chooseFiles, expect, playerState, test, waitReady } from './helpers.ts';
 import { GALLERY_CAMERA } from './gallery.ts';
-import { COPLANAR, SCENES, sceneSlug } from './drawing.ts';
+import { COPLANAR, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
 import type { Coplanar } from './drawing.ts';
 import { DRAWING_DIR } from './paths.ts';
 
@@ -98,6 +98,70 @@ for (const scene of COPLANAR) {
     expect(lost, `${lost.length} of ${STEPS} distances`).toEqual([]);
   });
 }
+
+// One picture file named by every kind of thing that draws one
+// (e2e/drawing.ts SHARED_PICTURE): decoded once, one texture for each way it
+// is drawn, and both gone when another show opens or the player closes.
+test('a picture many things name is decoded once and shares its textures', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'one browser is enough to count in');
+  interface Seen {
+    bitmaps: ImageBitmap[];
+    live: Set<WebGLTexture>;
+  }
+  // Counts the bitmaps decoded, and the textures of the picture's size alive.
+  await page.addInitScript((size) => {
+    const seen: Seen = { bitmaps: [], live: new Set() };
+    (window as unknown as { __seen: Seen }).__seen = seen;
+    const decode = window.createImageBitmap.bind(window) as (...a: unknown[]) => Promise<ImageBitmap>;
+    (window as unknown as { createImageBitmap: unknown }).createImageBitmap = async (...a: unknown[]) => {
+      const b = await decode(...a);
+      seen.bitmaps.push(b);
+      return b;
+    };
+    const gl = WebGL2RenderingContext.prototype;
+    const upload = gl.texImage2D as (...a: unknown[]) => void;
+    (gl as unknown as { texImage2D: unknown }).texImage2D = function (this: WebGL2RenderingContext, ...a: unknown[]) {
+      upload.apply(this, a);
+      const w = a.length === 6 ? (a[5] as { width: number }).width : a[3];
+      if (w === size) seen.live.add(this.getParameter(this.TEXTURE_BINDING_2D) as WebGLTexture);
+    };
+    const free = gl.deleteTexture;
+    gl.deleteTexture = function (this: WebGL2RenderingContext, t) {
+      if (t) seen.live.delete(t);
+      free.call(this, t);
+    };
+  }, SHARED_PICTURE.size);
+  const seen = (): Promise<{ decoded: number; open: number; textures: number }> =>
+    page.evaluate(() => {
+      const s = (window as unknown as { __seen: Seen }).__seen;
+      return { decoded: s.bitmaps.length, open: s.bitmaps.filter((b) => b.width > 0).length, textures: s.live.size };
+    });
+
+  const files = (slug: string): string[] => fs.readdirSync(path.join(DRAWING_DIR, slug)).map((f) => path.join(DRAWING_DIR, slug, f));
+  await page.goto('/');
+  await chooseFiles(page, files(sceneSlug(SHARED_PICTURE.name)));
+  await waitReady(page);
+  const notes = await page.evaluate(() => (window as unknown as { __xlwv: { state(): { report?: { notes: string[] } } } }).__xlwv.state().report?.notes);
+  expect(notes).toEqual([]);
+  // One texture for the Custom backgrounds, one for the two view objects, one
+  // for the servos, one for the plain Images, and the grey picture and its
+  // tint for the two Images in their node's colour.
+  expect(await seen()).toEqual({ decoded: 1, open: 1, textures: 6 });
+
+  await page.getByRole('button', { name: 'Sequences', exact: true }).click();
+  await chooseFiles(page, files('transparency'));
+  await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 2');
+  await waitReady(page);
+  expect(await seen()).toEqual({ decoded: 1, open: 0, textures: 0 });
+
+  await page.getByRole('button', { name: 'Sequences', exact: true }).click();
+  await chooseFiles(page, files(sceneSlug(SHARED_PICTURE.name)));
+  await expect(page.getByRole('button', { name: /^Models/ })).toHaveText(`Models ${SHARED_PICTURE.models().length}`);
+  await waitReady(page);
+  expect(await seen()).toEqual({ decoded: 2, open: 1, textures: 6 });
+  await page.evaluate(() => (window as unknown as { __xlwv: { player: { dispose(): void } } }).__xlwv.player.dispose());
+  expect(await seen()).toEqual({ decoded: 2, open: 0, textures: 0 });
+});
 
 for (const scene of SCENES) {
   test(`drawing ${scene.name}`, async ({ page, browserName }) => {

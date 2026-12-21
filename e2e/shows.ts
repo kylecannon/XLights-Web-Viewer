@@ -39,7 +39,7 @@ import { ddpNetworksXml, hueTo, modelXml, nodeGeometry, rgbeffectsXml, singleLin
 import { sceneImagePaths, sceneObjects } from '../src/core/view-objects.ts';
 import { GALLERY, GALLERY_CAMERA_XML, galleryCameraXml, gallerySlug } from './gallery.ts';
 import { SCENE_CAMERA_XML, SCENE_MESH, SCENE_MESH_MTL, SCENE_PICTURE, SCENE_PICTURE_SIZE, SCENE_SLUG, SCENE_VIEW_OBJECTS } from './gallery.ts';
-import { COPLANAR, COPLANAR_PICTURE, SCENES, sceneSlug } from './drawing.ts';
+import { COPLANAR, COPLANAR_PICTURE, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
 import type { Coplanar, SceneModel } from './drawing.ts';
 import { DRAWING_DIR, E2E_DIR, GALLERY_DIR, SERVER_SHOW } from './paths.ts';
 
@@ -289,6 +289,12 @@ if (import.meta.main) {
       writeCoplanarShow(s, true, `${dir}-alone`);
       console.log(`${dir}: ${s.name}, ${nodes} nodes, and alone`);
     }
+    const shared = path.join(DRAWING_DIR, sceneSlug(SHARED_PICTURE.name));
+    const models = SHARED_PICTURE.models().map((m, i) => ({ ...m, xlId: `e2e-shared-${i + 1}` }));
+    writeShow(SHARED_PICTURE.name, models, shared, GALLERY_CAMERA_XML, SHARED_PICTURE.viewObjects, {
+      files: () => ({ [SHARED_PICTURE.file]: checkerPng(SHARED_PICTURE.size, 8) }),
+    });
+    console.log(`${shared}: ${SHARED_PICTURE.name}, ${models.length} models`);
   } catch (err) {
     console.error(`e2e/shows.ts failed: ${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);

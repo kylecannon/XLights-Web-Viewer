@@ -221,6 +221,36 @@ export const COPLANAR: readonly Coplanar[] = [
   },
 ];
 
+// A show whose every kind of picture is one file (e2e/drawing.spec.ts counts
+// its decodes and textures): three Images drawn as they are and two in their
+// node's colour, three Custom backgrounds, two servos, an Image view object
+// and a Terrain.
+export const SHARED_PICTURE = {
+  name: 'Shared Picture',
+  file: 'shared.png',
+  size: 64,
+  models: (): SceneModel[] => {
+    const at = (i: number): number[] => [-300 + i * 60, 100, 0];
+    const image = (i: number, stringType?: string): Shape => imageShape(SHARED_PICTURE.file, at(i), 50, 50, stringType);
+    const star = (i: number): Shape => withAttrs(customShape(12, starPath(5), 20, at(i), 50), [['CustomBkgImage', SHARED_PICTURE.file]]);
+    const servo = (i: number, file: string): Shape => dmxServoShape(file, file, 90, at(i), [50, 50, 50]);
+    // The same file by the path of the machine that saved the layout.
+    const elsewhere = `D:\\Shows\\Made Up Show\\${SHARED_PICTURE.file}`;
+    return [
+      ...[image(0), image(1), image(2), image(3, 'RGB Nodes'), image(4, 'RGB Nodes')],
+      ...[star(5), star(6), star(7), servo(8, SHARED_PICTURE.file), servo(9, elsewhere)],
+    ].map((shape, i) => ({
+      name: `M${i}`,
+      shape,
+      pixelSize: 4,
+    }));
+  },
+  viewObjects: [
+    '<view_object DisplayAs="Image" name="Poster" Image="shared.png" WorldPosY="250"/>',
+    '<view_object DisplayAs="Terrain" name="Hill" Image="shared.png" TerrianLineSpacing="50" TerrianWidth="400" TerrianDepth="300"/>',
+  ],
+} as const;
+
 // The folder name for a scene: lowercase, words joined by dashes.
 export function sceneSlug(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
