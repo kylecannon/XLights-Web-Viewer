@@ -256,6 +256,13 @@ test('loadObjMaterials: resolves .mtl next to the OBJ, decodes textures once, fa
   assert.ok(r.warnings.some((w) => w.includes('gone.png') && w.includes('Kd')));
   assert.ok(r.warnings.some((w) => w.includes('usemtl')));
 
+  // A texture that is there and cannot be opened is a missing one, not a failed load.
+  const shut = async (p: string): Promise<Blob | undefined> => (p.endsWith('.png') ? Promise.reject(new Error('gone')) : files[p]);
+  // @ts-expect-error the fake decoder stands in for createImageBitmap
+  const s = await loadObjMaterials(obj, 'meshes/house.obj', shut, decode);
+  assert.deepEqual(s.materials.map((m) => m.texture), [null, null, null, null, null]);
+  assert.ok(s.warnings.includes('texture brick.png could not be read (gone); material "brick" uses its Kd colour'), s.warnings.join('\n'));
+
   const batch = meshBatch(obj, meshModelMatrix([0, 0, 0], [0, 0, 0], [1, 1, 1]), 100, false, r);
   assert.equal(batch.groups?.length, 5);
   assert.deepEqual(batch.groups?.map((g) => g.material), [0, 1, 2, 3, -1]);

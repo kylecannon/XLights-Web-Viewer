@@ -143,6 +143,10 @@ Always, and bound to a controller in `xlights_networks.xml`.
 - Terrain: its grid in the grid colour and its picture, each unless hidden.
 - Ruler: the magenta line between its two ends.
 
+The viewer draws at most 10,000,000 vertices of grids and terrains, which one
+terrain of 1,000 by 1,000 points with a picture nearly fills. One that does
+not fit after those before it is left out, with a note in the Status drawer.
+
 In the Cinematic look the pictures are lit surfaces, as a house mesh is: lit
 by the show's lights at night and by the sun by day, casting no shadow. Their
 own alpha blends as in the xLights look, so a soft or cut-out edge stays soft
@@ -184,7 +188,10 @@ model's discs are ellipses. A disc has one triangle per unit of PixelSize, at
 least 16 and, unlike xLights, at most 512: a larger PixelSize draws a disc of
 the same size with fewer rim steps. The oracle test checks each model's program and
 every disc triangle against xLights. The order is checked against a port of
-the preview's sort, not against xLights itself. In a 2D layout xLights' house
+the preview's sort, not against xLights itself. A 2D layout's models lie in
+one plane, drawn at one depth as in xLights, so where two of them meet the
+one drawn later is on top at every zoom; only a DMX General stands in front of
+the plane, by half a unit, as xLights places it. In a 2D layout xLights' house
 preview scales each PixelSize by its window's size over the layout's virtual
 canvas; the viewer draws points and discs at PixelSize, as the 3D preview
 does.
@@ -226,12 +233,6 @@ interface on a stand-in player, and with test doubles.
 - Light positions follow xLights' geometry code and are tested for channel
   tiling (every model's nodes cover its channels once, with no gap). They
   have not been compared pixel for pixel with an xLights screenshot.
-- A single-colour Star with more strings than layers loses the extra strings;
-  two strings and no `LayerSizes` is enough. xLights gives those strings no
-  place on the star: it stacks their lights on one point, wires them to the
-  show's first channel and then reports the whole model as starting at
-  channel 0. The viewer leaves them out instead, keeps the model on its own
-  start channel, and the Status drawer names the strings it dropped.
 - In a 2D layout xLights draws the red box and cross of an Image with a
   missing picture without flattening it, so a model turned about x or y keeps
   depth in its lines; the viewer flattens them, as it does the picture. Where
