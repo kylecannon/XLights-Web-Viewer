@@ -390,7 +390,7 @@ interface on a stand-in player, and with test doubles.
   The preview sorts it by its saved position, as xLights sorts it
   (`ModelPreview::Render`). A moved DMX shape, picture or text is picked
   and outlined by its saved box moved by the part, so the box can be looser
-  than the shape; a circle light's click reach keeps its saved size.
+  than the shape.
 - Picking a light ignores the house mesh, so a light behind a wall can be
   picked through it.
 - A fly-to frames the model in the whole window, so the bottom of a low prop

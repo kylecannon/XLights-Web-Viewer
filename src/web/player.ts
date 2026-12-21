@@ -1848,16 +1848,18 @@ function idleRecording(unavailable: string | undefined): RecordingState {
 }
 
 // A follower of a moving part (Show.motion, one per ShowMotion.models entry)
-// as loaded: the fixed box the Picker was given for it, its info box, and
-// where its lights are in ShowMotion.lights (-1 for none) and how many. A
-// DMX model's nodes are lights of the batch that ShowMotion does not move
-// (the renderer draws its shapes instead): restLights holds where they are
-// saved, for the Picker to move them by the model's matrix into moved.
+// as loaded: the fixed box the Picker was given for it, its info box, where
+// its lights are in ShowMotion.lights (-1 for none) and how many, and where
+// its discs' axes are in ShowMotion.disc (-1 for none). A DMX model's nodes
+// are lights of the batch that ShowMotion does not move (the renderer draws
+// its shapes instead): restLights holds where they are saved, for the Picker
+// to move them by the model's matrix into moved.
 export interface FollowerRest {
   fixed?: { min: Vec3; max: Vec3 };
   info: { min: Vec3; max: Vec3 };
   lights: number;
   lightCount: number;
+  disc: number;
   restLights?: Float32Array;
   moved?: Float32Array;
 }
@@ -1876,6 +1878,7 @@ export function followerRest(
     lightsAt.set(mo.lightRanges[r], at);
     at += mo.lightRanges[r + 1] * 3;
   }
+  const discAt = new Map([...mo.discModels].map((mi, k) => [mi, k * 6]));
   const p = s.pixels.positions;
   return [...mo.models].map((mi) => {
     const m = s.models[mi];
@@ -1889,15 +1892,16 @@ export function followerRest(
       info: info === undefined ? { min: [0, 0, 0], max: [0, 0, 0] } : { min: [...info.bboxMin], max: [...info.bboxMax] },
       lights,
       lightCount: lights >= 0 || own ? count : 0,
+      disc: discAt.get(mi) ?? -1,
       ...(own ? { restLights: p.slice(m.firstLight * 3, (m.firstLight + count) * 3), moved: new Float32Array(count * 3) } : {}),
     };
   });
 }
 
 // Moves each follower that s.motion moved after version since, in the
-// Picker (its lights and fixed box) and in infos (its box: the moved
-// lights' bounds, or for a model with a fixed box its saved box moved).
-// rest is followerRest's. Returns the infos it changed. Exported for
+// Picker (its lights, their discs and its fixed box) and in infos (its box:
+// the moved lights' bounds, or for a model with a fixed box its saved box
+// moved). rest is followerRest's. Returns the infos it changed. Exported for
 // test/motion-parent.test.ts.
 export function moveFollowers(
   s: Pick<Show, 'motion' | 'layout'>,
@@ -1929,7 +1933,8 @@ export function moveFollowers(
         xyz[i + 2] = flat ? 0 : matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14];
       }
     }
-    picker?.moveModel(mi, xyz, r.fixed === undefined ? undefined : movedBox(r.fixed, matrix, flat));
+    const disc = r.disc >= 0 ? mo.disc.subarray(r.disc, r.disc + 6) : null;
+    picker?.moveModel(mi, xyz, r.fixed === undefined ? undefined : movedBox(r.fixed, matrix, flat), disc);
     const info = infos[mi];
     if (info === undefined) continue;
     const box = xyz !== null && !info.fixedBox ? boundsOf(xyz) : movedBox(r.info, matrix, flat);

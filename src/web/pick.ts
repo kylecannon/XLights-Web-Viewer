@@ -291,8 +291,7 @@ export class Picker {
     for (let m = 0; m < models; m++) {
       if (given) this.discAxes.set(given.subarray(m * 6, m * 6 + 6), m * 6);
       else this.discAxes.set([0.5, 0, 0, 0, 0.5, 0], m * 6);
-      const a = this.discAxes;
-      axisLen[m] = Math.max(Math.hypot(a[m * 6], a[m * 6 + 1], a[m * 6 + 2]), Math.hypot(a[m * 6 + 3], a[m * 6 + 4], a[m * 6 + 5]));
+      axisLen[m] = longerAxis(this.discAxes, m * 6);
     }
     this.pointR = new Float32Array(n);
     this.discR = new Float32Array(n);
@@ -386,15 +385,36 @@ export class Picker {
   }
 
   // Moves model m to where it is drawn now: its lights to xyz (x, y, z per
-  // light, in its light order; null keeps them) and its fixed box to fixed
-  // (the box it was built with, moved; undefined for none). For a model
-  // that follows a moving part (src/core/show.ts ShowMotion). Its chunks
-  // are projected again on the next pick; nothing else changes.
-  moveModel(m: number, xyz: ArrayLike<number> | null, fixed: { min: ArrayLike<number>; max: ArrayLike<number> } | undefined): void {
+  // light, in its light order; null keeps them), its fixed box to fixed
+  // (the box it was built with, moved; undefined for none) and its circle
+  // lights' discs onto the axes disc (u then v, as PickLights.modelDisc; null
+  // keeps them). For a model that follows a moving part (src/core/show.ts
+  // ShowMotion). Its chunks are projected again on the next pick; nothing
+  // else changes.
+  moveModel(
+    m: number,
+    xyz: ArrayLike<number> | null,
+    fixed: { min: ArrayLike<number>; max: ArrayLike<number> } | undefined,
+    disc: ArrayLike<number> | null = null,
+  ): void {
     if (!(m >= 0 && m < this.modelCount)) return;
     const begin = this.modelBegin[m];
     const end = this.modelEnd[m];
     const b6 = new Float64Array(6);
+    if (disc !== null && disc.length >= 6) {
+      for (let k = 0; k < 6; k++) this.discAxes[m * 6 + k] = disc[k];
+      const len = longerAxis(this.discAxes, m * 6);
+      for (let c = this.modelChunk[m]; c < this.modelChunk[m + 1]; c++) {
+        let most = 0;
+        for (let i = this.start[c]; i < this.end[c]; i++) {
+          if (this.pointR[i] > 0) continue; // a point, which has no disc
+          this.discR[i] = (this.sizePx[i] > 1 ? this.sizePx[i] : 1) * len;
+          if (this.discR[i] > most) most = this.discR[i];
+        }
+        this.maxDiscR[c] = most;
+        this.stamp[c] = 0;
+      }
+    }
     if (xyz !== null && end > begin && xyz.length >= (end - begin) * 3) {
       if (!this.ownPositions) {
         this.positions = this.positions.slice();
@@ -709,6 +729,11 @@ export class Picker {
     this.lastDepth = best >= 0 ? bestT : 0;
     return best;
   }
+}
+
+// The length of the longer of a disc's axes, u then v in a from at.
+function longerAxis(a: Float32Array, at: number): number {
+  return Math.max(Math.hypot(a[at], a[at + 1], a[at + 2]), Math.hypot(a[at + 3], a[at + 4], a[at + 5]));
 }
 
 // The bounds of lights [begin, end) into out (xyz min, xyz max).

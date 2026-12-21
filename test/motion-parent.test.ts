@@ -456,6 +456,68 @@ test('moveFollowers: turned, back at rest and turned again, a light follower and
   }
 });
 
+for (const is3d of [true, false]) {
+  test(`moveFollowers: a follower's circle lights are picked on their discs as the part has turned them (${is3d ? '3D' : '2D'})`, () => {
+    // Two columns of discs a quarter turn apart about Y, on a servo that turns
+    // them a quarter turn, before a row of point lights.
+    const spin = servoArm.replace('Rotate Z', 'Rotate Y');
+    const discs = (name: string, start: number, y: number, turn: number): string =>
+      `<model name="${name}" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="${start}" MotionParent="Arm" MotionParentPart="Servo 1" CustomWidth="1" CustomHeight="2" CustomModel="1;2" Antialias="2" PixelSize="60" WorldPosX="0" WorldPosY="${y}" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1" RotateY="${turn}"/>`;
+    const row = (name: string, start: number, y: number): string =>
+      `<model name="${name}" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="${start}" NumStrings="1" NodesPerString="20" WorldPosX="-100" WorldPosY="${y}" WorldPosZ="-40" X2="200" Y2="0" Z2="0"/>`;
+    const show = buildShow(loadShowLayout(layoutXml(is3d, discs('Discs Facing', 11, 90, 0) + discs('Discs Side On', 21, -90, 90) + row('Row High', 101, 95) + row('Row Low', 201, -95) + spin)), { storedOffset: (c) => c });
+    const motion = show.motion;
+    assert.ok(motion !== null);
+    const infos = modelInfo(show);
+    const boxes = show.models.map((m) => m.box);
+    const picker = new Picker({ ...show.pixels, modelBox: boxes });
+    const rest = followerRest(show, infos, (mi) => boxes[mi]);
+    const cam: LayoutCamera = { name: 'front', is3d: true, posX: 0, posY: 0, posZ: 0, angleX: 0, angleY: 0, angleZ: 0, distance: -500, zoom: 1, panX: 0, panY: 0, panZ: 0, zoomCorrX: 0, zoomCorrY: 0 };
+    const vp = { width: 800, height: 600, pixelRatio: 1 };
+    const { view, proj } = cameraMatrices(cam, vp.width, vp.height);
+    // Where a light of each row, 16 units beside the middle of a disc, is drawn.
+    const spots = ['Row High', 'Row Low'].map((name) => {
+      const at = (show.models.find((m) => m.name === name)!.firstLight + 11) * 3;
+      const [x, y, z] = show.pixels.positions.subarray(at, at + 3);
+      const e = [0, 1, 2, 3].map((r) => view[r] * x + view[4 + r] * y + view[8 + r] * z + view[12 + r]);
+      const c = [0, 1, 3].map((r) => proj[r] * e[0] + proj[4 + r] * e[1] + proj[8 + r] * e[2] + proj[12 + r] * e[3]);
+      return [((c[0] / c[2] + 1) * vp.width) / 2, ((1 - c[1] / c[2]) * vp.height) / 2];
+    });
+    // The models clicked there; and every pick round the discs is the same as
+    // from a Picker built with what is drawn.
+    const seen = (): string[] => {
+      const positions = show.pixels.positions.slice();
+      const modelDisc = show.pixels.modelDisc.slice();
+      let from = 0;
+      for (let r = 0; r + 1 < motion.lightRanges.length; r += 2) {
+        positions.set(motion.lights.subarray(from, from + motion.lightRanges[r + 1] * 3), motion.lightRanges[r] * 3);
+        from += motion.lightRanges[r + 1] * 3;
+      }
+      motion.discModels.forEach((mi, k) => modelDisc.set(motion.disc.subarray(k * 6, k * 6 + 6), mi * 6));
+      const drawn = new Picker({ ...show.pixels, positions, modelDisc, modelBox: boxes });
+      for (let x = 340; x <= 460; x += 4) {
+        for (let y = 60; y <= 540; y += 4) {
+          const got = [picker.pick(x, y, view, proj, vp), picker.lastVia];
+          assert.deepEqual(got, [drawn.pick(x, y, view, proj, vp), drawn.lastVia], `at ${x}, ${y}`);
+        }
+      }
+      return spots.map(([x, y]) => show.models[picker.pick(x, y, view, proj, vp)].name);
+    };
+    const g = new DmxGeometry();
+    let since = -1;
+    const turn = (value: number): string[] => {
+      show.fillDmx(frame({ 1: value, 2: value === 0 ? 1 : value }), g, () => false, 0);
+      moveFollowers(show, rest, infos, picker, since);
+      since = motion.version;
+      return seen();
+    };
+    for (let round = 0; round < 2; round++) {
+      assert.deepEqual(turn(0), ['Discs Facing', 'Row Low'], 'at rest');
+      assert.deepEqual(turn(255), ['Row High', 'Discs Side On'], 'turned');
+    }
+  });
+}
+
 test('a frame that moves nothing writes nothing: the version and every range keep their numbers', () => {
   const show = buildShow(loadShowLayout(layoutXml(true, servoArm + lampLine('Arm', 'Servo 1'))), { storedOffset: (c) => c });
   const motion = show.motion;
