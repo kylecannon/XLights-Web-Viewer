@@ -8,7 +8,7 @@
 // Imported by e2e/shows.ts (which writes the folders) and by the spec (which
 // lists the tests), so it holds the models only.
 
-import { customShape, dmxFloodShape, dmxServoShape, imageShape, matrixShape, starPath } from '../src/core/show-writer.ts';
+import { customShape, dmxFloodShape, dmxMovingHeadShape, dmxServoShape, imageShape, matrixShape, starPath } from '../src/core/show-writer.ts';
 import type { Shape } from '../src/core/show-writer.ts';
 
 export interface SceneModel {
@@ -160,6 +160,12 @@ const red = (name: string): CoplanarModel => ({
   pixelStyle: 2,
   bytes: [200, 0, 0],
 });
+// A moving head of each DmxStyle, three across and two up, open and white at full.
+const heads: readonly CoplanarModel[] = ['Top', 'Side', 'Bars', 'TopBars', 'SideBars', '3D'].map((style, i) => ({
+  name: `B ${style}`,
+  shape: dmxMovingHeadShape(`Moving Head ${style}`, [(i % 3) * 180 - 180, i < 3 ? 300 : 100, 0], [120, 120, 120], 1),
+  pixelSize: 8,
+}));
 const starOver = (picture: boolean): Shape => {
   const star = customShape(24, starPath(5), 60, [0, 200, 0], 360);
   return picture ? withAttrs(star, [['CustomBkgImage', COPLANAR_PICTURE], ['CustomBkgBrightness', '100'], ['CustomBkgScale', '120']]) : star;
@@ -205,6 +211,13 @@ export const COPLANAR: readonly Coplanar[] = [
     look: 'faithful',
     models: (alone) => [...(alone ? [] : [green('A Image')]), red('B Flood')],
     top: 'red',
+  },
+  {
+    // Bodies, markers and bars in the solid program, beams in the transparent one.
+    name: 'Moving Heads Over Image',
+    look: 'faithful',
+    models: (alone) => [...(alone ? [] : [green('A Image')]), ...heads],
+    top: 'white',
   },
   {
     // The Cinematic look draws every DMX shape, then every picture.
