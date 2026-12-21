@@ -211,12 +211,21 @@ export function startCameras(saved: LayoutCamera[], models: ModelInfo[], vp: Fla
   return { list, index: list.length - 2 };
 }
 
+// The first candidate path that has a file. One that is there and cannot be
+// opened (deleted since the folder was listed, or protected) is passed over;
+// with no file at the others either, its error is thrown.
 async function resolveFirst(resolve: FileResolver | undefined, p: string): Promise<Blob | undefined> {
   if (!resolve || p === '') return undefined;
+  let failed: { err: unknown } | undefined;
   for (const c of showPathCandidates(p)) {
-    const b = await resolve(c);
-    if (b) return b;
+    try {
+      const b = await resolve(c);
+      if (b) return b;
+    } catch (err) {
+      failed ??= { err };
+    }
   }
+  if (failed) throw failed.err;
   return undefined;
 }
 
@@ -243,12 +252,13 @@ const IDENTITY: Mat4 = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 
 async function viewScene(s: Show, meshes: NamedMesh[], resolve: FileResolver | undefined, notes: string[]): Promise<ViewScene> {
   const pictures = new Map<string, { state: ImageState; bitmap?: ImageBitmap }>();
   for (const path of sceneImagePaths(s.layout)) {
-    const blob = await resolveFirst(resolve, path);
-    if (!blob) {
+    // null: it is there and cannot be opened, as one that cannot be read.
+    const blob = await resolveFirst(resolve, path).catch(() => null);
+    if (blob === undefined) {
       pictures.set(path, { state: { kind: 'unknown' } });
       continue;
     }
-    const bitmap = await decodePicture(blob);
+    const bitmap = blob && (await decodePicture(blob));
     pictures.set(path, bitmap ? { state: { kind: 'image', width: bitmap.width, height: bitmap.height }, bitmap } : { state: { kind: 'none' } });
   }
   const built = sceneObjects(s.layout, { image: (p) => pictures.get(p)?.state ?? { kind: 'unknown' } });
@@ -733,12 +743,12 @@ export class Player {
   private async backgroundImages(s: Show, resolve: FileResolver | undefined, notes: string[]): Promise<BackgroundQuad[]> {
     const out: BackgroundQuad[] = [];
     for (const b of s.backgrounds) {
-      const file = await resolveFirst(resolve, b.file);
-      if (!file) {
-        notes.push(`Custom model "${b.name}" has the background image ${baseName(b.file) || b.file}, which is not in the show folder; it is not drawn.`);
-        continue;
-      }
       try {
+        const file = await resolveFirst(resolve, b.file);
+        if (!file) {
+          notes.push(`Custom model "${b.name}" has the background image ${baseName(b.file) || b.file}, which is not in the show folder; it is not drawn.`);
+          continue;
+        }
         out.push({
           model: b.model,
           centre: b.centre,
@@ -749,7 +759,7 @@ export class Player {
           image: await decodeAsStored(file),
         });
       } catch (err) {
-        notes.push(`Custom model "${b.name}": its background image ${baseName(b.file)} could not be decoded (${errorText(err)}); it is not drawn.`);
+        notes.push(`Custom model "${b.name}": its background image ${baseName(b.file)} could not be read (${errorText(err)}); it is not drawn.`);
       }
     }
     return out;
@@ -770,12 +780,12 @@ export class Player {
     }
     for (const file of s.dmxImages) {
       const who = (users.get(file) ?? []).map((n) => `"${n}"`).join(', ');
-      const blob = await resolveFirst(resolve, file);
-      if (!blob) {
-        notes.push(`DMX servo ${who} needs ${baseName(file) || 'its picture'}; it is not drawn (a red cross where a servo has neither picture).`);
-        continue;
-      }
       try {
+        const blob = await resolveFirst(resolve, file);
+        if (!blob) {
+          notes.push(`DMX servo ${who} needs ${baseName(file) || 'its picture'}; it is not drawn (a red cross where a servo has neither picture).`);
+          continue;
+        }
         out.set(file, await decodeAsStored(blob));
       } catch (err) {
         notes.push(`DMX servo ${who}: ${baseName(file)} could not be read (${errorText(err)}); it is not drawn (a red cross where a servo has neither picture).`);

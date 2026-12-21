@@ -4,9 +4,9 @@
 // processed as ImageModel processes it, and the Label fonts the show's
 // Labels use, fetched only when there are Labels.
 //
-// A picture that is missing, or of a kind xLights cannot read, is drawn as
-// xLights draws it, a red box with a cross; so is one this browser cannot
-// decode, which xLights may draw. Each is named in the notes (the Status
+// A picture that is missing, cannot be opened, or is of a kind xLights cannot
+// read is drawn as xLights draws it, a red box with a cross; so is one this
+// browser cannot decode, which xLights may draw. Each is named in the notes (the Status
 // drawer), saying which. Fonts that do not load leave the Labels undrawn,
 // with a note.
 
@@ -63,33 +63,40 @@ export async function surfaceItems(s: Show, src: SurfaceSources, notes: string[]
     }
     let pixels: { width: number; height: number; base: Uint8Array; overlay: Uint8Array | null } | null = null;
     const name = baseName(sf.file);
-    const file = sf.file === '' ? undefined : await src.resolve(sf.file);
-    if (!file) {
-      notes.push(`Image "${m.name}" needs ${name || 'a picture, and names none'}${name ? ', which is not in the show' : ''}: it is drawn as a red box with a cross, as xLights draws it.`);
-    } else {
+    let file: Blob | undefined;
+    let kind: string | null = null;
+    let unread: string | null = null;
+    try {
+      file = sf.file === '' ? undefined : await src.resolve(sf.file);
       // The decoder (src/web/picture.ts decodeAsStored) refuses these too;
       // asked first here so the note says why.
-      const kind = pictureXlightsCannotRead(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
-      if (kind !== null) {
-        notes.push(`Image "${m.name}": ${name} is a ${kind} picture, which xLights cannot read; it is drawn as a red box with a cross, as xLights draws it.`);
-      } else {
-        try {
-          const raw = await src.pixels(file);
-          if (raw) {
-            const t = imageTextures(raw.rgba, raw.width, raw.height, sf.whiteAsAlpha, imageColourMode(x.stringType));
-            pixels = { width: raw.width, height: raw.height, base: t.base, overlay: t.overlay };
-          } else {
-            notes.push(`Image "${m.name}": ${name} could not be put on this GPU (larger than its biggest texture, or the GPU was reset); it is drawn as a red box with a cross.`);
-          }
-        } catch (err) {
-          // xLights reads TGA, PSD, HDR, PIC and PNM pictures, which browsers
-          // do not: the red cross here is the viewer's, unless the file is
-          // broken for xLights too.
-          notes.push(
-            `Image "${m.name}": this browser cannot decode ${name} (${errorText(err)}); it is drawn as a red box with a cross. ` +
-              'xLights draws the picture if it is a TGA, PSD, HDR, PIC or PNM file it can read.',
-          );
+      if (file) kind = pictureXlightsCannotRead(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
+    } catch (err) {
+      unread = errorText(err);
+    }
+    if (unread !== null) {
+      notes.push(`Image "${m.name}": ${name} could not be read (${unread}); it is drawn as a red box with a cross, as xLights draws it.`);
+    } else if (!file) {
+      notes.push(`Image "${m.name}" needs ${name || 'a picture, and names none'}${name ? ', which is not in the show' : ''}: it is drawn as a red box with a cross, as xLights draws it.`);
+    } else if (kind !== null) {
+      notes.push(`Image "${m.name}": ${name} is a ${kind} picture, which xLights cannot read; it is drawn as a red box with a cross, as xLights draws it.`);
+    } else {
+      try {
+        const raw = await src.pixels(file);
+        if (raw) {
+          const t = imageTextures(raw.rgba, raw.width, raw.height, sf.whiteAsAlpha, imageColourMode(x.stringType));
+          pixels = { width: raw.width, height: raw.height, base: t.base, overlay: t.overlay };
+        } else {
+          notes.push(`Image "${m.name}": ${name} could not be put on this GPU (larger than its biggest texture, or the GPU was reset); it is drawn as a red box with a cross.`);
         }
+      } catch (err) {
+        // xLights reads TGA, PSD, HDR, PIC and PNM pictures, which browsers
+        // do not: the red cross here is the viewer's, unless the file is
+        // broken for xLights too.
+        notes.push(
+          `Image "${m.name}": this browser cannot decode ${name} (${errorText(err)}); it is drawn as a red box with a cross. ` +
+            'xLights draws the picture if it is a TGA, PSD, HDR, PIC or PNM file it can read.',
+        );
       }
     }
     // ImageModel.cpp:343: the picture goes into the solid program; the red
