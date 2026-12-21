@@ -190,8 +190,12 @@ the same size with fewer rim steps. The oracle test checks each model's program 
 every disc triangle against xLights. The order is checked against a port of
 the preview's sort, not against xLights itself. A 2D layout's models lie in
 one plane, drawn at one depth as in xLights, so where two of them meet the
-one drawn later is on top at every zoom; only a DMX General stands in front of
-the plane, by half a unit, as xLights places it. In a 2D layout xLights' house
+one drawn later is on top at every zoom. xLights puts a DMX General, a Moving
+Head and the red cross of either or of a flood half a unit in front of that
+plane, so there they cover a light or picture drawn after them. The viewer
+draws them in the plane, so here the later light or picture covers them at
+every zoom, all but a Moving Head's beam, which the transparent program draws
+after the solid ones. In a 2D layout xLights' house
 preview scales each PixelSize by its window's size over the layout's virtual
 canvas; the viewer draws points and discs at PixelSize, as the 3D preview
 does.
