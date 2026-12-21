@@ -33,7 +33,7 @@ import type { Mat4, Vec3 } from '../core/math.ts';
 import type { Look, LookRenderer } from './types.ts';
 import { link } from './render/gl.ts';
 import { flatDepthProjection } from './camera.ts';
-import { FaithfulMeshProgram, fitsTexture, meshWorldBox, releaseMesh, uploadMesh } from './render/meshgpu.ts';
+import { FaithfulMeshProgram, fitsTexture, meshWorldBox, mulInto, releaseMesh, uploadMesh } from './render/meshgpu.ts';
 import type { MeshBatch, MeshGpu, MeshTexture } from './render/meshgpu.ts';
 import { Cinematic, DEFAULT_CINEMATIC } from './render/cinematic.ts';
 import { atTimeOfDay, sunColour, sunDirection } from './render/daylight.ts';
@@ -257,6 +257,8 @@ void main() {
 
 // ------------------------------------------------------------------ helpers
 
+const IDENTITY: Float64Array = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+
 // Copies a Mat4 into a reused Float32Array, so a render allocates nothing.
 function f32Into(out: Float32Array, m: Mat4): Float32Array {
   out.set(m);
@@ -313,6 +315,10 @@ interface PixelRange {
 }
 
 const COLOR_TEX_MAX_WIDTH = 4096;
+
+// How long the models' order holds before the instance buffers are laid out
+// for it: longer than the gaps between the steps of a slow drag.
+const RELAY_HOLD_MS = 300;
 
 // One output table row at brightness 100% and gamma 1.0, no dimming curve.
 function defaultOutputTable(): Float32Array {
@@ -374,6 +380,7 @@ export class Renderer implements LookRenderer {
   // spare order arrays the runs are copied into.
   private orderVersion = 0;
   private layoutVersion = -1;
+  private orderChangedAt = -Infinity; // performance.now() of the last frame that changed modelOrder
   private slotPlace: Uint32Array = new Uint32Array(0);
   private runOrder: Uint32Array = new Uint32Array(0);
   private spareBase: Uint32Array = new Uint32Array(0);
@@ -408,6 +415,7 @@ export class Renderer implements LookRenderer {
   private spacing = 4;
   private lightBox: { min: [number, number, number]; max: [number, number, number] } | null = null;
   private meshBoxes: ({ min: [number, number, number]; max: [number, number, number] } | null)[] = [];
+  private houseMeshes = 0; // how many of the meshes, from the first, are the house's (setMeshes)
   private pictureBoxes: { min: [number, number, number]; max: [number, number, number] }[] = [];
   // The options as set (the night settings and the time of day), and what a
   // frame is drawn with: those blended to the time of day (daylight.ts).
@@ -472,6 +480,8 @@ export class Renderer implements LookRenderer {
   // Scratch matrices, so render() allocates nothing.
   private readonly scratchF1 = new Float32Array(16);
   private readonly scratchF2 = new Float32Array(16);
+  private readonly flatProj = new Float64Array(16);
+  private readonly frameEye = { view: IDENTITY, proj: IDENTITY }; // set by oneDepth
 
   // GPU resources.
   private pixelProg: WebGLProgram | null = null;
@@ -672,7 +682,10 @@ export class Renderer implements LookRenderer {
     this.cinematicDrawn = [];
   }
 
-  setPixels(b: PixelBatch): void {
+  // extent: the lights' part of the scene box, which the ground lies under
+  // (src/web/player.ts lightsBox, which leaves out lights with no place in the
+  // show); absent, the box of every light.
+  setPixels(b: PixelBatch, extent?: { min: [number, number, number]; max: [number, number, number] } | null): void {
     const n = b.nodeIndex.length;
     if (b.positions.length < n * 3 || b.sizePx.length < n || b.style.length < n) {
       throw new Error('PixelBatch arrays disagree on the light count');
@@ -768,7 +781,7 @@ export class Renderer implements LookRenderer {
         if (z > box.max[2]) box.max[2] = z;
       }
     }
-    this.lightBox = box;
+    this.lightBox = extent === undefined ? box : extent;
     const need = Math.max(1, b.nodeCount) * 4;
     if (this.colourBytes.length !== need) {
       const old = this.colourBytes;
@@ -1093,11 +1106,14 @@ export class Renderer implements LookRenderer {
   // The meshes, with their materials and decoded textures, and the layout's
   // other view objects as the steps of xLights' two view-object programs
   // (render/viewobjects.ts), which place each mesh among them; without steps
-  // the meshes alone are drawn, in order. The renderer keeps the batches and
+  // the meshes alone are drawn, in order. The first house of them are the
+  // layout's own; the rest, the controllers' enclosures, are no part of the
+  // scene the ground goes under (sceneBox). The renderer keeps the batches and
   // steps (and so the textures' images) to rebuild after a context loss.
-  setMeshes(m: MeshBatch[], steps?: SceneSteps): void {
+  setMeshes(m: MeshBatch[], steps?: SceneSteps, house = m.length): void {
     this.meshes = m.slice();
     this.meshBoxes = this.meshes.map((mb) => meshWorldBox(mb));
+    this.houseMeshes = house;
     this.sceneSteps = steps ?? null;
     this.pictureBoxes = steps ? pictureBoxes(steps) : [];
     this.meshVersion++;
@@ -1442,6 +1458,8 @@ export class Renderer implements LookRenderer {
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
+    const eye = this.oneDepth(view, proj);
+
     // ModelPreview::EndDrawing in 3D (src-ui-wx/layout/ModelPreview.cpp:1920):
     // solidViewObjectProgram, solidProgram, transparentViewObjectProgram,
     // transparentProgram. In 2D (:1932) each view-object program runs after
@@ -1452,7 +1470,7 @@ export class Renderer implements LookRenderer {
     //    submeshes (drawMeshSolids) or wireframe, grid lines, opaque
     //    pictures, a controller's enclosure, LED and label.
     const flat = this.flat;
-    if (!flat) this.drawViewObjects('solid', view, proj);
+    if (!flat) this.drawViewObjects('solid', eye.view, eye.proj);
 
     // 2. The solid program, 4. the transparent program: each model's part of
     //    it in the preview's model order (sortModels, plan), so its lights, a
@@ -1460,22 +1478,41 @@ export class Renderer implements LookRenderer {
     //    shapes go in together; depth LESS_EQUAL with writes (the frame's
     //    default state).
     // The order first, then the instance buffers laid out for it and depth
-    // sorted, written at most once. The layout waits for a frame whose order
-    // held: an orbit that changes the order every frame keeps drawing model
-    // by model rather than rewriting about 30 bytes a light each frame, and
-    // a still or playing camera gets the joined draws.
-    const reordered = this.sortModels(view, proj);
-    const relaid = !reordered && this.layoutVersion !== this.orderVersion && this.relayInstances();
+    // sorted, written at most once. The layout waits until the order has held
+    // for RELAY_HOLD_MS: while the camera is turned, however slowly, the
+    // models draw one by one in their order rather than have about 30 bytes a
+    // light rewritten at every step, and a camera at rest gets the joined
+    // draws at the first frame after the wait.
+    const now = performance.now();
+    if (this.sortModels(view, proj)) this.orderChangedAt = now;
+    const held = now - this.orderChangedAt >= RELAY_HOLD_MS;
+    const relaid = held && this.layoutVersion !== this.orderVersion && this.relayInstances();
     const sorted = this.pixelProg !== null && this.colourTex !== null && this.ranges.length > 0 && this.depthSort(view);
     if (relaid || sorted) this.writeInstances();
     this.plan();
-    this.drawFaithfulProgram(view, proj, w, h, false);
-    if (flat) this.drawViewObjects('solid', view, proj);
+    this.drawFaithfulProgram(eye.view, eye.proj, w, h, false);
+    if (flat) this.drawViewObjects('solid', eye.view, eye.proj);
     // 3. The view objects' transparent steps: each mesh's translucent
     //    submeshes (drawMeshTransparents), faded pictures, rulers.
-    if (!flat) this.drawViewObjects('transparent', view, proj);
-    this.drawFaithfulProgram(view, proj, w, h, true);
-    if (flat) this.drawViewObjects('transparent', view, proj);
+    if (!flat) this.drawViewObjects('transparent', eye.view, eye.proj);
+    this.drawFaithfulProgram(eye.view, eye.proj, w, h, true);
+    if (flat) this.drawViewObjects('transparent', eye.view, eye.proj);
+  }
+
+  // The matrices the programs draw this frame with. A 2D layout's models
+  // share the plane z = 0, which xLights draws at one depth, its projection
+  // being orthographic, so that with LESS_EQUAL the later draw covers the
+  // earlier. Here some programs place a vertex by u_proj * (u_view * p) and
+  // some by one matrix multiplied on the CPU, and the two round to depths a
+  // step apart. So for a flat layout, whose camera looks straight on, the
+  // view goes into the projection once, here: every program then works out
+  // the plane's clip z from the same two numbers and gets the same one. A 3D
+  // layout's matrices are passed on as they are.
+  private oneDepth(view: Float64Array, proj: Float64Array): { view: Float64Array; proj: Float64Array } {
+    const f = this.frameEye;
+    f.view = this.flat ? IDENTITY : view;
+    f.proj = this.flat ? mulInto(this.flatProj, proj, view) : proj;
+    return f;
   }
 
   // The cinematic look's DMX shapes of one program, into its linear HDR
@@ -1755,7 +1792,9 @@ export class Renderer implements LookRenderer {
 
   // The scene extent: lights, meshes (a Moving Head Adv's too) and the Image
   // and Terrain pictures together. Grid and ruler lines are left out: the default grid spans
-  // 2,000 units and would spread the ground, fog and shadows thin.
+  // 2,000 units and would spread the ground, fog and shadows thin. So are the
+  // controllers' enclosures, unless there is nothing else: one hung low or
+  // far off would take the ground down from the house or its fog off centre.
   private sceneBox(): { min: [number, number, number]; max: [number, number, number] } | null {
     let box: { min: [number, number, number]; max: [number, number, number] } | null = this.lightBox
       ? { min: [...this.lightBox.min], max: [...this.lightBox.max] }
@@ -1768,8 +1807,10 @@ export class Renderer implements LookRenderer {
           box.max[k] = Math.max(box.max[k], max[k]);
         }
     };
-    for (const mb of [...this.meshBoxes, ...this.pictureBoxes, ...this.dmxReach]) if (mb) add(mb.min, mb.max);
+    const house = this.meshBoxes.slice(0, this.houseMeshes);
+    for (const mb of [...house, ...this.pictureBoxes, ...this.dmxReach]) if (mb) add(mb.min, mb.max);
     for (const s of this.surfaceItems) add(s.boxMin, s.boxMax);
+    if (!box) for (const mb of this.meshBoxes.slice(this.houseMeshes)) if (mb) add(mb.min, mb.max);
     return box;
   }
 
@@ -1878,8 +1919,11 @@ export class Renderer implements LookRenderer {
 
   private renderCinematic(view: Float64Array, proj: Float64Array): void {
     const gl = this.gl;
-    this.cinematicFrame.view.set(view);
-    this.cinematicFrame.proj.set(proj);
+    // The pictures' and the DMX shapes' matrices; the bulbs need the eye's
+    // own view, and stand in front of their plane by their radius.
+    const eye = this.oneDepth(view, proj);
+    this.cinematicFrame.view.set(eye.view);
+    this.cinematicFrame.proj.set(eye.proj);
     this.sortModels(view, proj);
     if (!this.cinematic) this.cinematic = new Cinematic(gl);
     const w = gl.drawingBufferWidth;

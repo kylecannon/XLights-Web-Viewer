@@ -243,6 +243,46 @@ test("a circle light is hit on its disc in its model's plane, not on a camera-fa
   assert.equal(edge.lastVia, 'near');
 });
 
+test('moveModel: circle lights are hit on their discs as they are turned now, not as they were saved', () => {
+  // A disc 100 units to each side of a light, a point light beside its centre
+  // behind it, and a turn of 90 degrees about Y, which moves neither light.
+  const facing = [0.5, 0, 0, 0, 0.5, 0];
+  const edgeOn = [0, 0, -0.5, 0, 0.5, 0];
+  const at = Float32Array.of(0, 0, 0);
+  const lights = batch([[[0, 0, 0, 200, 2]], [[60, 0, -50]]]);
+  const picker = (disc: number[]): Picker => new Picker({ ...lights, modelDisc: Float32Array.from([...disc, ...facing]) });
+  const [x, y] = toScreen(FRONT, [60, 0, -50]);
+  const [side] = toScreen(FRONT, [-80, 0, 0]);
+  const [rim] = toScreen(FRONT, [-160, 0, 0]);
+
+  // Turned edge-on, nothing of the disc is drawn over the light behind it.
+  const p = picker(facing);
+  assert.equal(pickAt(p, FRONT, x, y), 0);
+  p.moveModel(0, at, undefined, edgeOn);
+  assert.equal(pickAt(p, FRONT, x, y), 1, 'the light behind a disc turned edge-on');
+  assert.equal(pickAt(p, FRONT, side, y), -1);
+  // Turned back, and to face the camera from edge-on: the disc covers it again.
+  p.moveModel(0, at, undefined, facing);
+  const q = picker(edgeOn);
+  assert.equal(pickAt(q, FRONT, x, y), 1);
+  assert.equal(pickAt(q, FRONT, side, y), -1);
+  q.moveModel(0, at, undefined, facing);
+  for (const turned of [p, q]) {
+    assert.deepEqual([pickAt(turned, FRONT, x, y), pickAt(turned, FRONT, side, y), pickAt(turned, FRONT, rim, y)], [0, 0, -1]);
+  }
+  // A disc drawn as a point (a 2D layout drops the axes' z) or longer than it
+  // was: its reach goes with it, out to the rim.
+  const flat = picker([0, 0, 0, 0, 0, 0]);
+  assert.equal(pickAt(flat, FRONT, side, y), -1);
+  for (const [scale, hit] of [[1, -1], [2, 0], [1, -1]]) {
+    flat.moveModel(0, at, undefined, facing.map((v) => v * scale));
+    assert.deepEqual([pickAt(flat, FRONT, side, y), pickAt(flat, FRONT, rim, y)], [0, hit], `${scale} times`);
+  }
+  // Without axes they stay as they are.
+  flat.moveModel(0, at, undefined);
+  assert.equal(pickAt(flat, FRONT, side, y), 0);
+});
+
 test('box fallback: the nearest entry wins, and the smaller box when the ray starts inside both', () => {
   // Two boxes along the view axis, each made of two far-apart corner lights.
   const front: [number, number, number][] = [[-100, -100, 100], [100, 100, 150]];

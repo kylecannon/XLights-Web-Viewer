@@ -1,12 +1,13 @@
 // The meshes xLights ships in its resources/meshobjects folder that the
 // viewer ships too (src/web/meshobjects, the same bytes): the ones a DMX
 // Moving Head Adv draws, by default (SimpleMovingHead) and after a legacy
-// DmxMovingHead3D is migrated to one (MovingHead3D), and the DMX Skull's
-// (Skull, with the texture its head and jaw .mtl name), and the enclosure a
-// Controller view object draws (controller). A layout names them by
-// a path into the resources folder of the machine that saved it, so they are
-// found by that path's tail or, as a last resort, by file name, as xLights'
-// FixFile finds them.
+// DmxMovingHead3D is migrated to one (MovingHead3D, with the older head,
+// MovingHead3D_Head.obj, which only a model that names it draws), the DMX
+// Skull's (Skull, with the texture its head and jaw .mtl name), and the
+// enclosure a Controller view object draws (controller). A layout names them
+// by a path into the resources folder of the machine that saved it, so they
+// are found by that path's tail or, as a last resort, by file name, as
+// xLights' FixFile finds them.
 //
 // Browser-safe: no node: imports.
 
@@ -22,6 +23,7 @@ export const BUILTIN_MESH_FILES: readonly string[] = [
   'MovingHead3D/MovingHead3D_Base.obj',
   'MovingHead3D/MovingHead3D_Base.mtl',
   'MovingHead3D/MovingHead3DX_Head.obj',
+  'MovingHead3D/MovingHead3D_Head.obj',
   'MovingHead3D/MovingHead3D_Head.mtl',
   'Skull/SkullHead.obj',
   'Skull/SkullHead.mtl',

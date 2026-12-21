@@ -105,10 +105,11 @@ controller drives it (`src/core/controller-output.ts`):
   cut (153° at 120°). A beam is drawn at most 156° across. Each lamp has a
   1024x1024 shadow map, redrawn only when its aim or the meshes change.
 - Auto-aim casts horizontal rays a quarter of the way from the lamp to the top
-  of the meshes to find the nearest near-vertical face (so a curb or low fence
-  does not take it), steps up that face to find its top, and aims a little
-  above half way up, never steeper than 45°. With no wall at that height it
-  tries the lamp's own height, then the middle of the meshes, 20° up.
+  of the house meshes to find the nearest near-vertical face (so a curb or low
+  fence does not take it), steps up that face to find its top, and aims a
+  little above half way up, never steeper than 45°. With no wall at that
+  height it tries the lamp's own height, then the middle of the meshes, 20°
+  up. The rays pass through controller enclosures and view-object pictures.
 - The wash scales with Light spill at the time of day, so it is gone at Day.
   Haze draws a faint cone along each beam, as bright as the light 6 spacings
   down the axis times Haze.

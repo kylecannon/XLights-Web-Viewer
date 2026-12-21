@@ -99,6 +99,9 @@ function texture(gl: WebGL2RenderingContext, internal: number, format: number, w
 export class SurfacePass {
   private readonly prog: Program;
   private items: ItemGpu[] = [];
+  // One texture per picture or atlas, whatever number of items draw it: items
+  // with the same bytes (src/web/image-label.ts shares them) share it.
+  private readonly textures = new Map<Uint8Array, WebGLTexture>();
   private readonly mvp = new Float32Array(16);
 
   constructor(gl: WebGL2RenderingContext) {
@@ -108,6 +111,11 @@ export class SurfacePass {
   // Uploads the items (after a context loss too, from the same CPU copies).
   set(gl: WebGL2RenderingContext, items: readonly SurfaceItem[]): void {
     this.release(gl);
+    const shared = (internal: number, format: number, w: number, h: number, data: Uint8Array): WebGLTexture => {
+      let t = this.textures.get(data);
+      if (!t) this.textures.set(data, (t = texture(gl, internal, format, w, h, data)));
+      return t;
+    };
     for (const item of items) {
       let verts: Float32Array;
       let tex: WebGLTexture | null = null;
@@ -115,12 +123,12 @@ export class SurfacePass {
       if (item.label) {
         verts = item.label.quads;
         const a = item.label.atlas;
-        tex = texture(gl, gl.R8, gl.RED, a.width, a.height, a.alpha);
+        tex = shared(gl.R8, gl.RED, a.width, a.height, a.alpha);
       } else if (item.image?.pixels) {
         verts = IMAGE_QUAD;
         const p = item.image.pixels;
-        tex = texture(gl, gl.RGBA8, gl.RGBA, p.width, p.height, p.base);
-        if (p.overlay) overlay = texture(gl, gl.RGBA8, gl.RGBA, p.width, p.height, p.overlay);
+        tex = shared(gl.RGBA8, gl.RGBA, p.width, p.height, p.base);
+        if (p.overlay) overlay = shared(gl.RGBA8, gl.RGBA, p.width, p.height, p.overlay);
       } else {
         verts = MISSING_LINES;
       }
@@ -202,9 +210,9 @@ export class SurfacePass {
     for (const g of this.items) {
       if (g.vao) gl.deleteVertexArray(g.vao);
       if (g.buf) gl.deleteBuffer(g.buf);
-      if (g.tex) gl.deleteTexture(g.tex);
-      if (g.overlay) gl.deleteTexture(g.overlay);
     }
+    for (const t of this.textures.values()) gl.deleteTexture(t);
+    this.textures.clear();
     this.items = [];
   }
 

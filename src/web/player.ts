@@ -86,7 +86,7 @@ import type { ControlSettings } from './controls.ts';
 import { cleanVolume, DEFAULT_VOLUME, sameVolume, volumeGain } from './volume.ts';
 import type { VolumeSettings } from './volume.ts';
 import { outputSummary } from '../core/controller-output.ts';
-import { decodeAsStored, decodePicture } from './picture.ts';
+import { ShowPictures } from './show-pictures.ts';
 import { aimGuide, drawAimGuide, drawOutline, MAX_SEGMENTS, modelHasBox, outlineSegments, SEGMENT_FLOATS } from './outline.ts';
 import type { OutlineCounts } from './outline.ts';
 import { aimListWith, aimPointOf, floodLamps, lampsOf } from './floods.ts';
@@ -166,13 +166,28 @@ export function showPathCandidates(p: string): string[] {
   return out;
 }
 
-// The world box of every model with a box (lights or a fixed box), or null
-// when none has one.
+// Whether xLights gives a model's lights a place in the show. Two kinds are
+// drawn where its code puts them, which is nowhere near the rest, so neither
+// may decide what the view opens on or where the ground lies:
+//  - lights that are not at finite positions, as on a Sphere with one node per
+//    strand (src-core/models/SphereModel.cpp:72 divides by BufferHt - 1);
+//  - a MultiPoint with fewer than two points: PrepareToDraw
+//    (src-core/models/PolyPointScreenLocation.cpp:139) starts its minimum at
+//    100000 and looks only at pairs of points, so the one light lands about
+//    50,000 units out. (It has a light per point; nodeCount is 1 for any
+//    number of points on a single-colour string.)
+function hasPlace(m: ModelInfo): boolean {
+  if (m.displayAs.includes('MultiPoint') && m.lightCount < 2) return false;
+  return m.bboxMin.every(Number.isFinite) && m.bboxMax.every(Number.isFinite);
+}
+
+// The world box of every model with a box (lights or a fixed box) that has a
+// place in the show, or null when there is none.
 export function modelsBox(models: ModelInfo[]): { min: Vec3; max: Vec3 } | null {
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (const m of models) {
-    if (!modelHasBox(m)) continue;
+    if (!modelHasBox(m) || !hasPlace(m)) continue;
     for (let k = 0; k < 3; k++) {
       min[k] = Math.min(min[k], m.bboxMin[k]);
       max[k] = Math.max(max[k], m.bboxMax[k]);
@@ -209,12 +224,22 @@ export function startCameras(saved: LayoutCamera[], models: ModelInfo[], vp: Fla
   return { list, index: list.length - 2 };
 }
 
-async function resolveFirst(resolve: FileResolver | undefined, p: string): Promise<Blob | undefined> {
+// The first candidate path that has a file. One that is there and cannot be
+// opened (deleted since the folder was listed, or protected) is passed over;
+// with no file at the others either, its error is thrown. Exported for
+// test/custom-background.test.ts.
+export async function resolveFirst(resolve: FileResolver | undefined, p: string): Promise<Blob | undefined> {
   if (!resolve || p === '') return undefined;
+  let failed: { err: unknown } | undefined;
   for (const c of showPathCandidates(p)) {
-    const b = await resolve(c);
-    if (b) return b;
+    try {
+      const b = await resolve(c);
+      if (b) return b;
+    } catch (err) {
+      failed ??= { err };
+    }
   }
+  if (failed) throw failed.err;
   return undefined;
 }
 
@@ -279,17 +304,18 @@ async function controllerFont(notes: string[]): Promise<{ font: LabelFont; image
 
 // The layout's view objects as the renderer's steps (src/core/view-objects.ts),
 // with the pictures they name found and decoded as xLights' xlImage reads
-// them (decodeAsStored), and the controller objects' enclosure and font
-// loaded when they are drawn.
-async function viewScene(s: Show, houseMeshes: NamedMesh[], resolve: FileResolver | undefined, notes: string[]): Promise<ViewScene> {
+// them (src/web/show-pictures.ts), and the controller objects' enclosure and
+// font loaded when they are drawn.
+async function viewScene(s: Show, houseMeshes: NamedMesh[], files: ShowPictures, notes: string[]): Promise<ViewScene> {
   const pictures = new Map<string, { state: ImageState; bitmap?: ImageBitmap }>();
   for (const path of sceneImagePaths(s.layout)) {
-    const blob = await resolveFirst(resolve, path);
-    if (!blob) {
+    // null: it is there and cannot be opened, as one that cannot be read.
+    const blob = await files.file(path).catch(() => null);
+    if (blob === undefined) {
       pictures.set(path, { state: { kind: 'unknown' } });
       continue;
     }
-    const bitmap = await decodePicture(blob);
+    const bitmap = blob && (await files.bitmap(blob).catch(() => null));
     pictures.set(path, bitmap ? { state: { kind: 'image', width: bitmap.width, height: bitmap.height }, bitmap } : { state: { kind: 'none' } });
   }
   const enclosure = controllerMeshWanted(s.layout) ? await controllerMesh(notes) : null;
@@ -334,6 +360,7 @@ export class Player {
   private songClock: AudioClock | null = null;
   private frames: FrameCache | null = null;
   private loadedShow: Show | null = null;
+  private pictures: ShowPictures | null = null; // the bitmaps the renderer draws from
   private fseq: FseqFile | null = null;
   private colours = new Uint8Array(4);
   private cameraList: LayoutCamera[] = cameraChoices([]);
@@ -373,9 +400,12 @@ export class Player {
   private motionRest: FollowerRest[] = [];
   private motionPicked = -1;
   // Each prop's settings by xlId (setPropSettings), and the show's auto-aims
-  // by lamp position, kept until another show loads.
+  // by lamp position, kept until another show loads. A flood aims at the
+  // house alone: a Controller's box or a picture in the yard is a surface for
+  // the Picker, and not the wall a lamp stands in front of.
   private propSettings: (xlId: string) => PropSettings = () => ({});
   private autoAims = new Map<string, Aim | null>();
+  private house: SurfaceHits | null = null;
   // Aiming a flood prop by hand (startAim): its xlId and name, and which of
   // its lamps drawn (lampsOf) the next click aims, and whether the last click
   // missed.
@@ -625,6 +655,9 @@ export class Player {
     const before = { status: this.snapshot.status, message: this.snapshot.message, label: this.snapshot.label };
     this.update({ status: 'loading', message: `Loading ${inputs.label}…`, label: inputs.label });
     let song: AudioClock | null = null;
+    // The new show's pictures: start() takes them, or they are freed.
+    const files = new ShowPictures((p) => resolveFirst(inputs.resolve, p));
+    let started = false;
     try {
       let f = inputs.fseq;
       if (!f) {
@@ -644,27 +677,29 @@ export class Player {
       }
       const layout = loadShowLayout(rgb, net);
       const s = buildShow(layout, f);
-      const meshes = await this.meshBatches(s, inputs.resolve, notes, sourced);
+      const meshes = await this.meshBatches(s, inputs.resolve, files, notes, sourced);
       if (stale()) return false;
-      const backgrounds = await this.backgroundImages(s, inputs.resolve, notes);
+      const backgrounds = await this.backgroundImages(s, files, notes);
       if (stale()) return false;
-      const scene = await viewScene(s, meshes, inputs.resolve, notes);
+      const scene = await viewScene(s, meshes, files, notes);
       if (stale()) return false;
-      // Image pictures and Label fonts, before the show starts drawing.
+      const dmxImages = await this.dmxImages(s, files, notes);
+      if (stale()) return false;
+      const dmxMeshes = await this.dmxMeshFiles(s, files, notes);
+      if (stale()) return false;
+      // Image pictures and Label fonts, before the show starts drawing. An
+      // Image keeps its picture's bytes and not the bitmap, so it comes after
+      // everything that keeps one: a bitmap only Images name is freed at once.
       const pictures = await surfaceItems(
         s,
         {
-          resolve: (p) => resolveFirst(inputs.resolve, p),
-          pixels: (b) => this.imagePixels(b),
+          resolve: (p) => files.file(p),
+          pixels: (b) => files.read(b, (bitmap) => this.rendererImpl.readImagePixels(bitmap)),
           fonts: (sizes) => loadLabelFonts(sizes),
         },
         notes,
         stale,
       );
-      if (stale()) return false;
-      const dmxImages = await this.dmxImages(s, inputs.resolve, notes);
-      if (stale()) return false;
-      const dmxMeshes = await this.dmxMeshFiles(s, inputs.resolve, notes);
       if (stale()) return false;
       const tracks = await this.timingTracks(f, inputs.xsq, notes);
       if (stale()) return false;
@@ -693,7 +728,8 @@ export class Player {
         if (song) song.dispose();
         return false;
       }
-      this.start(inputs.label, f, s, scene, pictures, backgrounds, dmxImages, dmxMeshes, tracks, clock, song, notes, point, keep);
+      started = true;
+      this.start(inputs.label, f, s, scene, pictures, backgrounds, dmxImages, dmxMeshes, tracks, clock, song, notes, point, keep, files);
       return true;
     } catch (err) {
       if (song) song.dispose();
@@ -709,6 +745,8 @@ export class Player {
       // A show that was playing keeps playing; the error is reported.
       this.update({ status: 'error', message: errorText(err) });
       return false;
+    } finally {
+      if (!started) files.close();
     }
   }
 
@@ -740,22 +778,11 @@ export class Player {
     }
   }
 
-  // An Image model's picture as xlImage loads it (decodeAsStored), read back
-  // through the GL context (src/web/render/surfaces.ts readImagePixels).
-  private async imagePixels(file: Blob): Promise<{ width: number; height: number; rgba: Uint8Array } | null> {
-    const bmp = await decodeAsStored(file);
-    try {
-      return this.rendererImpl.readImagePixels(bmp);
-    } finally {
-      bmp.close();
-    }
-  }
-
   // The Mesh view objects of the layout, with their .obj files and the
   // materials and textures those name.
   // port of src-core/XmlSerializer/XmlDeserializingObjectFactory.cpp:58 DeserializeBaseObjectAttributes (Active)
   // and src-core/XmlSerializer/XmlDeserializingObjectFactory.cpp:147 (Mesh: ObjFile, MeshOnly, Brightness)
-  private async meshBatches(s: Show, resolve: FileResolver | undefined, notes: string[], sourced: boolean): Promise<NamedMesh[]> {
+  private async meshBatches(s: Show, resolve: FileResolver | undefined, files: ShowPictures, notes: string[], sourced: boolean): Promise<NamedMesh[]> {
     const out: NamedMesh[] = [];
     for (const vo of s.layout.viewObjects) {
       if (vo.displayAs !== 'Mesh') continue;
@@ -775,7 +802,7 @@ export class Player {
       for (const w of obj.warnings) notes.push(`Mesh "${vo.name}": ${w}`);
       let materials: ObjMaterials | undefined;
       if (resolve && obj.mtllibs.length > 0) {
-        materials = await loadObjMaterials(obj, objPath, (p) => resolveFirst(resolve, p));
+        materials = await loadObjMaterials(obj, objPath, (p) => files.file(p), (b) => files.bitmap(b));
         for (const w of materials.warnings) notes.push(`Mesh "${vo.name}": ${w}`);
       }
       const model = boxedWorldMatrix(vo.element, s.layout.is3d);
@@ -787,18 +814,19 @@ export class Player {
   }
 
   // The Custom models' background images that can be found and decoded,
-  // read as stored as an Image model's picture is (decodeAsStored). An image
-  // that is not there draws nothing, as in xLights, and Status says so.
+  // read as stored as an Image model's picture is (src/web/picture.ts
+  // decodeAsStored). An image that is not there draws nothing, as in xLights,
+  // and Status says so.
   // port of src-core/models/CustomModel.cpp:148 CustomModel::DisplayModelOnWindow (FileExists, LoadFromFile)
-  private async backgroundImages(s: Show, resolve: FileResolver | undefined, notes: string[]): Promise<BackgroundQuad[]> {
+  private async backgroundImages(s: Show, files: ShowPictures, notes: string[]): Promise<BackgroundQuad[]> {
     const out: BackgroundQuad[] = [];
     for (const b of s.backgrounds) {
-      const file = await resolveFirst(resolve, b.file);
-      if (!file) {
-        notes.push(`Custom model "${b.name}" has the background image ${baseName(b.file) || b.file}, which is not in the show folder; it is not drawn.`);
-        continue;
-      }
       try {
+        const file = await files.file(b.file);
+        if (!file) {
+          notes.push(`Custom model "${b.name}" has the background image ${baseName(b.file) || b.file}, which is not in the show folder; it is not drawn.`);
+          continue;
+        }
         out.push({
           model: b.model,
           centre: b.centre,
@@ -806,10 +834,10 @@ export class Player {
           vertices: b.vertices,
           brightness: b.brightness,
           alpha: b.alpha,
-          image: await decodeAsStored(file),
+          image: await files.bitmap(file),
         });
       } catch (err) {
-        notes.push(`Custom model "${b.name}": its background image ${baseName(b.file)} could not be decoded (${errorText(err)}); it is not drawn.`);
+        notes.push(`Custom model "${b.name}": its background image ${baseName(b.file)} could not be read (${errorText(err)}); it is not drawn.`);
       }
     }
     return out;
@@ -817,10 +845,10 @@ export class Player {
 
   // The DMX servos' pictures, by file as the layout names it, looked up like
   // a mesh's .obj and decoded as stored, as xLights' xlImage reads them
-  // (decodeAsStored). One not found or not readable is left out as xLights
+  // (src/web/picture.ts decodeAsStored). One not found or not readable is left out as xLights
   // leaves out a missing picture (DmxImage::Draw): with the other picture of
   // its servo there, nothing is drawn for it; with neither, a red cross.
-  private async dmxImages(s: Show, resolve: FileResolver | undefined, notes: string[]): Promise<Map<string, MeshTexture>> {
+  private async dmxImages(s: Show, files: ShowPictures, notes: string[]): Promise<Map<string, MeshTexture>> {
     const out = new Map<string, MeshTexture>();
     if (s.dmxImages.length === 0) return out;
     const users = new Map<string, string[]>();
@@ -830,13 +858,13 @@ export class Player {
     }
     for (const file of s.dmxImages) {
       const who = (users.get(file) ?? []).map((n) => `"${n}"`).join(', ');
-      const blob = await resolveFirst(resolve, file);
-      if (!blob) {
-        notes.push(`DMX servo ${who} needs ${baseName(file) || 'its picture'}; it is not drawn (a red cross where a servo has neither picture).`);
-        continue;
-      }
       try {
-        out.set(file, await decodeAsStored(blob));
+        const blob = await files.file(file);
+        if (!blob) {
+          notes.push(`DMX servo ${who} needs ${baseName(file) || 'its picture'}; it is not drawn (a red cross where a servo has neither picture).`);
+          continue;
+        }
+        out.set(file, await files.bitmap(blob));
       } catch (err) {
         notes.push(`DMX servo ${who}: ${baseName(file)} could not be read (${errorText(err)}); it is not drawn (a red cross where a servo has neither picture).`);
       }
@@ -857,7 +885,7 @@ export class Player {
   // the red cross a Servo 3D draws in its place when the mesh paired with it
   // is not found either, and Status says so; a head
   // whose size mesh is not found has no beam.
-  private async dmxMeshFiles(s: Show, resolve: FileResolver | undefined, notes: string[]): Promise<DmxMeshFiles> {
+  private async dmxMeshFiles(s: Show, files: ShowPictures, notes: string[]): Promise<DmxMeshFiles> {
     const out: DmxMeshFiles = { batches: new Map(), bounds: new Map() };
     if (s.dmxMeshes.length === 0) return out;
     const users = new Map<string, string[]>();
@@ -865,7 +893,7 @@ export class Player {
       if (m.built.dmx === undefined) continue;
       for (const file of dmxMeshFiles(m.built.dmx)) users.set(file, [...(users.get(file) ?? []), m.name]);
     }
-    const results = await readDmxMeshes(s.dmxMeshes, (p) => resolveFirst(resolve, p));
+    const results = await readDmxMeshes(s.dmxMeshes, (p) => files.file(p), fetch, (b) => files.bitmap(b));
     s.dmxMeshes.forEach((file, i) => {
       const who = (users.get(file) ?? []).map((n) => `"${n}"`).join(', ');
       const res = results[i];
@@ -899,6 +927,7 @@ export class Player {
     notes: string[],
     resumeAt: ResumePoint | null,
     keep: boolean,
+    files: ShowPictures,
   ): void {
     // A recording started while this load ran ends with the show it shows.
     this.endRecording('load');
@@ -961,9 +990,13 @@ export class Player {
       );
     };
     this.colours = new Uint8Array(Math.max(1, s.nodeCount) * 4);
-    this.rendererImpl.setPixels(s.pixels);
+    this.dmxMeshBounds = dmxMeshes.bounds;
+    const meshReach = s.dmxMeshReach(this.dmxMeshLookup);
+    const infos = modelInfo(s, meshReach);
+    const box = modelsBox(infos);
+    this.rendererImpl.setPixels(s.pixels, lightsBox(s));
     this.rendererImpl.setSurfaces(pictures);
-    this.rendererImpl.setMeshes(scene.meshes, scene.steps);
+    this.rendererImpl.setMeshes(scene.meshes, scene.steps, scene.houseMeshes);
     for (const w of this.rendererImpl.meshWarnings) notes.push(`Mesh: ${w}`);
     for (const w of this.rendererImpl.viewObjectWarnings) notes.push(`Picture: ${w}`);
     this.rendererImpl.setBackgrounds(backgrounds);
@@ -971,15 +1004,16 @@ export class Player {
     this.rendererImpl.setColours(this.colours);
     this.rendererImpl.setDmxImages(dmxImages);
     for (const w of this.rendererImpl.dmxImageWarnings) notes.push(`DMX servo picture ${w}; a red cross where a servo has neither picture.`);
-    this.dmxMeshBounds = dmxMeshes.bounds;
-    const meshReach = s.dmxMeshReach(this.dmxMeshLookup);
     this.rendererImpl.setDmxMeshes(dmxMeshes.batches, meshReach);
     for (const w of this.rendererImpl.dmxMeshWarnings) notes.push(`DMX model mesh ${w}`);
     this.dmxGeometry.reset();
     this.rendererImpl.setDmx(this.dmxGeometry);
+    // The renderer holds none of the last show's pictures any more.
+    this.pictures?.close();
+    this.pictures = files;
     this.lookNotesRead = false;
 
-    this.modelInfos = modelInfo(s, meshReach);
+    this.modelInfos = infos;
     this.selectedInfo = selected === undefined ? undefined : this.modelInfos.find((x) => x.name === selected);
     this.outlineDirty = true;
     // The renderer has the lights and meshes by now, so its ground is this
@@ -995,6 +1029,9 @@ export class Player {
     this.motionRest = followerRest(s, this.modelInfos, (mi) => hitBoxes[mi] ?? s.models[mi].box ?? (s.models[mi].lightCount === 0 ? squares[mi] : undefined));
     this.motionPicked = -1;
     this.autoAims = new Map();
+    // The same triangles for both when the house is all there is.
+    const others = scene.meshes.length - scene.houseMeshes + scene.surfaces.length;
+    this.house = others === 0 ? surfaces : new SurfaceHits(scene.meshes.slice(0, scene.houseMeshes), null);
     this.endAim();
     this.applyPropSettings();
     this.glideMin = glideMinDistance(ground ? ground.radius : 0);
@@ -1004,7 +1041,7 @@ export class Player {
     const cams = startCameras(s.layout.cameras, this.modelInfos, this.flatViewport(), s.layout.is3d);
     this.cameraList = cams.list;
     this.cameraIndex = cams.index;
-    this.flatBox = flat ? modelsBox(this.modelInfos) : null;
+    this.flatBox = flat ? box : null;
     this.controller.flat = flat;
     this.cameraFit = null; // the last show's
     this.controller.set(this.cameraList[this.cameraIndex]);
@@ -1348,7 +1385,7 @@ export class Player {
     // A DMX model draws its own shape, never bulbs or lamps.
     const dmx = new Set(s.dmxModels);
     const models = dmx.size === 0 ? s.models : s.models.filter((m) => !dmx.has(m.name));
-    const { lamps, leftOver } = floodLamps(models, s.pixels, this.propSettings, this.picker?.surfaces ?? null, this.autoAims);
+    const { lamps, leftOver } = floodLamps(models, s.pixels, this.propSettings, this.house, this.autoAims);
     this.floodsPastMax = leftOver;
     const was = this.rendererImpl.floodNote();
     this.rendererImpl.setFloods(lamps, leftOver);
@@ -1784,6 +1821,7 @@ export class Player {
     this.endAim();
     this.onAim = null;
     this.picker = null;
+    this.house = null;
     this.selectedInfo = undefined;
     if (this.overlay && this.overlay2d) this.overlay2d.clearRect(0, 0, this.overlay.width, this.overlay.height);
     this.overlay = null;
@@ -1795,6 +1833,8 @@ export class Player {
     this.loadedShow = null;
     this.fseq = null;
     this.rendererImpl.dispose();
+    this.pictures?.close();
+    this.pictures = null;
     this.listeners.clear();
   }
 }
@@ -1808,16 +1848,18 @@ function idleRecording(unavailable: string | undefined): RecordingState {
 }
 
 // A follower of a moving part (Show.motion, one per ShowMotion.models entry)
-// as loaded: the fixed box the Picker was given for it, its info box, and
-// where its lights are in ShowMotion.lights (-1 for none) and how many. A
-// DMX model's nodes are lights of the batch that ShowMotion does not move
-// (the renderer draws its shapes instead): restLights holds where they are
-// saved, for the Picker to move them by the model's matrix into moved.
+// as loaded: the fixed box the Picker was given for it, its info box, where
+// its lights are in ShowMotion.lights (-1 for none) and how many, and where
+// its discs' axes are in ShowMotion.disc (-1 for none). A DMX model's nodes
+// are lights of the batch that ShowMotion does not move (the renderer draws
+// its shapes instead): restLights holds where they are saved, for the Picker
+// to move them by the model's matrix into moved.
 export interface FollowerRest {
   fixed?: { min: Vec3; max: Vec3 };
   info: { min: Vec3; max: Vec3 };
   lights: number;
   lightCount: number;
+  disc: number;
   restLights?: Float32Array;
   moved?: Float32Array;
 }
@@ -1836,6 +1878,7 @@ export function followerRest(
     lightsAt.set(mo.lightRanges[r], at);
     at += mo.lightRanges[r + 1] * 3;
   }
+  const discAt = new Map([...mo.discModels].map((mi, k) => [mi, k * 6]));
   const p = s.pixels.positions;
   return [...mo.models].map((mi) => {
     const m = s.models[mi];
@@ -1849,15 +1892,16 @@ export function followerRest(
       info: info === undefined ? { min: [0, 0, 0], max: [0, 0, 0] } : { min: [...info.bboxMin], max: [...info.bboxMax] },
       lights,
       lightCount: lights >= 0 || own ? count : 0,
+      disc: discAt.get(mi) ?? -1,
       ...(own ? { restLights: p.slice(m.firstLight * 3, (m.firstLight + count) * 3), moved: new Float32Array(count * 3) } : {}),
     };
   });
 }
 
 // Moves each follower that s.motion moved after version since, in the
-// Picker (its lights and fixed box) and in infos (its box: the moved
-// lights' bounds, or for a model with a fixed box its saved box moved).
-// rest is followerRest's. Returns the infos it changed. Exported for
+// Picker (its lights, their discs and its fixed box) and in infos (its box:
+// the moved lights' bounds, or for a model with a fixed box its saved box
+// moved). rest is followerRest's. Returns the infos it changed. Exported for
 // test/motion-parent.test.ts.
 export function moveFollowers(
   s: Pick<Show, 'motion' | 'layout'>,
@@ -1889,10 +1933,11 @@ export function moveFollowers(
         xyz[i + 2] = flat ? 0 : matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14];
       }
     }
-    picker?.moveModel(mi, xyz, r.fixed === undefined ? undefined : movedBox(r.fixed, matrix, flat));
+    const disc = r.disc >= 0 ? mo.disc.subarray(r.disc, r.disc + 6) : null;
+    picker?.moveModel(mi, xyz, r.fixed === undefined ? undefined : movedBox(r.fixed, matrix, flat), disc);
     const info = infos[mi];
     if (info === undefined) continue;
-    const box = xyz !== null && !info.fixedBox ? lightsBox(xyz) : movedBox(r.info, matrix, flat);
+    const box = xyz !== null && !info.fixedBox ? boundsOf(xyz) : movedBox(r.info, matrix, flat);
     info.bboxMin = box.min;
     info.bboxMax = box.max;
     changed.push(info);
@@ -1923,7 +1968,7 @@ export function movedBox(box: { min: ArrayLike<number>; max: ArrayLike<number> }
 }
 
 // The bounds of lights (x, y, z each).
-function lightsBox(xyz: Float32Array): { min: Vec3; max: Vec3 } {
+function boundsOf(xyz: Float32Array): { min: Vec3; max: Vec3 } {
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i + 2 < xyz.length; i += 3) {
@@ -1944,11 +1989,21 @@ function surfaceBoxes(s: Pick<Show, 'models'> & Partial<Pick<Show, 'surfaces'>>)
   return out;
 }
 
-// Per drawn model: name, type, node count and the world bounding box of its
-// lights and its fixed box (ShowModel.box), or of its square for an Image or
-// Label, and grown to take in a Moving Head Adv's, Servo 3D's or Skull's
-// meshes (reach, per model, Show.dmxMeshReach), so framing and flying to it
-// show the whole head at any pan and tilt (a Servo 3D or Skull with its
+// The world box of the lights alone, of the models that have a place in the
+// show, or null when there is none: the cinematic ground lies under it, and
+// under the pictures and meshes the renderer adds to it. A DMX model's fixed
+// box is not in it: the house preview selects by that box and draws nothing
+// that fills it.
+export function lightsBox(s: Pick<Show, 'pixels' | 'models'>): { min: Vec3; max: Vec3 } | null {
+  const lit = s.models.filter((m) => m.lightCount > 0).map((m) => ({ ...m, box: undefined }));
+  return modelsBox(modelInfo({ pixels: s.pixels, models: lit }));
+}
+
+// Per drawn model: name, type, node and light counts and the world bounding
+// box of its lights and its fixed box (ShowModel.box), or of its square for an
+// Image or Label, and grown to take in a Moving Head Adv's, Servo 3D's or
+// Skull's meshes (reach, per model, Show.dmxMeshReach), so framing and flying
+// to it show the whole head at any pan and tilt (a Servo 3D or Skull with its
 // servos at either end); a click picks it by the box xLights selects it by
 // (Show.dmxHitBoxes). Exported for test/player.test.ts.
 export function modelInfo(
@@ -1971,7 +2026,7 @@ function modelBoxes(s: Pick<Show, 'pixels' | 'models'> & Partial<Pick<Show, 'sur
   const squares = surfaceBoxes(s);
   return s.models.map((m, mi) => {
     const sq = squares[mi];
-    if (sq) return { name: m.name, xlId: m.xlId, displayAs: m.displayAs, nodeCount: m.nodeCount, bboxMin: [...sq.min], bboxMax: [...sq.max] };
+    if (sq) return { name: m.name, xlId: m.xlId, displayAs: m.displayAs, nodeCount: m.nodeCount, lightCount: m.lightCount, bboxMin: [...sq.min], bboxMax: [...sq.max] };
     const min: [number, number, number] = [0, 0, 0];
     const max: [number, number, number] = [0, 0, 0];
     for (let i = 0; i < m.lightCount; i++) {
@@ -1982,7 +2037,7 @@ function modelBoxes(s: Pick<Show, 'pixels' | 'models'> & Partial<Pick<Show, 'sur
         if (i === 0 || v > max[k]) max[k] = v;
       }
     }
-    const info: ModelInfo = { name: m.name, xlId: m.xlId, displayAs: m.displayAs, nodeCount: m.nodeCount, bboxMin: min, bboxMax: max };
+    const info: ModelInfo = { name: m.name, xlId: m.xlId, displayAs: m.displayAs, nodeCount: m.nodeCount, lightCount: m.lightCount, bboxMin: min, bboxMax: max };
     if (m.box !== undefined) {
       for (let k = 0; k < 3; k++) {
         min[k] = m.lightCount === 0 ? m.box.min[k] : Math.min(min[k], m.box.min[k]);

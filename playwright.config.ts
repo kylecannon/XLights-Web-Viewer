@@ -74,7 +74,8 @@ export default defineConfig({
   outputDir: 'local/e2e/test-results',
   snapshotPathTemplate: '{testDir}/__screenshots__/{platform}/{projectName}/{arg}{ext}',
   // A missing baseline fails without writing one; `pnpm e2e:update`
-  // (--update-snapshots) is the one way to write them.
+  // (--update-snapshots=all, so a picture within the tolerance is written too)
+  // is the one way to write them.
   updateSnapshots: 'none',
   fullyParallel: true,
   forbidOnly: true,

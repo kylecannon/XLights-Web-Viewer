@@ -115,6 +115,11 @@ export interface SceneObjects {
 // on a large grid would hold the page up building lines no one can see.
 export const MAX_OBJECT_VERTICES = 4_000_000;
 
+// Past this many in all, the grids and terrains that do not fit are not
+// drawn. The largest single terrain, 1000 x 1000 points with its picture, is
+// 9,984,006 vertices.
+export const MAX_SCENE_VERTICES = 10_000_000;
+
 // The images the layout's drawn Image and Terrain objects name, for the
 // caller to find and decode before calling sceneObjects.
 export function sceneImagePaths(layout: Pick<Layout, 'viewObjects' | 'is3d'>): string[] {
@@ -134,6 +139,7 @@ export function sceneObjects(layout: Pick<Layout, 'viewObjects' | 'is3d' | 'cont
   const objects: SceneObject[] = [];
   const notes: string[] = [];
   const image = options.image ?? ((): ImageState => ({ kind: 'unknown' }));
+  const room = new Room();
   for (const vo of layout.viewObjects) {
     const el = vo.element;
     const o: SceneObject = { name: vo.name, displayAs: vo.displayAs === 'Terrian' ? 'Terrain' : vo.displayAs, solid: [], transparent: [] };
@@ -148,9 +154,9 @@ export function sceneObjects(layout: Pick<Layout, 'viewObjects' | 'is3d' | 'cont
     if (!layout.is3d) continue;
     if (!isActive(el)) continue;
     let why: string | null = null;
-    if (vo.displayAs === 'Gridlines') why = gridlinesObject(el, o);
+    if (vo.displayAs === 'Gridlines') why = gridlinesObject(el, o, room);
     else if (vo.displayAs === 'Image') why = imageObject(el, o, image);
-    else if (vo.displayAs === 'Terrain' || vo.displayAs === 'Terrian') why = terrainObject(el, o, image);
+    else if (vo.displayAs === 'Terrain' || vo.displayAs === 'Terrian') why = terrainObject(el, o, image, room);
     else if (vo.displayAs === 'Ruler') rulerObject(el, o);
     if (why !== null) {
       notes.push(`${o.displayAs} "${vo.name}" ${why}`);
@@ -159,6 +165,21 @@ export function sceneObjects(layout: Pick<Layout, 'viewObjects' | 'is3d' | 'cont
     objects.push(o);
   }
   return { objects, notes };
+}
+
+// What the grids and terrains drawn so far take of MAX_SCENE_VERTICES.
+class Room {
+  private used = 0;
+  // Takes room for one more object, asked before it is built. Returns why
+  // there is none, or null.
+  take(vertices: number): string | null {
+    const total = this.used + vertices;
+    if (total > MAX_SCENE_VERTICES) {
+      return `is not drawn: with the grids and terrains before it that would be ${total.toLocaleString('en-US')} vertices, and the viewer draws at most ${MAX_SCENE_VERTICES.toLocaleString('en-US')}.`;
+    }
+    this.used = total;
+    return null;
+  }
 }
 
 // port of src-core/XmlSerializer/XmlDeserializingObjectFactory.cpp:72 (Active, as_int(1))
@@ -483,7 +504,7 @@ export function contrastColour(inp: readonly number[]): [number, number, number,
 // port of src-core/models/GridlinesObject.cpp:80 GridlinesObject::Draw
 // with src-core/XmlSerializer/XmlDeserializingObjectFactory.cpp:104 DeserializeGridlines.
 // Returns why it is not drawn, or null.
-function gridlinesObject(el: XmlElement, o: SceneObject): string | null {
+function gridlinesObject(el: XmlElement, o: SceneObject, room: Room): string | null {
   const spacing = pugiInt(el, 'GridLineSpacing', 50);
   const width = pugiInt(el, 'GridWidth', 1000);
   const height = pugiInt(el, 'GridHeight', 1000);
@@ -496,6 +517,8 @@ function gridlinesObject(el: XmlElement, o: SceneObject): string | null {
   const halfH = f32(height / 2);
   const vertices = (halfH >= 0 ? Math.floor(halfH / spacing) + 1 : 0) * 4 + (halfW >= 0 ? Math.floor(halfW / spacing) + 1 : 0) * 4;
   if (vertices > MAX_OBJECT_VERTICES) return `is not drawn: at line spacing ${spacing} it would be ${(vertices / 2).toLocaleString('en-US')} lines.`;
+  const full = room.take(vertices);
+  if (full !== null) return full;
   const xaxis = [128, 0, 0, 255];
   const yaxis = [0, 0, 128, 255];
   const g =new LineBuilder(boxedObjectMatrix(el));
@@ -604,7 +627,7 @@ function textureDraw(verts: [Vec3, number, number][], brightness: number, alpha:
 //
 // Terrain's screen location replaces BoxedScreenLocation::Init with its own,
 // so its position and scale are used as read, without the boxed clean-up.
-function terrainObject(el: XmlElement, o: SceneObject, image: (path: string) => ImageState): string | null {
+function terrainObject(el: XmlElement, o: SceneObject, image: (path: string) => ImageState, room: Room): string | null {
   // The drawing spaces the points by the spacing as read (TerrainObject::SetSpacing);
   // the point counts come from clamped copies (DeserializeTerrainScreenLocationAttributes).
   const spacing = pugiInt(el, 'TerrianLineSpacing', 50);
@@ -616,6 +639,12 @@ function terrainObject(el: XmlElement, o: SceneObject, image: (path: string) => 
     deep = 21;
   }
   const numPoints = wide * deep;
+  const hideGrid = pugiStr(el, 'HideGrid', '0') === '1';
+  const path = pugiStr(el, 'Image', '');
+  const picture = pugiStr(el, 'HideImage', '0') === '1' || path === '' ? null : image(path);
+  const lines = hideGrid ? 0 : 2 * (deep * (wide - 1) + wide * (deep - 1));
+  const full = room.take(lines + (picture?.kind === 'image' ? 6 * (wide - 1) * (deep - 1) : 0));
+  if (full !== null) return full;
   const m = translateMatrix(readBoxedLocationAttrs(el));
   // Integer arithmetic, then a float, as written.
   const xOffset = Math.trunc(((wide - 1) * spacing) / 2);
@@ -630,12 +659,9 @@ function terrainObject(el: XmlElement, o: SceneObject, image: (path: string) => 
   }
   const at = (k: number): Vec3 => [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]];
 
-  const hideGrid = pugiStr(el, 'HideGrid', '0') === '1';
-  const hideImage = pugiStr(el, 'HideImage', '0') === '1';
   const gridColor = xlColour(pugiStr(el, 'gridColor', '#008000'));
   const transparency = pugiInt(el, 'Transparency', 0);
   const brightness = pugiInt(el, 'Brightness', 100);
-  const path = pugiStr(el, 'Image', '');
 
   if (!hideGrid) {
     const g = new LineBuilder(mat4Identity());
@@ -659,9 +685,8 @@ function terrainObject(el: XmlElement, o: SceneObject, image: (path: string) => 
   }
 
   let why: string | null = null;
-  if (!hideImage && path !== '') {
-    const state = image(path);
-    if (state.kind === 'image') {
+  if (picture !== null) {
+    if (picture.kind === 'image') {
       const dx = f32(1 / (wide - 1));
       const dy = f32(1 / (deep - 1));
       const verts: [Vec3, number, number][] = [];
@@ -685,7 +710,7 @@ function terrainObject(el: XmlElement, o: SceneObject, image: (path: string) => 
           o.transparent.push(textureDraw(verts, brightness, alpha, path));
         }
       }
-    } else if (state.kind === 'unknown') {
+    } else if (picture.kind === 'unknown') {
       why = `is drawn without its picture: ${baseName(path)} is not among the show's files.`;
     } else {
       why = `is drawn without its picture: ${baseName(path)} could not be read.`;

@@ -87,12 +87,29 @@ red cross. A pre-2020 model saved as `DisplayAs="DMX"` is drawn as the type
 its `DmxStyle` names, as xLights converts it: `Flood Light` a Floodlight,
 any moving-head style (or none) a Moving Head, and `Skulltronix Skull` a
 Skull. Each type is checked against xLights' own drawing code, vertex by
-vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`). In a
-2D layout the shapes that xLights flattens to the 0.5 plane (the Moving
-Heads, the General, the red cross) draw in front of any light they overlap,
-whatever the draw order, as xLights' depth test draws them; the Servo,
-Servo 3D, Skull and Floodlight shapes are on the 0 plane with the lights, so
-the later draw covers the earlier there.
+vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
+
+In a 2D layout the lights and pictures lie on the plane z = 0, and xLights'
+depth test decides which DMX shapes stand in front of them. The viewer gives
+each shape the same z, so in the xLights look:
+
+- A Moving Head, a Moving Head Adv, a General, their red crosses and a
+  Floodlight's are about half a unit in front of the plane. They cover any
+  light or picture they overlap, whatever the draw order.
+- A Skull lies between 0.04 behind the plane and 0.11 in front of it, and its
+  red cross just in front. A Servo 3D's meshes lie within about 0.05 on
+  either side. The parts in front cover a light drawn after them, and a light
+  covers the parts behind.
+- A Servo's pictures, a Floodlight's disc, a Flood Area's rectangle and the
+  red cross of a Servo or a Servo 3D are on the plane itself, where the later
+  draw covers the earlier.
+
+The Cinematic look draws the lights of a 2D layout over the DMX shapes they
+cross, a Moving Head or a General included. It draws each bulb nearer the eye
+by the radius the bulb has on screen, which is more than that half unit for
+all but the smallest bulbs seen close up.
+
+How each type draws:
 
 - In 3D a Floodlight's or Flood Area's beam is `DmxBeamLength` times the
   smaller of the box's width and height, and the box's depth scale stretches
@@ -193,6 +210,12 @@ the later draw covers the earlier there.
   that servo moves: the whole skull for the pan, tilt or nod servo, the jaw
   for the jaw servo, both eyes for an eye servo. The viewer draws the same
   parts, and frames the Skull round them.
+- An Adv, Servo 3D or Skull `.obj` that is empty, whose faces name missing
+  vertices, or with a vertex past the range of a float draws what xLights
+  draws of it, and the Status drawer says what is wrong. The view, the ground
+  and the click box go by the model's other meshes. Its size is still read as
+  xLights reads it, so an Adv whose size mesh is empty has a beam tens of
+  millions of units long in both.
 - The lines of a mesh's `.obj` (`l` records), the Adv's and a house Mesh's
   alike, are drawn as thin black lines in the xLights look, as xLights draws
   them with the mesh's faces; SimpleMovingHead's meshes have them. The
@@ -265,6 +288,10 @@ neither does the viewer. An inactive object is not drawn.
   ping. The viewer pings nothing, so both are always the grey xLights uses
   before it knows.
 
+The viewer draws at most 10,000,000 vertices of grids and terrains, which one
+terrain of 1,000 by 1,000 points with a picture nearly fills. One that does
+not fit after those before it is left out, with a note in the Status drawer.
+
 In the Cinematic look the pictures are lit surfaces, as a house mesh is: lit
 by the show's lights at night and by the sun by day, casting no shadow. Their
 own alpha blends as in the xLights look, so a soft or cut-out edge stays soft
@@ -276,8 +303,10 @@ layout its flat body, lamp and label are lit the same way, and the lights
 draw over the body, since the Cinematic look draws every light after the
 house. A view object drawn in the plane of one drawn before it covers it, as
 in the xLights look: a Terrain's grid shows on its picture. The ground
-sits under the lights, meshes, enclosures and pictures, so a grid or ruler
-below all of them is hidden under it.
+sits under the lights, meshes and pictures, so a grid, a ruler or a
+controller's enclosure below all of them is hidden under it. A show with
+nothing but enclosures has its ground under those. A flood lamp aims itself
+at the house meshes, whatever enclosure or picture stands in between.
 
 Individual start channels (`Advanced="1"`) are drawn only for a model with one
 string whose `String1` is written the same as its `StartChannel`. Icicles,
@@ -379,10 +408,13 @@ model's discs are ellipses. A disc has one triangle per unit of PixelSize, at
 least 16 and, unlike xLights, at most 512: a larger PixelSize draws a disc of
 the same size with fewer rim steps. The oracle test checks each model's program and
 every disc triangle against xLights. The order is checked against a port of
-the preview's sort, not against xLights itself. In a 2D layout xLights' house
-preview scales each PixelSize by its window's size over the layout's virtual
-canvas; the viewer draws points and discs at PixelSize, as the 3D preview
-does.
+the preview's sort, not against xLights itself. A 2D layout's models lie in
+one plane, drawn at one depth as in xLights, so where two of them meet the
+one drawn later is on top at every zoom. The DMX shapes that stand off that
+plane are listed under [DMX models](#dmx-models). In a 2D layout xLights'
+house preview scales each PixelSize by its window's size over the layout's
+virtual canvas; the viewer draws points and discs at PixelSize, as the 3D
+preview does.
 
 A Custom model's background image (`CustomBkgImage`) is drawn in the xLights
 look as xLights draws it: behind the model's back layer, at its scale,
@@ -425,12 +457,6 @@ interface on a stand-in player, and with test doubles.
 - Light positions follow xLights' geometry code and are tested for channel
   tiling (every model's nodes cover its channels once, with no gap). They
   have not been compared pixel for pixel with an xLights screenshot.
-- A single-colour Star with more strings than layers loses the extra strings;
-  two strings and no `LayerSizes` is enough. xLights gives those strings no
-  place on the star: it stacks their lights on one point, wires them to the
-  show's first channel and then reports the whole model as starting at
-  channel 0. The viewer leaves them out instead, keeps the model on its own
-  start channel, and the Status drawer names the strings it dropped.
 - In a 2D layout xLights draws the red box and cross of an Image with a
   missing picture without flattening it, so a model turned about x or y keeps
   depth in its lines; the viewer flattens them, as it does the picture. Where
@@ -450,15 +476,15 @@ interface on a stand-in player, and with test doubles.
   The preview sorts it by its saved position, as xLights sorts it
   (`ModelPreview::Render`). A moved DMX shape, picture or text is picked
   and outlined by its saved box moved by the part, so the box can be looser
-  than the shape; a circle light's click reach keeps its saved size.
+  than the shape.
 - Picking a light ignores the house mesh, so a light behind a wall can be
   picked through it.
 - A fly-to frames the model in the whole window, so the bottom of a low prop
   can sit under the control bar.
-- By day only the house meshes cast shadows; props, bulbs and the ground cast
-  none, and translucent materials let the sun through. The sun follows the
-  opening camera's heading, so a layout whose first saved camera faces the
-  back of the house is lit from the back.
+- By day only the house meshes and the controllers' enclosures cast shadows;
+  props, bulbs and the ground cast none, and translucent materials let the
+  sun through. The sun follows the opening camera's heading, so a layout whose
+  first saved camera faces the back of the house is lit from the back.
 - The sun's shadow map covers the meshes, so a large yard mesh makes shadow
   edges softer.
 - Without `EXT_color_buffer_float`, sunlit walls brighter than 1.0 clip to one

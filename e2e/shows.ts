@@ -25,7 +25,10 @@
 //                         (e2e/gallery.ts CONTROLLER_OBJECTS), in a 3D and
 //                         a 2D layout, with the controllers they name
 // local/e2e/drawing/<s>/  one show per scene of e2e/drawing.ts, made the
-//                         same way with the scene's models
+//                         same way with the scene's models; for a coplanar
+//                         scene a 2D layout, and <s>-alone/ beside it with
+//                         only the model on top; for the broken meshes
+//                         <s>-2d/, the same in a 2D layout
 //
 // Nothing comes from a real show. Each gallery layout goes through the
 // viewer's own loader first, and the run fails if its model is skipped,
@@ -35,7 +38,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { generateShow, writeFseq } from '../tools/fake-show.ts';
-import { encodePng } from '../tools/png.ts';
+import { encodePng, framedBox } from '../tools/png.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import { ddpNetworksXml, hueTo, modelXml, nodeGeometry, rgbeffectsXml, singleLineShape } from '../src/core/show-writer.ts';
 import { CONTROLLER_LABEL_FONT, sceneImagePaths, sceneObjects } from '../src/core/view-objects.ts';
@@ -43,8 +46,8 @@ import type { LabelFont } from '../src/core/label-text.ts';
 import { GALLERY, GALLERY_CAMERA_XML, GALLERY_STEP_MS, galleryCameraXml, gallerySlug } from './gallery.ts';
 import { SCENE_CAMERA_XML, SCENE_MESH, SCENE_MESH_MTL, SCENE_PICTURE, SCENE_PICTURE_SIZE, SCENE_SLUG, SCENE_VIEW_OBJECTS } from './gallery.ts';
 import { CONTROLLER_NAMES, CONTROLLER_OBJECTS, CONTROLLER_SLUG, CONTROLLER_SLUG_2D } from './gallery.ts';
-import { SCENES, sceneSlug } from './drawing.ts';
-import type { SceneModel } from './drawing.ts';
+import { BROKEN_MESHES, COPLANAR, COPLANAR_PICTURE, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
+import type { Coplanar, SceneModel } from './drawing.ts';
 import { DRAWING_DIR, E2E_DIR, GALLERY_DIR, SERVER_SHOW } from './paths.ts';
 
 const STEP_MS = GALLERY_STEP_MS;
@@ -101,6 +104,19 @@ export function writeSceneShow(scene: string, dir: string): { nodes: number } {
   });
   for (const [file, { size, cell }] of Object.entries(entry.images ?? {})) fs.writeFileSync(path.join(dir, file), checkerPng(size, cell));
   return r;
+}
+
+// Writes one coplanar scene's 2D layout into dir, which this run owns: alone,
+// with nothing under the model on top.
+export function writeCoplanarShow(scene: Coplanar, alone: boolean, dir: string): { nodes: number } {
+  const models = scene.models(alone);
+  const slug = `e2e-${sceneSlug(scene.name)}`;
+  const picture = framedBox(16, 16, [0, 170, 0], [0, 170, 0]);
+  return writeShow(scene.name, models.map((m, i) => ({ ...m, xlId: `${slug}-${i + 1}` })), dir, GALLERY_CAMERA_XML, [], {
+    is3d: false,
+    frame: models.flatMap((m) => m.bytes ?? new Array<number>(m.shape.channels).fill(255)),
+    files: () => ({ [COPLANAR_PICTURE]: picture }),
+  });
 }
 
 // An opaque RGBA PNG of size x size pixels: squares of cell pixels, each its
@@ -311,6 +327,29 @@ if (import.meta.main) {
       const dir = path.join(DRAWING_DIR, sceneSlug(s.name));
       const { nodes } = writeSceneShow(s.name, dir);
       console.log(`${dir}: ${s.name}, ${nodes} nodes`);
+    }
+    for (const s of COPLANAR) {
+      const dir = path.join(DRAWING_DIR, sceneSlug(s.name));
+      const { nodes } = writeCoplanarShow(s, false, dir);
+      writeCoplanarShow(s, true, `${dir}-alone`);
+      console.log(`${dir}: ${s.name}, ${nodes} nodes, and alone`);
+    }
+    const shared = path.join(DRAWING_DIR, sceneSlug(SHARED_PICTURE.name));
+    const models = SHARED_PICTURE.models().map((m, i) => ({ ...m, xlId: `e2e-shared-${i + 1}` }));
+    writeShow(SHARED_PICTURE.name, models, shared, GALLERY_CAMERA_XML, SHARED_PICTURE.viewObjects, {
+      files: () => ({ [SHARED_PICTURE.file]: checkerPng(SHARED_PICTURE.size, 8) }),
+    });
+    console.log(`${shared}: ${SHARED_PICTURE.name}, ${models.length} models`);
+    const broken = path.join(DRAWING_DIR, sceneSlug(BROKEN_MESHES.name));
+    const parts = BROKEN_MESHES.models().map((m, i) => ({ ...m, xlId: `e2e-broken-${i + 1}` }));
+    for (const is3d of [true, false]) {
+      const dir = is3d ? broken : `${broken}-2d`;
+      writeShow(BROKEN_MESHES.name, parts, dir, '', [], {
+        is3d,
+        frame: parts.flatMap((m) => m.bytes ?? new Array<number>(m.shape.channels).fill(255)),
+        files: () => Object.fromEntries(Object.entries(BROKEN_MESHES.files).map(([f, text]) => [f, Buffer.from(text)])),
+      });
+      console.log(`${dir}: ${BROKEN_MESHES.name}, ${parts.length} models`);
     }
   } catch (err) {
     console.error(`e2e/shows.ts failed: ${err instanceof Error ? err.message : String(err)}`);

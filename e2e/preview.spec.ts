@@ -146,7 +146,7 @@ test('a show with a Skull fetches xLights\' Skull meshes and their texture under
   await page.getByRole('button', { name: /^Status/ }).click();
   const status = page.getByRole('complementary', { name: 'Status' });
   await expect(status).toContainText('None: every model is drawn.');
-  await expect(status).not.toContainText('could not be decoded');
+  await expect(status).not.toContainText('could not be read');
   await expect(status).not.toContainText('mesh is not drawn');
   // The head's and the jaw's texture are one file: one asset, fetched once or twice.
   expect([...new Set(meshes)].sort()).toEqual(['Eyeball.mtl', 'Eyeball.obj', 'SkullHead.mtl', 'SkullHead.obj', 'SkullJaw.mtl', 'SkullJaw.obj', 'Stone_Brushed_Khaki.jpg']);
