@@ -13,6 +13,7 @@ import type { Coplanar } from './drawing.ts';
 import { DRAWING_DIR } from './paths.ts';
 
 const MAX_DIFF_PIXELS = 10;
+const COLOUR_THRESHOLD = 0.01;
 const HIDE_UI = path.join(import.meta.dirname, 'screenshot.css');
 
 // Opens a show folder, paused in a look.
@@ -80,8 +81,10 @@ async function sweep(page: Page, colour: Coplanar['top']): Promise<number[]> {
 }
 
 // Every model of a 2D layout lies in one plane, which xLights' preview draws
-// at one depth, so the later draw is on top at every zoom (e2e/drawing.ts
-// COPLANAR).
+// at one depth, so the later draw is on top at every zoom, all but the DMX
+// shapes that stand in front of it (e2e/drawing.ts COPLANAR). These fail too
+// when the renderer stops fitting its depth range to the layout
+// (src/web/camera.ts flatDepthProjection).
 for (const scene of COPLANAR) {
   test(`2D ${scene.name} at every zoom`, async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'the sweep is measured in Chromium');
@@ -233,7 +236,7 @@ for (const scene of SCENES) {
     await expect.poll(async () => (await playerState(page)).look).toBe('faithful');
     expect((await playerState(page)).playing).toBe(false);
 
-    await expect(page).toHaveScreenshot(`drawing-${sceneSlug(scene.name)}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
+    await expect(page).toHaveScreenshot(`drawing-${sceneSlug(scene.name)}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, threshold: COLOUR_THRESHOLD, stylePath: HIDE_UI });
 
     // The scene's further cameras, in the same page: what was drawn for the
     // camera before must not carry over.
@@ -243,6 +246,7 @@ for (const scene of SCENES) {
       await expect(page.getByRole('button', { name: `Camera: ${cam.name}` })).toBeVisible();
       await expect(page).toHaveScreenshot(`drawing-${sceneSlug(scene.name)}-${sceneSlug(cam.name)}.png`, {
         maxDiffPixels: MAX_DIFF_PIXELS,
+        threshold: COLOUR_THRESHOLD,
         stylePath: HIDE_UI,
       });
     }

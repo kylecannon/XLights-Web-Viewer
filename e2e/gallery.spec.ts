@@ -11,8 +11,15 @@
 // baselines, with nodes coloured by golden-ratio hue steps (e2e/shows.ts):
 // 21 runs of the gallery differed from their baselines in 0 pixels; two
 // neighbouring Custom lights swapped differed in 41, one Matrix strand drawn
-// in reverse in 296, and every other strand reversed in 3,385, each past
-// Playwright's per-pixel colour threshold (0.2). Lights are PixelSize 8.
+// in reverse in 296, and every other strand reversed in 3,385. Lights are
+// PixelSize 8.
+//
+// COLOUR_THRESHOLD is how far a pixel may be from the baseline's before it
+// counts as different. At 0.01 a grey counts from 3 of 255 off; at
+// Playwright's own 0.2 it counts from 53, and lights, meshes and pictures
+// all drawn at 0.8 of their brightness passed. At 0.01, each of the three
+// drawn at 0.85 fails the baselines that show it, and runs of the unchanged
+// viewer still pass.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,6 +29,7 @@ import { CONTROLLER_SLUG, CONTROLLER_SLUG_2D, GALLERY, GALLERY_CAMERA, GALLERY_S
 import { GALLERY_DIR } from './paths.ts';
 
 const MAX_DIFF_PIXELS = 10;
+const COLOUR_THRESHOLD = 0.01;
 const HIDE_UI = path.join(import.meta.dirname, 'screenshot.css');
 
 // Opens a type's show of models models and switches to a look, paused on its
@@ -52,7 +60,7 @@ for (const { type, more, cinematic, seconds } of GALLERY) {
   test(`gallery ${type}`, async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'the baselines are drawn in Chromium');
     await openIn(page, type, models, 'xLights', 'faithful', seconds);
-    await expect(page).toHaveScreenshot(`gallery-${gallerySlug(type)}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
+    await expect(page).toHaveScreenshot(`gallery-${gallerySlug(type)}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, threshold: COLOUR_THRESHOLD, stylePath: HIDE_UI });
   });
 
   // The DMX shapes reach the Cinematic look by their own path
@@ -61,7 +69,7 @@ for (const { type, more, cinematic, seconds } of GALLERY) {
     test(`gallery cinematic ${type}`, async ({ page, browserName }) => {
       test.skip(browserName !== 'chromium', 'the baselines are drawn in Chromium');
       await openIn(page, type, models, 'Cinematic', 'cinematic', seconds);
-      await expect(page).toHaveScreenshot(`gallery-cinematic-${gallerySlug(type)}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
+      await expect(page).toHaveScreenshot(`gallery-cinematic-${gallerySlug(type)}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, threshold: COLOUR_THRESHOLD, stylePath: HIDE_UI });
     });
   }
 }
@@ -95,11 +103,11 @@ for (const [slug, is3d] of [
 
     await page.getByRole('button', { name: 'xLights', exact: true }).click();
     await expect.poll(async () => (await playerState(page)).look).toBe('faithful');
-    await expect(page).toHaveScreenshot(`gallery-${slug}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
+    await expect(page).toHaveScreenshot(`gallery-${slug}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, threshold: COLOUR_THRESHOLD, stylePath: HIDE_UI });
     await page.getByRole('button', { name: 'Cinematic', exact: true }).click();
     await expect.poll(async () => (await playerState(page)).look).toBe('cinematic');
     await page.evaluate(() => (window as unknown as { __xlwv: { player: { setScene(c: { timeOfDay: number }): void } } }).__xlwv.player.setScene({ timeOfDay: 1 }));
-    await expect(page).toHaveScreenshot(`gallery-${slug}-cinematic.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
+    await expect(page).toHaveScreenshot(`gallery-${slug}-cinematic.png`, { maxDiffPixels: MAX_DIFF_PIXELS, threshold: COLOUR_THRESHOLD, stylePath: HIDE_UI });
   });
 }
 
@@ -122,12 +130,12 @@ test('gallery view objects', async ({ page, browserName }) => {
 
   await page.getByRole('button', { name: 'xLights', exact: true }).click();
   await expect.poll(async () => (await playerState(page)).look).toBe('faithful');
-  await expect(page).toHaveScreenshot(`gallery-${SCENE_SLUG}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
+  await expect(page).toHaveScreenshot(`gallery-${SCENE_SLUG}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, threshold: COLOUR_THRESHOLD, stylePath: HIDE_UI });
 
   // At night the objects are lit only by the show's lights, as a house mesh
   // is; by day the sun lights them all, so the shot shows every one drawn.
   await page.getByRole('button', { name: 'Cinematic', exact: true }).click();
   await expect.poll(async () => (await playerState(page)).look).toBe('cinematic');
   await page.evaluate(() => (window as unknown as { __xlwv: { player: { setScene(c: { timeOfDay: number }): void } } }).__xlwv.player.setScene({ timeOfDay: 1 }));
-  await expect(page).toHaveScreenshot(`gallery-${SCENE_SLUG}-cinematic.png`, { maxDiffPixels: MAX_DIFF_PIXELS, stylePath: HIDE_UI });
+  await expect(page).toHaveScreenshot(`gallery-${SCENE_SLUG}-cinematic.png`, { maxDiffPixels: MAX_DIFF_PIXELS, threshold: COLOUR_THRESHOLD, stylePath: HIDE_UI });
 });

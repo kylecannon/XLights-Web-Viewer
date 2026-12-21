@@ -292,6 +292,12 @@ const LIGHT_TIES: { layout: string; model: string; frame: number; node: number; 
   { layout: 'light-colours', model: 'Col Node Single', frame: 2, node: 3, channel: 626, xlights: [23, 53, 90, 255], viewer: [22, 53, 90, 255], reason: SINGLE_REASON },
 ];
 
+// Whether xLights draws the model's DMX shapes in place of lights, by the
+// class it loaded.
+function isDmx(om: OracleModel): boolean {
+  return om.type.startsWith('Dmx');
+}
+
 function modelSize(om: OracleModel): number {
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
@@ -432,6 +438,8 @@ async function diskFonts(sizes: number[]): Promise<Map<number, LoadedLabelFont>>
 function compareModel(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Show): void {
   const where = `${om.name} (${om.displayAs})`;
   const nodes = vm.built.nodes;
+  const dmx = isDmx(om);
+  assert.equal(vm.built.dmx !== undefined, dmx, `${where}: xLights ${dmx ? 'draws it as a DMX model' : 'draws its lights'}, the viewer does not`);
   assert.equal(sm.nodeCount, om.nodes.length, `${where}: ${sm.nodeCount} nodes drawn, xLights has ${om.nodes.length}`);
   // The centre both looks sort the models on (src/core/draw-order.ts),
   // within 1e-4 of the model's size, never flattened.
@@ -455,7 +463,7 @@ function compareModel(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Sho
     const ch = nodeChannel(vm.startChannel, nodes[i]);
     assert.equal(ch, want.ch, `${where} node ${i}: starts at channel ${ch}, xLights ${want.ch}`);
     const lights = nodes[i].coords.length;
-    if (vm.built.dmx !== undefined) {
+    if (dmx) {
       for (let c = 0; c < lights; c++) {
         assert.equal(show.pixels.style[sm.firstLight + i + c], LIGHT_SHAPE, `${where} node ${i}: a DMX node is not drawn as a light`);
       }
@@ -480,7 +488,7 @@ function compareModel(om: OracleModel, vm: LayoutModel, sm: ShowModel, show: Sho
   // A DMX model draws shapes, not lights: the dump's program is its shapes'
   // (counted as triangles), and those are compared per program, frame by
   // frame, below.
-  if (om.program !== 'none' && vm.built.dmx === undefined) {
+  if (om.program !== 'none' && !dmx) {
     const transparent = px.modelTransparent[mi] === 1;
     assert.equal(transparent ? 'transparent' : 'solid', om.program, `${where}: drawn by the wrong program`);
   }
@@ -929,10 +937,10 @@ for (const file of layouts) {
 
   const frames = oracleFrames(xml);
   // The DMX models with draws: an Image's or Label's draws are its calls.
-  const dmxOracle = oracle.models.filter((om) => om.draws !== undefined && layout.models.find((m) => m.name === om.name)?.built.dmx !== undefined);
-  // Keyed on the dump's types, not on what the viewer built: a layout xLights
-  // draws DMX models for must get this test, whatever the viewer makes of it.
-  if (oracle.models.some((om) => om.type.startsWith('Dmx')) && (frames.length > 0 || dmxOracle.length > 0)) {
+  // Keyed on the dump's types, not on what the viewer built: a model xLights
+  // draws as DMX must be compared, whatever the viewer makes of it.
+  const dmxOracle = oracle.models.filter((om) => om.draws !== undefined && isDmx(om));
+  if (oracle.models.some(isDmx) && (frames.length > 0 || dmxOracle.length > 0)) {
     test(`${name}: every DMX model draws what xLights draws, frame by frame`, () => {
       assert.ok(dmxOracle.length > 0, 'the dump has no draws: regenerate it');
       // Each model is drawn once with every channel 0 first, at time 0, as the dump does.
@@ -1188,7 +1196,7 @@ for (const file of layouts) {
     if (name === 'light-colours') test(`${name}: the colour attributes took effect in xLights`, () => {
       for (const om of oracle.models) {
         const vm = layout.models.find((m) => m.name === om.name);
-        if (vm === undefined || vm.built.dmx !== undefined) continue;
+        if (vm === undefined || isDmx(om)) continue;
         const a = vm.element.attrs;
         const where = om.name;
         assert.equal(om.look.stringType, a.StringType ?? 'RGB Nodes', `${where}: StringType`);

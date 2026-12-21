@@ -148,7 +148,8 @@ export const SCENES: readonly Scene[] = [
 // 2D layouts of models in one plane, one on top of the other, for the sweep
 // over camera distances (e2e/drawing.spec.ts). xLights' 2D preview gives the
 // plane one depth and draws the later model over the earlier, whichever of
-// its programs draws them, at every zoom. models(true) is the same show with
+// its programs draws them, at every zoom; a DMX shape in front of the plane
+// covers a model drawn after it too. models(true) is the same show with
 // nothing under the model on top, which must look the same where that model
 // is: the count of pixels in its colour is compared.
 export interface Coplanar {
@@ -242,6 +243,14 @@ export const COPLANAR: readonly Coplanar[] = [
     name: 'Moving Heads Over Image',
     look: 'faithful',
     models: (alone) => [...(alone ? [] : [green('A Image')]), ...heads],
+    top: 'white',
+  },
+  {
+    // The heads stand half a unit in front of the plane, so a picture drawn
+    // after them stays behind them, however far away the camera is.
+    name: 'Moving Heads Before Image',
+    look: 'faithful',
+    models: (alone) => [...heads, ...(alone ? [] : [green('C Image')])],
     top: 'white',
   },
   {

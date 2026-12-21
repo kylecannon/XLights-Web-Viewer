@@ -17,7 +17,8 @@ const SHOW_MODELS = 24; // tools/fake-show.ts at 2,000 nodes, seed 7 (e2e/shows.
 test('the render gate passes exactly', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'the gate is measured in Chromium');
   await page.goto('/dev/gate.html');
-  await expect(page.locator('#result')).toHaveText(/^PASS\s+exact 252\/252\s/, { timeout: 30_000 });
+  // 252 lights in each of three pixel styles
+  await expect(page.locator('#result')).toHaveText(/^PASS\s+exact 756\/756\s/, { timeout: 30_000 });
 });
 
 test('the demo show plays with its sections, volume and credit @smoke', async ({ page }) => {

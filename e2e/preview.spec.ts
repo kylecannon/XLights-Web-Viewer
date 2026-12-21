@@ -5,6 +5,11 @@
 // both after each test), the demo show playing under that policy at 1x and
 // at 2x, and a show opened from Choose files. The gallery's Custom show is
 // the one opened; the dev server's command writes it before any test runs.
+//
+// The tests tagged @smoke look at the page's text and requests, never at what
+// the GPU drew or how fast, so they also hold where WebGL is drawn in software:
+// `pnpm e2e --project chromium-preview --grep @smoke`. The 2x test measures
+// real time and is not one of them. CI does not run this project yet.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,7 +18,7 @@ import { chooseFiles, expect, test } from './helpers.ts';
 import { gallerySlug } from './gallery.ts';
 import { GALLERY_DIR } from './paths.ts';
 
-test('the open screen offers its buttons and the source link', async ({ page }) => {
+test('the open screen offers its buttons and the source link @smoke', async ({ page }) => {
   const res = await page.goto('/');
   expect(res?.headers()['content-security-policy']).toContain("default-src 'none'");
   await expect(page.getByRole('heading', { name: 'Drop your xLights show folder or a .fseq here' })).toBeVisible();
@@ -39,7 +44,7 @@ async function clockSeconds(page: Page): Promise<number> {
   return Number(m[1]) * 60 + Number(m[2]);
 }
 
-test('the demo show plays under the production policy', async ({ page }) => {
+test('the demo show plays under the production policy @smoke', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Try the demo show' }).click();
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
@@ -76,7 +81,7 @@ test('the demo show plays at 2x under the production policy', async ({ page }) =
     .toBeGreaterThanOrEqual(6);
 });
 
-test('a show opens from Choose files under the production policy', async ({ page }) => {
+test('a show opens from Choose files under the production policy @smoke', async ({ page }) => {
   await page.goto('/');
   const dir = path.join(GALLERY_DIR, gallerySlug('Custom'));
   await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
@@ -114,19 +119,22 @@ function meshRequests(page: Page): string[] {
   return seen;
 }
 
-test('the open screen and the demo show fetch no Label font and no moving head or Skull mesh', async ({ page }) => {
+test('the open screen and the demo show fetch no Label font and no moving head or Skull mesh @smoke', async ({ page }) => {
   const seen = fontRequests(page);
   const meshes = meshRequests(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Try the demo show' }).click();
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
+  // Paused, the bar stays up (it hides while playing).
+  await page.locator('body').press('Space');
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await page.getByRole('button', { name: /^Status/ }).click();
   await expect(page.getByRole('complementary', { name: 'Status' })).toBeVisible();
   expect(seen).toEqual([]);
   expect(meshes).toEqual([]);
 });
 
-test('a show with a Moving Head Adv fetches the meshes it draws under the production policy', async ({ page }) => {
+test('a show with a Moving Head Adv fetches the meshes it draws under the production policy @smoke', async ({ page }) => {
   const meshes = meshRequests(page);
   await page.goto('/');
   const dir = path.join(GALLERY_DIR, gallerySlug('DMX Moving Head Adv amber'));
@@ -137,7 +145,7 @@ test('a show with a Moving Head Adv fetches the meshes it draws under the produc
   expect(meshes.sort()).toEqual(['MovingHead.mtl', 'MovingHead.obj', 'MovingHeadBase.mtl', 'MovingHeadBase.obj', 'MovingHeadYoke.mtl', 'MovingHeadYoke.obj']);
 });
 
-test('a show with a Skull fetches xLights\' Skull meshes and their texture under the production policy, and decodes it', async ({ page }) => {
+test('a show with a Skull fetches xLights\' Skull meshes and their texture under the production policy, and decodes it @smoke', async ({ page }) => {
   const meshes = meshRequests(page);
   await page.goto('/');
   const dir = path.join(GALLERY_DIR, gallerySlug('DMX Skull rest'));
@@ -154,7 +162,7 @@ test('a show with a Skull fetches xLights\' Skull meshes and their texture under
   expect(meshes.filter((m) => !m.endsWith('.jpg')).sort()).toEqual(['Eyeball.mtl', 'Eyeball.obj', 'SkullHead.mtl', 'SkullHead.obj', 'SkullJaw.mtl', 'SkullJaw.obj']);
 });
 
-test('a show with a Label fetches its font under the production policy', async ({ page }) => {
+test('a show with a Label fetches its font under the production policy @smoke', async ({ page }) => {
   const seen = fontRequests(page);
   await page.goto('/');
   const dir = path.join(GALLERY_DIR, gallerySlug('Label'));

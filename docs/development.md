@@ -84,7 +84,7 @@ Served by `pnpm dev` only, at `/dev/<name>.html`:
 
 | page | what it shows |
 | --- | --- |
-| `gate` | the exact-colour gate: a synthetic grid of lights in the xLights look, read back with `gl.readPixels` and compared with `src/core/color.ts`. Result in `window.__gate` and `#result`; `window.__gateRun()` runs it again. |
+| `gate` | the exact-colour gate: a synthetic grid of 252 lights in the xLights look, drawn as square, smooth and solid circle lights in turn, read back with `gl.readPixels` and compared with `src/core/color.ts`. Result in `window.__gate` and `#result`; `window.__gateRun()` runs it again. |
 | `look` | Cinematic and xLights looks side by side; `?mode=synthetic`, `show` or `perf`, `&lights=N`. `window.__look` measures ms per frame per look. |
 | `pixels` | synthetic lights in each pixel style around a cube mesh |
 | `sync` | a click track through the audio clock, measuring clock against audible time; `?rates=` |
@@ -302,11 +302,18 @@ different ports, for example `E2E_PORT=5372 pnpm e2e`.
 
 | project | runs | what it checks |
 | --- | --- | --- |
-| `chromium` | `e2e/dev.spec.ts` | the render gate reads `PASS exact 252/252`; the demo show plays, its clock moves, its sections show, the volume slider and `M` work and Status carries the song's credit; the server's show opens from Choose files and from its button, with every model listed and none skipped; `Space`, `L`, `M` and the arrows |
+| `chromium` | `e2e/dev.spec.ts` | the render gate reads `PASS exact 756/756`; the demo show plays, its clock moves, its sections show, the volume slider and `M` work and Status carries the song's credit; the server's show opens from Choose files and from its button, with every model listed and none skipped; `Space`, `L`, `M` and the arrows |
 | `chromium` | `e2e/gallery.spec.ts` | one screenshot per drawn model type, the view objects in both looks, and the Controller view objects in 3D and 2D, below |
 | `chromium` | `e2e/drawing.spec.ts` | one screenshot per drawing scene, below |
 | `chromium-preview` | `e2e/preview.spec.ts` | the open screen's buttons, the Source code and licence links, the demo show under the production policy at 1x and at 2x (the song as a `blob:` URL), and a show opened from Choose files |
 | `firefox`, `webkit` | the `@smoke` tests of `e2e/dev.spec.ts` | the same, in that browser |
+
+A test tagged `@smoke` needs no GPU: all of them also pass with Chrome drawing
+WebGL in software. GitHub runs the four in `e2e/dev.spec.ts`
+(`pnpm e2e --project chromium --grep @smoke`). The seven in
+`e2e/preview.spec.ts`, which open the production page, do not run there until
+that command in `.github/workflows/ci.yml` also names
+`--project chromium-preview`.
 
 Every test also fails on a console error, an uncaught exception or a
 Content-Security-Policy violation (`e2e/helpers.ts`), in the page or in a
@@ -337,7 +344,9 @@ test opens it through Choose files and switches to the xLights look with the
 interface hidden. It then compares the view with
 `e2e/__screenshots__/<platform>/<renderer>/gallery-<type>.png`, where the
 renderer is `chrome` or `chromium` (`e2e/browsers.ts`). The tolerance is 10
-pixels. Between runs the baselines differed by 0 pixels; two neighbouring
+pixels, and a pixel counts as different from about 3 of 255 off
+(`COLOUR_THRESHOLD`), so a shader that draws a little too dark fails. Between
+runs the baselines differed by 0 pixels; two neighbouring
 lights swapped differed by 41, and one Matrix strand drawn in reverse by 296.
 One state of each DMX type is also drawn in the Cinematic look, against
 `gallery-cinematic-<type>.png`, because that look draws DMX shapes by a path
@@ -389,7 +398,8 @@ scene's baseline. A scene with further saved cameras (Model Order's
 
 The `2D <Scene> at every zoom` tests have no screenshot. Each scene of
 `COPLANAR` in the same file is a 2D layout with one model over another in one
-plane. The test draws it at 240 camera distances, reads each frame back with
+plane, or with Moving Heads, which stand just in front of it, before a
+picture drawn later. The test draws it at 240 camera distances, reads each frame back with
 `readPixels`, and counts the pixels in the colour of the model on top: at
 least nine in ten of what the same show has with nothing under that model.
 
