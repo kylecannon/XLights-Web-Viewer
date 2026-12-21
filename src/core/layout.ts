@@ -27,8 +27,9 @@
 //     taken to be the IP as written.
 //   - ReworkStartChannel leaves a controller, or the models on No Controller,
 //     as the file has them where the viewer cannot count the channels as
-//     xLights does (reworkStartChannel), and says so in Layout.notes. The
-//     models it moves are noted there too.
+//     xLights does, or where the file asks for more channels than a show can
+//     have (reworkStartChannel), and says so in Layout.notes. The models it
+//     moves and the controllers it resizes are noted there too.
 //   - A networks file in the legacy form (bare <network> elements) is not
 //     converted to controllers (OutputManager::LoadImpl does): the layout then
 //     has no controllers.
@@ -127,10 +128,10 @@ export interface Layout {
   xlightsVersion: string;
   // What ReworkStartChannel did that the file does not show, for the Status
   // drawer: the models it moved off the start channels the file gives them,
-  // a controller laid out with no capabilities because xLights' controller
-  // list does not have it, and where the start channels differ from what
-  // xLights would give, and why (a controller, or No Controller, left as the
-  // file has it).
+  // the AutoSize controllers whose size it changed, those of either that xLights'
+  // controller list does not have, and where the start channels or a size
+  // differ from what xLights would give, and why (a controller, or No
+  // Controller, left as the file has it). None for a show it changed nothing in.
   notes: string[];
 }
 
