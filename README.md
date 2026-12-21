@@ -15,8 +15,11 @@ It is a viewer. It does not edit layouts, sequences or effects, and it does
 not render: it plays what xLights has already rendered. It draws every model
 type and every view object xLights draws, and moves a model that follows a
 DMX model's servo, mesh or skull part (`MotionParent`) as xLights' preview
-does; the Status drawer names each model it skipped, and
-[docs/compatibility.md](docs/compatibility.md#model-types) has the full list.
+does. A few settings stop it drawing a model of any type, chiefly individual
+start channels on more than one string; the Status drawer names each model it
+skipped, and
+[docs/compatibility.md](docs/compatibility.md#models-that-are-skipped) lists
+those settings.
 
 ## Try it
 
@@ -139,7 +142,7 @@ usually means Local Network privacy is blocking the dev server;
 | `pnpm dev` | Vite dev server on http://127.0.0.1:5180/ |
 | `pnpm test` | the unit tests: `node --test test/` |
 | `pnpm e2e` | the browser tests in `e2e/` with Playwright, against a dev server and a preview it starts itself, on 5370 and 5371 unless `E2E_PORT` says otherwise ([docs/development.md](docs/development.md#browser-tests)) |
-| `pnpm e2e:update` | the same, writing new gallery screenshots; add `--grep "gallery <Type>"` for one |
+| `pnpm e2e:update` | the same, writing new gallery screenshots; add `--grep "gallery (cinematic )?<Type>"` for one type, in both looks |
 | `pnpm typecheck` | `tsc -p .` over `src/core` and `src/web` |
 | `pnpm build` | type-check, then the production build into `dist/`, checked by `tools/check-dist.ts` |
 | `pnpm build:prod` | the build to deploy: refuses a dirty tree, runs the tests, then builds |

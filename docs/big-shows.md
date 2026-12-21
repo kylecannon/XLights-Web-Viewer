@@ -34,12 +34,12 @@ another model.
 The layout is written as xLights saves it after laying the controller ports
 out on opening (ReworkStartChannel): each prop chained on a port names the one
 before it in `ModelChain`, each single-colour string gives its DMX channel,
-and each controller is the size AutoSize leaves it. Folders the tool wrote
-before December 17, 2026 chain props by start channel (`>FS Roof 001:1`) with
-no `ModelChain` and give the single-colour strings no DMX channel, so the
-viewer, like xLights, lays most of their models on the same channels. Write
-such a folder again with the tool; it replaces the folder's layout and
-sequence:
+and each controller is the size AutoSize leaves it. Earlier versions of the
+tool did not: their folders chain props by start channel
+(`StartChannel="&gt;FS Roof 001:1"` in `xlights_rgbeffects.xml`) and have no
+`ModelChain` anywhere in that file. The viewer, like xLights, lays most of
+the models of such a folder on the same channels. Write it again with the
+tool; it replaces the folder's layout and sequence:
 
 ```sh
 node tools/fake-show.ts --pixels 250000 --out local/fake-shows/250k

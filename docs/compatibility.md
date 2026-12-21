@@ -24,8 +24,10 @@ plays.
 
 ## Model types
 
-Every model type xLights draws is drawn (`src-core/models/DisplayAsType.cpp`;
-a Model Group is drawn as its models): Arches, Candy Canes, Channel Block,
+Every model type xLights draws is drawn, all but a model with one of the
+settings under [Models that are skipped](#models-that-are-skipped)
+(`src-core/models/DisplayAsType.cpp`; a Model Group is drawn as its models):
+Arches, Candy Canes, Channel Block,
 Circle, Cube (also the cylinder shape), Custom, DMX Floodlight, DMX Flood
 Area, DMX General, DMX Moving Head, DMX Moving Head Adv, DMX Servo, DMX
 Servo 3D (also the legacy `DmxServo3Axis`), DMX Skull,
@@ -64,10 +66,27 @@ lights:
 - In the Cinematic look both are drawn unlit: the sun and flood lamps do not
   shade them, and their bright parts bloom as the lights do.
 
-A model the viewer cannot build (a setting it refuses, such as a Servo 3D
-with a negative servo count) is skipped, and the Status drawer lists each
-one with the reason. In 2D layouts the layout's own background image, which
-xLights' 2D preview draws behind everything, is not drawn.
+In 2D layouts the layout's own background image, which xLights' 2D preview
+draws behind everything, is not drawn.
+
+### Models that are skipped
+
+The viewer does not draw a model with one of these settings, though xLights
+draws the first three kinds. The Status drawer lists each one with the
+reason, and with it any model whose start channel is chained to it.
+
+- Individual start channels (`Advanced="1"`). They are drawn only for a model
+  with one string whose `String1` is written the same as its `StartChannel`,
+  where they change nothing. Icicles, which places every string from
+  `String1`, draws any number of strings on that condition. Poly Line also
+  draws one string that starts elsewhere. Arches and Single Line skip any
+  model that has them.
+- A Tree whose `exportFirstStrand` is above 1.
+- A start channel chained to a subbuffer submodel, to a model that is not in
+  the layout, or in a circle.
+- Counts only a damaged file has: a MultiPoint with no strings, a DMX Servo
+  or Servo 3D with a servo, static or motion mesh count below 0, a Servo with
+  more than 24 servos, or a Servo 3D with more than 1,024 static meshes.
 
 ### DMX models
 
@@ -308,12 +327,7 @@ controller's enclosure below all of them is hidden under it. A show with
 nothing but enclosures has its ground under those. A flood lamp aims itself
 at the house meshes, whatever enclosure or picture stands in between.
 
-Individual start channels (`Advanced="1"`) are drawn only for a model with one
-string whose `String1` is written the same as its `StartChannel`. Icicles,
-which places every string from `String1`, draws any number of strings on that
-condition. Poly Line also draws one string that starts elsewhere. Arches and
-Single Line skip any model that has them. Every other model with them is
-skipped and listed in the Status drawer.
+## Start channels
 
 A start channel chained to another model (`>Model:1`, `@Model:1`) resolves
 as xLights resolves it, also when it names a submodel (`>Model/Sub:1`). A
@@ -387,11 +401,11 @@ The same resolved vendor picks the per-port brightness rules of the cinematic
 look.
 
 Where the viewer cannot count channels the way xLights does, it keeps the
-file's start channels rather than guess, and the Status drawer says so:
+start channels or the size the file gives rather than guess, and the Status
+drawer says so:
 
-- A controller with a model on a port that the viewer cannot draw (an
-  exportFirstStrand matrix or tree, individual start channels with
-  `Advanced="1"`, and the other skipped options) keeps the start channels,
+- A controller with a model on a port that the viewer cannot draw (one of
+  [those that are skipped](#models-that-are-skipped)) keeps the start channels,
   chains and size the file gives it, where xLights counts that model's
   channels and lays the ports out again. A model xLights cannot load either (an
   unknown or empty `DisplayAs`) is absent from the pass in both.
@@ -420,6 +434,8 @@ file's start channels rather than guess, and the Status drawer says so:
 Live output to DDP controllers sends each controller the channels it holds
 after this pass, so a resized `AutoSize="1"` controller and the ones after it
 get the sequence's channels xLights sends them.
+
+## Drawing order
 
 The xLights look draws models in the house preview's order: back to front by
 their centres through the camera, or in 2D by their z alone, with ties in the

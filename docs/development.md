@@ -363,9 +363,11 @@ the xLights look, then `gallery-controller-objects-cinematic.png` and
 A missing baseline fails the test and writes nothing. Only
 `pnpm e2e:update` writes baselines, and it writes every one it draws, also one
 that differs by less than the tolerance. To add a type, add its line to `GALLERY`
-in `e2e/gallery.ts`, then run `pnpm e2e:update --grep "gallery <Type>"`. Look
-at the new PNG before committing it. A change that redraws an existing type on
-purpose updates that type's baseline the same way. Baselines exist for
+in `e2e/gallery.ts`, then run
+`pnpm e2e:update --grep "gallery (cinematic )?<Type>"`, which writes its
+Cinematic picture too when it has one. Look at each new PNG before committing
+it. A change that redraws an existing type on purpose updates that type's
+baselines the same way. Baselines exist for
 `darwin` with Google Chrome (`chrome`), drawn by Chrome 159; a Chrome update
 puts another build behind the same baselines. On another platform or
 renderer the gallery fails until that one's baselines are written with

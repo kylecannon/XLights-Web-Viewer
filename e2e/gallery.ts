@@ -6,8 +6,9 @@
 // name (the test's and the baseline's) and its shape from
 // src/core/show-writer.ts (a new type needs its *Shape there first), fitted
 // in the frame: about 600 units across and 400 up, standing on y = 0 and
-// centred on x = 0 and z = 0. Then `pnpm e2e:update --grep "gallery <type>"`
-// writes its baseline. test/e2e-gallery.test.ts fails while a builder in
+// centred on x = 0 and z = 0. Then
+// `pnpm e2e:update --grep "gallery (cinematic )?<type>"` writes its baselines.
+// test/e2e-gallery.test.ts fails while a builder in
 // src/core/geometry/index.ts has no entry here.
 //
 // A DMX model draws a shape from its channel values instead of lights, so
