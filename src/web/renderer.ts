@@ -310,6 +310,10 @@ interface PixelRange {
 
 const COLOR_TEX_MAX_WIDTH = 4096;
 
+// How long the models' order holds before the instance buffers are laid out
+// for it: longer than the gaps between the steps of a slow drag.
+const RELAY_HOLD_MS = 300;
+
 // One output table row at brightness 100% and gamma 1.0, no dimming curve.
 function defaultOutputTable(): Float32Array {
   const t = new Float32Array(256 * 4);
@@ -370,6 +374,7 @@ export class Renderer implements LookRenderer {
   // spare order arrays the runs are copied into.
   private orderVersion = 0;
   private layoutVersion = -1;
+  private orderChangedAt = -Infinity; // performance.now() of the last frame that changed modelOrder
   private slotPlace: Uint32Array = new Uint32Array(0);
   private runOrder: Uint32Array = new Uint32Array(0);
   private spareBase: Uint32Array = new Uint32Array(0);
@@ -1280,12 +1285,15 @@ export class Renderer implements LookRenderer {
     //    shapes go in together; depth LESS_EQUAL with writes (the frame's
     //    default state).
     // The order first, then the instance buffers laid out for it and depth
-    // sorted, written at most once. The layout waits for a frame whose order
-    // held: an orbit that changes the order every frame keeps drawing model
-    // by model rather than rewriting about 30 bytes a light each frame, and
-    // a still or playing camera gets the joined draws.
-    const reordered = this.sortModels(view, proj);
-    const relaid = !reordered && this.layoutVersion !== this.orderVersion && this.relayInstances();
+    // sorted, written at most once. The layout waits until the order has held
+    // for RELAY_HOLD_MS: while the camera is turned, however slowly, the
+    // models draw one by one in their order rather than have about 30 bytes a
+    // light rewritten at every step, and a camera at rest gets the joined
+    // draws at the first frame after the wait.
+    const now = performance.now();
+    if (this.sortModels(view, proj)) this.orderChangedAt = now;
+    const held = now - this.orderChangedAt >= RELAY_HOLD_MS;
+    const relaid = held && this.layoutVersion !== this.orderVersion && this.relayInstances();
     const sorted = this.pixelProg !== null && this.colourTex !== null && this.ranges.length > 0 && this.depthSort(view);
     if (relaid || sorted) this.writeInstances();
     this.plan();
