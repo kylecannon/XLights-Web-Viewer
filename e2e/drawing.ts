@@ -8,7 +8,7 @@
 // Imported by e2e/shows.ts (which writes the folders) and by the spec (which
 // lists the tests), so it holds the models only.
 
-import { customShape, matrixShape, starPath } from '../src/core/show-writer.ts';
+import { customShape, dmxFloodShape, dmxServoShape, imageShape, matrixShape, starPath } from '../src/core/show-writer.ts';
 import type { Shape } from '../src/core/show-writer.ts';
 
 export interface SceneModel {
@@ -117,6 +117,107 @@ export const SCENES: readonly Scene[] = [
         active: false,
       },
     ],
+  },
+];
+
+// 2D layouts of models in one plane, one on top of the other, for the sweep
+// over camera distances (e2e/drawing.spec.ts). xLights' 2D preview gives the
+// plane one depth and draws the later model over the earlier, whichever of
+// its programs draws them, at every zoom. models(true) is the same show with
+// nothing under the model on top, which must look the same where that model
+// is: the count of pixels in its colour is compared.
+export interface Coplanar {
+  name: string;
+  look: 'faithful' | 'cinematic';
+  models: (alone: boolean) => CoplanarModel[];
+  top: 'white' | 'green' | 'red'; // the colour of the model on top, and of nothing else
+}
+
+export interface CoplanarModel extends SceneModel {
+  bytes?: number[]; // its channels' bytes; each 255 when absent
+}
+
+// The picture the scenes below draw, written beside each as one flat green.
+export const COPLANAR_PICTURE = 'green.png';
+
+const white = (name: string, pixelStyle: number, more: Partial<CoplanarModel> = {}): CoplanarModel => ({
+  name,
+  shape: matrixShape(12, 8, true, 40, [0, 200, 0]),
+  pixelSize: 8,
+  pixelStyle,
+  ...more,
+});
+const green = (name: string): CoplanarModel => ({
+  name,
+  shape: imageShape(COPLANAR_PICTURE, [0, 200, 0], 560, 400, 'Single Color White', { offBrightness: 100 }),
+  pixelSize: 8,
+});
+// A flat rectangle: pixel style 2 keeps its colour to the edge.
+const red = (name: string): CoplanarModel => ({
+  name,
+  shape: dmxFloodShape('DmxFloodArea', 3, [0, 200, 0], [400, 300, 100]),
+  pixelSize: 8,
+  pixelStyle: 2,
+  bytes: [200, 0, 0],
+});
+const starOver = (picture: boolean): Shape => {
+  const star = customShape(24, starPath(5), 60, [0, 200, 0], 360);
+  return picture ? withAttrs(star, [['CustomBkgImage', COPLANAR_PICTURE], ['CustomBkgBrightness', '100'], ['CustomBkgScale', '120']]) : star;
+};
+
+export const COPLANAR: readonly Coplanar[] = [
+  {
+    name: 'Lights Over Image',
+    look: 'faithful',
+    models: (alone) => [...(alone ? [] : [green('A Image')]), white('B Lights', 0)],
+    top: 'white',
+  },
+  {
+    name: 'Discs Over Image',
+    look: 'faithful',
+    models: (alone) => [...(alone ? [] : [green('A Image')]), white('B Discs', 2, { pixelSize: 40 })],
+    top: 'white',
+  },
+  {
+    name: 'Lights Over Custom Background',
+    look: 'faithful',
+    models: (alone) => [{ name: 'A Star', shape: starOver(!alone), pixelSize: 8, pixelStyle: 0 }],
+    top: 'white',
+  },
+  {
+    name: 'Image Over Lights',
+    look: 'faithful',
+    models: (alone) => [...(alone ? [] : [white('A Lights', 0)]), green('B Image')],
+    top: 'green',
+  },
+  {
+    // The servo's pictures and faded lights both go to the transparent program.
+    name: 'Lights Over Servo',
+    look: 'faithful',
+    models: (alone) => [
+      ...(alone ? [] : [{ name: 'A Servo', shape: dmxServoShape(COPLANAR_PICTURE, COPLANAR_PICTURE, 90, [0, 200, 0], [560, 400, 100]), pixelSize: 8 }]),
+      white('B Lights', 0, { transparency: 1 }),
+    ],
+    top: 'white',
+  },
+  {
+    name: 'Flood Over Image',
+    look: 'faithful',
+    models: (alone) => [...(alone ? [] : [green('A Image')]), red('B Flood')],
+    top: 'red',
+  },
+  {
+    // The Cinematic look draws every DMX shape, then every picture.
+    name: 'Image Over Flood',
+    look: 'cinematic',
+    models: (alone) => [...(alone ? [] : [red('A Flood')]), green('B Image')],
+    top: 'green',
+  },
+  {
+    name: 'Bulbs Over Image',
+    look: 'cinematic',
+    models: (alone) => [...(alone ? [] : [green('A Image')]), white('B Bulbs', 1)],
+    top: 'white',
   },
 ];
 

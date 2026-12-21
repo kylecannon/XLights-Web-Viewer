@@ -291,6 +291,12 @@ scene's baseline. A scene with further saved cameras (Model Order's
 `Behind`) switches to each in the same page and compares it against
 `drawing-<scene>-<camera>.png`.
 
+The `2D <Scene> at every zoom` tests have no screenshot. Each scene of
+`COPLANAR` in the same file is a 2D layout with one model over another in one
+plane. The test draws it at 240 camera distances, reads each frame back with
+`readPixels`, and counts the pixels in the colour of the model on top: at
+least nine in ten of what the same show has with nothing under that model.
+
 `local/` holds show data and screenshots and is gitignored, as are `.fseq`,
 `.xsq`, audio and mesh files, all but `src/web/demo/jingle-bells.mp3`, the
 demo show's song. Real show data never enters git. The song's MP3 was

@@ -162,7 +162,9 @@ model's discs are ellipses. A disc has one triangle per unit of PixelSize, at
 least 16 and, unlike xLights, at most 512: a larger PixelSize draws a disc of
 the same size with fewer rim steps. The oracle test checks each model's program and
 every disc triangle against xLights. The order is checked against a port of
-the preview's sort, not against xLights itself. In a 2D layout xLights' house
+the preview's sort, not against xLights itself. A 2D layout's models lie in
+one plane, drawn at one depth as in xLights, so where two of them meet the
+one drawn later is on top at every zoom. In a 2D layout xLights' house
 preview scales each PixelSize by its window's size over the layout's virtual
 canvas; the viewer draws points and discs at PixelSize, as the 3D preview
 does.

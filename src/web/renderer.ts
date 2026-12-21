@@ -32,7 +32,7 @@
 import type { Mat4 } from '../core/math.ts';
 import type { Look, LookRenderer } from './types.ts';
 import { link } from './render/gl.ts';
-import { FaithfulMeshProgram, fitsTexture, meshWorldBox, releaseMesh, uploadMesh } from './render/meshgpu.ts';
+import { FaithfulMeshProgram, fitsTexture, meshWorldBox, mulInto, releaseMesh, uploadMesh } from './render/meshgpu.ts';
 import type { MeshBatch, MeshGpu, MeshTexture } from './render/meshgpu.ts';
 import { Cinematic, DEFAULT_CINEMATIC } from './render/cinematic.ts';
 import { atTimeOfDay, sunColour, sunDirection } from './render/daylight.ts';
@@ -251,6 +251,8 @@ void main() {
 
 // ------------------------------------------------------------------ helpers
 
+const IDENTITY: Float64Array = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+
 // Copies a Mat4 into a reused Float32Array, so a render allocates nothing.
 function f32Into(out: Float32Array, m: Mat4): Float32Array {
   out.set(m);
@@ -444,6 +446,8 @@ export class Renderer implements LookRenderer {
   // Scratch matrices, so render() allocates nothing.
   private readonly scratchF1 = new Float32Array(16);
   private readonly scratchF2 = new Float32Array(16);
+  private readonly flatProj = new Float64Array(16);
+  private readonly frameEye = { view: IDENTITY, proj: IDENTITY }; // set by oneDepth
 
   // GPU resources.
   private pixelProg: WebGLProgram | null = null;
@@ -1261,12 +1265,14 @@ export class Renderer implements LookRenderer {
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
+    const eye = this.oneDepth(view, proj);
+
     // ModelPreview::EndDrawing in 3D (src-ui-wx/layout/ModelPreview.cpp:1920):
     // solidViewObjectProgram, solidProgram, transparentViewObjectProgram,
     // transparentProgram.
     // 1. The view objects' solid steps in name order: each mesh's opaque
     //    submeshes (drawMeshSolids) or wireframe, grid lines, opaque pictures.
-    this.drawViewObjects('solid', view, proj);
+    this.drawViewObjects('solid', eye.view, eye.proj);
 
     // 2. The solid program, 4. the transparent program: each model's part of
     //    it in the preview's model order (sortModels, plan), so its lights, a
@@ -1283,11 +1289,27 @@ export class Renderer implements LookRenderer {
     const sorted = this.pixelProg !== null && this.colourTex !== null && this.ranges.length > 0 && this.depthSort(view);
     if (relaid || sorted) this.writeInstances();
     this.plan();
-    this.drawFaithfulProgram(view, proj, w, h, false);
+    this.drawFaithfulProgram(eye.view, eye.proj, w, h, false);
     // 3. The view objects' transparent steps: each mesh's translucent
     //    submeshes (drawMeshTransparents), faded pictures, rulers.
-    this.drawViewObjects('transparent', view, proj);
-    this.drawFaithfulProgram(view, proj, w, h, true);
+    this.drawViewObjects('transparent', eye.view, eye.proj);
+    this.drawFaithfulProgram(eye.view, eye.proj, w, h, true);
+  }
+
+  // The matrices the programs draw this frame with. A 2D layout's models
+  // share the plane z = 0, which xLights draws at one depth, its projection
+  // being orthographic, so that with LESS_EQUAL the later draw covers the
+  // earlier. Here some programs place a vertex by u_proj * (u_view * p) and
+  // some by one matrix multiplied on the CPU, and the two round to depths a
+  // step apart. So for a flat layout, whose camera looks straight on, the
+  // view goes into the projection once, here: every program then works out
+  // the plane's clip z from the same two numbers and gets the same one. A 3D
+  // layout's matrices are passed on as they are.
+  private oneDepth(view: Float64Array, proj: Float64Array): { view: Float64Array; proj: Float64Array } {
+    const f = this.frameEye;
+    f.view = this.flat ? IDENTITY : view;
+    f.proj = this.flat ? mulInto(this.flatProj, proj, view) : proj;
+    return f;
   }
 
   // The cinematic look's DMX shapes of one program, into its linear HDR
@@ -1662,8 +1684,11 @@ export class Renderer implements LookRenderer {
 
   private renderCinematic(view: Float64Array, proj: Float64Array): void {
     const gl = this.gl;
-    this.cinematicFrame.view.set(view);
-    this.cinematicFrame.proj.set(proj);
+    // The pictures' and the DMX shapes' matrices; the bulbs need the eye's
+    // own view, and stand in front of their plane by their radius.
+    const eye = this.oneDepth(view, proj);
+    this.cinematicFrame.view.set(eye.view);
+    this.cinematicFrame.proj.set(eye.proj);
     this.sortModels(view, proj);
     if (!this.cinematic) this.cinematic = new Cinematic(gl);
     const w = gl.drawingBufferWidth;
