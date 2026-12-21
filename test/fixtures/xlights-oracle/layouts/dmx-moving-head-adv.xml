@@ -2,8 +2,9 @@
 <!-- The DMX Moving Head Adv in 3D: its base, yoke and head meshes (xLights'
      built-in SimpleMovingHead ones when the model has no element for one; a
      made-up box from /images; a built-in found by the "/meshobjects/" part of
-     a path from another machine, or by file name from a Windows path; a file
-     that is missing), each mesh's brightness, scale, rotation, offset and
+     a path from another machine, or by file name from a Windows path; the
+     MovingHead3D head no model gets unless it names it; a file that is
+     missing), each mesh's brightness, scale, rotation, offset and
      wireframe, the beam the size mesh sets the length of, the colour
      abilities, the dimmer, the shutter, position zones, a preset, slew
      between frames, the red cross for too few channels, and two legacy
@@ -25,6 +26,9 @@
     </model>
     <model name="Adv Missing Head" DisplayAs="DmxMovingHeadAdv" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" WorldPosX="-120" WorldPosY="0" WorldPosZ="40" ScaleX="1" ScaleY="1" ScaleZ="1">
       <HeadMesh ObjFile="/images/missing.obj" Brightness="60"/>
+    </model>
+    <model name="Adv Picked Head" DisplayAs="DmxMovingHeadAdv" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" WorldPosX="-240" WorldPosY="0" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1">
+      <HeadMesh ObjFile="/Applications/xLights.app/Contents/Resources/meshobjects/MovingHead3D/MovingHead3D_Head.obj" Brightness="80"/>
     </model>
     <model name="Adv Base Sized" DisplayAs="DmxMovingHeadAdv" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxBeamLength="1.5" WorldPosX="0" WorldPosY="120" WorldPosZ="0" ScaleX="2" ScaleY="1" ScaleZ="0.5">
       <BaseMesh ObjFile="/images/prism.obj" Brightness="90"/>

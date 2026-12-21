@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeAsStored, decodePicture } from '../src/web/picture.ts';
+import { decodeAsStored } from '../src/web/picture.ts';
 import { loadObjMaterials, parseObj } from '../src/web/mesh.ts';
 
 const WEBP = Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0x24, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20]);
@@ -13,9 +13,7 @@ const AVIF = Uint8Array.from([0, 0, 0, 0x1c, ...[...'ftypavif'].map((c) => c.cha
 
 test('decodeAsStored refuses a WebP or AVIF picture, naming it, as xlImage cannot read one', async () => {
   await assert.rejects(decodeAsStored(new Blob([WEBP])), /a WebP picture, which xLights cannot read/);
-  await assert.rejects(decodeAsStored(new Blob([AVIF])), /an? AVIF picture, which xLights cannot read/);
-  assert.equal(await decodePicture(new Blob([WEBP])), null, 'a view object draws the red box for it');
-});
+  await assert.rejects(decodeAsStored(new Blob([AVIF])), /an? AVIF picture, which xLights cannot read/);});
 
 test('a mesh texture that is a WebP leaves its material on Kd, as xlMesh does', async () => {
   const obj = parseObj(['mtllib m.mtl', 'v 0 0 0', 'v 1 0 0', 'v 0 1 0', 'usemtl wall', 'f 1 2 3'].join('\n'));

@@ -5,7 +5,8 @@
 // test (layouts/custom-background*.xml).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Player } from '../src/web/player.ts';
+import { Player, resolveFirst } from '../src/web/player.ts';
+import { ShowPictures } from '../src/web/show-pictures.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import type { Show } from '../src/core/show.ts';
 import type { BackgroundQuad } from '../src/web/renderer.ts';
@@ -67,8 +68,8 @@ test('the player looks the image up as xLights does and notes one the folder doe
     return undefined;
   };
   const notes: string[] = [];
-  const load = (Player.prototype as unknown as { backgroundImages(s: Show, r: FileResolver, n: string[]): Promise<BackgroundQuad[]> }).backgroundImages;
-  const out = await load.call({}, show, resolve, notes);
+  const load = (Player.prototype as unknown as { backgroundImages(s: Show, f: ShowPictures, n: string[]): Promise<BackgroundQuad[]> }).backgroundImages;
+  const out = await load.call({}, show, new ShowPictures((p) => resolveFirst(resolve, p)), notes);
   assert.deepEqual(out, []);
   assert.deepEqual(asked, ['Shows/Props/panel.png', 'Props/panel.png', 'panel.png']);
   assert.deepEqual(notes, ['Custom model "B Panel" has the background image panel.png, which is not in the show folder; it is not drawn.']);

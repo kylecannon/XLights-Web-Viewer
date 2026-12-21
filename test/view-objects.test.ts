@@ -8,7 +8,16 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { loadShowLayout } from '../src/core/show.ts';
-import { CONTROLLER_LABEL_FONT, controllerLabelWanted, controllerMeshWanted, programSteps, sceneImagePaths, sceneMeshDraws, sceneObjects } from '../src/core/view-objects.ts';
+import {
+  CONTROLLER_LABEL_FONT,
+  controllerLabelWanted,
+  controllerMeshWanted,
+  MAX_SCENE_VERTICES,
+  programSteps,
+  sceneImagePaths,
+  sceneMeshDraws,
+  sceneObjects,
+} from '../src/core/view-objects.ts';
 import type { ImageState, LineDraw, MeshDraw, TextDraw, TextureDraw, TriangleDraw, ViewDraw } from '../src/core/view-objects.ts';
 import type { LabelFont } from '../src/core/label-text.ts';
 
@@ -61,6 +70,23 @@ test('a grid spacing xLights would loop on is noted and not drawn', () => {
   const huge = sceneObjects(layoutWith('<view_object DisplayAs="Gridlines" name="Grid" GridLineSpacing="1" GridWidth="2000000" GridHeight="2000000"/>'));
   assert.deepEqual(huge.objects, []);
   assert.match(huge.notes[0], /^Gridlines "Grid" is not drawn: at line spacing 1 it would be /);
+});
+
+test('grids and terrains are limited together, and one left out is noted', () => {
+  // 500 x 500 points: 998,000 vertices of lines and 1,494,006 of picture.
+  const terrain = (name: string): string => `<view_object DisplayAs="Terrain" name="${name}" Image="a.png" TerrianLineSpacing="2" TerrianWidth="999" TerrianDepth="999"/>`;
+  const grid = (name: string, spacing: number): string => `<view_object DisplayAs="Gridlines" name="${name}" GridLineSpacing="${spacing}" GridWidth="1000000" GridHeight="1000000"/>`;
+  const layout = layoutWith([terrain('A'), terrain('B'), terrain('C'), terrain('D'), terrain('E'), grid('F Fine', 4), grid('G Coarse', 5000)].join(''));
+  const { objects, notes } = sceneObjects(layout, { image: () => PICTURE });
+  assert.deepEqual(objects.map((o) => o.name), ['A', 'B', 'C', 'D', 'G Coarse'], 'a small one after the limit still draws');
+  assert.deepEqual(notes, [
+    'Terrain "E" is not drawn: with the grids and terrains before it that would be 12,460,030 vertices, and the viewer draws at most 10,000,000.',
+    'Gridlines "F Fine" is not drawn: with the grids and terrains before it that would be 10,968,032 vertices, and the viewer draws at most 10,000,000.',
+  ]);
+  const total = objects.flatMap((o) => [...o.solid, ...o.transparent]).reduce((n, d) => n + d.positions.length / 3, 0);
+  assert.ok(total <= MAX_SCENE_VERTICES, `${total}`);
+  // The largest terrain xLights keeps, 1000 x 1000 points with its picture, still draws when it is alone.
+  assert.ok(4 * 1000 * 999 + 6 * 999 * 999 <= MAX_SCENE_VERTICES);
 });
 
 test('pictures: one not among the files, one that does not decode, and none named', () => {

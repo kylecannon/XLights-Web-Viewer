@@ -35,6 +35,25 @@ export interface DmxMeshBounds {
 }
 export type DmxMeshLookup = (file: string) => DmxMeshBounds | null;
 
+// Whether a mesh file's bounds are a box. A file with no v records, or whose
+// faces xLights refuses, keeps the ones xlMesh starts from (min 9999999, max
+// -9999999: src-core/graphics/xlMesh.h:73), and a vertex past the range of a
+// float makes them infinite.
+export function hasExtent(b: DmxMeshBounds): boolean {
+  return [0, 1, 2].every((k) => b.min[k] <= b.max[k] && Number.isFinite(b.max[k] - b.min[k]));
+}
+
+// Not a port: the lookup for what the viewer frames and clicks a model by,
+// where a mesh with no extent counts as one that has not loaded. What is
+// drawn goes by the bounds as they are, as in xLights: the Adv's beam, a
+// Servo 3D's scale and a Skull's.
+export function meshExtents(meshes: DmxMeshLookup): DmxMeshLookup {
+  return (file) => {
+    const b = meshes(file);
+    return b !== null && hasExtent(b) ? b : null;
+  };
+}
+
 // Whether a mesh has loaded: it names a file and that file loaded.
 export function meshLoaded(mesh: DmxMesh, meshes: DmxMeshLookup | null): boolean {
   return mesh.file !== '' && (meshes?.(mesh.file) ?? null) !== null;
@@ -97,15 +116,16 @@ export function drawDmxMesh(
 }
 
 // Not a port: the world box round the meshes of a list of calls, each mesh's
-// bounds through its call's matrix. A mesh with a corner that is not finite
-// is left out (the GPU draws nothing of it, nor does xLights); null with no
-// mesh call left whose file has loaded.
+// bounds through its call's matrix. A mesh with no extent (meshExtents) is
+// left out, and one with a corner that is not finite (the GPU draws nothing
+// of it, nor does xLights); null with no mesh call left whose file has loaded.
 export function meshCallsReach(calls: readonly DmxCall[], meshes: DmxMeshLookup): { min: Vec3; max: Vec3 } | null {
+  const extents = meshExtents(meshes);
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (const c of calls) {
     if (c.kind !== DMX_MESH || c.matrix === undefined) continue;
-    const b = meshes(c.image);
+    const b = extents(c.image);
     if (b === null) continue;
     const corners: Vec3[] = [];
     for (let i = 0; i < 8; i++) corners.push(transformPoint(c.matrix, [0, 1, 2].map((k) => ((i >> k) & 1 ? b.max[k] : b.min[k])) as Vec3));

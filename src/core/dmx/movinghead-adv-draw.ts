@@ -19,7 +19,7 @@ import type { PanTiltState } from './movinghead.ts';
 import type { DmxMesh, DmxMovingHeadAdvSpec, PositionZone } from './model.ts';
 import { applyModelView, DMX_TRIANGLES, drawInvalid } from './pen.ts';
 import type { DmxModelDraw, Pen } from './pen.ts';
-import { drawDmxMesh, glmRadians, meshLoaded, meshSize, sizeHitBox } from './mesh-draw.ts';
+import { drawDmxMesh, glmRadians, meshExtents, meshLoaded, meshSize, sizeHitBox } from './mesh-draw.ts';
 import type { DmxMeshLookup } from './mesh-draw.ts';
 import type { Vec3 } from '../math.ts';
 import { transformPoint } from '../math.ts';
@@ -75,14 +75,15 @@ export function advRenderSize(spec: DmxMovingHeadAdvSpec, meshes: DmxMeshLookup 
 
 // The box xLights selects the head by once its size mesh has drawn
 // (sizeHitBox): that mesh's own size, without the mesh's scale. Null, so
-// the fixed -0.5..0.5 box stays, when no size mesh has loaded, when the
-// model draws its red cross instead of its meshes, or for a value that is
-// not finite.
+// the fixed -0.5..0.5 box stays, when no size mesh with an extent
+// (meshExtents) has loaded, when the model draws its red cross instead of
+// its meshes, or for a value that is not finite.
 export function advHitBox(spec: DmxMovingHeadAdvSpec, meshes: DmxMeshLookup, nodeCount: number, is3d: boolean): { min: Vec3; max: Vec3 } | null {
   if (advMinChannels(spec) > nodeCount || !movingHeadValid(spec, nodeCount)) return null;
+  const extents = meshExtents(meshes);
   let size: Vec3 | null = null;
   for (const mesh of [spec.base, spec.yoke, spec.head]) {
-    if (mesh.controlsSize) size = meshSize(mesh, meshes) ?? size;
+    if (mesh.controlsSize) size = meshSize(mesh, extents) ?? size;
   }
   return size === null ? null : sizeHitBox(spec.loc, size, is3d);
 }
@@ -92,15 +93,17 @@ export function advHitBox(spec: DmxMovingHeadAdvSpec, meshes: DmxMeshLookup, nod
 // otherwise go by the box it is clicked by (advHitBox), which the meshes
 // reach far past as the head turns. Each mesh is turned about its offset,
 // so it stays within the sphere of its farthest scaled corner around that
-// offset; the cube round that sphere goes through the model's matrix. Null
-// with no mesh loaded or a value that is not finite.
+// offset; the cube round that sphere goes through the model's matrix. A mesh
+// with no extent (meshExtents) is left out. Null with no mesh left or a
+// value that is not finite.
 export function advMeshReach(spec: DmxMovingHeadAdvSpec, meshes: DmxMeshLookup, is3d: boolean): { min: Vec3; max: Vec3 } | null {
+  const extents = meshExtents(meshes);
   const model = boxedMatrix(spec.loc, is3d, 0);
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (const mesh of [spec.base, spec.yoke, spec.head]) {
     if (mesh.file === '') continue;
-    const b = meshes(mesh.file);
+    const b = extents(mesh.file);
     if (b === null) continue;
     let r = 0;
     for (let k = 0; k < 3; k++) r += Math.max(Math.abs(b.min[k]), Math.abs(b.max[k])) ** 2 * mesh.scale[k] ** 2;

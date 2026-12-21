@@ -625,19 +625,16 @@ export async function loadObjMaterials(
       if (textureCache.has(key)) {
         texture = textureCache.get(key) ?? null;
       } else {
-        let blob: Blob | undefined;
-        for (const c of textureCandidates(objPath, m.diffuseTexname)) {
-          blob = await resolve(c);
-          if (blob) break;
-        }
-        if (!blob) {
-          warnings.push(`texture ${baseOf(m.diffuseTexname)} not found; material "${m.name}" uses its Kd colour`);
-        } else {
-          try {
-            texture = await decode(blob);
-          } catch (err) {
-            warnings.push(`texture ${baseOf(m.diffuseTexname)} could not be decoded (${err instanceof Error ? err.message : String(err)}); material "${m.name}" uses its Kd colour`);
+        try {
+          let blob: Blob | undefined;
+          for (const c of textureCandidates(objPath, m.diffuseTexname)) {
+            blob = await resolve(c);
+            if (blob) break;
           }
+          if (blob) texture = await decode(blob);
+          else warnings.push(`texture ${baseOf(m.diffuseTexname)} not found; material "${m.name}" uses its Kd colour`);
+        } catch (err) {
+          warnings.push(`texture ${baseOf(m.diffuseTexname)} could not be read (${err instanceof Error ? err.message : String(err)}); material "${m.name}" uses its Kd colour`);
         }
         textureCache.set(key, texture);
       }

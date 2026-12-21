@@ -11,7 +11,7 @@
     "typecheck": "tsc -p .",
     "test": "node --test test/",
     "e2e": "playwright test",
-    "e2e:update": "playwright test --update-snapshots",
+    "e2e:update": "playwright test --update-snapshots=all",
     "prepare-sequence": "node scripts/prepare.ts"
   },
   "packageManager": "pnpm@10.30.3",
