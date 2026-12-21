@@ -143,10 +143,16 @@ function keptCount(from: number, to: number, skip?: Uint8Array): number {
 // batch order when there are more models than clusters, then the widest range
 // halved until the clusters run out or every range is small. Lights marked in
 // skip are in no cluster: a range never starts or ends on one, and one a
-// merged range spans is passed over in its centre and its colour.
+// merged range spans is passed over in its centre and its colour. Nor is a
+// model whose lights are at no finite position (a Sphere with one node per
+// strand): a cluster centred on NaN draws the house and the ground black.
 export function buildClusters(positions: Float32Array, n: number, modelStart: Uint32Array | undefined, spacing: number, skip?: Uint8Array): LightClusters {
   let ranges = modelRanges(n, modelStart).filter(([a, b]) => b > a);
   if (skip) ranges = ranges.flatMap(([a, b]) => keptRuns(a, b, skip));
+  ranges = ranges.filter(([a, b]) => {
+    const box = rangeBox(positions, a, b, skip);
+    return box.min.every(Number.isFinite) && box.max.every(Number.isFinite);
+  });
   if (ranges.length > MAX_CLUSTERS) {
     const per = Math.ceil(ranges.length / MAX_CLUSTERS);
     const merged: [number, number][] = [];

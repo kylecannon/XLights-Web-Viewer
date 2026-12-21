@@ -138,6 +138,7 @@ export interface ModelInfo {
   xlId: string;
   displayAs: string;
   nodeCount: number;
+  lightCount: number; // a node can have several lights
   bboxMin: [number, number, number]; // world space, over the model's lights
   bboxMax: [number, number, number];
 }

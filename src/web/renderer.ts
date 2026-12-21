@@ -434,7 +434,10 @@ export class Renderer implements LookRenderer {
     this.meshGpu = [];
   }
 
-  setPixels(b: PixelBatch): void {
+  // extent: the lights' part of the scene box, which the ground lies under
+  // (src/web/player.ts modelsBox, which leaves out lights with no place in the
+  // show); absent, the box of every light.
+  setPixels(b: PixelBatch, extent?: { min: [number, number, number]; max: [number, number, number] } | null): void {
     const n = b.nodeIndex.length;
     if (b.positions.length < n * 3 || b.sizePx.length < n || b.style.length < n) {
       throw new Error('PixelBatch arrays disagree on the light count');
@@ -499,7 +502,7 @@ export class Renderer implements LookRenderer {
         if (z > box.max[2]) box.max[2] = z;
       }
     }
-    this.lightBox = box;
+    this.lightBox = extent === undefined ? box : extent;
     const need = Math.max(1, b.nodeCount) * 4;
     if (this.colourBytes.length !== need) {
       const old = this.colourBytes;
