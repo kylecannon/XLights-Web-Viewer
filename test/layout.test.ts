@@ -529,6 +529,29 @@ test('owner show layout (XLWV_SHOW)', (t) => {
   assert.deepEqual(voTypes, ['Gridlines', 'Mesh']);
 });
 
+test('a submodel that repeats a wide range resolves at once, however many times and however many chain to it', () => {
+  // A 65 KB layout of these froze the tab for 41 s: every range was walked
+  // node by node, in every pass. "Rest" never holds node 1, so a walk that
+  // stops at the whole parent does not stop.
+  const NODES = 50_000;
+  const MANY = 200;
+  const wide = (from: number): string => new Array<string>(2000).fill(`${from}-4000000000`).join(',');
+  const sub = (name: string, range: string): string => `<subModel name="${name}" layout="horizontal" type="ranges" line0="${range}"/>`;
+  const chain = (name: string, start: string): string =>
+    `<model name="${name}" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="${start}"/>`;
+  const subs = sub('All', wide(1)) + sub('Rest', wide(2)) + sub('Bits', `9-10,${wide(40_000)},7,3-4`);
+  const chains = ['All', 'Rest', 'Bits'].flatMap((s) => [chain(`At ${s}`, `@Wall/${s}:1`), chain(`After ${s}`, `>Wall/${s}:1`)]);
+  for (let i = 0; i < MANY; i++) chains.push(chain(`Many ${i}`, '@Wall/Rest:1'));
+  const xml = xrgb(`<model name="Wall" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="61" TestNodes="${NODES}">${subs}</model>${chains.join('')}`);
+  const t0 = performance.now();
+  const layout = loadLayout(xml, undefined, fakeBuilders);
+  const ms = performance.now() - t0;
+  assert.ok(ms < 1000, `loaded in ${ms.toFixed(0)} ms`);
+  const at = (name: string): number => byName(layout, name).startChannel; // 0-based
+  assert.deepEqual([at('At All'), at('At Rest'), at('At Bits'), at('Many 199')], [60, 63, 66, 63]);
+  assert.deepEqual([at('After All'), at('After Rest'), at('After Bits')], [60 + NODES * 3, 60 + NODES * 3, 60 + NODES * 3]);
+});
+
 test('a submodel range far past its parent resolves at once, to the nodes the parent has', () => {
   // Each "Huge" range holds the same parent nodes as its "Fits" twin: a
   // chain to either must land on the same channel. Walking 1-4000000000
