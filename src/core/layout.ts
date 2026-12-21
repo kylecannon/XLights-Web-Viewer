@@ -634,8 +634,8 @@ function firstChannel0(m: ModelRec): number {
 // channelCount past the start. Otherwise the nodes are walked in order with
 // xLights' unsigned arithmetic, including its early return for a node at
 // 0xFFFFFFFF. Every node of a model has the same channel count, so it is
-// channelCount less the highest offset. An absolute node (a Circle node no
-// layer reaches) sits at its own channel, never below 0 and never past the
+// channelCount less the highest offset. An absolute node (a Circle or Star
+// node no layer reaches) sits at its own channel, never below 0 and never past the
 // model's relative nodes, so it is left out of the offsets.
 function lastChannel0(m: ModelRec): number {
   const built = m.built;

@@ -10,8 +10,8 @@ import type { Vec3 } from '../math.ts';
 // the screen-location transform, 3D).
 // absolute: offset is the node's 0-based absolute channel rather than an offset
 // from the model's first channel. A node xLights' InitModel never assigns keeps
-// ActChan 0 whatever the model's start (Circle nodes no layer reaches). Such a
-// node counts for Model::GetFirstChannel but not for the builder's channelCount.
+// ActChan 0 whatever the model's start (Circle and Star nodes no layer
+// reaches). Such a node counts for Model::GetFirstChannel but not for the builder's channelCount.
 export interface BuiltNode {
   offset: number;
   coords: Vec3[];
