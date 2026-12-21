@@ -285,7 +285,10 @@ Head and the red cross of either or of a flood half a unit in front of that
 plane, so there they cover a light or picture drawn after them. The viewer
 draws them in the plane, so here the later light or picture covers them at
 every zoom, all but a Moving Head's beam, which the transparent program draws
-after the solid ones. In a 2D layout xLights' house
+after the solid ones. A Moving Head Adv is half a unit in front in xLights
+too; here its meshes keep a thousandth of their depth on either side of the
+plane, so a later light or picture covers the parts behind it. In a 2D layout
+xLights' house
 preview scales each PixelSize by its window's size over the layout's virtual
 canvas; the viewer draws points and discs at PixelSize, as the 3D preview
 does.
