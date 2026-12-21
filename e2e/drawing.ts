@@ -8,7 +8,7 @@
 // Imported by e2e/shows.ts (which writes the folders) and by the spec (which
 // lists the tests), so it holds the models only.
 
-import { customShape, dmxFloodShape, dmxMovingHeadShape, dmxServoShape, imageShape, matrixShape, starPath } from '../src/core/show-writer.ts';
+import { customShape, dmxFloodShape, dmxMovingHeadAdvShape, dmxMovingHeadShape, dmxServo3dShape, dmxServoShape, dmxSkullShape, imageShape, matrixShape, starPath } from '../src/core/show-writer.ts';
 import type { Shape } from '../src/core/show-writer.ts';
 
 export interface SceneModel {
@@ -261,6 +261,36 @@ export const SHARED_PICTURE = {
   viewObjects: [
     '<view_object DisplayAs="Image" name="Poster" Image="shared.png" WorldPosY="250"/>',
     '<view_object DisplayAs="Terrain" name="Hill" Image="shared.png" TerrianLineSpacing="50" TerrianWidth="400" TerrianDepth="300"/>',
+  ],
+} as const;
+
+// A show with no saved camera, 3D and 2D, whose lights stand among a DMX model
+// of each kind that draws meshes, each with one broken .obj: an empty file, one
+// whose face names a missing vertex, and one with a vertex past the range of a
+// float (e2e/drawing.spec.ts checks what it opens on). The head is dark: with
+// its size mesh empty, its beam would be tens of millions of units long, as in
+// xLights, and might cross the view.
+export const BROKEN_MESHES = {
+  name: 'Broken Meshes',
+  files: {
+    'empty.obj': '',
+    'missing.obj': 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 9\n',
+    'infinite.obj': 'v 0 0 0\nv 1e39 0 0\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 3//1\n',
+  },
+  models: (): CoplanarModel[] => {
+    const head = dmxMovingHeadAdvShape([-200, 60, 0], 2);
+    const servo = dmxServo3dShape([0, 60, 0], 2);
+    return [
+      white('A Lights', 0),
+      { name: 'B Head', shape: { ...head, children: [...(head.children ?? []), '<HeadMesh ObjFile="empty.obj"/>'] }, pixelSize: 8, bytes: new Array<number>(head.channels).fill(0) },
+      { name: 'C Servo', shape: { ...servo, children: servo.children?.map((c) => c.replace(/(<StaticMesh1 ObjFile=")[^"]*/, '$1missing.obj')) }, pixelSize: 8 },
+      { name: 'D Skull', shape: { ...dmxSkullShape([200, 60, 0], 100), children: ['<JawMesh ObjFile="infinite.obj"/>'] }, pixelSize: 8 },
+    ];
+  },
+  notes: [
+    'DMX model "B Head", empty.obj: it has no faces or lines, so nothing of it is drawn',
+    'DMX model "C Servo", missing.obj: faces reference missing vertices; xLights does not load this mesh',
+    'DMX model "D Skull", infinite.obj: a vertex is past the range of a float, so the view is not framed by this mesh',
   ],
 } as const;
 

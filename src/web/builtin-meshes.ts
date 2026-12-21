@@ -6,6 +6,7 @@
 
 import { BUILTIN_MESH_FILES, meshPlaces } from '../core/dmx/mesh-files.ts';
 import type { DmxMeshBounds } from '../core/dmx/draw.ts';
+import { hasExtent } from '../core/dmx/mesh-draw.ts';
 import { mat4Identity } from '../core/math.ts';
 import { loadObjMaterials, meshBatch, parseObj } from './mesh.ts';
 import type { ObjMaterials } from './mesh.ts';
@@ -99,6 +100,10 @@ export async function readDmxMeshes(
   const read = async (found: FoundMesh): Promise<ReadDmxMesh> => {
     const obj = parseObj(await found.blob.text());
     const warnings = [...obj.warnings];
+    if (obj.positions.length === 0 && obj.lines.length === 0) {
+      // parseObj may have said why.
+      if (warnings.length === 0) warnings.push('it has no faces or lines, so nothing of it is drawn');
+    } else if (!hasExtent(obj.bounds)) warnings.push('a vertex is past the range of a float, so the view is not framed by this mesh');
     let materials: ObjMaterials | undefined;
     if (obj.mtllibs.length > 0) {
       materials = await loadObjMaterials(obj, found.path, found.resolve, decode);

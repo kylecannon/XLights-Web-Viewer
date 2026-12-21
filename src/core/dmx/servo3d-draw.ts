@@ -15,7 +15,7 @@ import { getChannelValue } from './abilities.ts';
 import type { DmxServo3dSpec } from './model.ts';
 import { applyModelView, drawInvalid } from './pen.ts';
 import type { DmxModelDraw, Pen } from './pen.ts';
-import { drawDmxMesh, meshLoaded, meshSize, sizeHitBox } from './mesh-draw.ts';
+import { drawDmxMesh, meshExtents, meshLoaded, meshSize, sizeHitBox } from './mesh-draw.ts';
 import type { DmxMeshLookup } from './mesh-draw.ts';
 import type { Servo } from './servo.ts';
 import type { Mat4, Vec3 } from '../math.ts';
@@ -182,15 +182,16 @@ export function drawServo3d(pen: Pen, d: DmxModelDraw, spec: DmxServo3dSpec, ser
 }
 
 // The box xLights selects a Servo 3D by (sizeHitBox): the size of the last
-// mesh that controls the size and has loaded, at the scale the model is
-// drawn at. Null, so the fixed -0.5..0.5 box stays, when none has loaded,
-// when the model draws its red cross instead of its meshes, or for a value
-// that is not finite.
+// mesh that controls the size and has loaded with an extent (meshExtents),
+// at the scale the model is drawn at. Null, so the fixed -0.5..0.5 box
+// stays, when there is none, when the model draws its red cross instead of
+// its meshes, or for a value that is not finite.
 export function servo3dHitBox(spec: DmxServo3dSpec, meshes: DmxMeshLookup, nodeCount: number, is3d: boolean): { min: Vec3; max: Vec3 } | null {
   if (!servo3dValid(spec, spec.servos, nodeCount)) return null;
+  const extents = meshExtents(meshes);
   let size: Vec3 | null = null;
   for (const mesh of [...spec.statics, ...spec.motions]) {
-    if (mesh.controlsSize) size = meshSize(mesh, meshes) ?? size;
+    if (mesh.controlsSize) size = meshSize(mesh, extents) ?? size;
   }
   if (size === null) return null;
   return sizeHitBox({ ...spec.loc, scale: servo3dScale(spec, meshes) }, size, is3d);

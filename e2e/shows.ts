@@ -23,7 +23,8 @@
 // local/e2e/drawing/<s>/  one show per scene of e2e/drawing.ts, made the
 //                         same way with the scene's models; for a coplanar
 //                         scene a 2D layout, and <s>-alone/ beside it with
-//                         only the model on top
+//                         only the model on top; for the broken meshes
+//                         <s>-2d/, the same in a 2D layout
 //
 // Nothing comes from a real show. Each gallery layout goes through the
 // viewer's own loader first, and the run fails if its model is skipped,
@@ -39,7 +40,7 @@ import { ddpNetworksXml, hueTo, modelXml, nodeGeometry, rgbeffectsXml, singleLin
 import { sceneImagePaths, sceneObjects } from '../src/core/view-objects.ts';
 import { GALLERY, GALLERY_CAMERA_XML, GALLERY_STEP_MS, galleryCameraXml, gallerySlug } from './gallery.ts';
 import { SCENE_CAMERA_XML, SCENE_MESH, SCENE_MESH_MTL, SCENE_PICTURE, SCENE_PICTURE_SIZE, SCENE_SLUG, SCENE_VIEW_OBJECTS } from './gallery.ts';
-import { COPLANAR, COPLANAR_PICTURE, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
+import { BROKEN_MESHES, COPLANAR, COPLANAR_PICTURE, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
 import type { Coplanar, SceneModel } from './drawing.ts';
 import { DRAWING_DIR, E2E_DIR, GALLERY_DIR, SERVER_SHOW } from './paths.ts';
 
@@ -295,6 +296,17 @@ if (import.meta.main) {
       files: () => ({ [SHARED_PICTURE.file]: checkerPng(SHARED_PICTURE.size, 8) }),
     });
     console.log(`${shared}: ${SHARED_PICTURE.name}, ${models.length} models`);
+    const broken = path.join(DRAWING_DIR, sceneSlug(BROKEN_MESHES.name));
+    const parts = BROKEN_MESHES.models().map((m, i) => ({ ...m, xlId: `e2e-broken-${i + 1}` }));
+    for (const is3d of [true, false]) {
+      const dir = is3d ? broken : `${broken}-2d`;
+      writeShow(BROKEN_MESHES.name, parts, dir, '', [], {
+        is3d,
+        frame: parts.flatMap((m) => m.bytes ?? new Array<number>(m.shape.channels).fill(255)),
+        files: () => Object.fromEntries(Object.entries(BROKEN_MESHES.files).map(([f, text]) => [f, Buffer.from(text)])),
+      });
+      console.log(`${dir}: ${BROKEN_MESHES.name}, ${parts.length} models`);
+    }
   } catch (err) {
     console.error(`e2e/shows.ts failed: ${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);

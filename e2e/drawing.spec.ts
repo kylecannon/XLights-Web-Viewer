@@ -8,7 +8,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { chooseFiles, expect, playerState, test, waitReady } from './helpers.ts';
 import { GALLERY_CAMERA } from './gallery.ts';
-import { COPLANAR, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
+import { BROKEN_MESHES, COPLANAR, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
 import type { Coplanar } from './drawing.ts';
 import { DRAWING_DIR } from './paths.ts';
 
@@ -162,6 +162,60 @@ test('a picture many things name is decoded once and shares its textures', async
   await page.evaluate(() => (window as unknown as { __xlwv: { player: { dispose(): void } } }).__xlwv.player.dispose());
   expect(await seen()).toEqual({ decoded: 2, open: 0, textures: 0 });
 });
+
+// A broken .obj on a DMX model (e2e/drawing.ts BROKEN_MESHES) is the one thing
+// missing: the show opens on its lights, over its ground, and Status names the
+// file. One such file used to open the show on a black view.
+for (const mode of ['3D', '2D']) {
+  test(`broken DMX meshes leave the show in view (${mode})`, async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'one browser is enough to measure in');
+    const dir = path.join(DRAWING_DIR, `${sceneSlug(BROKEN_MESHES.name)}${mode === '2D' ? '-2d' : ''}`);
+    await page.goto('/');
+    await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
+    await waitReady(page);
+    const got = await page.evaluate(() => {
+      interface Handle {
+        state(): { cameraName: string; report?: { notes: string[] } };
+        player: {
+          camera: { current(): { zoom: number } };
+          matrices(): { view: Float64Array; proj: Float64Array };
+          renderer: { render(view: Float64Array, proj: Float64Array): void; gl: WebGL2RenderingContext; groundPlane(): { y: number; radius: number } | null };
+          pick(x: number, y: number): string | undefined;
+        };
+      }
+      const x = (window as unknown as { __xlwv: Handle }).__xlwv;
+      const { gl } = x.player.renderer;
+      const { view, proj } = x.player.matrices();
+      x.player.renderer.render(view, proj);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      const px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+      gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let white = 0;
+      for (let i = 0; i < px.length; i += 4) if (Math.min(px[i], px[i + 1], px[i + 2]) > 170) white++;
+      return {
+        camera: x.state().cameraName,
+        notes: x.state().report?.notes,
+        zoom: x.player.camera.current().zoom,
+        ground: x.player.renderer.groundPlane(),
+        white,
+        sky: x.player.pick(80, 80),
+      };
+    });
+    expect(got.camera).toBe('All models');
+    // A 2D layout has a note of its own.
+    expect(got.notes?.filter((n) => n.startsWith('DMX'))).toEqual(BROKEN_MESHES.notes);
+    // The lights and models are 640 units across and stand on about y -60.
+    expect(got.zoom).toBeLessThan(1);
+    if (mode === '2D') {
+      expect(got.ground).toBeNull();
+    } else {
+      expect(got.ground?.radius).toBeLessThan(500);
+      expect(got.ground?.y).toBeGreaterThan(-200);
+    }
+    expect(got.white).toBeGreaterThan(1000);
+    expect(got.sky).toBeUndefined();
+  });
+}
 
 for (const scene of SCENES) {
   test(`drawing ${scene.name}`, async ({ page, browserName }) => {

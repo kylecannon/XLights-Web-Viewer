@@ -171,6 +171,12 @@ vertex and frame by frame, in 3D and 2D (`test/xlights-oracle.test.ts`).
   that servo moves: the whole skull for the pan, tilt or nod servo, the jaw
   for the jaw servo, both eyes for an eye servo. The viewer draws the same
   parts, and frames the Skull round them.
+- An Adv, Servo 3D or Skull `.obj` that is empty, whose faces name missing
+  vertices, or with a vertex past the range of a float draws what xLights
+  draws of it, and the Status drawer says what is wrong. The view, the ground
+  and the click box go by the model's other meshes. Its size is still read as
+  xLights reads it, so an Adv whose size mesh is empty has a beam tens of
+  millions of units long in both.
 - The lines of a mesh's `.obj` (`l` records), the Adv's and a house Mesh's
   alike, are drawn as thin black lines in the xLights look, as xLights draws
   them with the mesh's faces; SimpleMovingHead's meshes have them. The

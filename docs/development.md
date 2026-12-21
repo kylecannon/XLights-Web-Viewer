@@ -298,6 +298,11 @@ plane. The test draws it at 240 camera distances, reads each frame back with
 `readPixels`, and counts the pixels in the colour of the model on top: at
 least nine in ten of what the same show has with nothing under that model.
 
+The `broken DMX meshes` tests have none either. Their show, `BROKEN_MESHES` in
+the same file, has a Moving Head Adv, a Servo 3D and a Skull with one broken
+`.obj` each. They check the opening camera, the ground, the white pixels, a
+click on the sky and the Status notes.
+
 `local/` holds show data and screenshots and is gitignored, as are `.fseq`,
 `.xsq`, audio and mesh files, all but `src/web/demo/jingle-bells.mp3`, the
 demo show's song. Real show data never enters git. The song's MP3 was

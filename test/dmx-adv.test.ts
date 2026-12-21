@@ -16,6 +16,7 @@ import type { DmxMeshLookup } from '../src/core/dmx/draw.ts';
 import type { DmxMovingHeadAdvSpec } from '../src/core/dmx/model.ts';
 import { DmxColorAbilityRGB } from '../src/core/dmx/abilities.ts';
 import { advMinChannels, wrap360 } from '../src/core/dmx/movinghead.ts';
+import { advRenderSize } from '../src/core/dmx/movinghead-adv-draw.ts';
 import { BUILTIN_MESH_FILES, builtinMeshByName, builtinMeshByPath, meshPlaces } from '../src/core/dmx/mesh-files.ts';
 import { fixed4 } from '../src/core/geometry/dmx.ts';
 import { BUILTIN_MESH_URL_KEYS, fetchBuiltinMesh, findDmxMesh, readDmxMeshes } from '../src/web/builtin-meshes.ts';
@@ -173,6 +174,19 @@ test('the player reads a built-in named by three paths once: one fetch of each f
   assert.deepEqual(failed[1], { read: null });
 });
 
+test('a mesh file with nothing to draw, or a size that is not finite, is read with a note saying so', async () => {
+  const files: [string, string, string[]][] = [
+    ['empty.obj', '', ['it has no faces or lines, so nothing of it is drawn']],
+    ['points.obj', 'v 0 0 0\nv 1 0 0\n', ['it has no faces or lines, so nothing of it is drawn']],
+    ['missing.obj', 'v 0 0 0\nf 1 2 9\n', ['faces reference missing vertices; xLights does not load this mesh']],
+    ['infinite.obj', 'v 0 0 0\nv 1e39 0 0\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 3//1\n', ['a vertex is past the range of a float, so the view is not framed by this mesh']],
+    ['no normals.obj', 'v 0 0 0\nv 1e39 0 0\nv 0 1 0\nf 1 2 3\n', ['3 vertex(es) had no normal; flat face normals used', 'a vertex is past the range of a float, so the view is not framed by this mesh']],
+    ['line.obj', 'v 0 0 0\nv 1 0 0\nl 1 2\n', []],
+  ];
+  const read = await readDmxMeshes(files.map(([f]) => f), async (p) => new Blob([files.find(([f]) => f === p)![1]]));
+  assert.deepEqual(read.map((r) => ('read' in r ? r.read?.warnings : r.err)), files.map(([, , notes]) => notes));
+});
+
 test('an Adv head with no mesh elements gets xLights\' SimpleMovingHead meshes, the head setting the size; red on 5 when it would share the pan\'s 1', () => {
   const spec = specOf(adv([], ['<PanMotor ChannelCoarse="1"/>'].concat(['<TiltMotor ChannelCoarse="3"/>'])));
   assert.deepEqual(
@@ -293,6 +307,14 @@ test('a head draws its meshes once they have loaded, then its beam; with none lo
   assert.deepEqual(g.models[0].solid, []);
   assert.equal(g.models[0].transparent.length, 1);
   assert.ok(spread() < 1e-3, 'the beam has no length without its size mesh');
+  // An empty size mesh has loaded, at the bounds xlMesh starts from: xLights
+  // draws the beam 4 times that long, and so does the viewer, which only
+  // frames and clicks as if the file were not there (test/framing.test.ts).
+  const empty = parseObj('').bounds;
+  show.fillDmx(frame, g, () => true, 50, (f) => (f.endsWith('/MovingHead.obj') ? empty : builtinLookup(f)));
+  assert.equal(g.models[0].solid.length, 3);
+  assert.equal(advRenderSize(specOf(adv()), () => empty)[0], Math.fround(-9999999 - 9999999));
+  assert.ok(spread() > 1e6, `${spread()}`);
 });
 
 test('framing takes in the head\'s meshes at any pan and tilt, its model turned or not', () => {
