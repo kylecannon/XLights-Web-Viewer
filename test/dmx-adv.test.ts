@@ -92,7 +92,7 @@ test('the viewer ships each built-in mesh the core names, with a URL for each, a
     // A texture is found beside its .mtl; Node cannot decode it (the
     // browser does: e2e/preview.spec.ts), which is the only warning allowed.
     assert.deepEqual(
-      m.warnings.filter((w) => !/could not be decoded \(createImageBitmap is not defined\)/.test(w)),
+      m.warnings.filter((w) => !/could not be read \(createImageBitmap is not defined\)/.test(w)),
       [],
       `${rel}: its materials`,
     );

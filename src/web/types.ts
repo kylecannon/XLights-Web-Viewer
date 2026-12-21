@@ -138,6 +138,7 @@ export interface ModelInfo {
   xlId: string;
   displayAs: string;
   nodeCount: number;
+  lightCount: number; // a node can have several lights
   // World space, over the model's lights and its fixed box (fixedBox). A model
   // with neither has no box (src/web/outline.ts modelHasBox).
   bboxMin: [number, number, number];

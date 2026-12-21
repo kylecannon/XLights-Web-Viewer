@@ -550,6 +550,9 @@ interface SubModelDef {
   ranges: boolean; // type="ranges" (the default); otherwise a subbuffer
   keepXY: boolean; // bufferstyle="Keep XY"
   lines: string[]; // line0, line1, ... until the first missing one
+  // What a chain to it reads, with its parent starting at channel base1
+  // (subModelTarget): kept while the parent stays there.
+  target?: { base1: number; at: ChainTarget };
 }
 
 function readSubModel(el: XmlElement): SubModelDef {
@@ -563,12 +566,11 @@ function readSubModel(el: XmlElement): SubModelDef {
 }
 
 // The parent node indices a range submodel of the Default or Stacked Strands
-// buffer style holds, without repeats, in no particular order: what
-// SubModel::Setup clones.
+// buffer style holds, without repeats, ascending: what SubModel::Setup clones.
 // port of src-core/models/SubModel.cpp:366 getRange and
 // src-core/models/SubModel.cpp:418 SubModel::initDefaultBuffer
-function subModelNodes(sm: SubModelDef, parentNodes: number): Set<number> {
-  const out = new Set<number>();
+function subModelNodes(sm: SubModelDef, parentNodes: number): number[] {
+  const parts: [number, number][] = [];
   const getRange = (a: string): [number, number] => {
     const pos = a.indexOf('-');
     if (pos !== -1) return [strtol(a.substring(0, pos)), strtol(a.substring(pos + 1))];
@@ -582,13 +584,21 @@ function subModelNodes(sm: SubModelDef, parentNodes: number): Set<number> {
       start--;
       end--;
       // xLights walks start to end either way round and keeps the indices
-      // under the parent's node count; the set is the same walked over just
-      // the part inside the parent, so a range such as 1-4000000000 costs
-      // the parent's size, not four billion steps.
+      // under the parent's node count; the set is the same from just the
+      // part inside the parent.
       const lo = Math.max(0, Math.min(start, end));
       const hi = Math.min(parentNodes - 1, Math.max(start, end));
-      for (let nn = lo; nn <= hi; nn++) out.add(nn);
+      if (lo <= hi) parts.push([lo, hi]);
     }
+  }
+  // Each index is visited once, however many ranges hold it: 1-4000000000 a
+  // thousand times over costs the parent's size, not a thousand walks of it.
+  parts.sort((a, b) => a[0] - b[0]);
+  const out: number[] = [];
+  let next = 0;
+  for (const [lo, hi] of parts) {
+    for (let nn = Math.max(lo, next); nn <= hi; nn++) out.push(nn);
+    next = Math.max(next, hi + 1);
   }
   return out;
 }
@@ -714,8 +724,8 @@ function firstChannel0(m: ModelRec): number {
 // channelCount past the start. Otherwise the nodes are walked in order with
 // xLights' unsigned arithmetic, including its early return for a node at
 // 0xFFFFFFFF. Every node of a model has the same channel count, so it is
-// channelCount less the highest offset. An absolute node (a Circle node no
-// layer reaches) sits at its own channel, never below 0 and never past the
+// channelCount less the highest offset. An absolute node (a Circle or Star
+// node no layer reaches) sits at its own channel, never below 0 and never past the
 // model's relative nodes, so it is left out of the offsets.
 function lastChannel0(m: ModelRec): number {
   const built = m.built;
@@ -814,24 +824,35 @@ function subModelTarget(r: Resolver, parent: ModelRec, sub: SubModelDef, seen: S
     seen.add(parent);
     base1 = getNumberFromChannelString(r, parent, parent.modelStartChannel, seen).value;
   }
-  const base = base1 - 1;
-  const idx = [...subModelNodes(sub, nodes.length)].sort((a, b) => a - b);
-  if (idx.length === 0) return none;
+  // Worked out once for each place the parent starts, not once per pass and
+  // per model chained to it.
+  if (sub.target?.base1 === base1) return sub.target.at;
+  const at = subModelAt(sub, parent.built as BuiltModel, base1 - 1) ?? none;
+  sub.target = { base1, at };
+  return at;
+}
+
+// The submodel's channels with its parent at base (0-based), or null when it
+// holds no nodes.
+function subModelAt(sub: SubModelDef, parent: BuiltModel, base: number): ChainTarget | null {
+  const nodes = parent.nodes;
+  const idx = subModelNodes(sub, nodes.length);
+  if (idx.length === 0) return null;
   // Every node of a model has the same channel count.
   let maxOffset = -Infinity;
   for (const n of nodes) if (n.absolute !== true) maxOffset = Math.max(maxOffset, n.offset);
-  const chanCount = maxOffset === -Infinity ? 1 : (parent.built as BuiltModel).channelCount - maxOffset;
+  const chanCount = maxOffset === -Infinity ? 1 : parent.channelCount - maxOffset;
   const acts = idx.map((i) => nodeChannel(base, nodes[i]) >>> 0);
   const first = acts.reduce((a, b) => Math.min(a, b), 0xffffffff);
-  const last = (): number => {
-    let lc = 0;
-    for (const a of acts) {
-      if (a === 0xffffffff) return (acts.length * chanCount - 1) >>> 0;
-      lc = Math.max(lc, (a + chanCount - 1) >>> 0);
+  let last = 0;
+  for (const a of acts) {
+    if (a === 0xffffffff) {
+      last = (acts.length * chanCount - 1) >>> 0;
+      break;
     }
-    return lc;
-  };
-  return { couldCompute: ((first + 1) | 0) >= 1, controllerName: '', first: () => first | 0, last };
+    last = Math.max(last, (a + chanCount - 1) >>> 0);
+  }
+  return { couldCompute: ((first + 1) | 0) >= 1, controllerName: '', first: () => first | 0, last: () => last };
 }
 
 interface Resolver {

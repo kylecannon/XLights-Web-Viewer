@@ -53,12 +53,3 @@ export async function decodeAsStored(blob: Blob): Promise<ImageBitmap> {
   }
   return createImageBitmap(src, plain);
 }
-
-// decodeAsStored, or null when xLights or the browser cannot read the picture.
-export async function decodePicture(blob: Blob): Promise<ImageBitmap | null> {
-  try {
-    return await decodeAsStored(blob);
-  } catch {
-    return null;
-  }
-}

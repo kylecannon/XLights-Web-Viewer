@@ -138,12 +138,10 @@ function getPositionOnLine(start: RealPoint, end: RealPoint, distance: number): 
 
 export interface StarLayout {
   nodes: LocalNode[];
-  // SingleNode strings the layer loop never reached (more strings than
-  // layers, which includes NumStrings=2 with no LayerSizes). xLights leaves
-  // their ActChan at 0 and their lights at the local origin, then reports the
-  // model's first channel as 0. ActChan 0 is an absolute channel this builder
-  // cannot express relative to the model, so they are dropped from the tail
-  // on purpose; docs/compatibility.md lists it under Known limits.
+  // SingleNode strings the layer loop never reached, at the tail (more strings
+  // than layers, which includes NumStrings=2 with no LayerSizes). InitModel
+  // skips them, so they keep ActChan 0, an absolute channel, and every coord
+  // at the model's centre; xLights then reports the model's first channel as 0.
   unassigned: number;
 }
 
@@ -407,6 +405,7 @@ export function initStarModel(p: StarParams, cm: CommonModel, stringStartChan: n
     outerRadius -= layerRadiusDelta;
     innerRadius = outerRadius / starRatio;
   }
+  for (let n = currentNode; n < Nodes.length; n++) Nodes[n].absolute = true;
   return { nodes: Nodes, unassigned: Nodes.length - currentNode };
 }
 
@@ -420,13 +419,11 @@ export const buildStar: ModelBuilder = (el: XmlElement, ctx: BuildContext): Buil
   checkIndividualStartChannels(el, cm, p.numStrings);
   const ssc = stringStartChannels(p.numStrings, calcChannelsPerString(starNodesPerString(cm, p), cm));
   const layout = initStarModel(p, cm, ssc);
-  let nodes = layout.nodes;
   if (layout.unassigned > 0) {
     warnings.push(
-      `${p.numStrings} single-node strings but ${Math.max(1, p.layerSizes.length)} layer(s): ` +
-        `the last ${layout.unassigned} string(s) have no place on the star in xLights (ActChan 0) and were dropped`,
+      `a single-node Star places one string per layer, and its ${Math.max(1, p.layerSizes.length)} layer(s) are fewer than its ${p.numStrings} strings; ` +
+        `the last ${layout.unassigned} string(s) sit at the model's centre on channel 1, as xLights leaves them (ActChan 0)`,
     );
-    nodes = nodes.slice(0, nodes.length - layout.unassigned);
   }
-  return finishBoxedModel(el, ctx, nodes, 0, warnings);
+  return finishBoxedModel(el, ctx, layout.nodes, 0, warnings);
 };
