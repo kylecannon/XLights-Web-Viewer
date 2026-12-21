@@ -27,8 +27,11 @@ hosted site included, has no Lights button.
   tab sends to the same controllers, the two fight and the lights flicker.
   Cancel, `Esc` or a click outside leaves the switch off.
 - To fill in the confirmation, and again just before sending, the server asks
-  each FPP in `xlights_networks.xml` (vendor FPP, or a Player Only
-  controller) for `/api/fppd/status`, with a 1.5 s limit. A player that is
+  each FPP in `xlights_networks.xml` for `/api/fppd/status`, with a 1.5 s
+  limit. An FPP there is a controller of vendor FPP, a Player Only
+  controller, or a board of another maker that xLights sets up through FPP
+  (KulpLights, ScottNation, some Hanson Electronics and others; the list is
+  `RUNS_FPP` in `src/core/controller-caps.ts`). A player that is
   playing is named in red. One found playing only as sending starts holds the
   start until you choose Send anyway or Cancel. One that does not answer is
   named, and sending goes ahead.

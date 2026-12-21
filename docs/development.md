@@ -259,8 +259,9 @@ removes one.
 `test/fixtures/xlights-oracle/caps/controller-caps.json` is the other thing the
 run writes (the dump's `--caps`). `variants` is every controller variant in
 xLights' `resources/controllers`, with its old variant names, its model's old
-names (`AltNames`) and what its `ControllerCaps` says that
-`ReworkStartChannel` reads. `resolutions` is what xLights makes of a set of
+names (`AltNames`), what its `ControllerCaps` says that
+`ReworkStartChannel` reads, and its `ConfigDriver`, which is `FPP` for a board
+that runs FPP. `resolutions` is what xLights makes of a set of
 old names: each variant under each of its old names, under a vendor that is
 not there, and with its variant given as the model, each loaded as a Null
 controller and read back after `Controller::SearchForNewVendor`.

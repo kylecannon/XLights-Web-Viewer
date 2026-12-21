@@ -41,7 +41,7 @@ import type { LayoutModel } from '../src/core/layout.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import type { Show, ShowModel } from '../src/core/show.ts';
 import { nodeChannel } from '../src/core/geometry/types.ts';
-import { capsRows, controllerCaps, resolveControllerVendor } from '../src/core/controller-caps.ts';
+import { capsRows, controllerCaps, resolveControllerVendor, runsFpp } from '../src/core/controller-caps.ts';
 import { circleTriangles } from '../src/core/draw-order.ts';
 import { transformPoint } from '../src/core/math.ts';
 import type { Vec3 } from '../src/core/math.ts';
@@ -1316,6 +1316,7 @@ interface CapsVariant {
   dmxAfterPixels: boolean;
   needsFullUniverseForDMX: boolean;
   supportsUniversePerString: boolean;
+  configDriver: string;
   maxPixelPort: number;
   maxSerialPort: number;
   maxLEDPanelMatrixPort: number;
@@ -1357,6 +1358,11 @@ interface CapsVariant {
     for (const r of caps.resolutions) {
       assert.deepEqual(resolveControllerVendor(r.vendor, r.model, r.variant), r.to, `${r.vendor} / ${r.model} / ${r.variant}`);
     }
+  });
+
+  test('runsFpp names the boards xLights configures through FPP, and no other', () => {
+    for (const v of caps.variants) assert.equal(runsFpp(v.vendor, v.model), v.configDriver === 'FPP', `${v.vendor} / ${v.model} / ${v.variant}`);
+    assert.ok(caps.variants.some((v) => v.vendor === 'Falcon' && v.configDriver === 'FPP'));
   });
 
   test('controllerCaps gives each variant the capabilities xLights gives it', () => {

@@ -6,7 +6,8 @@
 //   - what ModelManager::ReworkStartChannel and ControllerEthernet::SetChannelSize
 //     read: whether the controller puts DMX after its pixel ports, whether
 //     serial outputs need a whole universe, whether it takes a universe per
-//     string, and whether it has no ports at all.
+//     string, and whether it has no ports at all;
+//   - which controllers run FPP, for Send to lights (src/core/ddp.ts).
 //
 // test/xlights-oracle.test.ts checks this table against what xLights' own
 // ControllerCaps gives every variant it ships, and resolveControllerVendor
@@ -300,6 +301,26 @@ export const CONTROLLER_CAPS: readonly (readonly [string, readonly CapsModel[]])
   ],
   ['Your Pixel Store', ['VIVID 8']],
 ];
+
+// The controllers xLights sets up through FPP (ControllerCaps.cpp:881
+// GetConfigDriver gives "FPP", from the FPP variant each is based on), so ones
+// that run FPP and can be playing a show of their own: 'all' the vendor's
+// models, or the ones named.
+const RUNS_FPP: Readonly<Record<string, 'all' | readonly string[]>> = {
+  Falcon: ['PiCap V2'],
+  FPP: 'all',
+  'Hanson Electronics': ['rPi-28D', 'rPi-MFC', 'HE123', 'HE123D', 'rPi-P10', 'Octoscrolla', 'oPi8'],
+  KulpLights: 'all',
+  MICROCYB: 'all',
+  ScottNation: 'all',
+  'Wallys Lights': 'all',
+};
+
+// Whether a controller of these (resolved) names runs FPP.
+export function runsFpp(vendor: string, model: string): boolean {
+  const models = Object.hasOwn(RUNS_FPP, vendor) ? RUNS_FPP[vendor] : [];
+  return models === 'all' || models.includes(model);
+}
 
 // One variant as ControllerCaps holds it.
 export interface CapsVariantRow {

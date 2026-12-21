@@ -30,9 +30,10 @@
 //   XLWV_LIVE_LOG=<file>       one line per frame sent (debug)
 //
 // Before the first send the server asks each FPP in the networks file (Vendor
-// FPP, or Protocol "Player Only") for GET /api/fppd/status; a player that is
-// not idle holds the start until the page says to go on. A 'check' asks the
-// same and starts nothing: the page's confirmation shows the answer.
+// FPP, another maker's board that runs FPP, or Protocol "Player Only") for
+// GET /api/fppd/status; a player that is not idle holds the start until the
+// page says to go on. A 'check' asks the same and starts nothing: the page's
+// confirmation shows the answer.
 //
 // Runs under Node's type stripping, like tools/show-route.ts.
 

@@ -39,7 +39,7 @@ import type { BuiltModel, ModelBuilder, BuildContext } from './geometry/types.ts
 import { UnsupportedModelError, nodeChannel } from './geometry/types.ts';
 import { nodeChannelCount } from './strings.ts';
 import { asciiLower, connIsLEDPanelMatrix, connIsPixel, connIsVirtualMatrix, isPixelProtocolName, resolveWiredOutputs } from './controller-output.ts';
-import { controllerCaps, controllerListed, resolveControllerVendor } from './controller-caps.ts';
+import { controllerCaps, controllerListed, resolveControllerVendor, runsFpp } from './controller-caps.ts';
 import type { ControllerDefaults, ControllerOutput, ModelConnection, WiredModel } from './controller-output.ts';
 
 export interface LayoutModel {
@@ -302,6 +302,9 @@ export interface ControllerInfo {
   vendor: string;
   model: string;
   variant: string;
+  // It runs FPP, so it can be playing a show of its own: Vendor is FPP, as
+  // saved or as resolved, or it is another maker's board that runs FPP.
+  runsFpp: boolean;
   // Controller.cpp:118-124: AutoSize "1" and AutoLayout (default "1"), with
   // AutoSize off when AutoLayout is. Controller::IsAutoSize also needs a
   // protocol other than Player Only.
@@ -415,7 +418,8 @@ function loadControllers(networks: XmlElement | undefined): { controllers: Contr
     const active = activeState === '' ? pugiStr(e, 'Active', '1') !== '0' : activeState !== 'Inactive';
     // Controller.cpp:125-133: the names as saved, then SearchForNewVendor's
     // (the base class's VMVChanged it calls there does nothing)
-    const [vendor, model, variant] = resolveControllerVendor(pugiStr(e, 'Vendor', ''), pugiStr(e, 'Model', ''), pugiStr(e, 'Variant', ''));
+    const savedVendor = pugiStr(e, 'Vendor', '');
+    const [vendor, model, variant] = resolveControllerVendor(savedVendor, pugiStr(e, 'Model', ''), pugiStr(e, 'Variant', ''));
     controllers.push({
       name,
       type,
@@ -426,6 +430,7 @@ function loadControllers(networks: XmlElement | undefined): { controllers: Contr
       vendor,
       model,
       variant,
+      runsFpp: savedVendor === 'FPP' || runsFpp(vendor, model),
       autoSize: pugiStr(e, 'AutoSize', '0') === '1' && pugiStr(e, 'AutoLayout', '1') === '1',
       universePerString: type === 'Ethernet' && pugiStr(e, 'UPS', 'FALSE') === 'TRUE',
       ip,

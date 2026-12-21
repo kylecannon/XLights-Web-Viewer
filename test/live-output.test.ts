@@ -315,6 +315,31 @@ test('start: the FPP is asked first; playing holds the start until the page says
   }
 });
 
+test('an FPP board saved under a name xLights has since moved to its maker holds the start while it plays', async () => {
+  const dir = showFolder();
+  fs.writeFileSync(
+    path.join(dir, 'xlights_networks.xml'),
+    '<Networks><Controller Name="Porch" Type="Ethernet" ActiveState="Active" IP="192.0.2.21" Protocol="DDP" Vendor="FPP" Model="PB16" Variant="No Expansion">' +
+      '<network ComPort="192.0.2.21" BaudRate="1" NetworkType="DDP" MaxChannels="300"/></Controller></Networks>',
+  );
+  const engine = new FakeEngine();
+  const live = new LiveOutput({ showDir: dir, ddpTarget: '127.0.0.1:14999', fppUrl }, () => engine);
+  const a = new FakeClient();
+  try {
+    await live.message({ kind: 'sequence', page: 'a', path: 'Seq/Test.fseq', load: 1 }, a, 0);
+    fppMode = 'playing';
+    await live.message({ kind: 'start', page: 'a', force: false }, a, 0);
+    assert.deepEqual(a.last.fpp?.map((f) => [f.controller, f.state]), [['Porch', 'playing']]);
+    assert.equal(a.last.needsConfirm, true);
+    assert.equal(a.last.sending, false);
+    assert.equal(engine.got.length, 0, 'nothing is sent to the lights');
+  } finally {
+    fppMode = 'idle';
+    await live.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a check (the confirmation opening): each FPP is asked, the page is told with its id, and nothing starts', async () => {
   const dir = showFolder();
   const engine = new FakeEngine();

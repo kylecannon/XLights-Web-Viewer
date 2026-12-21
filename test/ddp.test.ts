@@ -101,6 +101,39 @@ test('the plan: DDP controllers numbered after the ones before them, the rest li
   assert.deepEqual(plan.players, [{ controller: 'Show Player', ip: '192.0.2.20' }]);
 });
 
+test('every controller that runs FPP is asked whether it plays, whichever name the file has for it', () => {
+  const asked = (vendor: string, model: string, variant = '', protocol = 'DDP', ip = '192.0.2.40'): boolean =>
+    planOutputs(
+      networkControllers(
+        parseXml(
+          `<Networks><Controller Name="C" Type="Ethernet" IP="${ip}" Protocol="${protocol}" Vendor="${vendor}" Model="${model}" Variant="${variant}">` +
+            `<network NetworkType="${protocol}" ComPort="${ip}" BaudRate="1" MaxChannels="30"/></Controller></Networks>`,
+        ),
+      ),
+    ).players.length === 1;
+  // The names xLights gave these boards until May 2022, which it now files under ScottNation.
+  for (const [model, variant] of [['PB16', 'No Expansion'], ['PB16v2', 'Expansion'], ['BBB16', 'Expansion'], ['BBB16v2', 'No Expansion'], ['BBB16-Flex', ''], ['BBB16-Exp', '']]) {
+    assert.ok(asked('FPP', model, variant), `FPP ${model}`);
+    assert.ok(asked('ScottNation', model, variant), `ScottNation ${model}`);
+  }
+  // Vendor FPP with any model or none, over any protocol.
+  for (const model of ['', 'LED Panels', 'Pi Hat', 'No Such Board']) {
+    assert.ok(asked('FPP', model), `FPP ${model}`);
+    assert.ok(asked('FPP', model, '', 'E131'), `FPP ${model} over E1.31`);
+  }
+  // Boards of other makers that run FPP, and one saved under a vendor xLights does not have.
+  assert.ok(asked('KulpLights', 'K8', 'K8-B'));
+  assert.ok(asked('KulpLights', 'A Newer Board'));
+  assert.ok(asked('Kulp', 'K8', 'K8-B'));
+  assert.ok(asked('Hanson Electronics', 'HE123', 'One Expansion'));
+  assert.ok(asked('Falcon', 'PiCap V2'));
+  // Boards that do not, and an FPP with no address.
+  assert.ok(!asked('Falcon', 'F16V5', '16 Local Ports + 4 Smart Receiver Chains'));
+  assert.ok(!asked('Hanson Electronics', 'DMX36'));
+  assert.ok(!asked('', ''));
+  assert.ok(!asked('FPP', 'PB16', 'No Expansion', 'DDP', ''));
+});
+
 test('the plan follows an AutoSize controller to the size xLights gives it with the show open', () => {
   const networks = `<Networks>
     <Controller Name="A" Type="Ethernet" IP="192.0.2.50" Protocol="DDP" AutoSize="1"><network NetworkType="DDP" ComPort="192.0.2.50" MaxChannels="100"/></Controller>

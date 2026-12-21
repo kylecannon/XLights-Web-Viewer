@@ -1023,6 +1023,7 @@ int DumpCaps(const std::string& commit) {
                            ", \"dmxAfterPixels\": " + (caps->DMXAfterPixels() ? "true" : "false") +
                            ", \"needsFullUniverseForDMX\": " + (caps->NeedsFullUniverseForDMX() ? "true" : "false") +
                            ", \"supportsUniversePerString\": " + (caps->SupportsUniversePerString() ? "true" : "false") +
+                           ", \"configDriver\": " + Json(caps->GetConfigDriver()) +
                            ", \"maxPixelPort\": " + std::to_string(caps->GetMaxPixelPort()) +
                            ", \"maxSerialPort\": " + std::to_string(caps->GetMaxSerialPort()) +
                            ", \"maxLEDPanelMatrixPort\": " + std::to_string(caps->GetMaxLEDPanelMatrixPort()) +
