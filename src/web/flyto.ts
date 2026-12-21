@@ -505,8 +505,10 @@ export class CameraFlight {
   }
 
   // Fly to frame a world box, in a viewport of the given drawing-buffer size;
-  // keepAngles as in frameBox.
+  // keepAngles as in frameBox. A box that is not finite (src/web/player.ts
+  // hasPlace) has nothing to frame, and the view stays.
   flyToBox(min: ArrayLike<number>, max: ArrayLike<number>, vp: FlyViewport, keepAngles = false): void {
+    for (let k = 0; k < 3; k++) if (!Number.isFinite(min[k]) || !Number.isFinite(max[k])) return;
     this.start(frameBox(this.controller.current(), min, max, vp, FRAME_FILL, keepAngles));
   }
 

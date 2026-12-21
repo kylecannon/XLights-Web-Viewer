@@ -204,12 +204,6 @@ interface on a stand-in player, and with test doubles.
 - Light positions follow xLights' geometry code and are tested for channel
   tiling (every model's nodes cover its channels once, with no gap). They
   have not been compared pixel for pixel with an xLights screenshot.
-- A single-colour Star with more strings than layers loses the extra strings;
-  two strings and no `LayerSizes` is enough. xLights gives those strings no
-  place on the star: it stacks their lights on one point, wires them to the
-  show's first channel and then reports the whole model as starting at
-  channel 0. The viewer leaves them out instead, keeps the model on its own
-  start channel, and the Status drawer names the strings it dropped.
 - In a 2D layout xLights draws the red box and cross of an Image with a
   missing picture without flattening it, so a model turned about x or y keeps
   depth in its lines; the viewer flattens them, as it does the picture. Where

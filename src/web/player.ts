@@ -153,13 +153,28 @@ export function showPathCandidates(p: string): string[] {
   return out;
 }
 
-// The world box of every model with a box (lights or a fixed box), or null
-// when none has one.
+// Whether xLights gives a model's lights a place in the show. Two kinds are
+// drawn where its code puts them, which is nowhere near the rest, so neither
+// may decide what the view opens on or where the ground lies:
+//  - lights that are not at finite positions, as on a Sphere with one node per
+//    strand (src-core/models/SphereModel.cpp:72 divides by BufferHt - 1);
+//  - a MultiPoint with fewer than two points: PrepareToDraw
+//    (src-core/models/PolyPointScreenLocation.cpp:139) starts its minimum at
+//    100000 and looks only at pairs of points, so the one light lands about
+//    50,000 units out. (It has a light per point; nodeCount is 1 for any
+//    number of points on a single-colour string.)
+function hasPlace(m: ModelInfo): boolean {
+  if (m.displayAs.includes('MultiPoint') && m.lightCount < 2) return false;
+  return m.bboxMin.every(Number.isFinite) && m.bboxMax.every(Number.isFinite);
+}
+
+// The world box of every model with a box (lights or a fixed box) that has a
+// place in the show, or null when there is none.
 export function modelsBox(models: ModelInfo[]): { min: Vec3; max: Vec3 } | null {
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (const m of models) {
-    if (!modelHasBox(m)) continue;
+    if (!modelHasBox(m) || !hasPlace(m)) continue;
     for (let k = 0; k < 3; k++) {
       min[k] = Math.min(min[k], m.bboxMin[k]);
       max[k] = Math.max(max[k], m.bboxMax[k]);
@@ -845,7 +860,9 @@ export class Player {
       );
     };
     this.colours = new Uint8Array(Math.max(1, s.nodeCount) * 4);
-    this.rendererImpl.setPixels(s.pixels);
+    const infos = modelInfo(s);
+    const box = modelsBox(infos);
+    this.rendererImpl.setPixels(s.pixels, lightsBox(s));
     this.rendererImpl.setSurfaces(pictures);
     this.rendererImpl.setMeshes(scene.meshes, scene.steps);
     for (const w of this.rendererImpl.meshWarnings) notes.push(`Mesh: ${w}`);
@@ -859,7 +876,7 @@ export class Player {
     this.rendererImpl.setDmx(this.dmxGeometry);
     this.lookNotesRead = false;
 
-    this.modelInfos = modelInfo(s);
+    this.modelInfos = infos;
     this.selectedInfo = selected === undefined ? undefined : this.modelInfos.find((x) => x.name === selected);
     this.outlineDirty = true;
     // The renderer has the lights and meshes by now, so its ground is this
@@ -878,7 +895,7 @@ export class Player {
     const cams = startCameras(s.layout.cameras, this.modelInfos, this.flatViewport(), s.layout.is3d);
     this.cameraList = cams.list;
     this.cameraIndex = cams.index;
-    this.flatBox = flat ? modelsBox(this.modelInfos) : null;
+    this.flatBox = flat ? box : null;
     this.controller.flat = flat;
     this.cameraFit = null; // the last show's
     this.controller.set(this.cameraList[this.cameraIndex]);
@@ -1669,15 +1686,25 @@ function surfaceBoxes(s: Pick<Show, 'models'> & Partial<Pick<Show, 'surfaces'>>)
   return out;
 }
 
-// Per drawn model: name, type, node count and the world bounding box of its
-// lights and its fixed box (ShowModel.box), or of its square for an Image or
-// Label. Exported for test/player.test.ts.
+// The world box of the lights alone, of the models that have a place in the
+// show, or null when there is none: the cinematic ground lies under it, and
+// under the pictures and meshes the renderer adds to it. A DMX model's fixed
+// box is not in it: the house preview selects by that box and draws nothing
+// that fills it.
+export function lightsBox(s: Pick<Show, 'pixels' | 'models'>): { min: Vec3; max: Vec3 } | null {
+  const lit = s.models.filter((m) => m.lightCount > 0).map((m) => ({ ...m, box: undefined }));
+  return modelsBox(modelInfo({ pixels: s.pixels, models: lit }));
+}
+
+// Per drawn model: name, type, node and light counts and the world bounding
+// box of its lights and its fixed box (ShowModel.box), or of its square for an
+// Image or Label. Exported for test/player.test.ts.
 export function modelInfo(s: Pick<Show, 'pixels' | 'models'> & Partial<Pick<Show, 'surfaces'>>): ModelInfo[] {
   const p = s.pixels.positions;
   const squares = surfaceBoxes(s);
   return s.models.map((m, mi) => {
     const sq = squares[mi];
-    if (sq) return { name: m.name, xlId: m.xlId, displayAs: m.displayAs, nodeCount: m.nodeCount, bboxMin: [...sq.min], bboxMax: [...sq.max] };
+    if (sq) return { name: m.name, xlId: m.xlId, displayAs: m.displayAs, nodeCount: m.nodeCount, lightCount: m.lightCount, bboxMin: [...sq.min], bboxMax: [...sq.max] };
     const min: [number, number, number] = [0, 0, 0];
     const max: [number, number, number] = [0, 0, 0];
     for (let i = 0; i < m.lightCount; i++) {
@@ -1688,7 +1715,7 @@ export function modelInfo(s: Pick<Show, 'pixels' | 'models'> & Partial<Pick<Show
         if (i === 0 || v > max[k]) max[k] = v;
       }
     }
-    const info: ModelInfo = { name: m.name, xlId: m.xlId, displayAs: m.displayAs, nodeCount: m.nodeCount, bboxMin: min, bboxMax: max };
+    const info: ModelInfo = { name: m.name, xlId: m.xlId, displayAs: m.displayAs, nodeCount: m.nodeCount, lightCount: m.lightCount, bboxMin: min, bboxMax: max };
     if (m.box !== undefined) {
       for (let k = 0; k < 3; k++) {
         min[k] = m.lightCount === 0 ? m.box.min[k] : Math.min(min[k], m.box.min[k]);
