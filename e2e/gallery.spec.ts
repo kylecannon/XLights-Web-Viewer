@@ -70,8 +70,10 @@ for (const { type, more, cinematic, seconds } of GALLERY) {
 // xLights' enclosure mesh with its status LED and the label, in both looks;
 // in 2D the flat footprint, drawn after the lights' solid program so a box
 // covers the lights under it, and in Cinematic with its lamp and label on
-// it (drawn in its plane, depth LEQUAL). The one shown only in xLights' layout tab is
-// not drawn, and nothing is noted.
+// it (drawn in its plane, depth LEQUAL). The 3D Cinematic ground lies under
+// the lights and not under the boxes, so it buries the part of each that
+// hangs below them. The one shown only in xLights' layout tab is not drawn,
+// and nothing is noted.
 for (const [slug, is3d] of [
   [CONTROLLER_SLUG, true],
   [CONTROLLER_SLUG_2D, false],
