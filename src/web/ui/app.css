@@ -254,6 +254,37 @@ html.xlwv-idle * {
   color: var(--filament);
 }
 
+/* How far the demo show has got. Before the first of it comes, a short bar
+   slides along, or lies still for those who ask for less motion. */
+.open-progress {
+  display: block;
+  width: min(280px, 100%);
+  height: 3px;
+  margin-top: 10px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.open-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--filament);
+  transition: width 0.2s linear;
+}
+
+.open-progress.is-unknown > span {
+  width: 25%;
+  animation: open-progress 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes open-progress {
+  to {
+    transform: translateX(300%);
+  }
+}
+
 .open-error,
 .seqs-error {
   margin-top: 20px;
@@ -2093,6 +2124,7 @@ html.xlwv-idle * {
     transition: none !important;
   }
   .record-dot,
+  .open-progress.is-unknown > span,
   .settings-note.is-saved,
   .tour-ring {
     animation: none;

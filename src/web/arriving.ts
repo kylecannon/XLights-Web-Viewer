@@ -34,19 +34,25 @@ export interface ArrivingLine {
 const capital = (s: string): string => s[0].toUpperCase() + s.slice(1);
 
 // The line for the first thing on its way, undefined for none. One at a time:
-// the meshes wait for the song.
-export function arrivingLine(list: readonly Arriving[]): ArrivingLine | undefined {
+// the meshes wait for the song. speed: the one chosen, which the song takes up
+// once it is whole (audio.ts).
+export function arrivingLine(list: readonly Arriving[], speed = 1): ArrivingLine | undefined {
   const a = loadingNow(list);
   if (a === undefined) return undefined;
   const percent = arrivedPercent(a);
-  return { text: `Loading ${a.label} ${percent}%`, percent, begun: `Loading ${a.label}.`, over: `${capital(a.label)} is here.` };
+  const song = a.what === 'song';
+  const begun = `${song ? 'Downloading' : 'Loading'} ${a.label}`;
+  let text = `${begun} ${percent}%`;
+  if (song && a.silent) text = `${capital(a.label)} is still downloading (${percent}%). The lights play on without it.`;
+  else if (song && speed !== 1) text = `Other speeds start when ${a.label} is here (${percent}%).`;
+  return { text, percent, begun: `${begun}.`, over: `${capital(a.label)} is here.` };
 }
 
 // Why Record waits, undefined when it need not: a video of a show with parts
 // missing is of no use to anyone.
 export function recordWait(list: readonly Arriving[]): string | undefined {
   const a = loadingNow(list);
-  return a && `Wait for ${a.label} to load (${arrivedPercent(a)}%), then record.`;
+  return a && `Wait for ${a.label} to ${a.what === 'song' ? 'download' : 'load'} (${arrivedPercent(a)}%), then record.`;
 }
 
 export interface ArrivingNote {
@@ -57,11 +63,19 @@ export interface ArrivingNote {
 // For one that failed, or that is held back; undefined for one on its way.
 export function arrivingNote(a: Arriving): ArrivingNote | undefined {
   if (a.state === 'held') return { text: `Data Saver is on, so ${a.label} is not downloaded (${megabytes(a.total)}).`, action: 'Download it' };
-  if (a.state === 'failed') return { text: `${capital(a.label)} could not be downloaded (${a.error ?? 'the connection failed'}). Everything else plays on.`, action: 'Try again' };
-  return undefined;
+  if (a.state !== 'failed') return undefined;
+  const why = a.error ?? 'the connection failed';
+  const text = a.what === 'song' ? `The rest of ${a.label} could not be downloaded (${why}). The lights play on without it.` : `${capital(a.label)} could not be downloaded (${why}). Everything else plays on.`;
+  return { text, action: 'Try again' };
 }
 
 // Whether two lists would say the same, so a byte more changes nothing.
 export function sameArriving(a: readonly Arriving[], b: readonly Arriving[]): boolean {
-  return a.length === b.length && a.every((x, i) => x.what === b[i].what && x.state === b[i].state && x.error === b[i].error && arrivedPercent(x) === arrivedPercent(b[i]));
+  return (
+    a.length === b.length &&
+    a.every((x, i) => {
+      const y = b[i];
+      return x.what === y.what && x.state === y.state && x.error === y.error && x.silent === y.silent && arrivedPercent(x) === arrivedPercent(y);
+    })
+  );
 }

@@ -23,7 +23,7 @@ Production is public; the page links its source
 | file | what it is |
 | --- | --- |
 | `index.html`, `assets/*.js`, `assets/*.css` | the viewer, minified, with content-hashed names. The page loads `index-*.js` and `index-*.css`; the demo and its worker, the code that fetches meshes and fonts (`site-parts-*.js`) and the worker that unpacks meshes (`mesh-worker-*.js`) are separate, loaded when needed |
-| `assets/jingle-bells-*.mp3` | the demo show's song, byte for byte `src/web/demo/jingle-bells.mp3`, fetched only when the demo is opened |
+| `assets/jingle-bells-*.mp3` | the demo show's song, byte for byte `src/web/demo/jingle-bells.mp3`, 2,041,469 bytes, fetched only when the demo is opened, which starts on the first seconds of it |
 | `assets/label-font-*.png`, `assets/label-font-metrics-*.json` | the Label models' bitmap fonts, byte for byte `src/web/label-fonts/`, fetched only for a show with a Label, and only the sizes it uses |
 | `assets/*.mesh`, `assets/Stone_Brushed_Khaki-*.jpg` | xLights' own meshes, packed ([below](#the-mesh-packs)), and the Skull's texture, byte for byte `src/web/meshpacks/` and `src/web/meshobjects/`, fetched only for a show whose Moving Head Adv, Servo 3D or Skull draws them, or a 3D show that draws a Controller view object: 41,515 bytes for the default moving head, 29,338 for the older MovingHead3D set, 533,485 for the Skull with its texture, after the show is on screen, and 2,036 for the controller enclosure |
 | `_headers` | the response headers, from `src/web/public/_headers`; read by Cloudflare, never served |
@@ -64,7 +64,7 @@ fails if:
   from the table above is wrong or missing (the song must be one MP3, the
   source file byte for byte, and each mesh pack must unpack to its `.obj`'s
   mesh);
-- the first load (the page, its script and its style) is over 272,000 bytes
+- the first load (the page, its script and its style) is over 274,000 bytes
   gzipped, or the mesh packs are over 700,000 bytes together;
 - a notice is missing for code that `src/` names as ported;
 - it ships source: an archive (by name or by its first bytes), a source map or
@@ -87,10 +87,11 @@ every path:
 
 - a Content-Security-Policy that allows the page's own script and stylesheet,
   the `data:` favicon, the song as a `blob:` URL and fetching from its own
-  origin (`connect-src 'self'`, which only the demo show uses, for its song),
-  and nothing else: no other origin, no inline code, no framing;
+  origin (`connect-src 'self'`, for the demo's song and for the meshes and
+  fonts in the table above), and nothing else: no other origin, no inline
+  code, no framing;
 - COOP `same-origin` and COEP `require-corp`, as the dev server sends (the
-  demo's workers inherit the page's COEP);
+  demo's workers and the one that unpacks meshes inherit the page's COEP);
 - `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
   `X-Frame-Options: DENY`, and a Permissions-Policy that turns off camera,
   microphone, location, motion sensors, payment and USB.

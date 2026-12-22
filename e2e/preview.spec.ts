@@ -17,6 +17,7 @@ import type { Page } from '@playwright/test';
 import { chooseFiles, expect, test } from './helpers.ts';
 import { gallerySlug } from './gallery.ts';
 import { GALLERY_DIR } from './paths.ts';
+import { PROPS, YARD_ASSETS } from '../src/web/demo/yard.ts';
 
 test('the open screen offers its buttons and the source link @smoke', async ({ page }) => {
   const res = await page.goto('/');
@@ -92,8 +93,8 @@ test('a show opens from Choose files under the production policy @smoke', async 
 });
 
 // The Label fonts are assets of their own (src/web/label-fonts.ts): the open
-// screen and the demo show never ask for them, and a show with a Label asks
-// for its one size and the metrics, under the production policy.
+// screen never asks for them, and a show with a Label asks for its one size
+// and the metrics, under the production policy.
 const LABEL_FONT = /\/assets\/label-font-(\d+|metrics)-[A-Za-z0-9_-]{8}\.(png|json)$/;
 
 function fontRequests(page: Page): string[] {
@@ -119,19 +120,28 @@ function meshRequests(page: Page): string[] {
   return seen;
 }
 
-test('the open screen and the demo show fetch no Label font and no moving head or Skull mesh @smoke', async ({ page }) => {
+// What the demo's yard draws with beyond the viewer's own script
+// (src/web/demo/yard.ts YARD_ASSETS, and a Skull's meshes when it has one,
+// which come after the first frame): each file once, and nothing else.
+test('the open screen fetches no Label font and no mesh, and the demo show exactly the ones its yard draws @smoke', async ({ page }) => {
   const seen = fontRequests(page);
   const meshes = meshRequests(page);
   await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Try the demo show' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect([seen, meshes]).toEqual([[], []]);
   await page.getByRole('button', { name: 'Try the demo show' }).click();
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
+  await expect(page.locator('.arriving')).toHaveCount(0, { timeout: 15_000 });
   // Paused, the bar stays up (it hides while playing).
   await page.locator('body').press('Space');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await page.getByRole('button', { name: /^Status/ }).click();
   await expect(page.getByRole('complementary', { name: 'Status' })).toBeVisible();
-  expect(seen).toEqual([]);
-  expect(meshes).toEqual([]);
+  const sizes = YARD_ASSETS.labelSizes.map(String);
+  const skull = PROPS.some((p) => p.shape.displayAs === 'DmxSkull') ? ['Eyeball.mesh', 'SkullHead.mesh', 'SkullJaw.mesh', 'Stone_Brushed_Khaki.jpg'] : [];
+  expect(seen.sort()).toEqual([...sizes, ...(sizes.length > 0 ? ['metrics'] : [])].sort());
+  expect(meshes.sort()).toEqual([...YARD_ASSETS.meshes.map((m) => path.basename(m).replace(/\.obj$/, '.mesh')), ...skull].sort());
 });
 
 test('a show with a Moving Head Adv fetches the meshes it draws under the production policy @smoke', async ({ page }) => {

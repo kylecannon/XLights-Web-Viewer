@@ -98,7 +98,7 @@ test('credit: the page gives the App the demo\'s credit while the demo is the sh
   const page = fs.readFileSync(path.join(ROOT, 'src/web/app.tsx'), 'utf8');
   // The demo's folder keeps its credit from the module that made it.
   assert.match(page, /credit = demo\.SONG_CREDIT;/);
-  assert.match(page, /demoFit = \{ folder, name: cameraName, fit: show\.camera, credit \};/);
+  assert.match(page, /demoFit = \{ folder, name: cameraName, fit: show\.camera, credit, song \};/);
   // Forgotten when another folder opens.
   assert.match(page, /if \(demoFit && folder !== demoFit\.folder\) demoFit = null;/);
   // Every sequence put on screen sets the credit: the demo's while its folder

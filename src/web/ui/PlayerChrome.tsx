@@ -1751,7 +1751,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
   // Where focus goes when Clear takes the selection bar away under it.
   const modelsButton = useRef<HTMLButtonElement>(null);
   const readout = clockReadout(s);
-  const arriving = arrivingLine(s.arriving);
+  const arriving = arrivingLine(s.arriving, s.speed);
   // How far the bar's controls reach up from the bottom (its height less the
   // faded top padding), as --bar-controls on the element holding the bar and
   // the drawers, so a drawer ends just above the controls however many rows

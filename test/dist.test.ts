@@ -197,7 +197,7 @@ test('the checks catch a pack that is not its .obj\'s, one missing, and download
   fs.appendFileSync(path.join(grown, script), noise);
   fs.writeFileSync(path.join(grown, 'assets/Extra-abcdefgh.mesh'), Buffer.alloc(200_000, 1));
   const problems = small.run(openDist(grown), opts).join('\n');
-  assert.match(problems, /the first load is \d{6} bytes gzipped \(index\.html, assets\/index-[\w-]+\.js, assets\/index-[\w-]+\.css\), over 272000/);
+  assert.match(problems, /the first load is \d{6} bytes gzipped \(index\.html, assets\/index-[\w-]+\.js, assets\/index-[\w-]+\.css\), over 274000/);
   assert.match(problems, /the mesh packs are \d{6} bytes, over 700000/);
 });
 

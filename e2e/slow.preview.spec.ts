@@ -2,14 +2,18 @@
 // chromium-preview): what is on screen while the rest of a show is still
 // coming. A Skull show plays before its meshes are here, draws nothing wrong
 // meanwhile and no stutter when they land, stops downloading for another show,
-// says what failed and tries again, and holds a recording back.
+// says what failed and tries again, and holds a recording back. The demo show
+// starts on the first seconds of its song and gets the rest as it plays.
 //
 // The connection is Chromium's own throttling (CDP Network.
-// emulateNetworkConditions), started once the page itself has loaded.
-// `vite preview` sends scripts uncompressed, where Cloudflare sends them with
-// brotli, so every time here is longer than on the live site.
+// emulateNetworkConditions), started once the page itself has loaded. `vite
+// preview` sends scripts with gzip, where Cloudflare sends them with brotli, a
+// little smaller. The times are measured while the other tests use the
+// machine, so their limits are well over what one run alone takes (docs/
+// development.md "Slow connections").
 
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { chooseFiles, expect, test } from './helpers.ts';
@@ -159,6 +163,122 @@ test('a Skull that cannot be downloaded leaves a note, and Try again brings it',
   await expect.poll(async () => (await view(page)).equals(empty)).toBe(false);
   // The browser's own word for each 503.
   expect(problems.console.every((m) => /503/.test(m))).toBe(true);
+  problems.console.length = 0;
+});
+
+// The demo starts on the first seconds of its song. On the live site before
+// it did, it was ready after 12.9 s at 1.6 Mbit/s and 49.9 s at 0.4.
+for (const [mbit, latencyMs, readyS] of [
+  [1.6, 150, 11],
+  [0.4, 400, 16],
+] as const) {
+  test(`the demo show starts within ${readyS} s on ${mbit} Mbit/s, saying how far it is, and gets the rest of its song as it plays`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto('/');
+    await throttle(page, mbit, latencyMs);
+    // Every change of the bar and of what is said over it.
+    await page.evaluate(() => {
+      const w = window as unknown as { __bar: { at: number; percent: number; text: string }[] };
+      w.__bar = [];
+      new MutationObserver(() => {
+        const bar = document.querySelector('.open-progress');
+        if (!bar) return;
+        const next = { at: performance.now(), percent: Number(bar.getAttribute('aria-valuenow') ?? 0), text: document.querySelector('.open-status')?.textContent ?? '' };
+        const last = w.__bar.at(-1);
+        if (!last || last.percent !== next.percent || last.text !== next.text) w.__bar.push(next);
+      }).observe(document.getElementById('ui')!, { subtree: true, childList: true, attributes: true, characterData: true });
+    });
+    const from = Date.now();
+    await page.getByRole('button', { name: 'Try the demo show' }).click();
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 60_000 });
+    const ready = (Date.now() - from) / 1000;
+    const bar = await page.evaluate(() => (window as unknown as { __bar: { at: number; percent: number; text: string }[] }).__bar);
+    const gaps = bar.map((b, i) => (i + 1 < bar.length ? (bar[i + 1].at - b.at) / 1000 : 0));
+    const texts = [...new Set(bar.map((b) => b.text))];
+
+    // It plays, and the song is still coming.
+    await expect(line(page)).toHaveText(/^Downloading the song \d+%$/);
+    const clock = page.locator('.clock');
+    const first = await clock.getAttribute('aria-label');
+    await expect.poll(() => clock.getAttribute('aria-label'), { timeout: 5000 }).not.toBe(first);
+    await expect(page.getByRole('button', { name: 'Record', exact: true, includeHidden: true })).toHaveAttribute('aria-disabled', 'true');
+    // Past what has come: the lights go on, and the line says why it is quiet.
+    await page.mouse.move(400, 300);
+    await page.locator('body').press('End');
+    await page.locator('body').press('ArrowLeft');
+    await page.locator('body').press('ArrowLeft');
+    await expect(line(page)).toHaveText(/^The song is still downloading \(\d+%\)\. The lights play on without it\.$/);
+    await page.locator('body').press('Home');
+    await expect(line(page)).toHaveText(/^Downloading the song \d+%$/);
+    await page.locator('body').press('>');
+    await expect(line(page)).toHaveText(/^Other speeds start when the song is here \(\d+%\)\.$/);
+    await page.locator('body').press('<');
+    await expect(line(page)).toHaveCount(0, { timeout: 90_000 });
+    const whole = (Date.now() - from) / 1000;
+    console.log(`demo at ${mbit} Mbit/s: ready after ${ready.toFixed(1)} s, the whole song after ${whole.toFixed(1)} s, the bar still for ${Math.max(...gaps).toFixed(1)} s at most; ${texts.join(' | ')}`);
+    expect(ready).toBeLessThan(readyS);
+    expect(Math.max(...gaps), JSON.stringify(bar)).toBeLessThan(3.5);
+    for (let i = 1; i < bar.length; i++) expect(bar[i].percent).toBeGreaterThanOrEqual(bar[i - 1].percent);
+  });
+}
+
+// The preview server's files through a server of this test's own, which sends
+// the song at 200 KB a second and, while cut, hangs up on it part way:
+// Chromium's throttling lets an answer already begun finish.
+async function songServer(base: string): Promise<{ url: string; asked: () => number; cut: (on: boolean) => void; close(): void }> {
+  let asked = 0;
+  let cut = true;
+  const server = http.createServer(async (req, res) => {
+    const from = await fetch(new URL(req.url ?? '/', base));
+    const body = Buffer.from(await from.arrayBuffer());
+    const headers = Object.fromEntries([...from.headers].filter(([k]) => !/^(connection|keep-alive|transfer-encoding|content-encoding|content-length|date)$/.test(k)));
+    res.writeHead(from.status, { ...headers, 'content-length': body.length });
+    if (!req.url?.endsWith('.mp3')) {
+      res.end(body);
+      return;
+    }
+    asked++;
+    for (let at = 0; at < body.length && !res.destroyed; at += 20_000) {
+      if (cut && at >= 700_000) {
+        res.destroy();
+        return;
+      }
+      res.write(body.subarray(at, at + 20_000));
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    res.end();
+  });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  const { port } = server.address() as { port: number };
+  return { url: `http://127.0.0.1:${port}/`, asked: () => asked, cut: (on) => void (cut = on), close: () => void (server.closeAllConnections(), server.close()) };
+}
+
+test('a connection lost while the demo plays leaves it playing, and Try again gets the rest of the song', async ({ page, problems, baseURL }) => {
+  test.setTimeout(90_000);
+  const site = await songServer(baseURL!);
+  try {
+    await page.goto(site.url);
+    await page.getByRole('button', { name: 'Try the demo show' }).click();
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 60_000 });
+    const note = page.locator('.settings-note');
+    // Lost twice: the second try, by itself, starts from the beginning again.
+    await expect(note).toContainText('The rest of the song could not be downloaded (the connection failed). The lights play on without it.', { timeout: 30_000 });
+    expect(site.asked()).toBe(2);
+    await expect(line(page)).toHaveCount(0);
+    site.cut(false);
+    await note.getByRole('button', { name: 'Try again' }).click();
+    await expect(note).toHaveCount(0);
+    await expect(line(page)).toHaveText(/^Downloading the song 3[4-9]%$/); // where it was, not from 0
+    await expect(line(page)).toHaveCount(0, { timeout: 60_000 });
+    await expect(note).toHaveCount(0);
+    expect(site.asked()).toBe(3);
+    await page.mouse.move(300, 300);
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  } finally {
+    site.close();
+  }
+  // The browser's own word for each connection lost.
+  expect(problems.console.filter((m) => !/net::ERR_/.test(m))).toEqual([]);
   problems.console.length = 0;
 });
 

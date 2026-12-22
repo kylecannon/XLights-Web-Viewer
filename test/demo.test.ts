@@ -22,12 +22,17 @@ import { parseTimingTracks, pickBeatTrack, pickSectionsTrack } from '../src/core
 import { parseXml } from '../src/core/xml.ts';
 import { projectionMatrix, viewMatrix } from '../src/web/camera.ts';
 import { parseMtl, parseObj } from '../src/web/mesh.ts';
-import { DEMO_TITLE, demoFiles, demoShow, SONG_CREDIT, SONG_FILE, SONG_URL } from '../src/web/demo/index.ts';
+import { DEMO_TITLE, demoFiles, demoProgress, demoShow, SONG_CREDIT, SONG_FILE, SONG_URL } from '../src/web/demo/index.ts';
 import { blockRenderer, FSEQ_PLAN } from '../src/web/demo/build.ts';
 import { catalogueShow, memoryFolder, openSequence, readSettingsText, settingsTarget } from '../src/web/sources/index.ts';
 import { FADE_FROM_S, FADE_TO_S } from '../src/web/demo/effects.ts';
 import { BEAT_S, BEATS, beatTime, creditText, FIRST_BEAT_S, FRAMES, LAST_CHORD_BEAT, LAST_CHORD_S, markMs, SECTIONS, SONG_BYTES, SONG_SECONDS, STEP_MS } from '../src/web/demo/song.ts';
-import { cameraFor, CHANNEL_COUNT, NODE_COUNT, PROPS, yardFiles, yardLayoutText } from '../src/web/demo/yard.ts';
+import { cameraFor, CHANNEL_COUNT, NODE_COUNT, PROPS, YARD_ASSETS, yardFiles, yardLayoutText } from '../src/web/demo/yard.ts';
+import { dmxMeshFiles } from '../src/core/dmx/model.ts';
+import { CONTROLLER_MESH, meshPlaces } from '../src/core/dmx/mesh-files.ts';
+import { CONTROLLER_LABEL_FONT, controllerLabelWanted, controllerMeshWanted } from '../src/core/view-objects.ts';
+import { planDmxMeshes } from '../src/web/builtin-meshes.ts';
+import { labelSizes } from '../src/web/image-label.ts';
 import { DEMO_SONG, SONG_NOTICE } from '../tools/check-dist.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -43,7 +48,7 @@ async function readSong(url: URL): Promise<Blob> {
 const progress: number[] = [];
 let made: Promise<Map<string, Blob>> | undefined;
 function files(): Promise<Map<string, Blob>> {
-  made ??= demoFiles({ aspect: 16 / 9, workers: 0, readSong, onProgress: (f) => progress.push(f) });
+  made ??= demoFiles({ aspect: 16 / 9, workers: 0, readSong, onProgress: (p) => progress.push(demoProgress(p).fraction) });
   return made;
 }
 
@@ -92,6 +97,22 @@ test('demo layout: about 60,000 lights, every model built by a builder the viewe
   assert.equal(show.nodeCount, NODE_COUNT);
   assert.ok(NODE_COUNT >= 59000 && NODE_COUNT <= 61000, `${NODE_COUNT} lights`);
   assert.equal(layout.viewObjects.filter((v) => v.displayAs === 'Mesh').length, 1);
+});
+
+// index.ts asks for these beside the song, so on a slow connection none waits
+// for it: one missing here is seconds added to the first frame, and one too
+// many a download for nothing.
+test('demo assets: YARD_ASSETS is what the yard\'s first frame asks the site for, no more and no less', async () => {
+  const { layout, ...show } = buildShow(loadShowLayout(await text('xlights_rgbeffects.xml'), await text('xlights_networks.xml')), { storedOffset: () => 0 });
+  const drawn = layout.models.filter((m) => show.dmxModels.includes(m.name));
+  const plan = await planDmxMeshes(
+    drawn.map((m) => dmxMeshFiles(m.built.dmx!)),
+    async (p) => (await files()).get(p),
+  );
+  const meshes = [...plan.now.flatMap((f) => meshPlaces(f).flatMap((place) => ('builtin' in place ? [place.builtin] : []))), ...(controllerMeshWanted(layout) ? [CONTROLLER_MESH] : [])];
+  assert.deepEqual([...YARD_ASSETS.meshes].sort(), [...new Set(meshes)].sort());
+  const sizes = [...labelSizes(show), ...(controllerLabelWanted(layout) ? [CONTROLLER_LABEL_FONT] : [])];
+  assert.deepEqual([...YARD_ASSETS.labelSizes].sort(), [...new Set(sizes)].sort());
 });
 
 // The models have plain start channels and no port, so ReworkStartChannel
@@ -172,8 +193,8 @@ test('demoFiles: an aborted signal stops it, with an AbortError', async () => {
     workers: 0,
     readSong,
     signal: ac.signal,
-    onProgress: (f) => {
-      if (f > 0.01) ac.abort();
+    onProgress: (p) => {
+      if (p.blocks > 2) ac.abort();
     },
   });
   await assert.rejects(run, (err: Error) => err.name === 'AbortError');

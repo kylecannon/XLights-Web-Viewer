@@ -42,6 +42,13 @@ export const HOUSE_MTL = 'demo-house.mtl';
 export const FLOODS = 'Demo Floods';
 export const CONTROLLER_IP = '192.0.2.10'; // TEST-NET-1: never a real controller
 
+// What the yard's first frame needs of the site's own: xLights' small meshes
+// (by path under meshobjects/) and the Label fonts' sizes. index.ts asks for
+// them with the song, so they do not wait for it. A Skull's meshes are not
+// among them, as they come after the first frame (../builtin-meshes.ts). The
+// test "demo assets" (test/demo.test.ts) keeps this what the yard draws.
+export const YARD_ASSETS: { readonly meshes: readonly string[]; readonly labelSizes: readonly number[] } = { meshes: [], labelSizes: [] };
+
 // ------------------------------------------------------------------ the house's shape
 
 // Boxes as [x0, x1, y0, y1, z0, z1].

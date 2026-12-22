@@ -24,6 +24,7 @@
 import { startInputLog } from './dev/input-log.ts';
 import { sharedAudioContext } from './audio.ts';
 import { Player } from './player.ts';
+import type { SongFeed } from './types.ts';
 import { loadScene, saveScene, SCENE_STORAGE_KEY } from './scene.ts';
 import { CONTROLS_STORAGE_KEY, loadControls, saveControls } from './controls.ts';
 import { loadVolume, saveVolume, VOLUME_STORAGE_KEY } from './volume.ts';
@@ -194,6 +195,7 @@ const lastOpen = new LastOpen(() => syncRetry());
 let shownRetry: (() => Promise<unknown>) | null = null;
 // The catalogue entry of the sequence on screen.
 let shownEntry: SequenceEntry | null = null;
+let shownFolder: ShowFolder | null = null; // and the folder it came from
 function retryShown(): void {
   // A failed load of something else is the last open's to repeat.
   if (shownRetry && (player.canResume || !lastOpen.available)) void shownRetry();
@@ -624,12 +626,15 @@ let demoBuild: { turn: Turn; tour: boolean } | null = null;
 // whenever the window changes shape until another show loads, and puts the
 // song's credit in the Status drawer until then. Forgotten when another
 // folder opens. fit holds only the yard's corner points.
-let demoFit: { folder: ShowFolder; name: string; fit: (aspect: number) => DemoCamera | null; credit: readonly CreditPart[] } | null = null;
+// song brings the rest of the demo's song: every load of the folder is given
+// it, and the player that has the show on screen cancels it.
+let demoFit: { folder: ShowFolder; name: string; fit: (aspect: number) => DemoCamera | null; credit: readonly CreditPart[]; song?: SongFeed } | null = null;
 
 // Makes the demo show (src/web/demo, loaded only now) in web workers, saying
-// how far it has got in tenths (the busy text is a live region, read out at
-// each change), then opens it like any folder and plays it; with tour, then
-// starts the tour over it. Nothing else ever starts the tour from here.
+// how far it has got in words (demoProgress) and with a bar, then opens it
+// like any folder and plays it, its song still coming on a slow connection;
+// with tour, then starts the tour over it. Nothing else ever starts the tour
+// from here.
 // While it is being made, the demo button reads Stop and a second click on
 // it stops the workers and goes back to the open screen as it was; Take the
 // tour then only asks for the tour at the end. Any other open begun
@@ -644,7 +649,7 @@ function openDemo(tour: boolean): void {
     }
     opens.begin(); // aborts the build's turn
     demoBuild = null;
-    ui.update({ sourceBusy: undefined, demoBuilding: false });
+    ui.update({ sourceBusy: undefined, sourceProgress: undefined, demoBuilding: false });
     return;
   }
   lastOpen.remember(() => openDemo(tour));
@@ -652,7 +657,7 @@ function openDemo(tour: boolean): void {
   void sharedAudioContext()
     .resume()
     .catch(() => undefined);
-  ui.update({ sourceBusy: 'Building the demo show… 0%', sourceError: undefined, demoBuilding: true });
+  ui.update({ sourceBusy: 'Building the demo show… 0%', sourceProgress: null, sourceError: undefined, demoBuilding: true });
   const turn = opens.begin();
   const build = { turn, tour };
   demoBuild = build;
@@ -660,7 +665,8 @@ function openDemo(tour: boolean): void {
     let show: DemoShow;
     let cameraName: string;
     let credit: readonly CreditPart[];
-    let shown = 0;
+    let said = '';
+    let filled = 0; // whole percent
     try {
       const demo = await import('./demo/index.ts');
       cameraName = demo.DEMO_CAMERA;
@@ -668,11 +674,15 @@ function openDemo(tour: boolean): void {
       show = await demo.demoShow({
         aspect: window.innerWidth / Math.max(1, window.innerHeight),
         signal: turn.signal,
-        onProgress: (fraction) => {
-          const tenth = Math.floor(fraction * 10) * 10;
-          if (tenth === shown || !turn.latest) return;
-          shown = tenth;
-          ui.update({ sourceBusy: `Building the demo show… ${tenth}%` });
+        onProgress: (p) => {
+          if (!turn.latest) return;
+          const { text, fraction } = demo.demoProgress(p);
+          // The song needed can grow as the connection slows: the bar waits.
+          const percent = Math.max(filled, Math.floor(fraction * 100));
+          if (text === said && percent === filled) return;
+          said = text;
+          filled = percent;
+          ui.update({ sourceBusy: text, sourceProgress: percent / 100 });
         },
       });
     } catch (err) {
@@ -681,13 +691,18 @@ function openDemo(tour: boolean): void {
     } finally {
       if (demoBuild === build) {
         demoBuild = null;
-        ui.update({ demoBuilding: false });
+        ui.update({ demoBuilding: false, sourceProgress: undefined });
       }
     }
-    if (!turn.latest) return;
-    const { folder } = show;
-    demoFit = { folder, name: cameraName, fit: show.camera, credit };
+    const { folder, song } = show;
+    if (!turn.latest) {
+      song?.cancel();
+      return;
+    }
+    demoFit = { folder, name: cameraName, fit: show.camera, credit, song };
     const newest = await openFolder(folder);
+    // A show that never got on screen has no player to stop its song.
+    if (shownFolder !== folder) song?.cancel();
     // Only when this open is the one on screen, and nothing newer began.
     const onScreen = newest && catalogue?.folder === folder && shownEntry !== null && catalogue.sequences.includes(shownEntry);
     if (!onScreen || player.getState().status !== 'ready') return;
@@ -763,8 +778,11 @@ async function openEntry(
     // Try again, the watched files, the settings it writes to) follows the
     // load, newest open or not (Turn.load).
     const shown = cat;
+    const songFeed = demoFit !== null && cat.folder === demoFit.folder ? demoFit.song : undefined;
+    // Stopped or failed before, and now wanted again.
+    if (songFeed?.state === 'failed') songFeed.retry();
     await turn.load(
-      () => player.load(opened.inputs, { resume: retry, reload: again !== undefined, key: entry.path }),
+      () => player.load({ ...opened.inputs, songFeed }, { resume: retry, reload: again !== undefined, key: entry.path }),
       () => {
         if (again === 'changed') shownOpen();
         if (stillCurrent()) {
@@ -775,6 +793,7 @@ async function openEntry(
           ui.update({ currentId: entry.path });
         }
         shownEntry = entry;
+        shownFolder = shown.folder;
         const demoOnScreen = demoFit !== null && shown.folder === demoFit.folder ? demoFit : null;
         if (demoOnScreen) player.fitCamera(demoOnScreen.name, demoOnScreen.fit);
         ui.update({ credit: demoOnScreen?.credit });

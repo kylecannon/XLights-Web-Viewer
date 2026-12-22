@@ -57,6 +57,9 @@ export interface AppDeps {
   // The page's own work before the player has the show: reading a folder,
   // opening a sequence. Shown like the player's loading and error states.
   sourceBusy?: string;
+  // How far that has got, 0 to 1, or null while it is not known: the demo
+  // show's, on the open screen. Absent, no bar.
+  sourceProgress?: number | null;
   sourceError?: string;
   // Repeats the last open (app.tsx remembers it), for the Try again button
   // beside every error. Absent when there is nothing to repeat: no button.
@@ -493,6 +496,7 @@ export function App(deps: AppDeps) {
           dragging={dragging}
           devShowAvailable={deps.devShowAvailable}
           busy={busyText}
+          progress={deps.sourceProgress}
           error={errorText}
           onRetry={deps.onRetry}
           onPickFolder={deps.onPickFolder}

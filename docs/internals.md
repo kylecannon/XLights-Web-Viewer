@@ -37,6 +37,23 @@ The song is decoded once and the buffer is kept (`src/web/audio.ts`).
   of stereo at 48 kHz). The WAV is built the first time another speed is
   chosen, about 5 ms of work at a time between frames, adds about half that
   again, and is kept until the next song loads.
+- **A song still downloading** (the demo's). `AudioClock.load` takes the start
+  of the file and `grow` a longer start, or all of it, while it plays. An MP3
+  cut off anywhere decodes to the same samples as the whole file, but for its
+  last few (12 in Chrome, about 530 in macOS's own decoder), so the last 50 ms
+  of a part are not played. The new buffer takes over from the old on a whole
+  sample 20 ms ahead, at the position the clock's line gives there, and the
+  line is not touched. Past the end of what is here `TailClock`'s timer runs
+  the lights on, and `songGrew` puts them back on the song. The player decodes
+  again at each half as much more, or when under 4 s are left: seven times for
+  the demo. `e2e/dev.spec.ts` checks both facts in the browser: the cut
+  decodes the same, and the sound of a song that grows twice is the song,
+  sample for sample. Firefox and Safari are not checked; one that decodes a
+  cut differently would be heard to blip as the song grows.
+- **How much of it to wait for** (`src/web/demo/song-feed.ts`): 8 s, or what
+  leaves the rest, coming 1.25 times slower than it has been, ahead of the
+  time that plays. At 0.4 Mbit/s that is 8 s, and at 0.1 Mbit/s about half
+  the song.
 - **Volume** is a gain between the song bus and the speakers
   (`setSongVolume`), gliding over about 20 ms. A recording taps the bus
   before it.
@@ -57,6 +74,7 @@ large ones, the Skull's (0.5 MB), wait until the show plays:
 - `planDmxMeshes` (`src/web/builtin-meshes.ts`) calls a built-in late when its
   pack is over 64 KB, or when only models waiting for one of those draw it,
   as the Skull's eyes. A mesh in the show folder is never late.
+- They wait for a song still downloading, which is needed sooner.
 - `LateMeshes` (`src/web/late-meshes.ts`) downloads them together, counting
   bytes, and unpacks them in one web worker (`mesh-worker.ts`), since the head
   and jaw take about 80 ms. A failed download is tried again once after 2 s;

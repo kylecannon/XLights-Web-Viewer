@@ -17,8 +17,10 @@ import { browserFileAccess, openFseq } from '../src/core/fseq.ts';
 import type { LayoutCamera } from '../src/core/layout.ts';
 import { blockRenderer, FSEQ_PLAN, jobRunner } from '../src/web/demo/build.ts';
 import type { PostReply, WorkerJob, WorkerReply } from '../src/web/demo/build.ts';
-import { DEMO_CAMERA, DEMO_TITLE, demoFiles, demoShow, SONG_FILE } from '../src/web/demo/index.ts';
+import { DEMO_CAMERA, DEMO_TITLE, demoFiles, demoProgress, demoShow, SONG_FILE, SONG_URL } from '../src/web/demo/index.ts';
+import type { DemoProgress } from '../src/web/demo/index.ts';
 import { SONG_BYTES } from '../src/web/demo/song.ts';
+import { forgetDownloads } from '../src/web/download.ts';
 import { cameraFor, CHANNEL_COUNT, yardFiles } from '../src/web/demo/yard.ts';
 import { loadShowLayout } from '../src/core/show.ts';
 import { Player } from '../src/web/player.ts';
@@ -94,7 +96,7 @@ for (const count of [1, 2, 6]) {
     const progress: number[] = [];
     const files = await withWorkers(
       () => cheap,
-      () => demoFiles({ aspect: 1.5, workers: count, readSong: cheapSong, onProgress: (f) => progress.push(f) }),
+      () => demoFiles({ aspect: 1.5, workers: count, readSong: cheapSong, onProgress: (p) => progress.push(demoProgress(p).fraction) }),
     );
     const made = FakeWorker.made;
     assert.equal(made.length, count);
@@ -135,8 +137,8 @@ test('demo workers: aborting stops every worker at once, with an AbortError, and
         workers: 6,
         readSong: cheapSong,
         signal: ac.signal,
-        onProgress: (f) => {
-          if (f > 0.3 && !ac.signal.aborted) {
+        onProgress: (p) => {
+          if (p.blocks > 0.3 * p.allBlocks && !ac.signal.aborted) {
             ac.abort();
             jobsAtAbort = FakeWorker.made.reduce((s, w) => s + w.jobs.length, 0);
           }
@@ -208,6 +210,106 @@ test('demo workers: a song that does not load stops them all with its reason; an
   );
   assert.ok(aborted, 'the song fetch saw the abort');
   assert.ok(FakeWorker.made.every((w) => w.terminated));
+});
+
+// The site's song, handed over a part at a time: send(n) more bytes of it.
+function slowSong(t: { after(fn: () => void): void }): { send(bytes: number): Promise<void>; aborted: () => boolean; asked: URL[] } {
+  const file = new Uint8Array(fs.readFileSync(SONG_URL));
+  const asked: URL[] = [];
+  let to!: ReadableStreamDefaultController<Uint8Array>;
+  let signal: AbortSignal | undefined;
+  let at = 0;
+  const real = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = real;
+    forgetDownloads();
+  });
+  globalThis.fetch = (async (url: URL, init: RequestInit) => {
+    asked.push(url);
+    signal = init.signal ?? undefined;
+    return new Response(new ReadableStream<Uint8Array>({ start: (c) => void (to = c) }));
+  }) as unknown as typeof fetch;
+  return {
+    asked,
+    aborted: () => signal?.aborted === true,
+    send: async (bytes) => {
+      to.enqueue(file.slice(at, (at += bytes)));
+      if (at >= file.length) to.close();
+      await new Promise((r) => setTimeout(r, 5));
+    },
+  };
+}
+
+test('demoShow: ready with the start of the song, whose rest goes on coming whatever the page opens next, and fills the folder in', { timeout: 20000 }, async (t) => {
+  const s = slowSong(t);
+  const turn = new AbortController();
+  const told: DemoProgress[] = [];
+  await withWorkers(
+    () => cheap,
+    async () => {
+      let show: Awaited<ReturnType<typeof demoShow>> | undefined;
+      const making = demoShow({ aspect: 1, workers: 2, signal: turn.signal, onProgress: (p) => told.push(p) }).then((x) => (show = x));
+      while ((told.at(-1)?.blocks ?? 0) < TOTAL) await new Promise((r) => setTimeout(r, 5));
+      await s.send(100_000);
+      assert.equal(show, undefined, 'the blocks are all made and the song has hardly begun');
+      assert.match(demoProgress(told.at(-1)!).text, /^Getting the song… 0\.1 of \d\.\d MB$/);
+      await new Promise((r) => setTimeout(r, 300)); // long enough to know the rate
+      await s.send(400_000);
+      await making;
+      const { folder, song } = show!;
+      assert.ok(song && song.state === 'loading' && song.got === 500_000);
+      const file = async (): Promise<Blob> => (await folder.file(SONG_FILE))!.blob();
+      assert.equal((await file()).size, 500_000);
+      // Another open: it stops a demo being made, and this one is.
+      turn.abort();
+      assert.equal(s.aborted(), false);
+      await s.send(SONG_BYTES - 500_000);
+      assert.equal(song.state, 'done');
+      assert.equal((await file()).size, SONG_BYTES, 'opened again from the list, it has all of its song');
+      assert.equal(s.asked.length, 1);
+    },
+  );
+  const fractions = told.map((p) => demoProgress(p).fraction);
+  assert.ok(Math.max(...fractions) === 1 && fractions[0] < 0.01);
+});
+
+test('demoShow: an open begun while it is being made stops the song too; demoFiles waits for all of it', { timeout: 20000 }, async (t) => {
+  const s = slowSong(t);
+  const turn = new AbortController();
+  await withWorkers(
+    () => cheap,
+    async () => {
+      const making = demoShow({ aspect: 1, workers: 2, signal: turn.signal });
+      await new Promise((r) => setTimeout(r, 5));
+      await s.send(10_000);
+      turn.abort(new DOMException('A newer open began.', 'AbortError'));
+      await assert.rejects(making, (err: Error) => err.name === 'AbortError');
+      assert.equal(s.aborted(), true);
+    },
+  );
+  const whole = slowSong(t);
+  await withWorkers(
+    () => cheap,
+    async () => {
+      let files: Map<string, Blob> | undefined;
+      const making = demoFiles({ aspect: 1, workers: 2 }).then((f) => (files = f));
+      await new Promise((r) => setTimeout(r, 300));
+      await whole.send(500_000);
+      await new Promise((r) => setTimeout(r, 300));
+      assert.equal(files, undefined);
+      await whole.send(SONG_BYTES - 500_000);
+      await making;
+      assert.equal(files!.get(SONG_FILE)!.size, SONG_BYTES);
+    },
+  );
+});
+
+test('demoProgress: tenths of the sequence, then the song in megabytes, and a bar of the two together', () => {
+  const p = { blocks: 0, allBlocks: 200, song: 0, songNeeded: 2_000_000 };
+  assert.deepEqual(demoProgress(p), { text: 'Building the demo show… 0%', fraction: 0 });
+  assert.deepEqual(demoProgress({ ...p, blocks: 99, song: 500_000 }), { text: 'Building the demo show… 40%', fraction: (0.495 + 0.25) / 2 });
+  assert.deepEqual(demoProgress({ ...p, blocks: 200, song: 100_000, songNeeded: 160_000 }), { text: 'Getting the song… 0.1 of 0.2 MB', fraction: (1 + 0.625) / 2 });
+  assert.deepEqual(demoProgress({ ...p, blocks: 200, song: 900_000, songNeeded: 160_000 }), { text: 'Building the demo show… 100%', fraction: 1 });
 });
 
 test('demo workers: a worker that cannot start stops them all', { timeout: 20000 }, async () => {

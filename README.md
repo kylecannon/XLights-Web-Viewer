@@ -44,7 +44,8 @@ Open http://127.0.0.1:5180/ and pick one:
 
 - **Try the demo show** builds a made-up show in your browser and plays it
   to Kevin MacLeod's "Jingle Bells". From the click to the first frame took
-  4.5 to 5.0 s in Chromium on an M1 Max that was busy with other work.
+  3.7 s in Chrome on an M1 Max, and 6.9 s with the connection held to
+  0.4 Mbit/s, where the rest of the song downloads as it plays.
   **Take the tour** beside it walks through the controls.
 - **Choose show folder** opens the folder that holds `xlights_rgbeffects.xml`.
   You can also drop the folder on the page.

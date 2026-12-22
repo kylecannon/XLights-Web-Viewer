@@ -78,7 +78,7 @@ import type { StopReason } from './recorder.ts';
 import { cleanSpeed } from './speed.ts';
 import { stepClock } from './frame-step.ts';
 import type { StepDirection } from './frame-step.ts';
-import type { AimingState, Arriving, FileResolver, FloodCount, LoadOptions, Look, LookRenderer, ModelInfo, PlayerState, RecordingState, ShowInputs, ShowReport } from './types.ts';
+import type { AimingState, Arriving, FileResolver, FloodCount, LoadOptions, Look, LookRenderer, ModelInfo, PlayerState, RecordingState, ShowInputs, ShowReport, SongFeed } from './types.ts';
 import { resumeFor, resumePlaying, resumeTime, takeResumePoint, withCamera } from './resume.ts';
 import type { ResumePoint } from './resume.ts';
 import { cleanScene, DEFAULT_SCENE, sameScene } from './scene.ts';
@@ -122,6 +122,13 @@ const DEFAULT_LOOK: Look = 'cinematic';
 
 // The name of the camera made when a layout saves no 3D camera.
 const ALL_MODELS_CAMERA = 'All models';
+
+// A song still being downloaded: the shortest start of it worth playing; how
+// much more of it than last time the clock is given at once; and how little
+// may be left ahead of the time before it is given what there is.
+const PART_MIN_S = 2;
+const GROW_BY = 1.5;
+const GROW_AHEAD_S = 4;
 
 // How long the canvas keeps one size before a fitted camera (Player.fitCamera)
 // is fitted to it.
@@ -520,6 +527,16 @@ export class Player {
   private lateNames: LatePlan['names'] = new Map();
   private lateModels: LatePlan['waiting'] = [];
   private keptMeshes: ReadonlyMap<string, KeptMesh> = new Map();
+  // The song on screen while the rest of it is being downloaded, and how to
+  // stop hearing of it; the bytes the clock was last given (growSong), whether
+  // it is taking more now, why all of it would not decode, and whether the
+  // time is past what is here.
+  private feed: SongFeed | null = null;
+  private feedOff: (() => void) | null = null;
+  private grownFrom = 0;
+  private growing = false;
+  private songError = '';
+  private silent = false;
   private liveWant = 0;
   private seekedAt = -Infinity; // performance.now() of the last seek
   private renders = 0;
@@ -767,16 +784,19 @@ export class Player {
 
       const seqSeconds = (f.info.frameCount * f.info.stepMs) / 1000;
       let clock: Clock;
-      let audio = inputs.audio;
-      if (!audio && f.info.mediaFile) audio = await resolveFirst(inputs.resolve, f.info.mediaFile);
+      const feed = inputs.songFeed;
+      let songBytes = 0; // of feed's song, the ones the clock has
+      let audio = feed ? undefined : inputs.audio;
+      if (!audio && !feed && f.info.mediaFile) audio = await resolveFirst(inputs.resolve, f.info.mediaFile);
       if (stale()) return false;
-      if (audio) {
+      if (audio || feed) {
         song = new AudioClock();
         try {
-          await song.load(audio);
+          if (feed) songBytes = await this.loadPart(song, feed, stale);
+          else if (audio) await song.load(audio);
           clock = new TailClock(song, seqSeconds);
         } catch (err) {
-          notes.push(`Could not decode the song (${errorText(err)}); playing without audio.`);
+          notes.push(`Could not ${feed?.state === 'failed' ? 'download' : 'decode'} the song (${feed?.state === 'failed' ? feed.error : errorText(err)}); playing without audio.`);
           song.dispose();
           song = null;
           clock = new TimerClock(seqSeconds);
@@ -790,7 +810,7 @@ export class Player {
         return false;
       }
       started = true;
-      this.start(inputs.label, f, s, scene, pictures, backgrounds, dmxImages, dmxMeshes, tracks, clock, song, notes, point, keep, files);
+      this.start(inputs.label, f, s, scene, pictures, backgrounds, dmxImages, dmxMeshes, tracks, clock, song, notes, point, keep, files, feed && song && !song.whole ? { feed, bytes: songBytes } : null);
       return true;
     } catch (err) {
       if (song) song.dispose();
@@ -809,6 +829,39 @@ export class Player {
     } finally {
       if (!started) files.close();
     }
+  }
+
+  // Loads what is here of a song still being downloaded (ShowInputs.songFeed),
+  // and resolves how many bytes that was; growSong brings the rest. A start
+  // this browser cannot decode, or makes too little of, waits for all of it.
+  private async loadPart(song: AudioClock, feed: SongFeed, stale: () => boolean): Promise<number> {
+    if (feed.state !== 'done') {
+      const bytes = feed.got;
+      try {
+        await song.load(feed.blob(), false);
+        if (song.duration >= PART_MIN_S) return bytes;
+      } catch {
+        // all of it may decode
+      }
+      const mb = (n: number): string => (n / 1e6).toFixed(1);
+      const waiting = (): boolean => feed.state === 'loading' && !stale();
+      if (waiting()) {
+        await new Promise<void>((resolve) => {
+          const off = feed.subscribe(() => {
+            if (waiting()) {
+              this.update({ message: `Getting the song… ${mb(feed.got)} of ${mb(feed.total)} MB` });
+              return;
+            }
+            off();
+            resolve();
+          });
+        });
+      }
+      if (stale()) return 0;
+      if (feed.state === 'failed') throw new Error(feed.error);
+    }
+    await song.load(feed.blob());
+    return feed.total;
   }
 
   // Asks at once for everything of the site's own the first frame needs (the
@@ -1021,6 +1074,9 @@ export class Player {
     resumeAt: ResumePoint | null,
     keep: boolean,
     files: ShowPictures,
+    // What brings the rest of a song that is not all here, and the bytes of it
+    // the clock has.
+    part: { feed: SongFeed; bytes: number } | null,
   ): void {
     // A recording started while this load ran ends with the show it shows.
     this.endRecording('load');
@@ -1044,6 +1100,7 @@ export class Player {
     }
     this.unloadClock();
     this.dropLate();
+    this.takeFeed(part?.feed ?? null, part?.bytes);
     this.framesHeld = false;
     this.heldError = null;
     this.shownLabel = label;
@@ -1190,6 +1247,7 @@ export class Player {
     });
     this.playbackChanged(true);
     this.late?.start();
+    this.growSong(); // more of it may have come while the rest loaded
   }
 
   // ---------------------------------------------------------------- what comes after
@@ -1203,7 +1261,80 @@ export class Player {
     this.lateNames = plan?.names ?? new Map();
     this.lateModels = plan?.waiting ?? [];
     this.rendererImpl.setDmxHidden(new Set(this.lateModels.map((m) => m.model)));
-    this.late = plan?.bring({ decode: (b) => files.bitmap(b), held: savesData(), changed: () => this.syncArriving() }) ?? null;
+    this.late = plan?.bring({ decode: (b) => files.bitmap(b), held: savesData(), after: this.afterSong(), changed: () => this.syncArriving() }) ?? null;
+  }
+
+  // The song of the show coming on screen, still being downloaded, or null.
+  // The one before it is stopped, unless it is the same show opened again.
+  // bytes: how many of it the clock has.
+  private takeFeed(feed: SongFeed | null, bytes = 0): void {
+    this.feedOff?.();
+    this.feedOff = null;
+    if (this.feed !== feed) this.feed?.cancel();
+    this.feed = feed;
+    this.grownFrom = bytes;
+    this.growing = false;
+    this.songError = '';
+    this.silent = false;
+    if (!feed) return;
+    this.feedOff = feed.subscribe(() => {
+      this.growSong();
+      this.syncArriving();
+    });
+  }
+
+  // Resolves when the song is not being downloaded (it is here, or it failed),
+  // which the meshes wait for: it is needed sooner. Undefined with none to wait for.
+  private afterSong(): Promise<void> | undefined {
+    const feed = this.feed;
+    if (feed?.state !== 'loading') return undefined;
+    return new Promise((resolve) => {
+      const off = feed.subscribe(() => {
+        if (feed.state === 'loading') return;
+        off();
+        resolve();
+      });
+    });
+  }
+
+  // Gives the clock more of the song than it has, once enough more has come:
+  // each decode is of the whole start again, so half as much again each time,
+  // or what there is when the clock is about to run out. The song's end is the
+  // last time.
+  private growSong(): void {
+    const { feed, clock } = this;
+    const song = this.songClock;
+    if (!feed || !song || !clock || song.whole || this.growing || this.songError !== '') return;
+    const bytes = feed.got;
+    const whole = feed.state === 'done';
+    if (!whole && bytes <= this.grownFrom) return; // tried already
+    if (!whole && bytes < this.grownFrom * GROW_BY) {
+      const here = (bytes / feed.total) * feed.seconds;
+      const time = clock.time;
+      if (song.duration - time > GROW_AHEAD_S || here < song.duration + 1 || here < time + 1) return;
+    }
+    this.growing = true;
+    this.grownFrom = bytes;
+    song
+      .grow(feed.blob(), whole)
+      .catch((err: unknown) => {
+        // A part that does not decode is passed over; the next may.
+        if (whole && this.songClock === song) this.songError = `it could not be decoded: ${errorText(err)}`;
+      })
+      .finally(() => {
+        if (this.songClock !== song) return; // another show is on screen
+        this.growing = false;
+        if (clock instanceof TailClock) clock.songGrew();
+        if (song.whole) this.takeFeed(null);
+        else this.growSong();
+        this.syncArriving();
+      });
+  }
+
+  // The time is past what is here of the song: nothing is heard there yet.
+  private songSilent(): boolean {
+    const song = this.songClock;
+    return this.feed !== null && song !== null && !song.whole && (this.clock?.time ?? 0) >= song.duration;
   }
 
   // The show it was for is going: nothing more of it is downloaded.
@@ -1229,6 +1360,11 @@ export class Player {
 
   private arrivingNow(): Arriving[] {
     const out: Arriving[] = [];
+    const { feed } = this;
+    if (feed) {
+      const error = this.songError || (feed.state === 'failed' ? feed.error : '');
+      out.push({ what: 'song', label: 'the song', got: feed.got, total: feed.total, state: error ? 'failed' : 'loading', ...(error ? { error } : {}), ...(this.silent ? { silent: true } : {}) });
+    }
     const m = this.late;
     if (m && m.state !== 'done') out.push({ what: 'meshes', label: m.label, got: m.got, total: m.total, state: m.state, ...(m.state === 'failed' ? { error: m.error } : {}) });
     return out;
@@ -1243,7 +1379,12 @@ export class Player {
   // Downloads again what failed, or for the first time what was held back
   // (state.arriving).
   fetchAgain(what: Arriving['what']): void {
-    if (what === 'meshes') this.late?.retry();
+    if (what === 'meshes') {
+      this.late?.retry();
+      return;
+    }
+    this.songError = '';
+    this.feed?.retry();
   }
 
   // Resolves once nothing of the show on screen is being downloaded: it is all
@@ -1919,6 +2060,10 @@ export class Player {
         this.lastMeterRead = now;
         this.readMeter(now, clock.playing);
       }
+      if (this.songSilent() !== this.silent) {
+        this.silent = !this.silent;
+        this.syncArriving();
+      }
       this.liveTime = t;
       this.liveWant = want;
       const s = this.snapshot;
@@ -2002,6 +2147,7 @@ export class Player {
     this.controller.onChange = null;
     this.controller.detach();
     this.dropLate();
+    this.takeFeed(null);
     this.keptMeshes = new Map();
     this.unloadClock();
     this.frames = null;

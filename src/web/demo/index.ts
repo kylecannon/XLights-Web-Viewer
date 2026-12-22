@@ -4,14 +4,17 @@
 // map). Loaded only on that click (app.tsx imports it lazily), and opened
 // through the viewer's normal loader as a folder of files in memory.
 //
-//   demoFiles(o)   the show folder's files, by path
+//   demoFiles(o)   the show folder's files, by path, the song whole
 //   demoShow(o)    those files as a ShowFolder (sources/folder.ts
-//                  memoryFolder), made anew at each call, and the saved
-//                  camera ("Yard") fitted to any aspect, for the page to fit
-//                  again when the window changes shape. Nothing here keeps
-//                  them: once another show opens, the page lets go of them
-//                  and their memory (about 35 MB: 33 MB of compressed fseq,
-//                  the 2 MB song and the house) can be freed.
+//                  memoryFolder), made anew at each call, with as much of the
+//                  song as the show can start on (song-feed.ts) and the feed
+//                  that brings the rest, and the saved camera ("Yard") fitted
+//                  to any aspect, for the page to fit again when the window
+//                  changes shape. Nothing here keeps them: once another show
+//                  opens, the page lets go of them and their memory (about
+//                  35 MB: 33 MB of compressed fseq, the 2 MB song and the
+//                  house) can be freed.
+//   demoProgress() how far the making has got, in words and as a fraction
 //   SONG_CREDIT    the song's credit, which the page shows while the demo is
 //                  on screen
 //
@@ -20,8 +23,10 @@
 // never holds the uncompressed sequence. With workers: 0 it is made in this
 // thread instead (Node, the tests). Meanwhile the song is fetched from the
 // site (jingle-bells.mp3, a build asset of its own, asked for only now; the
-// page's policy allows connect-src 'self'). Aborting the signal stops the
-// workers and the fetch at once.
+// page's policy allows connect-src 'self'), and beside it the site's meshes
+// and fonts the yard's first frame needs (yard.ts YARD_ASSETS). Aborting the
+// signal stops the workers and the song at once, until the show is made: from
+// then on the song is the caller's to cancel.
 //
 // Nothing comes from anyone's real show.
 
@@ -30,8 +35,10 @@ import { memoryFolder } from '../sources/folder.ts';
 import type { ShowFolder } from '../sources/folder.ts';
 import { blockRenderer, deflate, FSEQ_PLAN, fseqHeader } from './build.ts';
 import type { WorkerJob, WorkerReply } from './build.ts';
-import { beatMarks, FRAMES, sectionMarks, SONG_FILE, STEP_MS } from './song.ts';
-import { cameraFor, HOUSE_FILE, HOUSE_MTL, PROPS, yardExtents, yardFiles } from './yard.ts';
+import { beatMarks, FRAMES, sectionMarks, SONG_BYTES, SONG_FILE, SONG_SECONDS, STEP_MS } from './song.ts';
+import { SongDownload } from './song-feed.ts';
+import type { SongFeed } from '../types.ts';
+import { cameraFor, HOUSE_FILE, HOUSE_MTL, PROPS, YARD_ASSETS, yardExtents, yardFiles } from './yard.ts';
 import type { DemoCamera, YardFiles } from './yard.ts';
 
 export { SONG_CREDIT, SONG_FILE } from './song.ts';
@@ -48,23 +55,44 @@ export interface DemoOptions {
   // Web workers to make the sequence in: 0 for none (this thread), and by
   // default one fewer than the cores, from 1 to 6.
   workers?: number;
-  onProgress?(fraction: number): void; // 0..1, as the blocks come in
+  onProgress?(p: DemoProgress): void; // at each block made and each piece of the song
   signal?: AbortSignal;
-  // Reads the song at SONG_URL; by default fetch(). The tests read the file.
+  // Gives the whole song in place of the download. The tests read the file.
   readSong?(url: URL, signal: AbortSignal): Promise<Blob>;
+}
+
+export interface DemoProgress {
+  blocks: number; // of the sequence, made so far
+  allBlocks: number;
+  song: number; // its bytes, come so far
+  songNeeded: number; // bytes to start the show on; changes as the connection does
 }
 
 export interface DemoShow {
   folder: ShowFolder;
   // The saved camera's fields for a window of this aspect, null for none.
   camera(aspect: number): DemoCamera | null;
+  // The song, which may still be coming: the folder's file is as much of it
+  // as there was, and all of it from when it is here. For the player
+  // (ShowInputs.songFeed), which cancels it when it is done with the show;
+  // whoever does not load the show cancels it. Absent with readSong.
+  song?: SongFeed;
+}
+
+// What the open screen says while the show is made, and how full its bar is:
+// half for the sequence, half for the song it can start on.
+export function demoProgress(p: DemoProgress): { text: string; fraction: number } {
+  const built = p.allBlocks > 0 ? p.blocks / p.allBlocks : 0;
+  const heard = p.songNeeded > 0 ? Math.min(1, p.song / p.songNeeded) : 0;
+  const mb = (bytes: number): string => (bytes / 1e6).toFixed(1);
+  // In tenths: the text is a live region, read out at each change.
+  const text = built < 1 || heard >= 1 ? `Building the demo show… ${Math.floor(built * 10) * 10}%` : `Getting the song… ${mb(p.song)} of ${mb(p.songNeeded)} MB`;
+  return { text, fraction: (built + heard) / 2 };
 }
 
 // Blocks a worker is given at a time: small enough that the workers finish
 // together, large enough that the messages cost nothing.
 const JOB_BLOCKS = 24;
-// The song's share of the progress, in blocks' worth.
-const SONG_BLOCKS = 20;
 
 function defaultWorkers(): number {
   const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
@@ -73,12 +101,6 @@ function defaultWorkers(): number {
 
 function aborted(signal?: AbortSignal): Error {
   return signal?.reason instanceof Error ? signal.reason : new DOMException('The demo show was not made: another open began.', 'AbortError');
-}
-
-async function fetchSong(url: URL, signal: AbortSignal): Promise<Blob> {
-  const res = await fetch(url, { signal });
-  if (!res.ok) throw new Error(`its song did not load (HTTP ${res.status})`);
-  return new Blob([await res.arrayBuffer()], { type: 'audio/mpeg' });
 }
 
 interface Made {
@@ -156,36 +178,65 @@ function makeInWorkers(o: DemoOptions, count: number, signal: AbortSignal, progr
   });
 }
 
-async function make(o: DemoOptions): Promise<{ files: Map<string, Blob>; extents: number[][] }> {
+// The site's own meshes and fonts the first frame needs, asked for beside the
+// song and not after it: a request each, one after another, is seconds on a
+// slow connection. One that fails is asked for again when the show opens.
+function prefetchYard(): void {
+  const { meshes, labelSizes } = YARD_ASSETS;
+  if (meshes.length + labelSizes.length === 0) return;
+  import('../site-parts.ts').then(
+    (parts) => {
+      parts.prefetchBuiltins(meshes);
+      parts.prefetchLabelFonts(labelSizes);
+    },
+    () => undefined,
+  );
+}
+
+// whole: the show is not made before all of the song is here.
+async function make(o: DemoOptions, whole: boolean): Promise<{ files: Map<string, Blob>; extents: number[][]; song?: SongDownload }> {
   if (o.signal?.aborted) throw aborted(o.signal);
-  const all = FSEQ_PLAN.blocks.length + SONG_BLOCKS;
-  let done = 0;
-  const progress = (n: number): void => {
-    done += n;
-    o.onProgress?.(done / all);
+  const at: DemoProgress = { blocks: 0, allBlocks: FSEQ_PLAN.blocks.length, song: 0, songNeeded: SONG_BYTES };
+  const progress = (changes: Partial<DemoProgress>): void => {
+    Object.assign(at, changes);
+    o.onProgress?.({ ...at });
   };
-  // One signal for the workers and the fetch: the caller's abort, or the
+  const block = (n: number): void => progress({ blocks: at.blocks + n });
+  // One signal for the workers and the song: the caller's abort, or the
   // first of them to fail, stops the other.
   const stop = new AbortController();
   const onAbort = (): void => stop.abort(o.signal?.reason);
   o.signal?.addEventListener('abort', onAbort);
+  prefetchYard();
+  const feed = o.readSong ? undefined : new SongDownload(SONG_URL, { bytes: SONG_BYTES, seconds: SONG_SECONDS });
+  stop.signal.addEventListener('abort', () => feed?.cancel());
+  const unheard = feed?.subscribe(() => progress({ song: feed.got, songNeeded: feed.needed }));
+  const readSong = async (): Promise<Blob> => {
+    if (feed) {
+      await (whole ? feed.finished() : feed.ready());
+      return feed.blob();
+    }
+    const b = await o.readSong!(SONG_URL, stop.signal);
+    progress({ song: SONG_BYTES });
+    return b;
+  };
   const workers = o.workers ?? defaultWorkers();
   let made: Made;
   let song: Blob;
   try {
     [made, song] = await Promise.all([
-      workers > 0 ? makeInWorkers(o, workers, stop.signal, progress) : makeHere(o, stop.signal, progress),
-      (o.readSong ?? fetchSong)(SONG_URL, stop.signal).then((b) => {
-        progress(SONG_BLOCKS);
-        return b;
-      }),
+      workers > 0 ? makeInWorkers(o, workers, stop.signal, block) : makeHere(o, stop.signal, block),
+      readSong(),
     ]);
   } catch (err) {
     stop.abort(err);
     if (o.signal?.aborted) throw aborted(o.signal);
     throw err;
   } finally {
+    // From here on the caller's abort is about something else: a newer open
+    // that fails must not cut the song of the show it leaves on screen.
     o.signal?.removeEventListener('abort', onAbort);
+    unheard?.();
   }
   const fseq = new Blob([fseqHeader(made.blocks.map((b) => b.length)), ...made.blocks], { type: 'application/octet-stream' });
   const { yard } = made;
@@ -216,15 +267,23 @@ async function make(o: DemoOptions): Promise<{ files: Map<string, Blob>; extents
     [HOUSE_MTL, text(yard.mtl, 'text/plain')],
     ['xlights-web-viewer.json', text(yard.settings, 'application/json')],
   ]);
-  return { files, extents: made.extents };
+  return { files, extents: made.extents, song: feed };
 }
 
 export async function demoFiles(o: DemoOptions): Promise<Map<string, Blob>> {
-  return (await make(o)).files;
+  return (await make(o, true)).files;
 }
 
 // The folder's saved camera is fitted to o.aspect; camera() fits it to any.
 export async function demoShow(o: DemoOptions): Promise<DemoShow> {
-  const { files, extents } = await make(o);
-  return { folder: memoryFolder(DEMO_TITLE, files), camera: (aspect) => cameraFor(aspect, extents) };
+  const { files, extents, song } = await make(o, false);
+  // Opened again from the Sequences list, the show has all of its song.
+  const fill = (): void => {
+    if (song?.state !== 'done') return;
+    files.set(SONG_FILE, song.blob());
+    off?.();
+  };
+  const off = song?.subscribe(fill);
+  fill();
+  return { folder: memoryFolder(DEMO_TITLE, files), camera: (aspect) => cameraFor(aspect, extents), song };
 }

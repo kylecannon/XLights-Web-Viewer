@@ -165,7 +165,7 @@ test('every error display has a Try again, and the player message gives no instr
   for (const open of ['openFolder(folder, from)', "openEntry(entry, undefined, true, origin, onScreen ? 'retry' : undefined)", 'openDevShow', 'pickFolder']) {
     assert.ok(page.includes(`lastOpen.remember(${open.includes('(') ? '() => ' : ''}${open})`), `${open} is remembered`);
   }
-  assert.match(page, /player\.load\(opened\.inputs, \{ resume: retry, reload: again !== undefined, key: entry\.path \}\)/);
+  assert.match(page, /player\.load\(\{ \.\.\.opened\.inputs, songFeed \}, \{ resume: retry, reload: again !== undefined, key: entry\.path \}\)/);
   // Reloading when files change opens the sequence the same way, in place.
   assert.match(page, /startWatching\(shown, opened, \(\) => openEntry\(entry, undefined, true, shown, 'changed'\), openedAt\)/);
   // A read error in the sequence on screen reopens that sequence, from its own

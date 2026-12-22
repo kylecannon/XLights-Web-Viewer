@@ -19,8 +19,13 @@ the page lists every key, mouse, trackpad and touch control, generated from
 house with about 60,000 lights in 100 props, played to Kevin MacLeod's
 "Jingle Bells". The workers write a zlib-compressed `.fseq` of about 33 MB in
 25 ms frames while the page fetches the song, a 2 MB MP3 the site serves and
-asks for only on that click. The open screen counts the percent, and the same
-button (now **Stop building the demo**) stops the build. The lights follow a
+asks for only on that click. The open screen says how far both have got, and
+the same button (now **Stop building the demo**) stops them. On a slow
+connection the show starts on the first seconds of the song, 8 or as many as
+it takes for the rest to stay ahead, and a line at the bottom left counts the
+rest in ("Downloading the song 40%"). Play or seek past what is here and the
+lights go on in silence until the song is that far. Other speeds, and Record,
+start when the song is whole. The lights follow a
 timing map measured from the song (`src/web/demo/song.ts`): 120 bpm with its
 first beat at 10 ms, and the sections Intro, Verse, Chorus, Verse 2,
 Chorus 2, Verse 3, Final chorus and Ending, which the timeline shows. Its
@@ -78,6 +83,9 @@ the browser keeps them for the next visit:
 | a Moving Head Adv or Servo 3D with xLights' own meshes | 15 to 42 KB |
 | a Controller object, in a 3D layout | 2 KB |
 | a Skull | 0.5 MB, after the show is on screen |
+
+The demo show's song (2 MB) is the one other download, and a Skull waits for
+it.
 
 The show plays while a Skull comes in: a line at the bottom left says
 "Loading the skull 40%", and the Skull shows, whole, when it is here. Record

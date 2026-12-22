@@ -57,6 +57,108 @@ test('the demo show plays with its sections, volume and credit @smoke', async ({
   await expect(status.getByRole('link', { name: 'https://creativecommons.org/licenses/by/4.0/' })).toBeVisible();
 });
 
+// On a slow connection the demo plays the start of its song while the rest
+// downloads (src/web/audio.ts grow): this browser must decode an MP3 cut off
+// anywhere to the same samples as the whole file, but for the last few, which
+// PARTIAL_CUT_S leaves out. A browser that fails this would be heard to blip
+// each time the song grows.
+const demoSong = `/@fs${path.resolve(import.meta.dirname, '../src/web/demo/jingle-bells.mp3')}`;
+const audioModule = `/@fs${path.resolve(import.meta.dirname, '../src/web/audio.ts')}`;
+
+test('the start of the demo\'s song decodes to the samples the whole song has there @smoke', async ({ page }) => {
+  await page.goto('/');
+  const found = await page.evaluate(
+    async ([song, module]) => {
+      const { PARTIAL_CUT_S } = (await import(module)) as typeof import('../src/web/audio.ts');
+      const file = await (await fetch(song)).arrayBuffer();
+      const out: { rate: number; cut: number; seconds: number; differ: number; from: number }[] = [];
+      for (const rate of [44100, 48000]) {
+        const ctx = new OfflineAudioContext(2, 1, rate);
+        const whole = await ctx.decodeAudioData(file.slice(0));
+        for (const cut of [160_055, 200_000, 733_333]) {
+          const part = await ctx.decodeAudioData(file.slice(0, cut));
+          const n = Math.floor((part.duration - PARTIAL_CUT_S) * rate);
+          let differ = 0;
+          let from = -1;
+          for (let c = 0; c < 2; c++) {
+            const a = whole.getChannelData(c);
+            const b = part.getChannelData(c);
+            for (let i = 0; i < n; i++) {
+              const d = Math.abs(a[i] - b[i]);
+              if (d > 1e-4 && from < 0) from = i;
+              if (d > differ) differ = d;
+            }
+          }
+          out.push({ rate, cut, seconds: n / rate, differ, from });
+        }
+      }
+      return out;
+    },
+    [demoSong, audioModule] as const,
+  );
+  for (const f of found) {
+    // 20,014 bytes a second.
+    expect(f.seconds, `${f.cut} bytes at ${f.rate} Hz`).toBeGreaterThan(f.cut / 20_014 - 0.2);
+    expect(f.differ, `${f.cut} bytes at ${f.rate} Hz, from sample ${f.from}`).toBeLessThan(1e-4);
+  }
+});
+
+// The real AudioClock on the real AudioContext, heard at the song bus sample by
+// sample while the song grows twice: what comes out is the song, with no
+// sample missing, repeated or out of place.
+test('the demo\'s song grows while it plays with every sample in its place', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'read through a ScriptProcessorNode, checked in Chromium');
+  await page.goto('/');
+  await page.mouse.click(5, 5); // sound needs a gesture
+  const got = await page.evaluate(
+    async ([song, module]) => {
+      const { AudioClock, sharedAudioContext, songBus } = (await import(module)) as typeof import('../src/web/audio.ts');
+      const file = new Uint8Array(await (await fetch(song)).arrayBuffer());
+      const ctx = sharedAudioContext();
+      await ctx.resume();
+      const whole = (await ctx.decodeAudioData(file.slice().buffer)).getChannelData(0);
+      const clock = new AudioClock();
+      await clock.load(new Blob([file.slice(0, 160_055)]), false);
+      const heard: Float32Array[] = [];
+      const ear = ctx.createScriptProcessor(4096, 2, 1);
+      ear.onaudioprocess = (e): void => void heard.push(e.inputBuffer.getChannelData(0).slice());
+      songBus(ctx).connect(ear);
+      ear.connect(ctx.destination);
+      const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+      clock.seek(3);
+      clock.play();
+      const drift: number[] = [];
+      for (const cut of [240_000, file.length]) {
+        await wait(700);
+        const before = clock.time;
+        const at = performance.now();
+        await clock.grow(new Blob([file.slice(0, cut)]), cut === file.length);
+        drift.push(clock.time - before - (performance.now() - at) / 1000);
+      }
+      await wait(700);
+      clock.dispose();
+      ear.disconnect();
+      // Where in the song the first loud stretch is from, then sample by sample.
+      const all = new Float32Array(heard.length * 4096);
+      heard.forEach((h, i) => all.set(h, i * 4096));
+      const first = all.findIndex((x) => Math.abs(x) > 1e-3) + 2000;
+      let from = -1;
+      for (let s = Math.floor(2.9 * ctx.sampleRate); s < 3.2 * ctx.sampleRate && from < 0; s++) {
+        let same = true;
+        for (let k = 0; same && k < 400; k++) same = Math.abs(whole[s + k] - all[first + k]) < 1e-5;
+        if (same) from = s;
+      }
+      let n = 0;
+      while (from >= 0 && first + n < all.length && Math.abs(whole[from + n] - all[first + n]) < 1e-5) n++;
+      return { from, seconds: n / ctx.sampleRate, drift };
+    },
+    [demoSong, audioModule] as const,
+  );
+  expect(got.from, 'the song found in what was heard').toBeGreaterThan(0);
+  expect(got.seconds, 'the same samples, past both changes').toBeGreaterThan(1.8);
+  for (const d of got.drift) expect(Math.abs(d)).toBeLessThan(0.02);
+});
+
 // What a loaded copy of the server's show must show: its name, every model
 // in the Models drawer, and nothing skipped in Status.
 async function expectShowLoaded(page: import('@playwright/test').Page): Promise<void> {

@@ -9,6 +9,9 @@ export interface OpenScreenProps {
   dragging: boolean;
   devShowAvailable: boolean;
   busy?: string; // what is loading
+  // How far it has got, 0 to 1, as a bar under busy; null while that is not
+  // known yet. Absent, no bar.
+  progress?: number | null;
   error?: string;
   onRetry?(): void; // Try again, beside the error
   onPickFolder(): void;
@@ -66,6 +69,18 @@ export function OpenScreen(p: OpenScreenProps) {
           <p className="open-status" role="status">
             {p.busy}
           </p>
+        )}
+        {p.busy && p.progress !== undefined && (
+          <span
+            className={p.progress === null ? 'open-progress is-unknown' : 'open-progress'}
+            role="progressbar"
+            aria-label="The demo show"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={p.progress === null ? undefined : Math.round(p.progress * 100)}
+          >
+            <span style={p.progress === null ? undefined : { width: `${p.progress * 100}%` }} />
+          </span>
         )}
         {p.error && (
           <div className="open-error" role="alert">
