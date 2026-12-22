@@ -17,6 +17,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Look, ModelInfo } from '../types.ts';
+import { arrivingNote } from '../arriving.ts';
 import type { Lamp } from '../prop-settings.ts';
 import { stepSpeed } from '../speed.ts';
 import { toggleMute } from '../volume.ts';
@@ -164,8 +165,20 @@ export function App(deps: AppDeps) {
   const freeCamera = free || s.cameraMoved;
   const rootRef = useRef<HTMLDivElement>(null);
 
+  // A part of the show that could not be downloaded, or is held back: made
+  // anew only when what it says changes, so one dismissed stays so while
+  // another part comes in.
+  const missingNotes = useMemo(
+    () =>
+      s.arriving.flatMap((a): SettingsNote[] => {
+        const note = arrivingNote(a);
+        return note ? [{ key: `arriving-${a.what}`, kind: a.state === 'failed' ? 'problem' : 'offer', text: note.text, action: { label: note.action, run: () => player.fetchAgain(a.what) } }] : [];
+      }),
+    [s.arriving.map((a) => arrivingNote(a)?.text ?? '').join('\n'), player],
+  );
+
   // "Saved" goes by itself. Only the notes shown now are remembered as gone.
-  const notes = useMemo(() => [...(deps.reloadNote ? [deps.reloadNote] : []), ...(deps.settingsNotes ?? [])], [deps.reloadNote, deps.settingsNotes]);
+  const notes = useMemo(() => [...missingNotes, ...(deps.reloadNote ? [deps.reloadNote] : []), ...(deps.settingsNotes ?? [])], [missingNotes, deps.reloadNote, deps.settingsNotes]);
   const hideNote = useCallback((n: SettingsNote) => setNotesGone((gone) => new Set([...gone].filter((g) => notes.includes(g)).concat(n))), [notes]);
   useEffect(() => {
     const saved = notes.filter((n) => n.kind === 'saved');
@@ -541,6 +554,7 @@ export function App(deps: AppDeps) {
           lights={deps.lights}
           onStartTour={startTour}
           credit={deps.credit}
+          onFetch={(what) => player.fetchAgain(what)}
         />
       )}
       {screen === 'player' && panel === 'sequences' && (

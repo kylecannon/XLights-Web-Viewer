@@ -53,13 +53,15 @@ import { GROUND_FOG_END, Renderer } from './renderer.ts';
 import { cameraChoices, OrbitController, projectionMatrix, viewMatrix } from './camera.ts';
 import type { WheelDevice } from './camera.ts';
 import { loadObjMaterials, meshBatch, parseObj } from './mesh.ts';
-import { surfaceItems } from './image-label.ts';
-import { loadLabelFonts } from './label-fonts.ts';
+import { labelSizes, surfaceItems } from './image-label.ts';
 import type { SurfaceItem } from './render/surfaces.ts';
 import { DmxGeometry } from '../core/dmx/draw.ts';
 import type { DmxMeshBounds, DmxMeshLookup } from '../core/dmx/draw.ts';
 import { dmxImageFiles, dmxMeshFiles } from '../core/dmx/model.ts';
-import type { readDmxMeshes } from './builtin-meshes.ts'; // the module itself loads for a show that needs it
+// Types only: the modules load for a show that needs them (siteParts).
+import type { DmxMeshPlan, KeptMesh, LateMeshes } from './builtin-meshes.ts';
+import type { LateOptions } from './late-meshes.ts';
+import { recordWait, sameArriving, settledNow } from './arriving.ts';
 import type { ObjMaterials } from './mesh.ts';
 import { Picker } from './pick.ts';
 import type { PickViewport } from './pick.ts';
@@ -76,7 +78,7 @@ import type { StopReason } from './recorder.ts';
 import { cleanSpeed } from './speed.ts';
 import { stepClock } from './frame-step.ts';
 import type { StepDirection } from './frame-step.ts';
-import type { AimingState, FileResolver, FloodCount, LoadOptions, Look, LookRenderer, ModelInfo, PlayerState, RecordingState, ShowInputs, ShowReport } from './types.ts';
+import type { AimingState, Arriving, FileResolver, FloodCount, LoadOptions, Look, LookRenderer, ModelInfo, PlayerState, RecordingState, ShowInputs, ShowReport } from './types.ts';
 import { resumeFor, resumePlaying, resumeTime, takeResumePoint, withCamera } from './resume.ts';
 import type { ResumePoint } from './resume.ts';
 import { cleanScene, DEFAULT_SCENE, sameScene } from './scene.ts';
@@ -247,7 +249,47 @@ export async function resolveFirst(resolve: FileResolver | undefined, p: string)
 // the renderer draws, and each file's size (src/core/dmx/draw.ts DmxMeshLookup).
 interface DmxMeshFiles {
   batches: Map<string, MeshBatch>;
+  // The late ones' too, which are known before they are here.
   bounds: Map<string, DmxMeshBounds>;
+  // The large built-ins among them that an earlier show brought.
+  kept: ReadonlyMap<string, KeptMesh>;
+  // What comes once the show is on screen; null for nothing.
+  late: LatePlan | null;
+}
+
+// The built-in meshes a show opens without (src/web/builtin-meshes.ts
+// planDmxMeshes), and the models that wait for them.
+interface LatePlan {
+  names: ReadonlyMap<string, readonly string[]>; // by path under meshobjects/, the layout's names for it
+  waiting: { model: number; missing: Set<string> }[]; // by index in Show.models, the paths each lacks
+  bring(o: LateOptions): LateMeshes;
+}
+
+// The module that fetches the site's own meshes and fonts, a chunk of its own:
+// only a show that draws a DMX mesh, a Label or a Controller view object loads
+// it.
+type SiteParts = typeof import('./site-parts.ts');
+const siteParts = (): Promise<SiteParts> => import('./site-parts.ts');
+interface MeshPlan {
+  parts: SiteParts;
+  plan: DmxMeshPlan;
+}
+
+// Per DMX model drawn, by its index in Show.models, the mesh files it names.
+function meshUsers(s: Pick<Show, 'models' | 'layout' | 'dmxModels'>): { model: number; name: string; files: string[] }[] {
+  const drawn = new Set(s.dmxModels);
+  const specs = new Map(s.layout.models.map((m) => [m.name, m.built.dmx]));
+  return s.models.flatMap((m, model) => {
+    const spec = drawn.has(m.name) ? specs.get(m.name) : undefined;
+    return spec === undefined ? [] : [{ model, name: m.name, files: dmxMeshFiles(spec) }];
+  });
+}
+
+// Whether the browser asks sites to spare the visitor's data (Chrome's Data
+// Saver); other browsers do not say.
+function savesData(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
 }
 
 interface NamedMesh {
@@ -283,11 +325,10 @@ async function controllerMesh(notes: string[]): Promise<MeshBatch | null> {
   return res.read.batch;
 }
 
-// readDmxMeshes (src/web/builtin-meshes.ts), in a chunk of its own: only a
-// show that draws a DMX mesh or a controller's enclosure loads it. A chunk
-// that cannot be fetched is every file's error, as a mesh that cannot be is.
-const readMeshes: typeof readDmxMeshes = (files, ...rest) =>
-  import('./builtin-meshes.ts').then(
+// readDmxMeshes (src/web/builtin-meshes.ts). A chunk that cannot be fetched is
+// every file's error, as a mesh that cannot be is.
+const readMeshes: SiteParts['readDmxMeshes'] = (files, ...rest) =>
+  siteParts().then(
     (m) => m.readDmxMeshes(files, ...rest),
     (err: unknown) => files.map(() => ({ err })),
   );
@@ -296,7 +337,7 @@ const readMeshes: typeof readDmxMeshes = (files, ...rest) =>
 // white picture at the atlas's alpha; null when it could not be loaded.
 async function controllerFont(notes: string[]): Promise<{ font: LabelFont; image: MeshTexture } | null> {
   try {
-    const loaded = (await loadLabelFonts([CONTROLLER_LABEL_FONT])).get(CONTROLLER_LABEL_FONT);
+    const loaded = (await (await siteParts()).loadLabelFonts([CONTROLLER_LABEL_FONT])).get(CONTROLLER_LABEL_FONT);
     if (!loaded) return null;
     const { width, height, alpha } = loaded.atlas;
     const rgba = new Uint8ClampedArray(width * height * 4);
@@ -471,6 +512,14 @@ export class Player {
   // The size of each DMX mesh file that loaded, by file as the layout names it.
   private dmxMeshBounds: ReadonlyMap<string, DmxMeshBounds> = new Map();
   private readonly dmxMeshLookup: DmxMeshLookup = (file) => this.dmxMeshBounds.get(file) ?? null;
+  // The meshes that come after the show opens (planLate): what brings them,
+  // the layout's names for each, the models still waiting; and the large ones
+  // an earlier load brought, so opening the show again, or reloading it, has
+  // them at its first frame.
+  private late: LateMeshes | null = null;
+  private lateNames: LatePlan['names'] = new Map();
+  private lateModels: LatePlan['waiting'] = [];
+  private keptMeshes: ReadonlyMap<string, KeptMesh> = new Map();
   private liveWant = 0;
   private seekedAt = -Infinity; // performance.now() of the last seek
   private renders = 0;
@@ -549,6 +598,7 @@ export class Player {
       skipped: [],
       notStored: [],
       hasAudio: false,
+      arriving: [],
       recording: idleRecording(browserRecordUnavailable()),
     };
     this.resize();
@@ -686,6 +736,8 @@ export class Player {
       }
       const layout = loadShowLayout(rgb, net);
       const s = buildShow(layout, f);
+      const meshPlan = await this.fetchEarly(s, files);
+      if (stale()) return false;
       const meshes = await this.meshBatches(s, inputs.resolve, files, notes, sourced);
       if (stale()) return false;
       const backgrounds = await this.backgroundImages(s, files, notes);
@@ -694,7 +746,7 @@ export class Player {
       if (stale()) return false;
       const dmxImages = await this.dmxImages(s, files, notes);
       if (stale()) return false;
-      const dmxMeshes = await this.dmxMeshFiles(s, files, notes);
+      const dmxMeshes = await this.dmxMeshFiles(s, files, notes, meshPlan);
       if (stale()) return false;
       // Image pictures and Label fonts, before the show starts drawing. An
       // Image keeps its picture's bytes and not the bitmap, so it comes after
@@ -704,7 +756,7 @@ export class Player {
         {
           resolve: (p) => files.file(p),
           pixels: (b) => files.read(b, (bitmap) => this.rendererImpl.readImagePixels(bitmap)),
-          fonts: (sizes) => loadLabelFonts(sizes),
+          fonts: async (sizes) => (await siteParts()).loadLabelFonts(sizes),
         },
         notes,
         stale,
@@ -756,6 +808,26 @@ export class Player {
       return false;
     } finally {
       if (!started) files.close();
+    }
+  }
+
+  // Asks at once for everything of the site's own the first frame needs (the
+  // Label fonts, the small meshes), so they come side by side and not one
+  // after another as the load gets to each; and says which meshes come after
+  // it. Null when the show draws none, or the module cannot be fetched: the
+  // reads that follow try again and say so.
+  private async fetchEarly(s: Show, files: ShowPictures): Promise<MeshPlan | null> {
+    const fonts = [...labelSizes(s), ...(controllerLabelWanted(s.layout) ? [CONTROLLER_LABEL_FONT] : [])];
+    const enclosure = controllerMeshWanted(s.layout);
+    if (fonts.length === 0 && s.dmxMeshes.length === 0 && !enclosure) return null;
+    try {
+      const parts = await siteParts();
+      parts.prefetchLabelFonts(fonts);
+      if (enclosure) parts.prefetchBuiltins([CONTROLLER_MESH]);
+      const kept = new Map([...(this.keptMeshes ?? []), ...(this.late?.kept ?? [])]);
+      return { parts, plan: await parts.planDmxMeshes(meshUsers(s).map((m) => m.files), (p) => files.file(p), kept) };
+    } catch {
+      return null;
     }
   }
 
@@ -893,17 +965,29 @@ export class Player {
   // draws nothing, as in xLights (Mesh::Draw before the file has loaded), or
   // the red cross a Servo 3D draws in its place when the mesh paired with it
   // is not found either, and Status says so; a head
-  // whose size mesh is not found has no beam.
-  private async dmxMeshFiles(s: Show, files: ShowPictures, notes: string[]): Promise<DmxMeshFiles> {
-    const out: DmxMeshFiles = { batches: new Map(), bounds: new Map() };
+  // whose size mesh is not found has no beam. The files planned to come late
+  // are not read here (planLate).
+  private async dmxMeshFiles(s: Show, files: ShowPictures, notes: string[], planned: MeshPlan | null): Promise<DmxMeshFiles> {
+    const kept = planned?.plan.kept ?? new Map<string, KeptMesh>();
+    const out: DmxMeshFiles = { batches: new Map(), bounds: new Map(), kept, late: null };
     if (s.dmxMeshes.length === 0) return out;
+    const models = meshUsers(s);
     const users = new Map<string, string[]>();
-    for (const m of s.layout.models) {
-      if (m.built.dmx === undefined) continue;
-      for (const file of dmxMeshFiles(m.built.dmx)) users.set(file, [...(users.get(file) ?? []), m.name]);
+    for (const m of models) for (const file of m.files) users.set(file, [...(users.get(file) ?? []), m.name]);
+    if (planned && planned.plan.late.size > 0) {
+      const { parts, plan } = planned;
+      const names = plan.late;
+      out.bounds = parts.lateBounds(names);
+      const lacks = (list: string[]): Set<string> => new Set([...names].filter(([, of]) => of.some((n) => list.includes(n))).map(([rel]) => rel));
+      out.late = {
+        names,
+        waiting: models.map((m) => ({ model: m.model, missing: lacks(m.files) })).filter((w) => w.missing.size > 0),
+        bring: (o) => parts.lateMeshes(names, o),
+      };
     }
-    const results = await readMeshes(s.dmxMeshes, (p) => files.file(p), undefined, (b) => files.bitmap(b));
-    s.dmxMeshes.forEach((file, i) => {
+    const now = planned?.plan.now ?? s.dmxMeshes;
+    const results = await readMeshes(now, (p) => files.file(p), undefined, (b) => files.bitmap(b), kept);
+    now.forEach((file, i) => {
       const who = (users.get(file) ?? []).map((n) => `"${n}"`).join(', ');
       const res = results[i];
       if ('err' in res) {
@@ -959,6 +1043,7 @@ export class Player {
         : takeResumePoint(this.loadingKey, this.clock.time, this.clock.playing, cameraName, moved);
     }
     this.unloadClock();
+    this.dropLate();
     this.framesHeld = false;
     this.heldError = null;
     this.shownLabel = label;
@@ -1015,6 +1100,8 @@ export class Player {
     for (const w of this.rendererImpl.dmxImageWarnings) notes.push(`DMX servo picture ${w}; a red cross where a servo has neither picture.`);
     this.rendererImpl.setDmxMeshes(dmxMeshes.batches, meshReach);
     for (const w of this.rendererImpl.dmxMeshWarnings) notes.push(`DMX model mesh ${w}`);
+    this.keptMeshes = dmxMeshes.kept;
+    this.planLate(dmxMeshes.late, files);
     this.dmxGeometry.reset();
     this.rendererImpl.setDmx(this.dmxGeometry);
     // The renderer holds none of the last show's pictures any more.
@@ -1098,9 +1185,78 @@ export class Player {
       skipped: s.layout.skipped.map((m) => ({ name: m.name, reason: `${m.displayAs}: ${m.reason}` })),
       notStored: s.notStored.map((m) => m.name),
       hasAudio: song !== null,
+      arriving: this.arrivingNow(),
       report: report(f, s, scene, notes),
     });
     this.playbackChanged(true);
+    this.late?.start();
+  }
+
+  // ---------------------------------------------------------------- what comes after
+
+  // The meshes the show opens without, planned here and asked for once it is
+  // on screen. A model waiting for any of its own shows none of its meshes
+  // until all are here. Everything placed by a mesh's size (the camera, the
+  // ground, the boxes clicks land in) is already final: the sizes ship in the
+  // script.
+  private planLate(plan: LatePlan | null, files: ShowPictures): void {
+    this.lateNames = plan?.names ?? new Map();
+    this.lateModels = plan?.waiting ?? [];
+    this.rendererImpl.setDmxHidden(new Set(this.lateModels.map((m) => m.model)));
+    this.late = plan?.bring({ decode: (b) => files.bitmap(b), held: savesData(), changed: () => this.syncArriving() }) ?? null;
+  }
+
+  // The show it was for is going: nothing more of it is downloaded.
+  private dropLate(): void {
+    this.late?.cancel();
+    this.late = null;
+  }
+
+  // One mesh that has arrived goes to the renderer, and the models it was the
+  // last for show theirs. One an animation frame, so their uploads never add
+  // up to a stutter.
+  private landMesh(): void {
+    const next = this.late?.take();
+    if (next === undefined) return;
+    this.rendererImpl.addDmxMeshes(new Map((this.lateNames.get(next.rel) ?? []).map((name) => [name, next.batch])));
+    for (const m of this.lateModels) m.missing.delete(next.rel);
+    const waiting = this.lateModels.filter((m) => m.missing.size > 0);
+    if (waiting.length === this.lateModels.length) return;
+    this.lateModels = waiting;
+    this.rendererImpl.setDmxHidden(new Set(waiting.map((m) => m.model)));
+    this.dirty = true;
+  }
+
+  private arrivingNow(): Arriving[] {
+    const out: Arriving[] = [];
+    const m = this.late;
+    if (m && m.state !== 'done') out.push({ what: 'meshes', label: m.label, got: m.got, total: m.total, state: m.state, ...(m.state === 'failed' ? { error: m.error } : {}) });
+    return out;
+  }
+
+  // Told to subscribers only when what the page says of it changes.
+  private syncArriving(): void {
+    const now = this.arrivingNow();
+    if (!sameArriving(now, this.snapshot.arriving)) this.update({ arriving: now });
+  }
+
+  // Downloads again what failed, or for the first time what was held back
+  // (state.arriving).
+  fetchAgain(what: Arriving['what']): void {
+    if (what === 'meshes') this.late?.retry();
+  }
+
+  // Resolves once nothing of the show on screen is being downloaded: it is all
+  // drawn, or what is missing has failed or is held back.
+  settled(): Promise<void> {
+    if (settledNow(this.snapshot.arriving)) return Promise.resolve();
+    return new Promise((resolve) => {
+      const off = this.subscribe((s) => {
+        if (!settledNow(s.arriving)) return;
+        off();
+        resolve();
+      });
+    });
   }
 
   private playbackChanged(loaded = false): void {
@@ -1221,11 +1377,18 @@ export class Player {
   // playback from the current position if paused. Must run from a user gesture
   // (the song's first play and the AudioContext need one). Does nothing with no
   // show, while a load runs, when already recording or when this browser
-  // cannot record (state.recording.unavailable says why).
+  // cannot record (state.recording.unavailable says why). While a part of the
+  // show is still being downloaded it only says so, in a notice: the video
+  // would lack it.
   startRecording(): void {
     const clock = this.clock;
     const r = this.snapshot.recording;
     if (!clock || this.rec || r.unavailable !== undefined || this.snapshot.status === 'loading') return;
+    const wait = recordWait(this.snapshot.arriving);
+    if (wait !== undefined) {
+      this.update({ recording: { ...idleRecording(undefined), notice: { text: wait } } });
+      return;
+    }
     let tap: SongTap | null = null;
     let rec: CanvasRecording;
     try {
@@ -1704,6 +1867,7 @@ export class Player {
   private readonly tick = (now: number): void => {
     if (this.disposed) return;
     this.rafId = requestAnimationFrame(this.tick);
+    if (this.late) this.landMesh();
     const clock = this.clock;
     const show = this.loadedShow;
     const fseq = this.fseq;
@@ -1837,6 +2001,8 @@ export class Player {
     this.overlay2d = null;
     this.controller.onChange = null;
     this.controller.detach();
+    this.dropLate();
+    this.keptMeshes = new Map();
     this.unloadClock();
     this.frames = null;
     this.loadedShow = null;

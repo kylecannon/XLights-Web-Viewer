@@ -47,6 +47,38 @@ The song is decoded once and the buffer is kept (`src/web/audio.ts`).
   out of the decoded song and plays them through the song's gain node, so no
   second copy of the song is kept.
 
+## What comes after the first frame
+
+A show goes on screen once everything its first frame needs is here. The
+visitor's own files are on their computer; xLights' meshes and the Label fonts
+come from the site, and `Player.fetchEarly` asks for all of those at once. The
+large ones, the Skull's (0.5 MB), wait until the show plays:
+
+- `planDmxMeshes` (`src/web/builtin-meshes.ts`) calls a built-in late when its
+  pack is over 64 KB, or when only models waiting for one of those draw it,
+  as the Skull's eyes. A mesh in the show folder is never late.
+- `LateMeshes` (`src/web/late-meshes.ts`) downloads them together, counting
+  bytes, and unpacks them in one web worker (`mesh-worker.ts`), since the head
+  and jaw take about 80 ms. A failed download is tried again once after 2 s;
+  20 s with no data is a failure. A retry asks the server and not the
+  browser's cache, which may hold the failure
+  ([deploying.md](deploying.md#response-headers)).
+- The player gives the renderer one mesh an animation frame, so no upload
+  adds to another. A model shows none of its meshes until all are here
+  (`DmxGpu.setHidden`): the eyes alone are no Skull.
+- Everything placed by a mesh's size (the opening camera, the ground, flood
+  aims, the box a click lands in) is final at the first frame, because the
+  sizes ship in the script (`src/web/meshpacks/index.ts`).
+- Opening the same show again, or reloading it, draws the meshes it has at its
+  first frame.
+
+`PlayerState.arriving` lists what is on its way, has failed or is held back,
+and is empty once the show is all there; `src/web/arriving.ts` has every
+sentence the page says about it. It never goes through `state.report`: a new
+report means another load to the page. `Player.settled()` resolves when
+nothing is on its way, and the browser tests wait for it
+(`waitReady` in `e2e/helpers.ts`).
+
 ## Controller brightness and gamma
 
 With **Use controller brightness** on, each prop is lit the way its

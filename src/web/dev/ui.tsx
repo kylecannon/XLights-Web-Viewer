@@ -11,6 +11,7 @@
 //   &duration=<seconds>                      the song's length (default 400)
 //   &wheel=trackpad | mouse                  the wheel device the shortcut sheet reports
 //   &tour=<1-6>                              start the tour at that step
+//   &arriving=loading | failed | held        a Skull's meshes on their way, or not
 //
 // While playing, the chrome hides after 3 s without input: move the pointer
 // before a screenshot, or load with ?play=0&t=<seconds> to keep it up.
@@ -69,6 +70,10 @@ const ui = mountApp(root, {
 });
 (window as unknown as { __ui: unknown }).__ui = { player, ui };
 
+const arriving = params.get('arriving');
+if (arriving === 'loading' || arriving === 'failed' || arriving === 'held') {
+  player.setArriving([{ what: 'meshes', label: 'the skull', got: 213_000, total: 533_485, state: arriving, ...(arriving === 'failed' ? { error: 'HTTP 503' } : {}) }]);
+}
 if (params.has('t')) player.seek(Number(params.get('t')));
 if (screen === 'player' && params.get('play') !== '0') player.play();
 

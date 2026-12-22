@@ -83,6 +83,7 @@ export class DmxGpu {
   private meshBatches: ReadonlyMap<string, MeshBatch> = new Map();
   private meshGpu = new Map<MeshBatch, MeshGpu>();
   private wireGpu = new Map<MeshBatch, MeshGpu>();
+  private hidden: ReadonlySet<number> = new Set();
   // From the last setImages: a picture too large for the GPU; and from the
   // meshes' uploads: a material texture too large for it.
   readonly warnings: string[] = [];
@@ -166,8 +167,21 @@ export class DmxGpu {
   // frame; a MeshOnly wireframe, which has no texture, is uploaded when first drawn.
   setMeshes(gl: WebGL2RenderingContext, batches: ReadonlyMap<string, MeshBatch>): void {
     this.releaseMeshes(gl);
+    this.addMeshes(gl, batches);
+  }
+
+  // batches: the meshes there were and more, which came after the show opened
+  // (src/web/late-meshes.ts). Uploads only the new ones.
+  addMeshes(gl: WebGL2RenderingContext, batches: ReadonlyMap<string, MeshBatch>): void {
     this.meshBatches = batches;
     for (const file of batches.keys()) this.meshFor(gl, file, false);
+  }
+
+  // The models, by their index in Show.models, whose meshes are not drawn:
+  // some of theirs are still being downloaded, and a Skull's eyes alone are
+  // no Skull.
+  setHidden(models: ReadonlySet<number>): void {
+    this.hidden = models;
   }
 
   private releaseMeshes(gl: WebGL2RenderingContext): void {
@@ -276,8 +290,10 @@ export class DmxGpu {
       current = null;
       gl.bindVertexArray(this.vao);
     };
+    const hidden = this.hidden.has(model);
     for (const call of calls) {
       if (call.kind === DMX_MESH) {
+        if (hidden) continue;
         const mesh = drawMesh === null || call.matrix === undefined ? null : this.meshFor(gl, call.image, call.wire === true);
         if (mesh === null || drawMesh === null || call.matrix === undefined) continue;
         // A file drawn twice in a run is one MeshGpu: its first matrix is drawn first.

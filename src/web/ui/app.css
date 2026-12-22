@@ -799,6 +799,53 @@ html.xlwv-idle * {
   background: rgba(40, 28, 6, 0.85);
 }
 
+/* A part of the show still being downloaded, in one quiet line: just above the
+   bar's controls (PlayerChrome measures --bar-controls), and where the bar was
+   while it hides. */
+.arriving {
+  position: absolute;
+  left: 28px;
+  bottom: calc(var(--bar-controls, 160px) + 10px);
+  display: grid;
+  gap: 5px;
+  max-width: calc(100% - 56px);
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 6px var(--night), 0 1px 2px var(--night);
+  pointer-events: none;
+}
+
+.arriving.is-low {
+  bottom: 24px;
+}
+
+.arriving-bar {
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.arriving-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--filament);
+  transition: width 0.3s linear;
+}
+
+.status-list .status-download {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.status-download .btn {
+  flex: none;
+}
+
 .lights-ip {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -1950,6 +1997,10 @@ html.xlwv-idle * {
   }
   .title-bar {
     padding: 14px 16px 28px;
+  }
+  .arriving {
+    left: 16px;
+    max-width: calc(100% - 32px);
   }
   .selection-bar {
     top: 50px;

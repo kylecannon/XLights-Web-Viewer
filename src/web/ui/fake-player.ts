@@ -12,7 +12,8 @@
 
 import type { TimingMark, TimingTrack } from '../../core/timing.ts';
 import { msOf } from '../../core/timing.ts';
-import type { FloodCount, LoadOptions, Look, ModelInfo, PlayerState, RecordingState, ShowInputs } from '../types.ts';
+import type { Arriving, FloodCount, LoadOptions, Look, ModelInfo, PlayerState, RecordingState, ShowInputs } from '../types.ts';
+import { recordWait } from '../arriving.ts';
 import { resumeFor, resumePlaying, resumeTime, takeResumePoint } from '../resume.ts';
 import type { ResumePoint } from '../resume.ts';
 import type { PlayerLike } from './player-like.ts';
@@ -147,6 +148,7 @@ export class FakePlayer implements PlayerLike {
       skipped: [],
       notStored: [],
       hasAudio: false,
+      arriving: [],
       recording: IDLE_RECORDING,
     };
     if (this.opts.loaded) this.ready(this.opts.label);
@@ -456,11 +458,28 @@ export class FakePlayer implements PlayerLike {
     await this.load({ sequence: Object.assign(new Blob([]), { name: `${label}.fseq` }), label });
   }
 
+  // ------------------------------------------------------------ what is on its way
+
+  // Nothing is downloaded: checks set what the page is told is coming.
+  setArriving(arriving: readonly Arriving[]): void {
+    this.update({ arriving });
+  }
+
+  fetchAgain(what: Arriving['what']): void {
+    this.calls.push(`fetchAgain ${what}`);
+    this.update({ arriving: this.snapshot.arriving.map((a) => (a.what === what ? { ...a, state: 'loading', error: undefined } : a)) });
+  }
+
   // ------------------------------------------------------------ recording
 
   startRecording(): void {
     this.calls.push('startRecording');
     if (this.recording || this.snapshot.frameCount === 0 || this.snapshot.status === 'loading') return;
+    const wait = recordWait(this.snapshot.arriving);
+    if (wait !== undefined) {
+      this.update({ recording: { ...IDLE_RECORDING, notice: { text: wait } } });
+      return;
+    }
     this.recording = true;
     this.recordedMs = 0;
     this.recordingSince = performance.now();

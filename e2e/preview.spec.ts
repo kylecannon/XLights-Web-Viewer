@@ -151,10 +151,14 @@ test('a show with a Skull fetches xLights\' Skull meshes and their texture under
   const dir = path.join(GALLERY_DIR, gallerySlug('DMX Skull rest'));
   await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
   await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 1', { timeout: 30_000 });
+  // They come after the first frame (e2e/slow.preview.spec.ts), unpacked in a
+  // worker that the policy must allow; a failure would stay in Status.
+  await expect(page.locator('.arriving')).toHaveCount(0, { timeout: 15_000 });
   await page.getByRole('button', { name: /^Status/ }).click();
   const status = page.getByRole('complementary', { name: 'Status' });
   await expect(status).toContainText('None: every model is drawn.');
   await expect(status).not.toContainText('could not be read');
+  await expect(status).not.toContainText('could not be downloaded');
   await expect(status).not.toContainText('mesh is not drawn');
   // The head's and the jaw's texture are one file: one asset, fetched once or twice.
   expect([...new Set(meshes)].sort()).toEqual(['Eyeball.mesh', 'SkullHead.mesh', 'SkullJaw.mesh', 'Stone_Brushed_Khaki.jpg']);

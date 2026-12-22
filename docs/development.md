@@ -88,7 +88,7 @@ Served by `pnpm dev` only, at `/dev/<name>.html`:
 | `look` | Cinematic and xLights looks side by side; `?mode=synthetic`, `show` or `perf`, `&lights=N`. `window.__look` measures ms per frame per look. |
 | `pixels` | synthetic lights in each pixel style around a cube mesh |
 | `sync` | a click track through the audio clock, measuring clock against audible time; `?rates=` |
-| `ui` | the whole interface on a stand-in player (400 s song, 24 sections), no show needed. Query: `screen=player\|list\|open`, `dev=1`, `play=0`, `t=`, `sections=`, `duration=`, `wheel=`, `tour=1`..`6` |
+| `ui` | the whole interface on a stand-in player (400 s song, 24 sections), no show needed. Query: `screen=player\|list\|open`, `dev=1`, `play=0`, `t=`, `sections=`, `duration=`, `wheel=`, `tour=1`..`6`, `arriving=loading\|failed\|held` |
 
 On the dev server, `window.__xlwv` exposes the player, its state, the clock
 time and frame on screen (`live()`), how the last sequence was opened
@@ -308,6 +308,7 @@ different ports, for example `E2E_PORT=5372 pnpm e2e`.
 | `chromium` | `e2e/gallery.spec.ts` | one screenshot per drawn model type, the view objects in both looks, and the Controller view objects in 3D and 2D, below |
 | `chromium` | `e2e/drawing.spec.ts` | one screenshot per drawing scene, below |
 | `chromium-preview` | `e2e/preview.spec.ts` | the open screen's buttons, the Source code and licence links, the demo show under the production policy at 1x and at 2x (the song as a `blob:` URL), and a show opened from Choose files |
+| `chromium-preview` | `e2e/slow.preview.spec.ts` | the built page on a throttled connection: a Skull show on screen before its meshes, which land with no task over 100 ms; the download stopped by another show; the note and Try again after a failure; Record waiting; Data Saver |
 | `firefox`, `webkit` | the `@smoke` tests of `e2e/dev.spec.ts` | the same, in that browser |
 
 A test tagged `@smoke` needs no GPU: all of them also pass with Chrome drawing

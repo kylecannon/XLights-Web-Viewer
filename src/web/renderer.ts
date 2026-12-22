@@ -395,6 +395,7 @@ export class Renderer implements LookRenderer {
   private dmxImages: ReadonlyMap<string, MeshTexture> = new Map();
   // Their meshes, by file as the layout names it (setDmxMeshes).
   private dmxMeshes: ReadonlyMap<string, MeshBatch> = new Map();
+  private dmxHidden: ReadonlySet<number> = new Set();
   private dmxReach: { min: Vec3; max: Vec3 }[] = [];
   private maxTextureSize = 0; // MAX_TEXTURE_SIZE, read in initGl
   // The batch models the geometry draws for, in its order: each gets a
@@ -592,6 +593,7 @@ export class Renderer implements LookRenderer {
     this.dmxGpu = new DmxGpu(gl);
     this.dmxGpu.setImages(gl, this.dmxImages);
     this.dmxGpu.setMeshes(gl, this.dmxMeshes);
+    this.dmxGpu.setHidden(this.dmxHidden);
     if (this.dmxGeometry) this.dmxGpu.upload(gl, this.dmxGeometry);
     if (this.pixels) this.uploadPixels();
     this.uploadMeshes();
@@ -1241,6 +1243,21 @@ export class Renderer implements LookRenderer {
     this.dmxReach = reach.filter((b) => b !== undefined);
     this.meshVersion++;
     if (!this.lost && !this.gl.isContextLost() && this.dmxGpu) this.dmxGpu.setMeshes(this.gl, meshes);
+  }
+
+  // More of the show's DMX meshes, which came after setDmxMeshes: its reach
+  // already took them in, and a DMX mesh casts no shadow, so nothing but the
+  // meshes themselves is drawn anew.
+  addDmxMeshes(meshes: ReadonlyMap<string, MeshBatch>): void {
+    this.dmxMeshes = new Map([...this.dmxMeshes, ...meshes]);
+    if (!this.lost && !this.gl.isContextLost() && this.dmxGpu) this.dmxGpu.addMeshes(this.gl, this.dmxMeshes);
+  }
+
+  // The models, by their index in Show.models, whose meshes wait to be drawn
+  // until all of them are here (render/dmxgpu.ts setHidden).
+  setDmxHidden(models: ReadonlySet<number>): void {
+    this.dmxHidden = models;
+    this.dmxGpu?.setHidden(models);
   }
 
   // Warnings from the DMX meshes' uploads: a material texture too large for the GPU.

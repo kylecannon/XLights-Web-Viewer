@@ -107,6 +107,40 @@ test('names that the player found as the same file share its batch, and the GPU 
   assert.equal(count('deleteVertexArray'), 1, 'released once');
 });
 
+test('meshes that come after the others are uploaded once, and a model waiting for one draws none of its own while the rest of it shows', () => {
+  let xml = rgbeffectsXml({ models: modelXml({ shape: dmxMovingHeadAdvShape([0, 60, 0], 8), name: 'Head', xlId: 'h', pixelSize: 2, startChannel: '1' }) });
+  xml = xml.replace('<xrgb>', '<xrgb><settings><LayoutMode3D value="1"/></settings>');
+  const show = buildShow(loadShowLayout(xml, undefined), { storedOffset: (c) => c });
+  const tri = (): MeshBatch => meshBatch(parseObj('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n'), mat4Identity(), 100);
+  const all = show.dmxMeshes.map((file) => [file, tri()] as const);
+  const g = new DmxGeometry();
+  // Lit, so it has a beam too, which is not a mesh; its sizes are known before its meshes are here.
+  show.fillDmx(Uint8Array.of(0, 0, 0, 0, 255, 255, 255, 255, 255, 255), g, () => true, 0, () => ({ min: [-1, -1, -1], max: [1, 1, 1] }));
+
+  const { gl, calls } = stubGl(4096);
+  const dmx = new DmxGpu(gl);
+  const uploads = (): number => calls.filter((c) => c === 'createVertexArray').length - 1; // less the shapes' own
+  const drawn = (): { meshes: number; shapes: number } => {
+    const before = calls.filter((c) => c === 'drawArrays').length;
+    let meshes = 0;
+    for (const transparent of [false, true]) dmx.drawModel(gl, 0, transparent, (m, pass) => (meshes += pass === 'solid' ? m.length : 0));
+    return { meshes, shapes: calls.filter((c) => c === 'drawArrays').length - before };
+  };
+  dmx.setMeshes(gl, new Map(all.slice(0, 1)));
+  dmx.setHidden(new Set([0]));
+  dmx.upload(gl, g);
+  dmx.begin(mat4Identity(), mat4Identity(), false);
+  const waiting = drawn();
+  assert.deepEqual([uploads(), waiting.meshes, waiting.shapes > 0], [1, 0, true], 'the beam shows, the base alone does not');
+  dmx.addMeshes(gl, new Map(all.slice(0, 2)));
+  dmx.addMeshes(gl, new Map(all));
+  assert.equal(uploads(), 3, 'each once');
+  assert.equal(calls.filter((c) => c === 'deleteVertexArray').length, 0);
+  assert.equal(drawn().meshes, 0);
+  dmx.setHidden(new Set());
+  assert.deepEqual(drawn(), { meshes: 3, shapes: waiting.shapes });
+});
+
 // A GPU mesh of one triangle in one material with a texture.
 const TEX = { texture: 'the texture' } as unknown as WebGLTexture;
 function texturedMesh(alpha: number, forceColor: boolean): MeshGpu {

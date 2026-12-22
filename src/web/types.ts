@@ -65,6 +65,18 @@ export interface ShowReport {
   notes: string[]; // load notes and builder / dimming-curve warnings
 }
 
+// A part of the show on screen that it opened without, on its way or not
+// (src/web/arriving.ts says each in words).
+export interface Arriving {
+  what: 'meshes'; // for Player.fetchAgain
+  label: string; // "the skull"
+  got: number; // bytes
+  total: number;
+  // held: not asked for, as the browser asks sites to save data.
+  state: 'loading' | 'failed' | 'held';
+  error?: string; // why it failed
+}
+
 export interface PlayerState {
   status: 'empty' | 'loading' | 'ready' | 'error';
   message?: string; // the error, or what is loading
@@ -94,6 +106,9 @@ export interface PlayerState {
   notStored: string[]; // names of drawn models with no stored channels
   hasAudio: boolean;
   report?: ShowReport; // set when status is 'ready'
+  // Empty once the show is all there. Never told through report, a new one of
+  // which means another load to the page.
+  arriving: readonly Arriving[];
   recording: RecordingState;
   aiming?: AimingState; // set while a flood prop is being aimed by clicking the house
   // Set while playing when the screen draws too few of the sequence's frames

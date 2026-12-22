@@ -197,7 +197,8 @@ How each type draws:
   size, as an Adv is.
 - A Skull with no mesh settings draws xLights' own Skull meshes (head, jaw
   and two eyeballs, 0.5 MB with the head's texture as the viewer packs
-  them), fetched only for a show with a Skull. Mesh settings it does
+  them), fetched only for a show with a Skull and after its first frame, so
+  the Skull appears a moment into the show. Mesh settings it does
   have are found as an Adv's are, and keep their brightness, scale and
   rotation as written, as xLights keeps them. Once the head has loaded,
   every mesh is scaled so the head is one unit wide and the eyes sit at

@@ -111,9 +111,10 @@ export function readKept(url: URL, bytes?: number): Promise<Uint8Array> {
   return p;
 }
 
-// Forgets the files kept, for the tests that fetch them again.
-export function forgetKept(): void {
+// Forgets the files kept and which failed, for the tests, which fetch them again.
+export function forgetDownloads(): void {
   kept.clear();
+  failed.clear();
 }
 
 export class OutOfPatience extends Error {}

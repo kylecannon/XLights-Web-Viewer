@@ -66,6 +66,26 @@ What cannot be found is named in a notice over the player, and the sequence
 plays without it. The `.fseq` may be uncompressed, zstd or zlib; frames are
 read on demand, so opening a large sequence does not read all of it.
 
+### What a show downloads
+
+Your own files are never sent or downloaded. The site sends the parts of
+xLights that a show draws with, only when it has a model that needs them, and
+the browser keeps them for the next visit:
+
+| the show has | downloads |
+| --- | --- |
+| a Label, or a labelled Controller object | 1 to 24 KB for each font size it uses, and 20 KB of font measurements |
+| a Moving Head Adv or Servo 3D with xLights' own meshes | 15 to 42 KB |
+| a Controller object, in a 3D layout | 2 KB |
+| a Skull | 0.5 MB, after the show is on screen |
+
+The show plays while a Skull comes in: a line at the bottom left says
+"Loading the skull 40%", and the Skull shows, whole, when it is here. Record
+waits for it, and its button says so. If the download fails, a note says why
+with a **Try again** button; everything else plays on, and the Status drawer
+keeps the button after the note is dismissed. With the browser's Data Saver on
+(Chrome), the Skull is not downloaded until you press **Download it**.
+
 ## The control bar
 
 The left group, from the left: back to the start, previous section, one
@@ -211,7 +231,8 @@ in the Cinematic look.
 
 Sequence details, skipped models with the reason (an unsupported type, for
 example), models whose channels the sequence does not store (drawn dark),
-inactive models, notes (2D layout, flood limits, controller brightness counts)
+inactive models, notes (2D layout, flood limits, controller brightness counts),
+a download on its way or failed ([What a show downloads](#what-a-show-downloads))
 and, while sending to lights, the frame rate reached. While the demo show is
 on screen, it shows the song's credit under Music, with both links opening a
 new tab. The Status button shows
@@ -220,7 +241,8 @@ a count when models are skipped or dark.
 ## Recording
 
 `R` or the Record button records the canvas and the song in real time and
-downloads the file when it stops. Playback starts if it was paused.
+downloads the file when it stops. Playback starts if it was paused. While a
+part of the show is still being downloaded, Record waits for it.
 
 - MP4 (H.264 and AAC) where the browser can write it, else WebM (VP9 or VP8
   with Opus). A browser with neither says so on the button.

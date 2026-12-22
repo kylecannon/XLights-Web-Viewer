@@ -8,6 +8,8 @@
 //   player      the Player
 //   state()     player.getState()
 //   live()      player.debug(): clock time, frame on screen, frame wanted, draws
+//   settled()   resolves once nothing of the show is still being downloaded
+//               (Player.settled), as a Skull's meshes are after its first frame
 //   opened()    how the last sequence was opened: where its layout, networks
 //               and .xsq came from, its song, its meshes and its problems
 //   catalogue() the open folder's sequence count and song matches
@@ -960,6 +962,7 @@ if (SERVER_SHOW) (window as unknown as { __xlwv: unknown }).__xlwv = {
   player,
   state: () => player.getState(),
   live: () => player.debug(),
+  settled: (): Promise<void> => player.settled(),
   opened: () =>
     lastOpened && {
       size: lastOpened.entry.size,

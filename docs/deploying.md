@@ -22,10 +22,10 @@ Production is public; the page links its source
 
 | file | what it is |
 | --- | --- |
-| `index.html`, `assets/*.js`, `assets/*.css` | the viewer, minified, with content-hashed names (the demo and its worker are separate chunks) |
+| `index.html`, `assets/*.js`, `assets/*.css` | the viewer, minified, with content-hashed names. The page loads `index-*.js` and `index-*.css`; the demo and its worker, the code that fetches meshes and fonts (`site-parts-*.js`) and the worker that unpacks meshes (`mesh-worker-*.js`) are separate, loaded when needed |
 | `assets/jingle-bells-*.mp3` | the demo show's song, byte for byte `src/web/demo/jingle-bells.mp3`, fetched only when the demo is opened |
 | `assets/label-font-*.png`, `assets/label-font-metrics-*.json` | the Label models' bitmap fonts, byte for byte `src/web/label-fonts/`, fetched only for a show with a Label, and only the sizes it uses |
-| `assets/*.mesh`, `assets/Stone_Brushed_Khaki-*.jpg` | xLights' own meshes, packed ([below](#the-mesh-packs)), and the Skull's texture, byte for byte `src/web/meshpacks/` and `src/web/meshobjects/`, fetched only for a show whose Moving Head Adv, Servo 3D or Skull draws them, or a 3D show that draws a Controller view object: 41,515 bytes for the default moving head, 29,338 for the older MovingHead3D set, 533,485 for the Skull with its texture and 2,036 for the controller enclosure |
+| `assets/*.mesh`, `assets/Stone_Brushed_Khaki-*.jpg` | xLights' own meshes, packed ([below](#the-mesh-packs)), and the Skull's texture, byte for byte `src/web/meshpacks/` and `src/web/meshobjects/`, fetched only for a show whose Moving Head Adv, Servo 3D or Skull draws them, or a 3D show that draws a Controller view object: 41,515 bytes for the default moving head, 29,338 for the older MovingHead3D set, 533,485 for the Skull with its texture, after the show is on screen, and 2,036 for the controller enclosure |
 | `_headers` | the response headers, from `src/web/public/_headers`; read by Cloudflare, never served |
 | `404.html` | the answer, with status 404, for any path that is not a file (from `src/web/public/`) |
 | `LICENSE.txt` | this project's GPL-3.0, copied from `LICENSE` |
@@ -105,7 +105,9 @@ answer, so a missing file under `/assets/` gets the year-long rule. That
 matters only when a browser with the new page asks a location still serving
 the old version for a new asset during the seconds a deploy takes to spread;
 that browser keeps the 404 until it evicts it. Only a Worker script could set
-headers by status, so the site accepts this.
+headers by status, so the site accepts this for its scripts. For the meshes,
+fonts and song, which the page fetches itself, a try after a failure asks the
+server and not the cache (`src/web/download.ts`).
 
 ## Cloudflare Workers, Git integration
 

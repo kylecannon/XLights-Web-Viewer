@@ -7,7 +7,9 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ComponentType, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
 import type { TimingMark } from '../../core/timing.ts';
 import { msOf, sectionIndexAt } from '../../core/timing.ts';
-import type { AimingState, FloodCount, Look, ModelInfo, PlayerState } from '../types.ts';
+import type { AimingState, Arriving, FloodCount, Look, ModelInfo, PlayerState } from '../types.ts';
+import { arrivingLine, arrivingNote, recordWait } from '../arriving.ts';
+import type { ArrivingLine } from '../arriving.ts';
 import type { Lamp } from '../prop-settings.ts';
 import { aimingText, LAMP_OPTIONS, lampNote, lampOf, lampRow, NO_FLOODS } from './lamps.ts';
 import type { PropSettingsView } from './lamps.ts';
@@ -71,7 +73,7 @@ const KEYBOARD =
 // The dot pulses while recording and holds still while paused with playback.
 function RecordControl({ state, onRecord }: { state: PlayerState; onRecord(): void }) {
   const r = state.recording;
-  const blocked = r.unavailable ?? (state.status === 'loading' && !r.active ? 'Wait for the sequence to open.' : undefined);
+  const blocked = r.unavailable ?? (r.active ? undefined : state.status === 'loading' ? 'Wait for the sequence to open.' : recordWait(state.arriving));
   return (
     <div className="record">
       {/* aria-disabled, not disabled: the title saying why stays readable on hover. */}
@@ -1512,11 +1514,78 @@ function CreditText({ credit }: { credit: Credit }) {
   );
 }
 
-function StatusDrawer({ state, lights, credit, onClose }: { state: PlayerState; lights?: LiveView; credit?: Credit; onClose(): void }) {
+// ------------------------------------------------------------------ what is still on its way
+
+// "Loading the skull 40%", bottom left, above the bar or, while it hides, where
+// it was: the show plays on, so this is all it says of it.
+function ArrivingLineView({ line, hidden }: { line: ArrivingLine; hidden: boolean }) {
+  return (
+    <div className={hidden ? 'arriving is-low' : 'arriving'}>
+      {/* The percent is the bar's value, so a screen reader is not told of each one. */}
+      <span aria-hidden="true">{line.text}</span>
+      <span className="arriving-bar" role="progressbar" aria-label={line.begun} aria-valuemin={0} aria-valuemax={100} aria-valuenow={line.percent}>
+        <span style={{ width: `${line.percent}%` }} />
+      </span>
+    </div>
+  );
+}
+
+// Says when a part of the show starts to load and when it is here, in a live
+// region that is there before either. One that failed has a note of its own.
+function ArrivingAnnouncer({ arriving }: { arriving: readonly Arriving[] }) {
+  const line = arrivingLine(arriving);
+  const stopped = arriving.some((a) => a.state !== 'loading');
+  const [said, setSaid] = useState('');
+  const last = useRef<string | undefined>(undefined);
+  const begun = line?.begun;
+  const over = useRef('');
+  if (line) over.current = line.over;
+  useEffect(() => {
+    if (begun !== undefined) setSaid(begun);
+    else if (last.current !== undefined) setSaid(stopped ? '' : over.current);
+    last.current = begun;
+  }, [begun, stopped]);
+  return (
+    <p className="sr-only" role="status" aria-live="polite">
+      {said}
+    </p>
+  );
+}
+
+// What failed to download, or is held back, with the button that downloads it:
+// the note over the scene can be dismissed, and this stays.
+function ArrivingStatus({ arriving, onFetch }: { arriving: readonly Arriving[]; onFetch(what: Arriving['what']): void }) {
+  if (arriving.length === 0) return null;
+  const line = arrivingLine(arriving);
+  return (
+    <section className="status-group">
+      <h3 className="status-title">Downloads</h3>
+      <ul className="status-list">
+        {line && <li>{line.text}</li>}
+        {arriving.map((a) => {
+          const note = arrivingNote(a);
+          return (
+            note && (
+              <li key={a.what} className="status-download">
+                <span>{note.text}</span>
+                <button type="button" className="btn" onClick={() => onFetch(a.what)}>
+                  {note.action}
+                </button>
+              </li>
+            )
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function StatusDrawer({ state, lights, credit, onFetch, onClose }: { state: PlayerState; lights?: LiveView; credit?: Credit; onFetch(what: Arriving['what']): void; onClose(): void }) {
   const r = state.report;
   const notStored = r ? [...r.notStored, ...r.partlyStored].map((m) => ({ text: m.name, reason: m.reason })) : state.notStored.map((n) => ({ text: n }));
   return (
     <Drawer title="Status" onClose={onClose}>
+      <ArrivingStatus arriving={state.arriving} onFetch={onFetch} />
       {lights?.on && <LightsNumbers view={lights} title="Sending to lights" />}
       {credit && (
         <section className="status-group">
@@ -1585,6 +1654,8 @@ export interface PlayerChromeProps {
   onStartTour?(): void;
   // A credit for the show on screen, in the Status drawer; absent, none.
   credit?: Credit;
+  // Downloads a part of the show that failed to come, or was held back.
+  onFetch(what: Arriving['what']): void;
 }
 
 export interface ReloadSwitch {
@@ -1680,6 +1751,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
   // Where focus goes when Clear takes the selection bar away under it.
   const modelsButton = useRef<HTMLButtonElement>(null);
   const readout = clockReadout(s);
+  const arriving = arrivingLine(s.arriving);
   // How far the bar's controls reach up from the bottom (its height less the
   // faded top padding), as --bar-controls on the element holding the bar and
   // the drawers, so a drawer ends just above the controls however many rows
@@ -1871,6 +1943,9 @@ export function PlayerChrome(p: PlayerChromeProps) {
         </div>
       )}
 
+      {arriving && <ArrivingLineView line={arriving} hidden={p.hidden} />}
+      <ArrivingAnnouncer arriving={s.arriving} />
+
       {p.lamps && <AimingAnnouncer aiming={s.aiming} />}
       {s.aiming && p.lamps && (
         <AimingBar
@@ -1908,7 +1983,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
           onClose={() => p.onPanel('none')}
         />
       )}
-      {p.panel === 'status' && <StatusDrawer state={s} lights={p.lights?.view} credit={p.credit} onClose={() => p.onPanel('none')} />}
+      {p.panel === 'status' && <StatusDrawer state={s} lights={p.lights?.view} credit={p.credit} onFetch={p.onFetch} onClose={() => p.onPanel('none')} />}
       {p.panel === 'lights' && p.lights && <LightsDrawer lights={p.lights} onClose={() => p.onPanel('none')} />}
       {p.panel === 'help' && (
         <ShortcutHelp
