@@ -40,7 +40,17 @@ export function viewMatrix(cam: LayoutCamera): Mat4 {
 // builds the same matrix.
 export function projectionMatrix(widthPx: number, heightPx: number): Mat4 {
   const aspect = f32(widthPx) / f32(heightPx > 0 ? heightPx : 1);
-  return mat4Perspective(radians(45), aspect, 1, 200000);
+  return mat4Perspective(radians(45), aspect, 1, FAR_PLANE);
+}
+const FAR_PLANE = 200000;
+
+// proj with its near and far planes here: only the two numbers depth comes from
+// change, so every point stays where it was in the picture. A copy.
+function withPlanes(proj: Float64Array, near: number, far: number): Float64Array {
+  const out = Float64Array.from(proj);
+  out[10] = -(far + near) / (far - near);
+  out[14] = -(2 * far * near) / (far - near);
+  return out;
 }
 
 // A 2D layout's projection with its depth range fitted to the layout. The
@@ -57,12 +67,46 @@ export function projectionMatrix(widthPx: number, heightPx: number): Mat4 {
 export function flatDepthProjection(view: ArrayLike<number>, proj: Float64Array): Float64Array {
   const d = Math.abs(view[14]);
   if (!(d >= 10)) return proj;
-  const near = 0.1 * d;
-  const far = 10 * d;
-  const out = Float64Array.from(proj);
-  out[10] = -(far + near) / (far - near);
-  out[14] = -(2 * far * near) / (far - near);
-  return out;
+  return withPlanes(proj, 0.1 * d, 10 * d);
+}
+
+// With the near plane at 1 a 24-bit buffer steps by about distance^2 / 2^24:
+// by a whole unit this far off, and by 7 at 10900, where the demo's yard is
+// seen from on an upright phone, so a sign's posts show through it.
+const COARSE_DEPTH = 4096;
+
+// A 3D layout's projection with its near plane moved out towards what is
+// drawn, once anything drawn is COARSE_DEPTH away; nearer than that xLights'
+// own planes stay, which decide what shows where two things all but touch.
+// boxes hold everything drawn (corners past the edge of the picture count too,
+// which only keeps the plane nearer), groundY is the height of the endless
+// ground, null for none. The plane goes half way from the eye to the nearest
+// of them, never nearer than 1. A copy; the same proj when the planes stay.
+export function fittedDepthProjection(
+  view: ArrayLike<number>,
+  proj: Float64Array,
+  boxes: Iterable<{ readonly min: ArrayLike<number>; readonly max: ArrayLike<number> }>,
+  groundY: number | null,
+): Float64Array {
+  // Along the line of sight a point p is this far off: -(row 2 of view) . p.
+  const [x, y, z] = [view[2], view[6], view[10]];
+  let nearest = Infinity;
+  let farthest = 0;
+  for (const { min, max } of boxes) {
+    nearest = Math.min(nearest, -(x * (x > 0 ? max[0] : min[0]) + y * (y > 0 ? max[1] : min[1]) + z * (z > 0 ? max[2] : min[2]) + view[14]));
+    farthest = Math.max(farthest, -(x * (x > 0 ? min[0] : max[0]) + y * (y > 0 ? min[1] : max[1]) + z * (z > 0 ? min[2] : max[2]) + view[14]));
+  }
+  if (farthest < COARSE_DEPTH) return proj;
+  if (groundY !== null) {
+    // The eye's height over the ground, and how fast the steepest sight line
+    // in the picture falls towards it (rises, for an eye under it).
+    const h = -(view[4] * view[12] + view[5] * view[13] + view[6] * view[14]) - groundY;
+    const spread = Math.abs(view[5]) / proj[5] + Math.abs(view[4]) / proj[0];
+    const fall = (h < 0 ? -y : y) + spread;
+    if (fall > 0) nearest = Math.min(nearest, Math.abs(h) / fall);
+  }
+  const near = Math.min(nearest / 2, FAR_PLANE / 2);
+  return near > 1 ? withPlanes(proj, near, FAR_PLANE) : proj;
 }
 
 // The 3D preview camera for a saved viewpoint. xLights uses this path only for

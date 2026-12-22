@@ -15,6 +15,7 @@ import {
   applyPan,
   cameraChoices,
   cameraMatrices,
+  fittedDepthProjection,
   flatDepthProjection,
   grabPan,
   MAX_TILT_DEGREES,
@@ -129,6 +130,59 @@ test('a 2D layout resolves the half unit between z 0 and the DMX 0.5 plane in a 
   }
   const { view, proj } = cameraMatrices(camera({ distance: 0 }), 100, 100);
   assert.equal(flatDepthProjection(view, proj), proj, 'no distance, no change');
+});
+
+// The demo's house on an upright phone: seen from 10,907 away, with panels that
+// stand 3 units in front of its walls.
+test('a 3D view from far away resolves surfaces 3 units apart in a 24-bit depth buffer, and moves nothing across the picture', () => {
+  const yard = { min: [-1700, 0, -900] as V3, max: [1700, 1000, 1400] as V3 };
+  for (const [distance, w, h] of [[-10907, 390, 844], [-7610, 820, 1180], [-4000, 1920, 1080]]) {
+    const { view, proj } = cameraMatrices(camera({ angleX: 14, distance }), w, h);
+    const fitted = fittedDepthProjection(view, proj, [yard], 0);
+    const depth = (p: Float64Array, at: V3): number => {
+      const e = apply(view, at);
+      const c = apply(p, [e[0], e[1], e[2]]);
+      assert.ok(c[2] >= -c[3] && c[2] <= c[3], `${at.join(', ')} is between the planes`);
+      return (c[2] / c[3] + 1) / 2;
+    };
+    const steps = (p: Float64Array, a: V3, b: V3): number => (depth(p, b) - depth(p, a)) * 2 ** 24;
+    assert.ok(steps(fitted, [0, 300, 3], [0, 300, 0]) > 100, `distance ${distance}: ${steps(fitted, [0, 300, 3], [0, 300, 0])} steps`);
+    if (distance === -10907) assert.ok(steps(proj, [0, 300, 3], [0, 300, 0]) < 1, 'and under one step with the near plane at 1');
+    // Everything in the box is still in front of the near plane, and a point
+    // lands on the same pixel: only the depth row changed.
+    for (const x of [yard.min[0], yard.max[0]]) for (const y of [yard.min[1], yard.max[1]]) for (const z of [yard.min[2], yard.max[2]]) depth(fitted, [x, y, z]);
+    assert.deepEqual([...fitted].filter((_, i) => i !== 10 && i !== 14), [...proj].filter((_, i) => i !== 10 && i !== 14));
+  }
+});
+
+test('the near plane stays at 1 near what is drawn and among it, and never cuts the ground in view', () => {
+  const { view, proj } = cameraMatrices(camera({ distance: -5000 }), 1280, 720);
+  const there = { min: [-900, 0, -900] as V3, max: [900, 900, 900] as V3 };
+  assert.notEqual(fittedDepthProjection(view, proj, [there], null), proj, 'moved out for a box far away');
+  assert.equal(fittedDepthProjection(view, proj, [there, { min: [-900, 0, -900], max: [900, 900, 5900] }], null), proj, 'inside a box');
+  assert.equal(fittedDepthProjection(view, proj, [there, { min: [-1, -1, 4999], max: [1, 1, 4999] }], null), proj, 'something just in front of the eye');
+  assert.equal(fittedDepthProjection(view, proj, [], null), proj, 'nothing drawn');
+  // Close enough that xLights' planes tell everything apart, they stay.
+  const close = cameraMatrices(camera({ distance: -3000 }), 1280, 720);
+  assert.equal(fittedDepthProjection(close.view, close.proj, [there], 0), close.proj, 'at 3000');
+  // The ground at the bottom edge of the picture, however the camera is turned.
+  const far = { min: [-10, 0, -10] as V3, max: [10, 10, 10] as V3 };
+  for (const angleX of [2, 14, 40, 89]) {
+    for (const angleZ of [0, 30, 90]) {
+      const cam = camera({ angleX, angleZ, distance: -9000, panY: -100 });
+      const m = cameraMatrices(cam, 1280, 720);
+      const fitted = fittedDepthProjection(m.view, m.proj, [far], 0);
+      const nearPlane = fitted[14] / (fitted[10] - 1);
+      // Where the sight line through each corner of the picture meets y = 0.
+      for (const [nx, ny] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const a = worldAtDepth(cam, nx, ny, -1, m.proj[0], m.proj[5])!;
+        const b = worldAtDepth(cam, nx, ny, -2, m.proj[0], m.proj[5])!;
+        const t = a[1] / (a[1] - b[1]);
+        if (t > 0) assert.ok(1 + t >= nearPlane, `angleX ${angleX}, angleZ ${angleZ}: the ground at ${(1 + t).toFixed(0)}, the near plane at ${nearPlane.toFixed(0)}`);
+      }
+      assert.ok(nearPlane >= 1);
+    }
+  }
 });
 
 test('overhead view matrix', () => {

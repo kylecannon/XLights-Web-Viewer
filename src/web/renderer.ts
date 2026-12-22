@@ -32,7 +32,9 @@
 import type { Mat4, Vec3 } from '../core/math.ts';
 import type { Look, LookRenderer } from './types.ts';
 import { link } from './render/gl.ts';
-import { flatDepthProjection } from './camera.ts';
+import { fittedDepthProjection, flatDepthProjection } from './camera.ts';
+import { Extent } from './render/extent.ts';
+import type { Box } from './render/extent.ts';
 import { FaithfulMeshProgram, fitsTexture, meshWorldBox, mulInto, releaseMesh, uploadMesh } from './render/meshgpu.ts';
 import type { MeshBatch, MeshGpu, MeshTexture } from './render/meshgpu.ts';
 import { Cinematic, DEFAULT_CINEMATIC } from './render/cinematic.ts';
@@ -42,7 +44,7 @@ import type { ShadowFrame } from './render/shadow.ts';
 import type { CinematicOptions } from './render/cinematic.ts';
 import { bulbRadii, buildClusters, clusterColours, lightColour, moveClusters } from './render/bulbs.ts';
 import type { LightClusters, OutputLookup } from './render/bulbs.ts';
-import { FLOOD, MAX_FLOODS, emptyFloodUniforms, fillFloodUniforms, floodShadowFrame } from './render/floods.ts';
+import { clampBeam, FLOOD, MAX_FLOODS, emptyFloodUniforms, fillFloodUniforms, floodShadowFrame } from './render/floods.ts';
 import type { FloodLamp } from './render/floods.ts';
 import type { CinematicFloods } from './render/cinematic.ts';
 import { DEFAULT_OUTPUT_BRIGHTNESS, DEFAULT_OUTPUT_GAMMA, outputTableRow } from '../core/controller-output.ts';
@@ -56,6 +58,7 @@ import { ViewObjectsGpu } from './render/viewobjects.ts';
 import type { SceneSteps, SceneTextureStep } from './render/viewobjects.ts';
 import { DmxGpu } from './render/dmxgpu.ts';
 import type { DmxMeshDraw } from './render/dmxgpu.ts';
+import { DMX_MESH } from '../core/dmx/draw.ts';
 import type { DmxGeometry } from '../core/dmx/draw.ts';
 import { LIGHT_SHAPE } from '../core/show.ts';
 import type { ShowMotion } from '../core/show.ts';
@@ -418,6 +421,16 @@ export class Renderer implements LookRenderer {
   private meshBoxes: ({ min: [number, number, number]; max: [number, number, number] } | null)[] = [];
   private houseMeshes = 0; // how many of the meshes, from the first, are the house's (setMeshes)
   private pictureBoxes: { min: [number, number, number]; max: [number, number, number] }[] = [];
+  // Where everything drawn is, for the near plane (drawnBoxes): every light,
+  // the followers and whatever moves with them wherever they have been since
+  // the batch was set, the view objects' lines, pictures and text, the
+  // Custom backgrounds, and the DMX models' shapes and meshes on this frame.
+  private readonly lightsAt = new Extent();
+  private readonly movedTo = new Extent();
+  private readonly objectsAt = new Extent();
+  private readonly backgroundsAt = new Extent();
+  private readonly dmxAt = new Extent();
+  private readonly meshSizes = new WeakMap<MeshBatch, Extent>(); // a DMX mesh file's own box
   // The options as set (the night settings and the time of day), and what a
   // frame is drawn with: those blended to the time of day (daylight.ts).
   private cinematicOptions: CinematicOptions = { ...DEFAULT_CINEMATIC };
@@ -767,23 +780,11 @@ export class Renderer implements LookRenderer {
     if (this.surfacePass && !this.lost && !this.gl.isContextLost()) this.surfacePass.set(this.gl, []);
     this.rebuildSlots();
     this.output = outputLookupFor(b);
-    let box: { min: [number, number, number]; max: [number, number, number] } | null = null;
-    for (let i = 0; i < n; i++) {
-      const x = b.positions[i * 3];
-      const y = b.positions[i * 3 + 1];
-      const z = b.positions[i * 3 + 2];
-      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
-      if (!box) box = { min: [x, y, z], max: [x, y, z] };
-      else {
-        if (x < box.min[0]) box.min[0] = x;
-        if (y < box.min[1]) box.min[1] = y;
-        if (z < box.min[2]) box.min[2] = z;
-        if (x > box.max[0]) box.max[0] = x;
-        if (y > box.max[1]) box.max[1] = y;
-        if (z > box.max[2]) box.max[2] = z;
-      }
-    }
-    this.lightBox = extent === undefined ? box : extent;
+    this.movedTo.clear();
+    const at = this.lightsAt;
+    at.clear();
+    at.addPoints(b.positions, 0, n);
+    this.lightBox = extent !== undefined ? extent : at.empty ? null : { min: [...at.min], max: [...at.max] };
     const need = Math.max(1, b.nodeCount) * 4;
     if (this.colourBytes.length !== need) {
       const old = this.colourBytes;
@@ -1118,6 +1119,8 @@ export class Renderer implements LookRenderer {
     this.houseMeshes = house;
     this.sceneSteps = steps ?? null;
     this.pictureBoxes = steps ? pictureBoxes(steps) : [];
+    this.objectsAt.clear();
+    if (steps) for (const s of [...steps.solid, ...steps.transparent]) if (s.kind !== 'mesh') this.objectsAt.addPoints(s.positions);
     this.meshVersion++;
     if (!this.lost && !this.gl.isContextLost()) this.uploadMeshes();
   }
@@ -1138,7 +1141,21 @@ export class Renderer implements LookRenderer {
       this.dmxSlots = slots;
       this.rebuildParts();
     }
+    this.dmxAt.clear();
+    this.dmxAt.addPoints(g.pos, 0, g.count);
+    for (const m of g.models) for (const c of m.solid) if (c.kind === DMX_MESH && c.matrix) this.addDmxMesh(c.image, c.matrix);
     if (!this.lost && !this.gl.isContextLost() && this.dmxGpu) this.dmxGpu.upload(this.gl, g);
+  }
+
+  private addDmxMesh(file: string, matrix: Mat4): void {
+    const batch = this.dmxMeshes.get(file);
+    if (!batch) return;
+    let size = this.meshSizes.get(batch);
+    if (!size) {
+      this.meshSizes.set(batch, (size = new Extent()));
+      size.addPoints(batch.positions);
+    }
+    this.dmxAt.addBox(size, matrix);
   }
 
   // Where the models that follow a moving part of another are drawn on the
@@ -1185,6 +1202,7 @@ export class Renderer implements LookRenderer {
         if (m.lightVersion[r / 2] <= since) continue;
         moved.push(first, count);
         at.set(m.lights.subarray(range, range + count * 3), first * 3);
+        this.movedTo.addPoints(m.lights, range / 3, count);
         if (!inst) continue;
         for (let i = first; i < first + count; i++) {
           const k = this.instanceOf[i];
@@ -1217,12 +1235,20 @@ export class Renderer implements LookRenderer {
       }
     }
     for (let k = 0; k < m.surfaceModels.length && k * 16 + 16 <= m.surfaceMatrices.length; k++) {
-      this.surfaceMotion.set(m.surfaceModels[k], m.surfaceMatrices.slice(k * 16, k * 16 + 16));
+      const at = m.surfaceMatrices.slice(k * 16, k * 16 + 16);
+      this.surfaceMotion.set(m.surfaceModels[k], at);
+      // A picture or text is turned and moved, never stretched: from its own
+      // origin nothing of it is farther than its box's farthest corner was.
+      const it = this.surfaceItems.find((s) => s.model === m.surfaceModels[k]);
+      if (!it) continue;
+      const far = [0, 1, 2].map((q) => Math.max(it.matrix[12 + q] - it.boxMin[q], it.boxMax[q] - it.matrix[12 + q]));
+      this.movedTo.add(at[12], at[13], at[14], Math.hypot(...far));
     }
     for (let k = 0; k < m.backgroundRanks.length && k * 18 + 18 <= m.backgroundPositions.length; k++) {
       const step = this.backgroundSteps[this.backgroundOfRank.get(m.backgroundRanks[k]) ?? -1];
       if (!step || step.positions.length !== 18) continue;
       step.positions.set(m.backgroundPositions.subarray(k * 18, k * 18 + 18));
+      this.movedTo.addPoints(step.positions);
       if (live) this.backgroundGpu.movePositions(gl, step);
     }
   }
@@ -1304,6 +1330,8 @@ export class Renderer implements LookRenderer {
       }
       return { kind: 'texture', positions, uvs, brightness: b.brightness, alpha: b.alpha, image: b.image };
     });
+    this.backgroundsAt.clear();
+    for (const s of this.backgroundSteps) this.backgroundsAt.addPoints(s.positions);
     this.backgroundOfRank = new Map(this.backgrounds.map((b, i) => [b.rank, i]));
     // at their saved places: the next setMotion writes every follower again
     this.motionSeen = -1;
@@ -1440,12 +1468,16 @@ export class Renderer implements LookRenderer {
   render(view: Float64Array, proj: Float64Array): void {
     const gl = this.gl;
     if (this.disposed || this.lost || gl.isContextLost()) return;
+    // xLights' own projection, near plane at 1, orders the models (sortModels).
+    const asXlights = proj;
+    const cinematic = this.currentLook === 'cinematic' && this.cinematicError === null;
     // A 2D layout keeps xLights' depth order (DMX shapes on the 0.5 plane in
-    // front of the lights at z = 0), so its depth range is fitted to resolve it.
-    if (this.flat) proj = flatDepthProjection(view, proj);
-    if (this.currentLook === 'cinematic' && this.cinematicError === null) {
+    // front of the lights at z = 0), so its depth range is fitted to resolve
+    // it; a 3D one's to resolve a wall and the panel on it from far away.
+    proj = this.flat ? flatDepthProjection(view, proj) : fittedDepthProjection(view, proj, this.drawnBoxes(), cinematic ? (this.groundPlane()?.y ?? null) : null);
+    if (cinematic) {
       try {
-        this.renderCinematic(view, proj);
+        this.renderCinematic(view, proj, asXlights);
         return;
       } catch (err) {
         // A GPU that cannot build the night look draws the faithful one instead,
@@ -1501,7 +1533,7 @@ export class Renderer implements LookRenderer {
     // light rewritten at every step, and a camera at rest gets the joined
     // draws at the first frame after the wait.
     const now = performance.now();
-    if (this.sortModels(view, proj)) this.orderChangedAt = now;
+    if (this.sortModels(view, asXlights)) this.orderChangedAt = now;
     const held = now - this.orderChangedAt >= RELAY_HOLD_MS;
     const relaid = held && this.layoutVersion !== this.orderVersion && this.relayInstances();
     const sorted = this.pixelProg !== null && this.colourTex !== null && this.ranges.length > 0 && this.depthSort(view);
@@ -1514,6 +1546,20 @@ export class Renderer implements LookRenderer {
     if (!flat) this.drawViewObjects('transparent', eye.view, eye.proj);
     this.drawFaithfulProgram(eye.view, eye.proj, w, h, true);
     if (flat) this.drawViewObjects('transparent', eye.view, eye.proj);
+  }
+
+  // The boxes that hold everything the frame draws but the endless ground
+  // (fittedDepthProjection).
+  private *drawnBoxes(): Generator<Box> {
+    for (const e of [this.lightsAt, this.movedTo, this.objectsAt, this.backgroundsAt, this.dmxAt]) if (!e.empty) yield e;
+    for (const b of this.meshBoxes) if (b) yield b;
+    for (const s of this.surfaceItems) yield { min: s.boxMin, max: s.boxMax };
+    // The flood lamps' beams in the haze end round the points they are aimed at.
+    for (const f of this.floodLamps) {
+      const r = f.throw * Math.tan((clampBeam(f.beamDegrees) * Math.PI) / 360);
+      const end = f.position.map((v, k) => v + f.direction[k] * f.throw);
+      yield { min: end.map((v) => v - r), max: end.map((v) => v + r) };
+    }
   }
 
   // The matrices the programs draw this frame with. A 2D layout's models
@@ -1936,14 +1982,14 @@ export class Renderer implements LookRenderer {
     this.drawDmxCinematic(f.view, f.proj, transparent, drawMesh);
   };
 
-  private renderCinematic(view: Float64Array, proj: Float64Array): void {
+  private renderCinematic(view: Float64Array, proj: Float64Array, asXlights: Float64Array): void {
     const gl = this.gl;
     // The pictures' and the DMX shapes' matrices; the bulbs need the eye's
     // own view, and stand in front of their plane by their radius.
     const eye = this.oneDepth(view, proj);
     this.cinematicFrame.view.set(eye.view);
     this.cinematicFrame.proj.set(eye.proj);
-    this.sortModels(view, proj);
+    this.sortModels(view, asXlights);
     if (!this.cinematic) this.cinematic = new Cinematic(gl);
     const w = gl.drawingBufferWidth;
     const h = gl.drawingBufferHeight;

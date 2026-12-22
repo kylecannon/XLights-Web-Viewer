@@ -64,6 +64,55 @@ test('the demo show plays with its sections, volume and credit @smoke', async ({
   await expect(status.getByRole('link', { name: 'https://creativecommons.org/licenses/by/4.0/' })).toBeVisible();
 });
 
+// An upright window sees the yard from about 10,900 away, where a panel 3 units
+// in front of a wall needs the near plane moved out to be told from it
+// (src/web/camera.ts fittedDepthProjection): else the walls come out in
+// stripes and the sign's posts show through it.
+test('on a phone held upright the demo\'s sign hides its posts and its walls have no stripes', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await waitReady(page, 45_000);
+  await page.locator('body').press('Space');
+  await page.getByRole('button', { name: 'xLights', exact: true }).click();
+  await expect.poll(async () => (await playerState(page)).look).toBe('faithful');
+  const png = (await canvasShot(page)).toString('base64');
+  // Runs of points along things that are all one colour, by the yard's own
+  // coordinates (src/web/demo/places.ts, yard.ts): the board under its words,
+  // the dark metal over the upper left window, and the timber.
+  const colours = await page.evaluate(
+    async ([b64, runs]) => {
+      const { view, proj } = (window as unknown as { __xlwv: { player: { matrices(): { view: Float64Array; proj: Float64Array } } } }).__xlwv.player.matrices();
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]));
+      const c = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      c.drawImage(image, 0, 0);
+      const px = c.getImageData(0, 0, image.width, image.height).data;
+      const through = (m: Float64Array, p: number[]): number[] => [0, 1, 2, 3].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r] * p[3]);
+      return runs.map(([a, b]) =>
+        Array.from({ length: 200 }, (_, k) => {
+          const v = through(proj, through(view, [...a.map((q, i) => q + ((b[i] - q) * k) / 199), 1]));
+          const x = Math.floor(((v[0] / v[3] + 1) / 2) * image.width);
+          const y = Math.floor(((1 - v[1] / v[3]) / 2) * image.height);
+          return Array.from(px.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 3));
+        }),
+      );
+    },
+    [
+      png,
+      [
+        [[-645, 657, 118], [-175, 657, 118]],
+        [[-920, 589, 143], [-590, 589, 143]],
+        [[-230, 330, 146], [-230, 570, 146]],
+      ],
+    ] as [string, [number[], number[]][]],
+  );
+  await page.close();
+  const [board, metal, timber] = colours;
+  expect(board.filter(([r, g, b]) => !(r > 40 && r > 2 * Math.max(g, b))), 'the board is red all along').toEqual([]);
+  expect(metal.filter((c) => Math.max(...c) > 90), 'the metal is dark all along').toEqual([]);
+  expect(timber.filter(([r, , b]) => !(r > 1.3 * b)), 'the timber is brown all the way up').toEqual([]);
+});
+
 // On a slow connection the demo plays the start of its song while the rest
 // downloads (src/web/audio.ts grow): this browser must decode an MP3 cut off
 // anywhere to the same samples as the whole file, but for the last few, which
