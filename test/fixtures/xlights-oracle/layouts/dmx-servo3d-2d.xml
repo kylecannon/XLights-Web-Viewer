@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The DMX Servo 3D in a 2D layout: flattened to the z = 0 plane, its
+     meshes lit by the model's turn alone, and the red cross for an empty
+     model. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="0"/>
+  </settings>
+  <models>
+    <model name="Servo3D 2D Default" DisplayAs="DmxServo3d" LayoutGroup="Default" StartChannel="1" DmxChannelCount="2" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="40" ScaleY="40" ScaleZ="40"/>
+    <model name="Servo3D 2D Arm" DisplayAs="DmxServo3d" LayoutGroup="Default" StartChannel="1" DmxChannelCount="4" NumServos="2" NumStatic="1" NumMotion="2" Bits16="1" Mesh2Linkage="Mesh 1" WorldPosX="120" WorldPosY="10" WorldPosZ="-30" ScaleX="1.5" ScaleY="0.75" ScaleZ="2" RotateX="10" RotateY="-25" RotateZ="5">
+      <Servo1 Channel="1" MinLimit="1000" MaxLimit="60000" RangeOfMotion="120" PivotOffsetX="5" PivotOffsetY="-3" ServoStyle="Rotate Z"/>
+      <Servo2 Channel="3" MinLimit="1" MaxLimit="65535" RangeOfMotion="30" ServoStyle="Translate Y"/>
+      <StaticMesh1 ObjFile="/images/prism.obj" Brightness="60" ScaleY="0.5"/>
+      <MotionMesh1 ObjFile="/images/wedge.obj" Brightness="80" OffsetX="8" OffsetZ="3" RotateZ="20"/>
+      <MotionMesh2 ObjFile="/images/prism.obj" Brightness="100" OffsetY="12" ScaleX="0.5" MeshOnly="1"/>
+    </model>
+  </models>
+  <oracleFrames>
+    <frame ms="1000">
+      <set ch="1" values="128,0,200,50"/>
+    </frame>
+    <frame ms="1025">
+      <set ch="1" values="60,0,10,0"/>
+    </frame>
+  </oracleFrames>
+</xrgb>

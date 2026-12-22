@@ -1,0 +1,176 @@
+// The page as it deploys (playwright.config.ts, project chromium-preview):
+// `vite build` into local/e2e/dist, served by `vite preview` with every header
+// in src/web/public/_headers. The open screen's buttons and notices, with no
+// console error and no Content-Security-Policy violation (helpers.ts checks
+// both after each test), the demo show playing under that policy at 1x and
+// at 2x, and a show opened from Choose files. The gallery's Custom show is
+// the one opened; the dev server's command writes it before any test runs.
+//
+// The tests tagged @smoke look at the page's text and requests, never at what
+// the GPU drew or how fast, so they also hold where WebGL is drawn in software:
+// `pnpm e2e --project chromium-preview --grep @smoke`. The 2x test measures
+// real time and is not one of them. CI does not run this project yet.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Page } from '@playwright/test';
+import { chooseFiles, expect, test } from './helpers.ts';
+import { gallerySlug } from './gallery.ts';
+import { GALLERY_DIR } from './paths.ts';
+
+test('the open screen offers its buttons and the source link @smoke', async ({ page }) => {
+  const res = await page.goto('/');
+  expect(res?.headers()['content-security-policy']).toContain("default-src 'none'");
+  await expect(page.getByRole('heading', { name: 'Drop your xLights show folder or a .fseq here' })).toBeVisible();
+  for (const name of ['Choose show folder', 'Choose files', 'Try the demo show', 'Take the tour']) {
+    await expect(page.getByRole('button', { name })).toBeVisible();
+  }
+  // The deployed page has no server show.
+  await expect(page.getByRole('button', { name: 'Open the show this server was started with' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Source code' })).toHaveAttribute('href', 'https://github.com/kylecannon/XLights-Web-Viewer');
+  for (const name of ['GPL-3.0', 'Copyrights and third-party licences']) {
+    const href = await page.getByRole('link', { name }).getAttribute('href');
+    const file = await page.request.get(new URL(href ?? '', page.url()).href);
+    expect(file.status(), `${name} → ${href}`).toBe(200);
+  }
+});
+
+// The bar's clock in whole seconds, from its label ("0:12 of 1:42" while
+// playing). The build has no window.__xlwv.
+async function clockSeconds(page: Page): Promise<number> {
+  const label = (await page.locator('.clock').getAttribute('aria-label')) ?? '';
+  const m = /^(\d+):(\d\d)/.exec(label);
+  if (!m) throw new Error(`clock label "${label}"`);
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+test('the demo show plays under the production policy @smoke', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
+  await expect(page.locator('.show-section')).not.toBeEmpty();
+  // The clock moves.
+  const clock = page.locator('.clock');
+  const first = await clock.getAttribute('aria-label');
+  await expect.poll(() => clock.getAttribute('aria-label'), { timeout: 10_000 }).not.toBe(first);
+});
+
+// Any speed but 1x plays the song through an <audio> element from a blob: URL
+// (src/web/audio.ts), which only the policy's media-src blob: allows. Until
+// that element takes over the song plays on at 1x, so the test waits for the
+// clock to run at 2x: 8 s of song in 4 s, where 1x gives 4 (each reading is
+// whole seconds, so 6 or more is past 1x).
+test('the demo show plays at 2x under the production policy', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
+  for (let i = 0; i < 3; i++) await page.locator('body').press('>'); // 1.25x, 1.5x, 2x
+  await expect(page.locator('.speed-chip')).toHaveAttribute('aria-label', 'Speed: 2x');
+  let before = await clockSeconds(page);
+  await expect
+    .poll(
+      async () => {
+        await page.waitForTimeout(4000);
+        const now = await clockSeconds(page);
+        const gained = now - before;
+        before = now;
+        return gained;
+      },
+      { timeout: 30_000, intervals: [0] },
+    )
+    .toBeGreaterThanOrEqual(6);
+});
+
+test('a show opens from Choose files under the production policy @smoke', async ({ page }) => {
+  await page.goto('/');
+  const dir = path.join(GALLERY_DIR, gallerySlug('Custom'));
+  await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
+  await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 1', { timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Status/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Status' })).toContainText('None: every model is drawn.');
+});
+
+// The Label fonts are assets of their own (src/web/label-fonts.ts): the open
+// screen and the demo show never ask for them, and a show with a Label asks
+// for its one size and the metrics, under the production policy.
+const LABEL_FONT = /\/assets\/label-font-(\d+|metrics)-[A-Za-z0-9_-]{8}\.(png|json)$/;
+
+function fontRequests(page: Page): string[] {
+  const seen: string[] = [];
+  page.on('request', (r) => {
+    const m = LABEL_FONT.exec(new URL(r.url()).pathname);
+    if (m) seen.push(m[1]);
+  });
+  return seen;
+}
+
+// xLights' moving head and Skull meshes are assets of their own too
+// (src/web/builtin-meshes.ts): fetched only for a show whose Moving Head
+// Adv, Servo 3D or Skull draws them.
+const MESH_FILE = /\/assets\/([A-Za-z0-9_]+)-[A-Za-z0-9_-]{8}\.(obj|mtl|jpg)$/;
+
+function meshRequests(page: Page): string[] {
+  const seen: string[] = [];
+  page.on('request', (r) => {
+    const m = MESH_FILE.exec(new URL(r.url()).pathname);
+    if (m) seen.push(`${m[1]}.${m[2]}`);
+  });
+  return seen;
+}
+
+test('the open screen and the demo show fetch no Label font and no moving head or Skull mesh @smoke', async ({ page }) => {
+  const seen = fontRequests(page);
+  const meshes = meshRequests(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
+  // Paused, the bar stays up (it hides while playing).
+  await page.locator('body').press('Space');
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Status/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Status' })).toBeVisible();
+  expect(seen).toEqual([]);
+  expect(meshes).toEqual([]);
+});
+
+test('a show with a Moving Head Adv fetches the meshes it draws under the production policy @smoke', async ({ page }) => {
+  const meshes = meshRequests(page);
+  await page.goto('/');
+  const dir = path.join(GALLERY_DIR, gallerySlug('DMX Moving Head Adv amber'));
+  await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
+  await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 1', { timeout: 30_000 });
+  await page.getByRole('button', { name: /^Status/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Status' })).toContainText('None: every model is drawn.');
+  expect(meshes.sort()).toEqual(['MovingHead.mtl', 'MovingHead.obj', 'MovingHeadBase.mtl', 'MovingHeadBase.obj', 'MovingHeadYoke.mtl', 'MovingHeadYoke.obj']);
+});
+
+test('a show with a Skull fetches xLights\' Skull meshes and their texture under the production policy, and decodes it @smoke', async ({ page }) => {
+  const meshes = meshRequests(page);
+  await page.goto('/');
+  const dir = path.join(GALLERY_DIR, gallerySlug('DMX Skull rest'));
+  await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
+  await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 1', { timeout: 30_000 });
+  await page.getByRole('button', { name: /^Status/ }).click();
+  const status = page.getByRole('complementary', { name: 'Status' });
+  await expect(status).toContainText('None: every model is drawn.');
+  await expect(status).not.toContainText('could not be read');
+  await expect(status).not.toContainText('mesh is not drawn');
+  // The head's and the jaw's texture are one file: one asset, fetched once or twice.
+  expect([...new Set(meshes)].sort()).toEqual(['Eyeball.mtl', 'Eyeball.obj', 'SkullHead.mtl', 'SkullHead.obj', 'SkullJaw.mtl', 'SkullJaw.obj', 'Stone_Brushed_Khaki.jpg']);
+  // Every other file once, the two eyes' Eyeball.obj included.
+  expect(meshes.filter((m) => !m.endsWith('.jpg')).sort()).toEqual(['Eyeball.mtl', 'Eyeball.obj', 'SkullHead.mtl', 'SkullHead.obj', 'SkullJaw.mtl', 'SkullJaw.obj']);
+});
+
+test('a show with a Label fetches its font under the production policy @smoke', async ({ page }) => {
+  const seen = fontRequests(page);
+  await page.goto('/');
+  const dir = path.join(GALLERY_DIR, gallerySlug('Label'));
+  await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
+  await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 1', { timeout: 30_000 });
+  await page.getByRole('button', { name: /^Status/ }).click();
+  const status = page.getByRole('complementary', { name: 'Status' });
+  await expect(status).toContainText('None: every model is drawn.');
+  await expect(status).not.toContainText('Label fonts could not be loaded');
+  expect(seen.sort()).toEqual(['40', 'metrics']);
+});

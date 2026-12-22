@@ -48,20 +48,50 @@ export interface MeshBatch {
   uvs?: Float32Array;
   groups?: MeshGroup[];
   materials?: MeshMaterial[];
+  // Optional line ends (xyz, two per line), the file's l records, which the
+  // xLights look draws black after the solid faces (src/web/mesh.ts
+  // ParsedObj.lines). A MeshOnly mesh leaves them out, as xLights' wireframe does.
+  lines?: Float32Array;
 }
 
-interface GpuMaterial {
+export interface GpuMaterial {
   color: [number, number, number, number]; // 0..1
   texture: WebGLTexture | null;
   opaque: boolean; // colour alpha byte == 255 (drawMeshSolids); else drawMeshTransparents
+  // A view object's picture (render/viewobjects.ts), drawn by the cinematic
+  // look only: its texture's alpha is multiplied by this, and a texel whose
+  // alpha comes to 0 is discarded, as xLights' texture program discards it.
+  surfaceAlpha?: number;
+  name?: string; // the .mtl's newmtl name
+  // A colour the model forces on the material (xlMesh::SetMaterialColor, a
+  // DMX Skull's eyes): the solid pass draws it even over a texture
+  // (xlMetalGraphicsContext.mm:1321 drawMeshSolids); the transparent pass
+  // still draws the texture.
+  forceColor?: boolean;
 }
 
 export interface MeshGpu {
   vao: WebGLVertexArrayObject;
   buffers: WebGLBuffer[];
   count: number; // vertices (triangles) or line vertices (wireframe)
+  // Line pairs: a MeshOnly mesh's edges, or a view object's lines
+  // (render/viewobjects.ts), which colour their groups by material.
   wireframe: boolean;
+  lineColours?: boolean;
+  // Drawn with depth LESS_EQUAL rather than LESS in the cinematic look: a
+  // view object's lines, triangles and text (render/viewobjects.ts), so the
+  // later of two draws in one plane covers the earlier, as in the xLights
+  // look (a 2D controller object's outline, lamp and label on its body).
+  depthEqual?: boolean;
+  // MeshBatch.lines, after the triangles in the same buffers: the first
+  // vertex and the vertex count (0 for none).
+  edgeFirst?: number;
+  edgeCount?: number;
   model: Mat4;
+  // The faithful look's normal matrix when it is not view * model: a DMX
+  // mesh in a 2D layout, which xLights draws with useViewMatrix false
+  // (src/core/dmx/pen.ts Pen.mesh).
+  normalModel?: Mat4 | null;
   brightness: number;
   groups: MeshGroup[];
   materials: GpuMaterial[];
@@ -89,8 +119,13 @@ export function meshWorldBox(mb: MeshBatch): { min: [number, number, number]; ma
   return { min, max };
 }
 
-function uploadTexture(gl: WebGL2RenderingContext, src: MeshTexture, maxSize: number): WebGLTexture | null {
-  if (src.width < 1 || src.height < 1 || src.width > maxSize || src.height > maxSize) return null;
+// Whether a picture can be a texture on a GPU whose MAX_TEXTURE_SIZE is maxSize.
+export function fitsTexture(src: { width: number; height: number }, maxSize: number): boolean {
+  return src.width >= 1 && src.height >= 1 && src.width <= maxSize && src.height <= maxSize;
+}
+
+export function uploadTexture(gl: WebGL2RenderingContext, src: MeshTexture, maxSize: number): WebGLTexture | null {
+  if (!fitsTexture(src, maxSize)) return null;
   const t = gl.createTexture();
   if (!t) return null;
   gl.bindTexture(gl.TEXTURE_2D, t);
@@ -135,6 +170,24 @@ export function uploadMesh(gl: WebGL2RenderingContext, mb: MeshBatch, warnings: 
     uvs = null;
     count = tris * 6;
   }
+  // The l records' lines go after the triangles, with no normal and uv (0, 0).
+  let edgeCount = 0;
+  if (!wireframe && mb.lines && mb.lines.length >= 6) {
+    edgeCount = Math.floor(mb.lines.length / 6) * 2;
+    const tri = count * 3;
+    const lp = new Float32Array(tri + edgeCount * 3);
+    lp.set(positions.subarray(0, tri));
+    lp.set(mb.lines.subarray(0, edgeCount * 3), tri);
+    const ln = new Float32Array(lp.length);
+    if (normals.length >= tri) ln.set(normals.subarray(0, tri));
+    if (uvs) {
+      const lu = new Float32Array(lp.length / 3 * 2);
+      lu.set(uvs.subarray(0, count * 2));
+      uvs = lu;
+    }
+    positions = lp;
+    normals = ln;
+  }
   const attr = (loc: number, size: number, data: Float32Array): void => {
     const b = gl.createBuffer();
     if (!b) throw new Error('createBuffer failed');
@@ -165,12 +218,12 @@ export function uploadMesh(gl: WebGL2RenderingContext, mb: MeshBatch, warnings: 
         else warnings.push(`material "${m.name}": its ${m.texture.width}x${m.texture.height} texture exceeds this GPU's ${maxSize} limit; drawn in its Kd colour`);
       }
     }
-    return { color: [m.color[0] / 255, m.color[1] / 255, m.color[2] / 255, m.color[3] / 255], texture: tex, opaque: m.color[3] === 255 };
+    return { color: [m.color[0] / 255, m.color[1] / 255, m.color[2] / 255, m.color[3] / 255], texture: tex, opaque: m.color[3] === 255, name: m.name };
   });
   const groups: MeshGroup[] = mb.groups && mb.groups.length && !wireframe ? mb.groups.slice() : [{ first: 0, count, material: -1 }];
   for (const g of groups) if (g.material >= materials.length) g.material = -1;
   const hasTransparent = groups.some((g) => g.material >= 0 && !materials[g.material].opaque);
-  return { vao, buffers, count, wireframe, model: mb.model, brightness: mb.brightness, groups, materials, textures, hasTransparent };
+  return { vao, buffers, count, wireframe, edgeFirst: count, edgeCount, model: mb.model, brightness: mb.brightness, groups, materials, textures, hasTransparent };
 }
 
 export function releaseMesh(gl: WebGL2RenderingContext, m: MeshGpu): void {
@@ -286,7 +339,7 @@ export class FaithfulMeshProgram {
       if (pass === 'transparent' && (m.wireframe || !m.hasTransparent)) continue;
       this.f1.set(mulInto(this.scratchM, pv, m.model));
       gl.uniformMatrix4fv(u.u_mvp, false, this.f1);
-      this.f2.set(mulInto(this.scratchM, view, m.model));
+      this.f2.set(m.normalModel ?? mulInto(this.scratchM, view, m.model));
       gl.uniformMatrix4fv(u.u_normalMatrix, false, this.f2);
       gl.uniform1f(u.u_brightness, m.brightness / 100);
       gl.bindVertexArray(m.vao);
@@ -305,7 +358,7 @@ export class FaithfulMeshProgram {
         const mat = g.material >= 0 ? m.materials[g.material] : null;
         const opaque = !mat || mat.opaque;
         if (opaque !== (pass === 'solid')) continue;
-        if (mat && mat.texture) {
+        if (mat && mat.texture && !(pass === 'solid' && mat.forceColor === true)) {
           gl.bindTexture(gl.TEXTURE_2D, mat.texture);
           gl.uniform1i(u.u_textured, 1);
           gl.uniform4f(u.u_color, 1, 1, 1, 1);
@@ -315,6 +368,14 @@ export class FaithfulMeshProgram {
           else gl.uniform4f(u.u_color, 1, 1, 1, 1); // no material: xlWHITE
         }
         gl.drawArrays(gl.TRIANGLES, g.first, g.count);
+      }
+      if (pass === 'solid' && m.edgeCount) {
+        // The file's lines, black, after the faces at the same depth test.
+        // port of src-core/graphics/metal/xlMetalGraphicsContext.mm:1358
+        gl.uniform1i(u.u_lit, 0);
+        gl.uniform1i(u.u_textured, 0);
+        gl.uniform4f(u.u_color, 0, 0, 0, 1);
+        gl.drawArrays(gl.LINES, m.edgeFirst ?? 0, m.edgeCount);
       }
     }
     gl.bindVertexArray(null);
@@ -392,6 +453,7 @@ in vec2 v_uv;
 uniform vec4 u_color;
 uniform bool u_textured;
 uniform sampler2D u_tex;
+uniform float u_surfaceAlpha;      // a view object's picture: its alpha; < 0 for a mesh
 uniform float u_brightness;
 uniform vec3 u_ambient;            // faithful-light scale, tinted
 uniform int u_nLights;
@@ -431,6 +493,10 @@ ${FLOOD_LOOKUPS}
 }
 void main() {
   vec4 base = u_textured ? texture(u_tex, v_uv) : u_color;
+  if (u_textured && u_surfaceAlpha >= 0.0) {
+    base.a *= u_surfaceAlpha;
+    if (base.a == 0.0) discard;
+  }
   vec3 albedo = srgbToLinear(base.rgb);
   vec3 nv = normalize(v_nView);
   float camCos = abs(clamp(dot(nv, normalize(vec3(0.1, 0.1, 1.0))), -1.0, 1.0));
@@ -478,7 +544,7 @@ void main() {
 }`;
 
 const CINEMATIC_UNIFORMS = [
-  'u_mvp', 'u_model', 'u_viewModel', 'u_color', 'u_textured', 'u_tex', 'u_brightness', 'u_ambient', 'u_nLights',
+  'u_mvp', 'u_model', 'u_viewModel', 'u_color', 'u_textured', 'u_tex', 'u_surfaceAlpha', 'u_brightness', 'u_ambient', 'u_nLights',
   'u_lightPos', 'u_lightCol', 'u_lightGain', 'u_fogColor', 'u_fog', 'u_sunDir', 'u_sunColor',
   'u_shadowMap', 'u_shadowVP', 'u_shadow',
   'u_nFloods', 'u_floodPos', 'u_floodDir', 'u_floodCol', 'u_floodExp', 'u_floodVP', 'u_floodShadow',
@@ -525,12 +591,32 @@ export class CinematicMeshProgram {
   private readonly f2 = new Float32Array(16);
   private readonly f3 = new Float32Array(16);
 
+  // A view object's picture is clamped at its edges, as the faithful texture
+  // pass (render/viewobjects.ts) and xLights' Metal default sample it: the
+  // meshes' repeat would wrap one edge's texels, and their alpha, into the other.
+  private readonly pictureSampler: WebGLSampler | null;
+
   constructor(gl: WebGL2RenderingContext) {
     this.p = program(gl, CINEMATIC_VS, CINEMATIC_FS, CINEMATIC_UNIFORMS);
+    this.pictureSampler = gl.createSampler();
+    if (this.pictureSampler) {
+      gl.samplerParameteri(this.pictureSampler, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.samplerParameteri(this.pictureSampler, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.samplerParameteri(this.pictureSampler, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.samplerParameteri(this.pictureSampler, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      // Anisotropic as the meshes' sampler is (render/cinematic.ts), for a
+      // Terrain picture seen at a grazing angle.
+      const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+      if (aniso) {
+        const max = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number;
+        gl.samplerParameterf(this.pictureSampler, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, max));
+      }
+    }
   }
 
   dispose(gl: WebGL2RenderingContext): void {
     gl.deleteProgram(this.p.prog);
+    if (this.pictureSampler) gl.deleteSampler(this.pictureSampler);
   }
 
   private setShading(gl: WebGL2RenderingContext, s: CinematicShading): void {
@@ -635,6 +721,7 @@ export class CinematicMeshProgram {
     }
     for (const m of meshes) {
       if (pass === 'transparent' && (m.wireframe || !m.hasTransparent)) continue;
+      gl.depthFunc(m.depthEqual === true ? gl.LEQUAL : gl.LESS);
       this.f1.set(mulInto(this.scratchM, pv, m.model));
       gl.uniformMatrix4fv(u.u_mvp, false, this.f1);
       this.f2.set(m.model);
@@ -645,6 +732,15 @@ export class CinematicMeshProgram {
       gl.bindVertexArray(m.vao);
       if (m.wireframe) {
         gl.uniform1i(u.u_textured, 0);
+        if (m.lineColours) {
+          // A view object's lines, each run in its colour, dimmed as the MeshOnly green is.
+          for (const g of m.groups) {
+            const c = m.materials[g.material].color;
+            gl.uniform4f(u.u_color, c[0] * 0.35, c[1] * 0.35, c[2] * 0.35, c[3]);
+            gl.drawArrays(gl.LINES, g.first, g.count);
+          }
+          continue;
+        }
         gl.uniform4f(u.u_color, 0, 0.35, 0, 1);
         gl.drawArrays(gl.LINES, 0, m.count);
         continue;
@@ -653,15 +749,31 @@ export class CinematicMeshProgram {
         const mat = g.material >= 0 ? m.materials[g.material] : null;
         const opaque = !mat || mat.opaque;
         if (opaque !== (pass === 'solid')) continue;
-        if (mat && mat.texture) {
+        // A view object's picture blends its texels' own alpha (a soft edge,
+        // the band bilinear filtering makes at a cut-out) in either pass, as
+        // xLights' texture program does; in the solid pass it still writes depth.
+        const picture = mat !== null && mat.texture !== null && mat.surfaceAlpha !== undefined;
+        if (mat && mat.texture && !(pass === 'solid' && mat.forceColor === true)) {
           gl.bindTexture(gl.TEXTURE_2D, mat.texture);
           gl.uniform1i(u.u_textured, 1);
+          gl.uniform1f(u.u_surfaceAlpha, mat.surfaceAlpha ?? -1);
         } else {
           gl.uniform1i(u.u_textured, 0);
           if (mat) gl.uniform4f(u.u_color, mat.color[0], mat.color[1], mat.color[2], mat.color[3]);
           else gl.uniform4f(u.u_color, 1, 1, 1, 1);
         }
+        if (picture) {
+          gl.bindSampler(1, this.pictureSampler);
+          if (pass === 'solid') {
+            gl.enable(gl.BLEND);
+            gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+          }
+        }
         gl.drawArrays(gl.TRIANGLES, g.first, g.count);
+        if (picture) {
+          gl.bindSampler(1, sampler);
+          if (pass === 'solid') gl.disable(gl.BLEND);
+        }
       }
     }
     gl.bindVertexArray(null);

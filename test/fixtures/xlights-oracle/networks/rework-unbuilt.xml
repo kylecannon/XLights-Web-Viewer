@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The xlights_networks.xml for layouts/rework-unbuilt.xml: DDP controllers
+     on 192.0.2.0/24 (a documentation range) with no Vendor, in this order:
+       Unbuilt C  AutoSize="1", 360 channels (1-360), what its models use
+       Unbuilt D  AutoSize="1", 30 channels (361-390)
+       Unbuilt L  2000 channels (391-2390)
+-->
+<Networks>
+  <Controller Name="Unbuilt C" Type="Ethernet" IP="192.0.2.70" Protocol="DDP" AutoSize="1">
+    <network NetworkType="DDP" ComPort="192.0.2.70" MaxChannels="360"/>
+  </Controller>
+  <Controller Name="Unbuilt D" Type="Ethernet" IP="192.0.2.71" Protocol="DDP" AutoSize="1">
+    <network NetworkType="DDP" ComPort="192.0.2.71" MaxChannels="30"/>
+  </Controller>
+  <Controller Name="Unbuilt L" Type="Ethernet" IP="192.0.2.72" Protocol="DDP">
+    <network NetworkType="DDP" ComPort="192.0.2.72" MaxChannels="2000"/>
+  </Controller>
+</Networks>

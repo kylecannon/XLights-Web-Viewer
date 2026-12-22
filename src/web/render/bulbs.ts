@@ -65,11 +65,18 @@ export interface BulbInput {
   modelStart?: Uint32Array;
 }
 
-// World-space core radius per light.
-export function bulbRadii(b: BulbInput): { radii: Float32Array; spacing: number } {
+// World-space core radius per light. A model whose lights are all skipped
+// (skip[i] 1: a DMX model's nodes, drawn as its shape) has no bulbs and
+// leaves the spacing to the others.
+export function bulbRadii(b: BulbInput, skip?: Uint8Array): { radii: Float32Array; spacing: number } {
   const n = b.nodeIndex.length;
   const ranges = modelRanges(n, b.modelStart);
-  const spacings = modelSpacings(b.positions, ranges);
+  const spacings = modelSpacings(b.positions, ranges).map((s, m) => {
+    if (!skip) return s;
+    const [from, to] = ranges[m];
+    for (let i = from; i < to; i++) if (!skip[i]) return s;
+    return NaN;
+  });
   const known = spacings.filter((s) => Number.isFinite(s));
   const global = known.length ? median(known.slice()) : BULB.fallbackSpacing;
   const radii = new Float32Array(n);
@@ -143,10 +150,16 @@ function keptCount(from: number, to: number, skip?: Uint8Array): number {
 // batch order when there are more models than clusters, then the widest range
 // halved until the clusters run out or every range is small. Lights marked in
 // skip are in no cluster: a range never starts or ends on one, and one a
-// merged range spans is passed over in its centre and its colour.
+// merged range spans is passed over in its centre and its colour. Nor is a
+// model whose lights are at no finite position (a Sphere with one node per
+// strand): a cluster centred on NaN draws the house and the ground black.
 export function buildClusters(positions: Float32Array, n: number, modelStart: Uint32Array | undefined, spacing: number, skip?: Uint8Array): LightClusters {
   let ranges = modelRanges(n, modelStart).filter(([a, b]) => b > a);
   if (skip) ranges = ranges.flatMap(([a, b]) => keptRuns(a, b, skip));
+  ranges = ranges.filter(([a, b]) => {
+    const box = rangeBox(positions, a, b, skip);
+    return box.min.every(Number.isFinite) && box.max.every(Number.isFinite);
+  });
   if (ranges.length > MAX_CLUSTERS) {
     const per = Math.ceil(ranges.length / MAX_CLUSTERS);
     const merged: [number, number][] = [];
@@ -181,6 +194,22 @@ export function buildClusters(positions: Float32Array, n: number, modelStart: Ui
     centre[c * 4 + 3] = Math.max(box.diag * 0.35, spacing * 2, 1e-3);
   });
   return { count: ranges.length, centre, ranges, counts: ranges.map(([a, b]) => keptCount(a, b, skip)), lights: n, skip };
+}
+
+// Puts each cluster holding a light of moved (first light, light count, in
+// pairs) where its lights are now in positions: centre and softening radius
+// worked out over the same lights as buildClusters does. The clusters keep
+// their lights; only where they are changes.
+export function moveClusters(cl: LightClusters, positions: Float32Array, spacing: number, moved: Uint32Array): void {
+  cl.ranges.forEach(([a, b], c) => {
+    let hit = false;
+    for (let r = 0; r + 1 < moved.length && !hit; r += 2) hit = moved[r] < b && moved[r] + moved[r + 1] > a;
+    if (!hit) return;
+    const box = rangeBox(positions, a, b, cl.skip);
+    if (!(box.min[0] <= box.max[0])) return; // every light skipped
+    for (let k = 0; k < 3; k++) cl.centre[c * 4 + k] = (box.min[k] + box.max[k]) / 2;
+    cl.centre[c * 4 + 3] = Math.max(box.diag * 0.35, spacing * 2, 1e-3);
+  });
 }
 
 // sRGB byte -> linear, for the CPU side.

@@ -12,10 +12,14 @@ are read in the browser and never uploaded.
 The built-in demo show, one frame in each look.
 
 It is a viewer. It does not edit layouts, sequences or effects, and it does
-not render: it plays what xLights has already rendered. Some model types are
-not drawn yet, among them Candy Canes, Icicles, Star and Wreath; the Status
-drawer names each model it skipped, and
-[docs/compatibility.md](docs/compatibility.md#model-types) has the full list.
+not render: it plays what xLights has already rendered. It draws every model
+type and every view object xLights draws, and moves a model that follows a
+DMX model's servo, mesh or skull part (`MotionParent`) as xLights' preview
+does. A few settings stop it drawing a model of any type, chiefly individual
+start channels on more than one string; the Status drawer names each model it
+skipped, and
+[docs/compatibility.md](docs/compatibility.md#models-that-are-skipped) lists
+those settings.
 
 ## Try it
 
@@ -136,12 +140,16 @@ usually means Local Network privacy is blocking the dev server;
 | command | what it does |
 | --- | --- |
 | `pnpm dev` | Vite dev server on http://127.0.0.1:5180/ |
-| `pnpm test` | every test: `node --test test/` |
+| `pnpm test` | the unit tests: `node --test test/` |
+| `pnpm e2e` | the browser tests in `e2e/` with Playwright, against a dev server and a preview it starts itself, on 5370 and 5371 unless `E2E_PORT` says otherwise ([docs/development.md](docs/development.md#browser-tests)) |
+| `pnpm e2e:update` | the same, writing new gallery screenshots; add `--grep "gallery (cinematic )?<Type>"` for one type, in both looks |
 | `pnpm typecheck` | `tsc -p .` over `src/core` and `src/web` |
 | `pnpm build` | type-check, then the production build into `dist/`, checked by `tools/check-dist.ts` |
 | `pnpm build:prod` | the build to deploy: refuses a dirty tree, runs the tests, then builds |
 | `pnpm preview` | serves `dist/` on http://127.0.0.1:5181/ with the production headers |
 | `pnpm prepare-sequence` | writes an uncompressed copy of a `.fseq` (see [docs/big-shows.md](docs/big-shows.md)) |
+
+GitHub runs `pnpm typecheck`, `pnpm test`, `pnpm build` and the `@smoke` browser tests of `e2e/dev.spec.ts` in Chromium on every pull request and every push to main (`.github/workflows/ci.yml`). The exact-colour gate and the gallery screenshots stay on the Mac, because GitHub's runners draw WebGL in software: run `pnpm e2e` before you merge.
 
 | path | holds |
 | --- | --- |
@@ -156,9 +164,11 @@ usually means Local Network privacy is blocking the dev server;
 | `tools/` | Vite plugins (show route, Send to lights), build checks, the fake-show generator |
 | `scripts/` | `prepare.ts`; `build.ts` (legacy, kept for `test/build.test.ts`) and `serve.ts` (legacy, nothing uses it) |
 | `test/` | `node:test` files, one per module |
+| `e2e/` | Playwright browser tests, the made-up shows they open, and the gallery's baseline screenshots |
 | `docs/` | user guide, compatibility, deploying, Send to lights, big shows, development, internals |
 
-**Tests.** `pnpm test` needs no show. With `XLWV_SHOW` set, more tests run,
+**Tests.** `pnpm test` and `pnpm e2e` need no show; `pnpm e2e` makes its own
+made-up ones. With `XLWV_SHOW` set, more `pnpm test` tests run,
 and several of those check the maintainer's own show and fail on any other
 folder. [docs/development.md](docs/development.md#tests) names the ones that
 work on yours.

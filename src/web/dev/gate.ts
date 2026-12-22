@@ -2,13 +2,16 @@
 // faithful look and reads every light back with gl.readPixels: the byte on
 // screen at a light's centre must equal the colour the node pipeline
 // (src/core/color.ts makeNodeColourPipeline, no dimming curve) gives for that
-// node. Square lights (Antialias 0) are flat colour quads, and the frame is
-// cleared to opaque black, so an opaque node must come back unchanged.
+// node. The frame is cleared to opaque black, so an opaque node must come back
+// unchanged.
 //
-// The show: rows of Single Line models, 18 square PixelSize-20 lights each.
-// Rows 0-11 hold every (r, g, b) with each channel in 0, 1, 127, 128, 200, 255,
-// as RGB nodes; rows 12 and 13 hold mixed values as GRB and BGR nodes, so the
-// channel order is decoded too.
+// The show: rows of Single Line models, 18 PixelSize-20 lights each. Rows 0-11
+// hold every (r, g, b) with each channel in 0, 1, 127, 128, 200, 255, as RGB
+// nodes; rows 12 and 13 hold mixed values as GRB and BGR nodes, so the channel
+// order is decoded too. It is drawn and read back once in each pixel style
+// (Antialias) whose lights have the plain colour at their centre: 0 square, 1
+// smooth, 2 solid circle. A blended circle (3) fades from the centre out, so no
+// pixel of it is sure to have the plain colour.
 //
 // Result: window.__gate and the #result text. window.__gateRun() runs it again
 // (after a resize, say). Open at /dev/gate.html under `pnpm dev`.
@@ -25,6 +28,7 @@ const LEVELS = [0, 1, 127, 128, 200, 255];
 const COLS = 18;
 const SPACING = 100; // world units between lights
 const PIXEL_SIZE = 20;
+const STYLES = [0, 1, 2]; // Antialias
 const MIXED: [number, number, number][] = [
   [3, 64, 99], [254, 2, 130], [17, 200, 33], [90, 91, 92], [250, 128, 4], [6, 7, 8],
   [129, 126, 1], [255, 254, 253], [100, 0, 50], [12, 240, 180], [64, 64, 192], [33, 77, 155],
@@ -53,20 +57,21 @@ function channelBytes(stringType: string, [r, g, b]: [number, number, number]): 
   return [r, g, b];
 }
 
-function layoutXml(rs: Row[]): string {
+function layoutXml(rs: Row[], style: number): string {
   const models = rs
     .map(
       (row, i) =>
         `<model name="Gate row ${i}" DisplayAs="Single Line" StringType="${row.stringType}" LayoutGroup="Default" ` +
         `StartChannel="${i * COLS * 3 + 1}" NumStrings="1" NodesPerString="${COLS}" Dir="L" ` +
         `WorldPosX="0" WorldPosY="${-i * SPACING}" WorldPosZ="0" X2="${(COLS - 1) * SPACING}" Y2="0" Z2="0" ` +
-        `PixelSize="${PIXEL_SIZE}" Antialias="0" Transparency="0"/>`,
+        `PixelSize="${PIXEL_SIZE}" Antialias="${style}" Transparency="0"/>`,
     )
     .join('\n');
   return `<xrgb><settings><LayoutMode3D value="1"/></settings><models type="rgb_effects">\n${models}\n</models></xrgb>`;
 }
 
 export interface GateMismatch {
+  style: number; // Antialias
   row: number;
   col: number;
   stringType: string;
@@ -76,7 +81,7 @@ export interface GateMismatch {
 
 export interface GateResult {
   pass: boolean;
-  lights: number;
+  lights: number; // over every style, as the counts below
   exact: number; // centre pixel equals the pipeline colour
   neighbourhoodExact: number; // all 9 pixels of the centre 3x3 equal it
   pipelineIdentity: { checked: number; exact: number }; // RGB rows: pipeline output == stored bytes, alpha 255
@@ -89,7 +94,23 @@ export interface GateResult {
   error?: string;
 }
 
+// The grid in every style, as one result.
 function run(renderer: Renderer, canvas: HTMLCanvasElement, gl: WebGL2RenderingContext): GateResult {
+  const runs = STYLES.map((style) => runStyle(renderer, canvas, gl, style));
+  const sum = (count: (r: GateResult) => number): number => runs.reduce((n, r) => n + count(r), 0);
+  return {
+    ...runs[0],
+    pass: runs.every((r) => r.pass),
+    lights: sum((r) => r.lights),
+    exact: sum((r) => r.exact),
+    neighbourhoodExact: sum((r) => r.neighbourhoodExact),
+    pipelineIdentity: { checked: sum((r) => r.pipelineIdentity.checked), exact: sum((r) => r.pipelineIdentity.exact) },
+    mismatches: runs.flatMap((r) => r.mismatches).slice(0, 20),
+    error: runs.find((r) => r.error !== undefined)?.error,
+  };
+}
+
+function runStyle(renderer: Renderer, canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, style: number): GateResult {
   const rs = rows();
   const lights = rs.length * COLS;
   const channels = lights * 3;
@@ -100,7 +121,7 @@ function run(renderer: Renderer, canvas: HTMLCanvasElement, gl: WebGL2RenderingC
     }),
   );
 
-  const layout = loadShowLayout(layoutXml(rs));
+  const layout = loadShowLayout(layoutXml(rs, style));
   const show = buildShow(layout, { storedOffset: (c) => (c >= 0 && c < channels ? c : -1) });
   if (layout.skipped.length || show.nodeCount !== lights) {
     throw new Error(`synthetic layout built ${show.nodeCount} nodes, wanted ${lights}; skipped: ${JSON.stringify(layout.skipped)}`);
@@ -239,7 +260,7 @@ function run(renderer: Renderer, canvas: HTMLCanvasElement, gl: WebGL2RenderingC
       exact++;
     } else if (mismatches.length < 20) {
       const row = Math.floor(n / COLS);
-      mismatches.push({ row, col: n % COLS, stringType: rs[row].stringType, expected: [e0, e1, e2], got: [buf[k], buf[k + 1], buf[k + 2]] });
+      mismatches.push({ style, row, col: n % COLS, stringType: rs[row].stringType, expected: [e0, e1, e2], got: [buf[k], buf[k + 1], buf[k + 2]] });
     }
     let all = true;
     for (let dy = -1; dy <= 1 && all; dy++) {
@@ -296,7 +317,7 @@ function main(): void {
       (r.error ? `\n${r.error}` : '') +
       r.mismatches
         .slice(0, 5)
-        .map((m) => `\nrow ${m.row} col ${m.col} ${m.stringType}: want ${m.expected.join(',')} got ${m.got.join(',')}`)
+        .map((m) => `\nAntialias ${m.style} row ${m.row} col ${m.col} ${m.stringType}: want ${m.expected.join(',')} got ${m.got.join(',')}`)
         .join('');
     return r;
   };

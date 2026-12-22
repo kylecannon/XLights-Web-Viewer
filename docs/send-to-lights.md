@@ -14,14 +14,24 @@ hosted site included, has no Lights button.
 
 - The drawer lists every controller it will send to, with its IP and channel
   range, and every one it will not, with the reason: E1.31, Art-Net, serial
-  and other non-DDP outputs, and controllers set inactive in xLights.
+  and other non-DDP outputs, and controllers set inactive in xLights. The
+  ranges are the ones xLights gives the controllers with the show open: an
+  `AutoSize="1"` controller holds the models on its ports, and the
+  controllers after it move (see [compatibility.md](compatibility.md)). That
+  needs `xlights_rgbeffects.xml`; without one that can be read, the sizes in
+  `xlights_networks.xml` are used. Both files are read again when they change
+  on disk. A change to `xlights_networks.xml` stops sending; a change to
+  `xlights_rgbeffects.xml` stops it only when the list or a range moves.
 - The switch is off every time the page opens.
 - Turning it on opens a confirmation every time. If FPP, xLights or another
   tab sends to the same controllers, the two fight and the lights flicker.
   Cancel, `Esc` or a click outside leaves the switch off.
 - To fill in the confirmation, and again just before sending, the server asks
-  each FPP in `xlights_networks.xml` (vendor FPP, or a Player Only
-  controller) for `/api/fppd/status`, with a 1.5 s limit. A player that is
+  each FPP in `xlights_networks.xml` for `/api/fppd/status`, with a 1.5 s
+  limit. An FPP there is a controller of vendor FPP, a Player Only
+  controller, or a board of another maker that xLights sets up through FPP
+  (KulpLights, ScottNation, some Hanson Electronics and others; the list is
+  `RUNS_FPP` in `src/core/controller-caps.ts`). A player that is
   playing is named in red. One found playing only as sending starts holds the
   start until you choose Send anyway or Cancel. One that does not answer is
   named, and sending goes ahead.

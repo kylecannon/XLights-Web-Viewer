@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Single Line: strings, lights per node, direction, dumb strings, and the
+     TwoPoint location in any direction, with RotateX. "Line Inactive" has
+     Active="0": xLights loads it and does not draw it. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Line Base" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" NumStrings="1" NodesPerString="10" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Line Strings" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" NumStrings="3" NodesPerString="4" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Line Lights" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="201" NumStrings="1" NodesPerString="4" LightsPerNode="3" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Line Right" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" NumStrings="2" NodesPerString="5" Dir="R" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Line Top" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="401" NumStrings="1" NodesPerString="6" StartSide="T" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Line Diagonal" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="501" NumStrings="1" NodesPerString="7" WorldPosX="-20" WorldPosY="35" WorldPosZ="10" X2="60" Y2="80" Z2="-45"/>
+    <model name="Line Vertical" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" NumStrings="1" NodesPerString="5" WorldPosX="40" WorldPosY="0" WorldPosZ="0" X2="0" Y2="120" Z2="0"/>
+    <model name="Line Backwards" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="701" NumStrings="1" NodesPerString="5" WorldPosX="100" WorldPosY="10" WorldPosZ="0" X2="-100" Y2="-10" Z2="0"/>
+    <model name="Line Depth Only" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="801" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="0" Y2="0" Z2="90"/>
+    <model name="Line Rolled" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="901" NumStrings="1" NodesPerString="6" LightsPerNode="2" RotateX="45" WorldPosX="5" WorldPosY="5" WorldPosZ="5" X2="70" Y2="20" Z2="30"/>
+    <model name="Line Dumb" DisplayAs="Single Line" LayoutGroup="Default" StringType="Single Color Blue" StartChannel="1001" NumStrings="3" NodesPerString="4" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Line Inactive" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1101" Active="0" NumStrings="1" NodesPerString="3" WorldPosX="10" WorldPosY="50" WorldPosZ="0" X2="40" Y2="0" Z2="0"/>
+  </models>
+</xrgb>

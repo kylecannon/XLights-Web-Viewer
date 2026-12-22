@@ -5,12 +5,16 @@
 //    1024 consecutive lights of one model, and only for chunks whose screen
 //    rectangle (their light bounds projected, grown by the pick reach) contains
 //    the point; a chunk's projection is kept until the camera or the viewport
-//    changes. A light whose drawn disc covers the
+//    changes. A light whose drawn shape covers the
 //    point is a hit, and of those the nearest to the camera wins, because it is
-//    the one drawn on top. Failing that, the light whose centre is nearest the
-//    point within max(12 CSS px, its drawn radius) wins; distances within half
-//    a pixel count as a tie, and the nearer light breaks it.
-// 2. Boxes. A ray through the point against each model's world bounding box,
+//    the one drawn on top: a point light's square of PixelSize + 1 pixels
+//    (taken as its inscribed circle), a circle-style light's disc in its
+//    model's plane (an ellipse on screen, edge-on a line that covers
+//    nothing). Failing that, the light whose centre is nearest the point
+//    within 12 CSS px (a point light: or its drawn radius) wins; distances
+//    within half a pixel count as a tie, and the nearer light breaks it.
+// 2. Boxes. A ray through the point against each model's world bounding box
+//    (its lights, with the fixed box of a DMX model, PickLights.modelBox),
 //    padded so thin props are easy to hit; the nearest entry wins, as xLights'
 //    3D selection does (LayoutPanel::FindNearestModel3D).
 //
@@ -45,6 +49,16 @@ export interface PickLights {
   sizePx: Float32Array; // per light, xLights PixelSize
   style: Uint8Array; // per light: 0 square, 1 smooth, 2 solid circle, 3 blended circle
   modelStart?: Uint32Array; // index of the first light of each model, ascending
+  // Per model, the axes its circle-style lights' discs lie on, u then v (6
+  // floats, src/core/draw-order.ts discAxes): a disc is the light's position
+  // plus (cos u + sin v) * max(PixelSize, 1). Without them a disc lies in
+  // the world's XY plane, u = (0.5, 0, 0) and v = (0, 0.5, 0), as the
+  // renderer draws it then.
+  modelDisc?: Float32Array;
+  // Per model, a fixed world box the box pass adds to its lights' bounds
+  // (src/core/show.ts ShowModel.box, a DMX model's), or undefined. A model
+  // with one is found by the box pass even with no lights.
+  modelBox?: readonly ({ min: ArrayLike<number>; max: ArrayLike<number> } | undefined)[];
 }
 
 export interface PickViewport {
@@ -67,9 +81,11 @@ const CHUNK_LIGHTS = 1024;
 
 // The radius, in drawing-buffer pixels, of a light as src/web/renderer.ts draws
 // it. Styles 0 and 1 are points of PixelSize + 1 pixels (calcPixelSize, then
-// xlMetalGraphicsContext::setPointSize); styles 2 and 3 are discs PixelSize
-// world units across, so their radius shrinks with depth (clipW) and grows with
-// the projection's y scale (proj[5]).
+// xlMetalGraphicsContext::setPointSize). Styles 2 and 3 are discs in their
+// model's plane; this is the radius of one PixelSize world units across seen
+// face on (the axes PickLights.modelDisc defaults to), which shrinks with
+// depth (clipW) and grows with the projection's y scale (proj[5]). The picker
+// tests a disc against its own axes.
 export function drawnRadiusPx(sizePx: number, style: number, clipW: number, projYScale: number, heightPx: number): number {
   const size = sizePx > 1 ? sizePx : 1;
   if (style >= 2) return ((size / 2) * projYScale * heightPx) / (2 * clipW);
@@ -186,7 +202,7 @@ export class Picker {
   // Per light, the index of its model (into modelStart / Show.models).
   readonly modelOfLight: Uint32Array;
   // Per model, the padded world box for the ray pass (xyz min, xyz max);
-  // models with no lights have min > max.
+  // models with no lights and no fixed box (PickLights.modelBox) have min > max.
   readonly boxMin: Float64Array;
   readonly boxMax: Float64Array;
 
@@ -198,7 +214,15 @@ export class Picker {
   // Lights projected since construction (to check the projection is lazy).
   projectedLights = 0;
 
-  private readonly positions: Float32Array;
+  // The batch's positions until moveModel first moves a model, then a copy.
+  private positions: Float32Array;
+  private ownPositions = false;
+  // Per model, its first light, the light after its last, and its first
+  // chunk (modelCount + 1 entries, the last the chunk count).
+  private readonly modelBegin: Int32Array;
+  private readonly modelEnd: Int32Array;
+  private readonly modelChunk: Int32Array;
+  private readonly sizePx: Float32Array;
   // Lights are culled and projected in chunks: runs of at most CHUNK_LIGHTS
   // consecutive lights of one model (consecutive lights are neighbours on the
   // string, so a chunk's bounds are tight even inside a very large model).
@@ -213,10 +237,13 @@ export class Picker {
   private readonly lightMax: Float64Array;
   private readonly maxPointR: Float32Array;
   private readonly maxDiscR: Float32Array;
-  // Per light, drawnRadiusPx split so the projection has no branch: a point's
-  // radius in pixels (0 for discs) and a disc's world radius (0 for points).
+  // Per light, its reach split so the projection has no branch: a point's
+  // radius in pixels (0 for discs) and the world radius of a circle around a
+  // disc, max(PixelSize, 1) times its longer axis (0 for points).
   private readonly pointR: Float32Array;
   private readonly discR: Float32Array;
+  // Per model, its discs' axes u then v (PickLights.modelDisc).
+  private readonly discAxes: Float32Array;
   // Projected lights: x, y (drawing-buffer px), clip w (depth), drawn radius (px).
   private readonly sx: Float32Array;
   private readonly sy: Float32Array;
@@ -239,23 +266,40 @@ export class Picker {
   // The meshes and the ground, or null for none.
   readonly surfaces: SurfaceHits | null;
 
-  constructor(lights: PickLights, surfaces: SurfaceHits | null = null) {
+  // boxes: per model, a world box for a model drawn with no lights (an Image
+  // or Label's square), hit by the ray pass as a light model's box is.
+  constructor(lights: PickLights, surfaces: SurfaceHits | null = null, boxes: readonly ({ min: readonly number[]; max: readonly number[] } | undefined)[] = []) {
     this.surfaces = surfaces;
     const n = Math.floor(lights.positions.length / 3);
     this.lightCount = n;
     this.positions = lights.positions;
+    this.sizePx = lights.sizePx;
     const starts = lights.modelStart && lights.modelStart.length ? lights.modelStart : Uint32Array.of(0);
     const models = starts.length;
     this.modelCount = models;
     const modelBegin = (m: number): number => Math.min(starts[m], n);
     const modelEnd = (m: number): number => Math.max(modelBegin(m), m + 1 < models ? Math.min(starts[m + 1], n) : n);
+    this.modelBegin = Int32Array.from({ length: models }, (_, m) => modelBegin(m));
+    this.modelEnd = Int32Array.from({ length: models }, (_, m) => modelEnd(m));
+    this.modelChunk = new Int32Array(models + 1);
 
+    this.modelOfLight = new Uint32Array(n);
+    for (let m = 0; m < models; m++) this.modelOfLight.fill(m, modelBegin(m), modelEnd(m));
+    this.discAxes = new Float32Array(models * 6);
+    const given = lights.modelDisc && lights.modelDisc.length >= models * 6 ? lights.modelDisc : null;
+    const axisLen = new Float32Array(models); // the longer of u and v
+    for (let m = 0; m < models; m++) {
+      if (given) this.discAxes.set(given.subarray(m * 6, m * 6 + 6), m * 6);
+      else this.discAxes.set([0.5, 0, 0, 0, 0.5, 0], m * 6);
+      axisLen[m] = longerAxis(this.discAxes, m * 6);
+    }
     this.pointR = new Float32Array(n);
     this.discR = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       const s = lights.sizePx[i] > 1 ? lights.sizePx[i] : 1;
-      // drawnRadiusPx: styles 2 and 3 are discs s world units across.
-      if (lights.style[i] >= 2) this.discR[i] = s / 2;
+      // Styles 2 and 3 are discs (circleTriangles), the rest points
+      // (drawnRadiusPx), a DMX model's node (LIGHT_SHAPE) among them.
+      if (lights.style[i] === 2 || lights.style[i] === 3) this.discR[i] = s * axisLen[this.modelOfLight[i]];
       else this.pointR[i] = (s + 1) / 2;
     }
 
@@ -266,11 +310,13 @@ export class Picker {
     this.start = new Int32Array(chunks + 1);
     const chunkEnd = new Int32Array(chunks);
     for (let m = 0, c = 0; m < models; m++) {
+      this.modelChunk[m] = c;
       for (let b = modelBegin(m), e = modelEnd(m); b < e; b += CHUNK_LIGHTS, c++) {
         this.start[c] = b;
         chunkEnd[c] = Math.min(e, b + CHUNK_LIGHTS);
       }
     }
+    this.modelChunk[models] = chunks;
     this.start[chunks] = n;
     this.end = chunkEnd;
     this.lightMin = new Float64Array(chunks * 3);
@@ -293,33 +339,96 @@ export class Picker {
       this.maxDiscR[c] = dr;
     }
 
-    // Per model: the light-to-model table and the padded box of the ray pass.
-    this.modelOfLight = new Uint32Array(n);
+    // Per model: the padded box of the ray pass.
     this.boxMin = new Float64Array(models * 3).fill(Infinity);
     this.boxMax = new Float64Array(models * 3).fill(-Infinity);
-    const lo = [0, 0, 0];
-    const hi = [0, 0, 0];
     for (let m = 0; m < models; m++) {
-      const begin = modelBegin(m);
-      const end = modelEnd(m);
-      this.modelOfLight.fill(m, begin, end);
-      if (end <= begin) continue;
-      bounds(p, begin, end, b6);
-      for (let k = 0; k < 3; k++) {
-        lo[k] = b6[k];
-        hi[k] = b6[3 + k];
-      }
-      padBox(lo, hi, lo, hi);
-      for (let k = 0; k < 3; k++) {
-        this.boxMin[m * 3 + k] = lo[k];
-        this.boxMax[m * 3 + k] = hi[k];
-      }
+      // A DMX model's fixed box joins its lights' bounds; a model with no
+      // lights and no fixed box (an Image or Label) takes its surface box.
+      this.setModelBox(m, lights.modelBox?.[m] ?? (modelEnd(m) <= modelBegin(m) ? boxes[m] : undefined), b6);
     }
     this.sx = new Float32Array(n);
     this.sy = new Float32Array(n);
     this.sw = new Float32Array(n);
     this.sr = new Float32Array(n);
     this.stamp = new Uint32Array(chunks);
+  }
+
+  // Model m's padded box of the ray pass: its lights' bounds joined with
+  // fixed; none for a model with neither.
+  private setModelBox(m: number, fixed: { min: ArrayLike<number>; max: ArrayLike<number> } | undefined, b6: Float64Array): void {
+    const begin = this.modelBegin[m];
+    const end = this.modelEnd[m];
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    if (end <= begin && fixed === undefined) {
+      for (let k = 0; k < 3; k++) {
+        this.boxMin[m * 3 + k] = Infinity;
+        this.boxMax[m * 3 + k] = -Infinity;
+      }
+      return;
+    }
+    if (end > begin) bounds(this.positions, begin, end, b6);
+    for (let k = 0; k < 3; k++) {
+      lo[k] = end > begin ? b6[k] : Infinity;
+      hi[k] = end > begin ? b6[3 + k] : -Infinity;
+      if (fixed !== undefined) {
+        lo[k] = Math.min(lo[k], fixed.min[k]);
+        hi[k] = Math.max(hi[k], fixed.max[k]);
+      }
+    }
+    padBox(lo, hi, lo, hi);
+    for (let k = 0; k < 3; k++) {
+      this.boxMin[m * 3 + k] = lo[k];
+      this.boxMax[m * 3 + k] = hi[k];
+    }
+  }
+
+  // Moves model m to where it is drawn now: its lights to xyz (x, y, z per
+  // light, in its light order; null keeps them), its fixed box to fixed
+  // (the box it was built with, moved; undefined for none) and its circle
+  // lights' discs onto the axes disc (u then v, as PickLights.modelDisc; null
+  // keeps them). For a model that follows a moving part (src/core/show.ts
+  // ShowMotion). Its chunks are projected again on the next pick; nothing
+  // else changes.
+  moveModel(
+    m: number,
+    xyz: ArrayLike<number> | null,
+    fixed: { min: ArrayLike<number>; max: ArrayLike<number> } | undefined,
+    disc: ArrayLike<number> | null = null,
+  ): void {
+    if (!(m >= 0 && m < this.modelCount)) return;
+    const begin = this.modelBegin[m];
+    const end = this.modelEnd[m];
+    const b6 = new Float64Array(6);
+    if (disc !== null && disc.length >= 6) {
+      for (let k = 0; k < 6; k++) this.discAxes[m * 6 + k] = disc[k];
+      const len = longerAxis(this.discAxes, m * 6);
+      for (let c = this.modelChunk[m]; c < this.modelChunk[m + 1]; c++) {
+        let most = 0;
+        for (let i = this.start[c]; i < this.end[c]; i++) {
+          if (this.pointR[i] > 0) continue; // a point, which has no disc
+          this.discR[i] = (this.sizePx[i] > 1 ? this.sizePx[i] : 1) * len;
+          if (this.discR[i] > most) most = this.discR[i];
+        }
+        this.maxDiscR[c] = most;
+        this.stamp[c] = 0;
+      }
+    }
+    if (xyz !== null && end > begin && xyz.length >= (end - begin) * 3) {
+      if (!this.ownPositions) {
+        this.positions = this.positions.slice();
+        this.ownPositions = true;
+      }
+      for (let i = begin * 3, j = 0; i < end * 3; i++, j++) this.positions[i] = xyz[j];
+      for (let c = this.modelChunk[m]; c < this.modelChunk[m + 1]; c++) {
+        bounds(this.positions, this.start[c], this.end[c], b6);
+        this.lightMin.set(b6.subarray(0, 3), c * 3);
+        this.lightMax.set(b6.subarray(3, 6), c * 3);
+        this.stamp[c] = 0; // never a camera's version: projected again
+      }
+    }
+    this.setModelBox(m, fixed, b6);
   }
 
   // Drops every model's projection (the matrices are also compared on every
@@ -387,6 +496,51 @@ export class Picker {
     this.stamp[chunk] = this.version;
   }
 
+  // Does circle-style light i (projected) cover (x, y)? Its disc's rim is
+  // its position plus (cos u + sin v) * size; on screen, u and v become the
+  // pixel offsets of the position plus size u and plus size v, and the point
+  // is covered when it is a * U + b * V from the centre with a^2 + b^2 <= 1.
+  // A disc seen edge-on (U and V parallel) covers nothing, as it draws none.
+  private discCovers(i: number, x: number, y: number): boolean {
+    const m = this.pv;
+    const a = this.modelOfLight[i] * 6;
+    const ax = this.discAxes;
+    const s = this.sizePx[i] > 1 ? this.sizePx[i] : 1;
+    const j = i * 3;
+    const px = this.positions[j];
+    const py = this.positions[j + 1];
+    const pz = this.positions[j + 2];
+    const cx = this.sx[i];
+    const cy = this.sy[i];
+    let ux = 0;
+    let uy = 0;
+    let vx = 0;
+    let vy = 0;
+    for (let k = 0; k < 2; k++) {
+      const qx = px + s * ax[a + k * 3];
+      const qy = py + s * ax[a + k * 3 + 1];
+      const qz = pz + s * ax[a + k * 3 + 2];
+      const w = m[3] * qx + m[7] * qy + m[11] * qz + m[15];
+      if (!(w > 0)) return false;
+      const ox = ((m[0] * qx + m[4] * qy + m[8] * qz + m[12]) / w + 1) * this.halfW - cx;
+      const oy = (1 - (m[1] * qx + m[5] * qy + m[9] * qz + m[13]) / w) * this.halfH - cy;
+      if (k === 0) {
+        ux = ox;
+        uy = oy;
+      } else {
+        vx = ox;
+        vy = oy;
+      }
+    }
+    const det = ux * vy - vx * uy;
+    if (!(Math.abs(det) > 1e-9)) return false;
+    const dx = x - cx;
+    const dy = y - cy;
+    const pa = (dx * vy - vx * dy) / det;
+    const pb = (ux * dy - dx * uy) / det;
+    return pa * pa + pb * pb <= 1;
+  }
+
   // Can any light of the chunk be within reach of (x, y)? Projects the 8
   // corners of its light bounds: the lights project inside their rectangle, and
   // their depth is at least the corners' smallest. Returns the largest reach of
@@ -430,7 +584,8 @@ export class Picker {
     const sy = this.sy;
     const sw = this.sw;
     const sr = this.sr;
-    // Lights whose drawn disc covers the point: the front-most is drawn on top.
+    const dr = this.discR;
+    // Lights whose drawn shape covers the point: the front-most is drawn on top.
     let cover = -1;
     let coverDepth = Infinity;
     let coverDist = 0;
@@ -451,12 +606,14 @@ export class Picker {
         const dy = sy[i] - y;
         if (dy > most || dy < -most) continue;
         const r = sr[i];
-        const reach = r > minR ? r : minR;
+        const disc = dr[i] > 0;
+        // A disc's r bounds it; only its centre is in reach beyond what it covers.
+        const reach = r > minR && !disc ? r : minR;
         const depth = sw[i];
         if (!(depth > 0)) continue; // behind the camera
         const d2 = dx * dx + dy * dy;
-        if (!(d2 <= reach * reach)) continue;
-        if (d2 <= r * r) {
+        if (!(d2 <= reach * reach) && !(disc && d2 <= r * r)) continue;
+        if (d2 <= r * r && (!disc || this.discCovers(i, x, y))) {
           if (depth < coverDepth) {
             cover = i;
             coverDepth = depth;
@@ -464,6 +621,7 @@ export class Picker {
           }
           continue;
         }
+        if (!(d2 <= reach * reach)) continue;
         const d = Math.sqrt(d2);
         if (d < nearDist - TIE_PX || (d <= nearDist + TIE_PX && depth < nearDepth)) {
           near = i;
@@ -553,7 +711,7 @@ export class Picker {
     let bestVol = Infinity;
     for (let m = 0; m < this.modelCount; m++) {
       const at = m * 3;
-      if (!(this.boxMin[at] <= this.boxMax[at])) continue; // a model with no lights
+      if (!(this.boxMin[at] <= this.boxMax[at])) continue; // a model with no lights and no fixed box
       const t = rayBoxDistance(r[0], r[1], r[2], r[3], r[4], r[5], this.boxMin, this.boxMax, at);
       if (t < 0 || (front && !(t > 0))) continue;
       const vol = (this.boxMax[at] - this.boxMin[at]) * (this.boxMax[at + 1] - this.boxMin[at + 1]) * (this.boxMax[at + 2] - this.boxMin[at + 2]);
@@ -571,6 +729,11 @@ export class Picker {
     this.lastDepth = best >= 0 ? bestT : 0;
     return best;
   }
+}
+
+// The length of the longer of a disc's axes, u then v in a from at.
+function longerAxis(a: Float32Array, at: number): number {
+  return Math.max(Math.hypot(a[at], a[at + 1], a[at + 2]), Math.hypot(a[at + 3], a[at + 4], a[at + 5]));
 }
 
 // The bounds of lights [begin, end) into out (xyz min, xyz max).

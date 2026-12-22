@@ -1536,7 +1536,7 @@ function StatusDrawer({ state, lights, credit, onClose }: { state: PlayerState; 
       )}
       <StatusList title="Skipped models" items={state.skipped.map((m) => ({ text: m.name, reason: m.reason }))} empty="None: every model is drawn." />
       <StatusList title="Not stored in this sequence, drawn dark" items={notStored} empty="None." />
-      {r && <StatusList title="Inactive models, not drawn" items={r.inactive.map((n) => ({ text: n }))} />}
+      {r && <StatusList title="Inactive models, lights not drawn" items={r.inactive.map((n) => ({ text: n }))} />}
       {r && <StatusList title="Notes" items={r.notes.map((n) => ({ text: n }))} />}
     </Drawer>
   );

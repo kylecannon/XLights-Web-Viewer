@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The DMX Floodlight, Flood Area, General and Servo models in 3D. Their
+     nodes are one channel apart whatever StringType says (DmxModel::InitModel
+     forces Single Color White), and sit at the box's corners and centre. A
+     multi-channel StringType still makes each node RGBW, 4 channels long, so
+     a model chained after "Flood Plain" starts 3 channels later than one
+     chained after the Single Color White "Flood White". What
+     each draws is in "draws": <oracleFrames> sets the channels of each frame
+     (every other channel is 0), frame by frame. Covered: the RGB colour with
+     and without a white channel that wins when lit, white alone, no colour
+     channels at all, transparency and black transparency, the solid circle
+     style keeping the edge opaque, the shutter, the beam length and scale,
+     channel and preset settings that draw the red cross instead, the General
+     bars and their colours, 8 and 16 bit servos of every style with limits,
+     pivots and a 0 that holds, missing images, legacy image names, a channel
+     count the servos raise, an inactive model, and a Floodlight in the
+     legacy DisplayAs "DMX" form (DmxStyle "Flood Light"). -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Flood Plain" DisplayAs="DmxFloodlight" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" DmxChannelCount="4" DmxBeamLength="2" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="40" ScaleY="30" ScaleZ="20"/>
+    <model name="Flood White" DisplayAs="DmxFloodlight" LayoutGroup="Default" StringType="Single Color White" StartChannel="11" DmxChannelCount="5" DmxWhiteChannel="4" DmxShutterChannel="5" DmxShutterOpen="128" Antialias="2" Transparency="20" BlackTransparency="50" DmxBeamLength="1.5" WorldPosX="100" WorldPosY="10" WorldPosZ="-20" ScaleX="25" ScaleY="25" ScaleZ="25" RotateX="30" RotateY="-20"/>
+    <model name="Flood White Only" DisplayAs="DmxFloodlight" LayoutGroup="Default" StartChannel="21" DmxChannelCount="1" DmxRedChannel="0" DmxWhiteChannel="1" Antialias="3" WorldPosX="-100" WorldPosY="40" WorldPosZ="10" ScaleX="20" ScaleY="35" ScaleZ="10" RotateZ="15"/>
+    <model name="Flood No Colour" DisplayAs="DmxFloodlight" LayoutGroup="Default" StartChannel="31" DmxChannelCount="2" DmxRedChannel="0" DmxGreenChannel="0" DmxBlueChannel="0" WorldPosX="-60" WorldPosY="-50" WorldPosZ="0" ScaleX="15" ScaleY="15" ScaleZ="15"/>
+    <model name="Flood Bad Channel" DisplayAs="DmxFloodlight" LayoutGroup="Default" StartChannel="41" DmxChannelCount="3" DmxRedChannel="9" WorldPosX="200" WorldPosY="0" WorldPosZ="0" ScaleX="30" ScaleY="30" ScaleZ="30" RotateY="45"/>
+    <model name="Flood Bad Preset" DisplayAs="DmxFloodlight" LayoutGroup="Default" StartChannel="51" DmxChannelCount="4" DmxPresetChannel0="2" DmxPresetValue0="10" DmxPresetChannel1="7" DmxPresetValue1="200" WorldPosX="200" WorldPosY="80" WorldPosZ="0" ScaleX="30" ScaleY="20" ScaleZ="30"/>
+    <model name="Flood No Channels" DisplayAs="DmxFloodlight" LayoutGroup="Default" StartChannel="61" DmxChannelCount="0" WorldPosX="250" WorldPosY="-40" WorldPosZ="5" ScaleX="10" ScaleY="10" ScaleZ="10"/>
+    <model name="Flood Off" DisplayAs="DmxFloodlight" LayoutGroup="Default" Active="0" StartChannel="1" DmxChannelCount="4" WorldPosX="300" WorldPosY="0" WorldPosZ="0" ScaleX="30" ScaleY="30" ScaleZ="30"/>
+    <model name="Flood Legacy" DisplayAs="DMX" DmxStyle="Flood Light" LayoutGroup="Default" StartChannel="1" DmxChannelCount="4" DmxBeamLength="1" WorldPosX="-200" WorldPosY="-120" WorldPosZ="0" ScaleX="25" ScaleY="25" ScaleZ="25" RotateX="-20"/>
+    <model name="Area Plain" DisplayAs="DmxFloodArea" LayoutGroup="Default" StartChannel="71" DmxChannelCount="3" DmxBeamLength="3" WorldPosX="0" WorldPosY="120" WorldPosZ="30" ScaleX="50" ScaleY="25" ScaleZ="10" RotateZ="15"/>
+    <model name="Area Shutter" DisplayAs="DmxFloodArea" LayoutGroup="Default" StartChannel="81" DmxChannelCount="6" DmxRedChannel="2" DmxGreenChannel="3" DmxBlueChannel="4" DmxWhiteChannel="5" DmxShutterChannel="1" Antialias="2" Transparency="40" WorldPosX="80" WorldPosY="150" WorldPosZ="-10" ScaleX="20" ScaleY="40" ScaleZ="20" RotateX="-25" RotateY="60"/>
+    <model name="General Bars" DisplayAs="DmxGeneral" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" DmxChannelCount="6" DmxWhiteChannel="4" BlackTransparency="30" Transparency="70" WorldPosX="-150" WorldPosY="150" WorldPosZ="0" ScaleX="80" ScaleY="60" ScaleZ="10" RotateY="20"/>
+    <model name="General Plain" DisplayAs="DmxGeneral" LayoutGroup="Default" StartChannel="111" DmxChannelCount="3" DmxRedChannel="3" DmxGreenChannel="1" DmxBlueChannel="2" WorldPosX="-250" WorldPosY="100" WorldPosZ="20" ScaleX="40" ScaleY="40" ScaleZ="40" RotateX="10"/>
+    <model name="General Bad" DisplayAs="DmxGeneral" LayoutGroup="Default" StartChannel="121" DmxChannelCount="2" WorldPosX="-250" WorldPosY="-100" WorldPosZ="0" ScaleX="30" ScaleY="30" ScaleZ="30"/>
+    <model name="Servo Pair" DisplayAs="DmxServo" LayoutGroup="Default" StartChannel="131" DmxChannelCount="4" NumServos="2" Bits16="1" Brightness="80" Transparency="25" WorldPosX="0" WorldPosY="-150" WorldPosZ="0" ScaleX="60" ScaleY="60" ScaleZ="60" RotateY="-30">
+      <Servo1 Channel="1" MinLimit="100" MaxLimit="60000" RangeOfMotion="90" ServoStyle="Rotate Z" PivotOffsetX="20" PivotOffsetY="-10"/>
+      <Servo2 Channel="3" RangeOfMotion="50" ServoStyle="Translate Y"/>
+      <StaticImage1 Image="/images/base.png" OffsetX="10" OffsetY="-5" ScaleX="1.2" ScaleY="0.8"/>
+      <MotionImage1 Image="/images/arm.png" OffsetY="20" RotateZ="10" ScaleX="0.5" ScaleY="0.25"/>
+      <MotionImage2 Image="/images/arm.png" OffsetX="30" OffsetZ="5" ScaleY="0.5"/>
+    </model>
+    <model name="Servo Eight" DisplayAs="DmxServo" LayoutGroup="Default" StartChannel="141" DmxChannelCount="1" NumServos="3" Bits16="0" WorldPosX="150" WorldPosY="-150" WorldPosZ="10" ScaleX="40" ScaleY="30" ScaleZ="20">
+      <Servo1 Channel="1" ServoStyle="Translate X" RangeOfMotion="30"/>
+      <Servo3 Channel="3" MinLimit="10" MaxLimit="300" ServoStyle="Rotate Y" RangeOfMotion="120"/>
+      <StaticImage1 Image="/images/base.png"/>
+      <MotionImage1 Image="/images/arm.png" RotateX="200"/>
+      <StaticImage3 Image="/images/base.png" ScaleX="-2"/>
+      <MotionImage3 Image="/images/missing.png"/>
+    </model>
+    <model name="Servo Styles" DisplayAs="DmxServo" LayoutGroup="Default" StartChannel="151" DmxChannelCount="8" NumServos="4" Bits16="1" WorldPosX="-150" WorldPosY="-150" WorldPosZ="-30" ScaleX="50" ScaleY="40" ScaleZ="30" RotateX="20" RotateZ="-10">
+      <Servo1 Channel="1" ServoStyle="Translate Z" RangeOfMotion="40"/>
+      <Servo2 Channel="3" ServoStyle="Rotate X" RangeOfMotion="60" PivotOffsetY="30"/>
+      <Servo3 Channel="5" ServoStyle="Rotate Y" RangeOfMotion="70"/>
+      <Servo4 Channel="7" ServoStyle="Sideways" RangeOfMotion="20"/>
+      <StaticImage Image="/images/base.png"/>
+      <MotionImage Image="/images/arm.png"/>
+      <MotionImage2 Image="/images/arm.png" OffsetX="-20"/>
+      <MotionImage3 Image="/images/arm.png" OffsetX="20"/>
+      <MotionImage4 Image="/images/arm.png" OffsetY="20"/>
+    </model>
+    <model name="Servo Bad Channel" DisplayAs="DmxServo" LayoutGroup="Default" StartChannel="161" DmxChannelCount="4" NumServos="2" WorldPosX="300" WorldPosY="-150" WorldPosZ="0" ScaleX="30" ScaleY="30" ScaleZ="30">
+      <Servo2 Channel="9"/>
+      <StaticImage1 Image="/images/base.png"/>
+    </model>
+    <model name="Flood Chained" DisplayAs="DmxFloodlight" LayoutGroup="Default" StartChannel="&gt;Flood Plain:1" DmxChannelCount="3" WorldPosX="-300" WorldPosY="50" WorldPosZ="0" ScaleX="20" ScaleY="20" ScaleZ="20"/>
+    <model name="Flood White Chained" DisplayAs="DmxFloodlight" LayoutGroup="Default" StartChannel="&gt;Flood White:1" DmxChannelCount="3" WorldPosX="-300" WorldPosY="-50" WorldPosZ="0" ScaleX="20" ScaleY="20" ScaleZ="20"/>
+  </models>
+  <oracleFrames>
+    <frame/>
+    <frame>
+      <set ch="1" values="200,100,50,0"/>
+      <set ch="5" values="11,12,13,60,70,80"/>
+      <set ch="11" values="10,20,30,0,200"/>
+      <set ch="16" values="90,100,110"/>
+      <set ch="21" values="180"/>
+      <set ch="31" values="5,6"/>
+      <set ch="41" values="1,2,3"/>
+      <set ch="51" values="9,8,7,6"/>
+      <set ch="71" values="0,0,0"/>
+      <set ch="81" values="1,250,0,125,0,7"/>
+      <set ch="101" values="255,128,0,60,200,30"/>
+      <set ch="111" values="40,90,250"/>
+      <set ch="121" values="99,1"/>
+      <set ch="131" values="120,0,200,16"/>
+      <set ch="141" values="200,77,9"/>
+      <set ch="151" values="10,0,200,0,100,50,255,255"/>
+    </frame>
+    <frame>
+      <set ch="1" values="0,0,0,90"/>
+      <set ch="11" values="10,20,30,77,127"/>
+      <set ch="21" values="0"/>
+      <set ch="71" values="255,255,255"/>
+      <set ch="81" values="0,250,0,125,0,7"/>
+      <set ch="101" values="0,0,0,0,0,0"/>
+      <set ch="111" values="255,255,255"/>
+      <set ch="131" values="0,0,255,255"/>
+      <set ch="141" values="0,130,0"/>
+      <set ch="151" values="0,0,0,0,40,0,1,0"/>
+    </frame>
+    <frame>
+      <set ch="11" values="0,0,0,255,128"/>
+      <set ch="81" values="200,0,0,0,0,0"/>
+      <set ch="131" values="0,1,0,0"/>
+      <set ch="141" values="255,0,255"/>
+    </frame>
+  </oracleFrames>
+</xrgb>

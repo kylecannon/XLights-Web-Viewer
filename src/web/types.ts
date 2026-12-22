@@ -61,7 +61,7 @@ export interface ShowReport {
   summary: string[]; // sequence format and counts, one line each
   notStored: ModelNote[]; // drawn models none of whose channels the sequence stores (drawn dark)
   partlyStored: ModelNote[]; // drawn models some of whose channels are not stored
-  inactive: string[]; // Active="0" models (not drawn)
+  inactive: string[]; // Active="0" models (lights not drawn; a Custom one's background image is; an Image or Label is drawn and not listed)
   notes: string[]; // load notes and builder / dimming-curve warnings
 }
 
@@ -138,8 +138,15 @@ export interface ModelInfo {
   xlId: string;
   displayAs: string;
   nodeCount: number;
-  bboxMin: [number, number, number]; // world space, over the model's lights
+  lightCount: number; // a node can have several lights
+  // World space, over the model's lights and its fixed box (fixedBox). A model
+  // with neither has no box (src/web/outline.ts modelHasBox).
+  bboxMin: [number, number, number];
   bboxMax: [number, number, number];
+  // The box includes a fixed box the house preview selects the model by
+  // (src/core/show.ts ShowModel.box, a DMX model's), so the model has a box
+  // even with no lights.
+  fixedBox?: true;
 }
 
 // Implemented by the renderer once it has more than one look. The player calls

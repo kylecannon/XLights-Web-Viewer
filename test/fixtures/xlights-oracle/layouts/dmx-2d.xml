@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The DMX Floodlight, Flood Area, General and Servo models in a 2D layout
+     (LayoutMode3D 0): no beam, the General and the red cross flattened to
+     the 0.5 plane, the others to the 0 plane, and every model's depth and
+     out-of-screen rotation applied as the 2D preview applies them. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="0"/>
+  </settings>
+  <models>
+    <model name="Flat Flood" DisplayAs="DmxFloodlight" LayoutGroup="Default" StartChannel="1" DmxChannelCount="3" DmxBeamLength="4" WorldPosX="0" WorldPosY="0" WorldPosZ="50" ScaleX="40" ScaleY="30" ScaleZ="20" RotateX="30" RotateZ="20"/>
+    <model name="Flat Area" DisplayAs="DmxFloodArea" LayoutGroup="Default" StartChannel="11" DmxChannelCount="3" DmxBeamLength="2" Antialias="2" WorldPosX="100" WorldPosY="0" WorldPosZ="-40" ScaleX="30" ScaleY="50" ScaleZ="20" RotateY="35"/>
+    <model name="Flat General" DisplayAs="DmxGeneral" LayoutGroup="Default" StartChannel="21" DmxChannelCount="4" WorldPosX="0" WorldPosY="100" WorldPosZ="20" ScaleX="60" ScaleY="40" ScaleZ="10" RotateZ="-15"/>
+    <model name="Flat Bad" DisplayAs="DmxFloodlight" LayoutGroup="Default" StartChannel="31" DmxChannelCount="2" WorldPosX="100" WorldPosY="100" WorldPosZ="10" ScaleX="20" ScaleY="20" ScaleZ="20" RotateX="45"/>
+    <model name="Flat Servo" DisplayAs="DmxServo" LayoutGroup="Default" StartChannel="41" DmxChannelCount="2" NumServos="1" Bits16="1" WorldPosX="-100" WorldPosY="50" WorldPosZ="30" ScaleX="50" ScaleY="50" ScaleZ="50" RotateY="25">
+      <Servo1 Channel="1" ServoStyle="Rotate Z" RangeOfMotion="180" PivotOffsetX="-15"/>
+      <StaticImage1 Image="/images/base.png"/>
+      <MotionImage1 Image="/images/arm.png" ScaleY="0.3"/>
+    </model>
+  </models>
+  <oracleFrames>
+    <frame>
+      <set ch="1" values="255,40,0"/>
+      <set ch="11" values="0,90,255"/>
+      <set ch="21" values="255,0,128,64"/>
+      <set ch="41" values="128,0"/>
+    </frame>
+    <frame>
+      <set ch="41" values="0,0"/>
+    </frame>
+  </oracleFrames>
+</xrgb>

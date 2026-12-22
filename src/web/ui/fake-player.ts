@@ -83,6 +83,7 @@ function syntheticModels(count: number): ModelInfo[] {
       xlId: `demo-${i + 1}`,
       displayAs: TYPES[i % TYPES.length],
       nodeCount: 50 + ((i * 37) % 400),
+      lightCount: 50 + ((i * 37) % 400),
       bboxMin: [x, y, 0],
       bboxMax: [x + 200, y + 150, 20],
     });
@@ -234,8 +235,8 @@ export class FakePlayer implements PlayerLike {
       cameraMoved: false,
       selectedModel: undefined,
       skipped: [
-        { name: 'Demo spinner', reason: 'Spinner: no builder for this type yet' },
-        { name: 'Demo star', reason: 'Star: no builder for this type yet' },
+        { name: 'Demo servo 3D', reason: 'NumServos="-1" is negative' },
+        { name: 'Demo pumpkin', reason: 'no builder for DisplayAs "Pumpkin"' },
       ],
       notStored: ['Demo model 07'],
       hasAudio: true,

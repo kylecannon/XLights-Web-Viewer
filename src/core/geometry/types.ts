@@ -1,23 +1,118 @@
 // Shared contract between the model builders and everything that consumes them.
 
 import type { XmlElement } from '../xml.ts';
-import type { Vec3 } from '../math.ts';
+import type { Mat4, Vec3 } from '../math.ts';
+import type { DmxSpec } from '../dmx/model.ts';
 
 // offset: channel offset of the node's first channel from the model's first
-// channel, 0-based (xLights ActChan minus the model start).
+// channel, 0-based (xLights ActChan minus the model start). It can be
+// negative: a MultiPoint with Dir="R" counts its channels down from the start.
 // coords: world-space position of each light of the node (xLights Coords after
 // the screen-location transform, 3D).
+// absolute: offset is the node's 0-based absolute channel rather than an offset
+// from the model's first channel. A node xLights' InitModel never assigns keeps
+// ActChan 0 whatever the model's start (Arches, Circle and Star nodes no layer
+// reaches, the one node of a Poly Line with no lights). Such a node counts for
+// Model::GetFirstChannel but not for the builder's channelCount.
 export interface BuiltNode {
   offset: number;
   coords: Vec3[];
+  absolute?: true;
+}
+
+// The node's 0-based absolute channel in a model whose first channel is
+// startChannel (0-based).
+export function nodeChannel(startChannel: number, node: BuiltNode): number {
+  return node.absolute === true ? node.offset : startChannel + node.offset;
+}
+
+// Where the house preview draws a model from, beyond its lights' positions
+// (the model's screen location in xLights, src-core/models/*ScreenLocation.cpp).
+// matrix: model-local to world, the matrix ApplyModelViewMatrices applies to
+// the node vertices, which the coords went through; in a 2D layout the
+// preview then drops z. centre: GetHcenterPos, GetVcenterPos and
+// GetDcenterPos, which ModelPreview sorts models by (unflattened in 2D).
+// span: the largest absolute component of TranslatePoint(1, 1, 1) less
+// TranslatePoint(-1, -1, -1), which Model::DisplayModelOnWindow divides a
+// circle light's size by. TranslatePoint is the drawn matrix except for a
+// boxed model (see boxed.ts boxedSpan).
+export interface ModelPlacement {
+  matrix: Mat4;
+  centre: Vec3;
+  span: number;
+}
+
+// The span of a location whose TranslatePoint is the drawn matrix.
+// port of src-core/models/Model.cpp:3137 Model::DisplayModelOnWindow (the circle size's length, at :3243)
+export function matrixSpan(m: Mat4): number {
+  const a = [0, 1, 2].map((r) => 2 * (m[r] + m[4 + r] + m[8 + r]));
+  return Math.max(Math.abs(a[0]), Math.abs(a[1]), Math.abs(a[2]));
+}
+
+// A Custom model's background image: file as the layout names it
+// (CustomBkgImage); the six vertices of its textured quad, x, y, z, u, v
+// each, in world space (z kept in 2D); its brightness in percent; its alpha,
+// 0..255.
+export interface ModelBackground {
+  file: string;
+  vertices: number[];
+  brightness: number;
+  alpha: number;
 }
 
 // nodes: in xLights node index order.
-// channelCount: channels the model occupies (used for '>Model' chaining).
+// channelCount: the highest offset plus the channels of one node, the same for
+// every node of a model, absolute nodes left out; when every node is absolute,
+// the channels of one node, counted from channel 0. layout.ts reads '>Model'
+// chaining and the controller port's end channel from it.
 export interface BuiltModel {
   nodes: BuiltNode[];
   channelCount: number;
   warnings: string[];
+  // placement.centre is world space and never flattened: the house preview
+  // sorts its models on it every frame (src/core/draw-order.ts).
+  placement: ModelPlacement;
+  background?: ModelBackground;
+  // Set by a model whose InitModel replaces the StringType the file gives
+  // (Channel Block): the string type its nodes have, and the custom colour
+  // of each node in node order, in a form src/core/color.ts parseXlColor reads.
+  // channelsPerNode, when set, is the channel count of each node
+  // (Model::GetChanCountPerNode) where it differs from the forced type's.
+  forcedString?: { stringType: string; nodeColours: string[]; channelsPerNode?: number };
+  // Set by a DMX model (src/core/geometry/dmx.ts): what the house preview
+  // draws in place of its nodes, which are then not drawn as lights.
+  dmx?: DmxSpec;
+  // Set by a model the house preview selects by a fixed model-space box
+  // rather than by its nodes (a DMX model: -0.5..0.5 on each axis): that box
+  // through the model's matrix, as a world-axis-aligned box. Picking,
+  // outlining and flying to the model use it, so a model whose nodes sit at a
+  // corner, or that has none, is still found where it is drawn.
+  box?: { min: Vec3; max: Vec3 };
+  // Set by a model xLights draws as a picture rather than as lights (Image,
+  // Label). Its node keeps its channels, colour slot and the two corner
+  // coords xLights gives it, but src/core/show.ts places no light for it.
+  surface?: ModelSurface;
+}
+
+// What an Image or Label model draws, in model-local units: the square
+// -0.5..0.5 in x and y at z = 0, through matrix (model-local to world, the
+// matrix BoxedScreenLocation::ApplyModelViewMatrices applies).
+export type ModelSurface = ImageSurface | LabelSurface;
+
+export interface ImageSurface {
+  kind: 'image';
+  matrix: Mat4;
+  file: string; // the Image attribute as written
+  whiteAsAlpha: boolean;
+  offBrightness: number;
+}
+
+export interface LabelSurface {
+  kind: 'label';
+  matrix: Mat4;
+  text: string;
+  fontSize: number; // as set (LabelModel::SetLabelFontSize), before the 8..40 clamp
+  colour: [number, number, number, number]; // r, g, b, a bytes
 }
 
 export interface BuildContext {

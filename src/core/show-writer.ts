@@ -7,6 +7,9 @@
 //   *Shape                     a prop's DisplayAs, attributes, node and channel
 //                              count, from its size and place in the yard
 //   modelXml                   one <model> element of xlights_rgbeffects.xml
+//   rgbeffectsXml, ddpNetworksXml
+//                              a one-controller show's layout and networks
+//                              files (the demo and e2e/shows.ts)
 //   xsqText                    an .xsq holding timing tracks only
 //   nodeGeometry               per node: channel, channels, and where it sits in
 //                              its model (0..1 across, up, along, around)
@@ -17,6 +20,7 @@
 //                              block table: zstd (fake-show) or zlib (the demo)
 
 import type { Layout } from './layout.ts';
+import { nodeChannel } from './geometry/types.ts';
 
 export const XLIGHTS_VERSION = '2026.10';
 
@@ -67,6 +71,8 @@ export interface Shape {
   attrs: [string, string][]; // geometry and type attributes, in xLights' order
   nodes: number; // nodes the viewer builds for it
   channels: number; // channels it occupies
+  pixelStyle?: number; // the Antialias attribute (0 square, 1 smooth, 2 solid circle, 3 blended circle); 1 when unset
+  children?: string[]; // child elements (a DMX servo's parts), one per line, unindented
 }
 
 export function singleLineShape(nodes: number, from: number[], to: number[], stringType = 'RGB Nodes'): Shape {
@@ -222,6 +228,85 @@ export function archesShape(count: number, perArch: number, from: number[], to: 
   };
 }
 
+// Canes stand side by side between from and to; height is a ratio, as for arches.
+export function candyCanesShape(count: number, perCane: number, from: number[], to: number[], height: number): Shape {
+  return {
+    displayAs: 'Candy Canes',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumCanes', String(count)],
+      ['NodesPerCane', String(perCane)],
+      ['LightsPerNode', '1'],
+      ['CandyCaneHeight', '1'],
+      ['CandyCaneReverse', 'false'],
+      ['CandyCaneSticks', 'false'],
+      ['AlternateNodes', 'false'],
+      ['WorldPosX', num(from[0])],
+      ['WorldPosY', num(from[1])],
+      ['WorldPosZ', num(from[2])],
+      ['X2', num(to[0] - from[0])],
+      ['Y2', num(to[1] - from[1])],
+      ['Z2', num(to[2] - from[2])],
+      ['Height', num(height)],
+      ['Angle', '0'],
+      ['Shear', '0'],
+    ],
+    nodes: count * perCane,
+    channels: count * perCane * 3,
+  };
+}
+
+// A spinner size across, its arms spread round the full circle, each arm
+// numbered from the centre out.
+export function spinnerShape(strings: number, armsPerString: number, perArm: number, centre: number[], size: number): Shape {
+  const hollow = 20;
+  // SpinnerModel's outermost light sits at 0.5 + (perArm - 1) + hollow * 2 * perArm / 100.
+  const radius = perArm - 0.5 + (hollow * 2 * perArm) / 100;
+  const s = size / (2 * radius);
+  return {
+    displayAs: 'Spinner',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumStrings', String(strings)],
+      ['NodesPerArm', String(perArm)],
+      ['ArmsPerString', String(armsPerString)],
+      ['Hollow', String(hollow)],
+      ['StartAngle', '0'],
+      ['Arc', '360'],
+      ['ZigZag', 'false'],
+      ['Alternate', 'false'],
+      ['StartSide', 'T'],
+      ...boxedAttrs(centre, [s, s, s]),
+    ],
+    nodes: strings * armsPerString * perArm,
+    channels: strings * armsPerString * perArm * 3,
+  };
+}
+
+// One node at each point. The points are written relative to the first, so
+// the model's box (which starts at max 0) holds them where they are given.
+export function multiPointShape(points: number[][]): Shape {
+  const o = points[0];
+  const data = points.map((p) => [p[0] - o[0], p[1] - o[1], p[2] - o[2]].map((v) => v.toFixed(6)).join(',')).join(',');
+  return {
+    displayAs: 'MultiPoint',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['MultiStrings', '1'],
+      ['NumPoints', String(points.length)],
+      ['PointData', data],
+      ['WorldPosX', num(o[0])],
+      ['WorldPosY', num(o[1])],
+      ['WorldPosZ', num(o[2])],
+      ['ScaleX', '1'],
+      ['ScaleY', '1'],
+      ['ScaleZ', '1'],
+    ],
+    nodes: points.length,
+    channels: points.length * 3,
+  };
+}
+
 export function windowFrameShape(top: number, side: number, centre: number[], w: number, h: number): Shape {
   return {
     displayAs: 'Window Frame',
@@ -235,6 +320,387 @@ export function windowFrameShape(top: number, side: number, centre: number[], w:
     ],
     nodes: 2 * top + 2 * side,
     channels: (2 * top + 2 * side) * 3,
+  };
+}
+
+// A Wreath of nodes lights, diameter units across.
+export function wreathShape(nodes: number, centre: number[], diameter: number): Shape {
+  // WreathModel::InitWreath: the lights sit on a circle nodes units across.
+  const s = diameter / nodes;
+  return {
+    displayAs: 'Wreath',
+    stringType: 'RGB Nodes',
+    attrs: [['NumStrings', '1'], ['NodesPerString', String(nodes)], ...boxedAttrs(centre, [s, s, 1])],
+    nodes,
+    channels: nodes * 3,
+  };
+}
+
+// A Circle of rings, layers listed inside to outside, diameter units across.
+export function circleShape(layers: number[], centerPercent: number, centre: number[], diameter: number): Shape {
+  // CircleModel::SetCircleCoord: the outer ring is as many units across as it has lights.
+  const nodes = layers.reduce((a, b) => a + b, 0);
+  const s = diameter / Math.max(...layers);
+  return {
+    displayAs: 'Circle',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumStrings', '1'],
+      ['NodesPerString', String(nodes)],
+      ['LayerSizes', layers.join(',')],
+      ['centerPercent', String(centerPercent)],
+      ['InsideOut', '0'],
+      ...boxedAttrs(centre, [s, s, 1]),
+    ],
+    nodes,
+    channels: nodes * 3,
+  };
+}
+
+// A Channel Block: one single-colour channel per colour, in a row from from to to.
+export function channelBlockShape(colours: string[], from: number[], to: number[]): Shape {
+  return {
+    displayAs: 'Channel Block',
+    stringType: 'Single Color Custom',
+    attrs: [
+      ['NumChannels', String(colours.length)],
+      ...colours.map((c, i) => [`ChannelProperties.ChannelColor${i + 1}`, c] as [string, string]),
+      ['WorldPosX', num(from[0])],
+      ['WorldPosY', num(from[1])],
+      ['WorldPosZ', num(from[2])],
+      ['X2', num(to[0] - from[0])],
+      ['Y2', num(to[1] - from[1])],
+      ['Z2', num(to[2] - from[2])],
+    ],
+    nodes: colours.length,
+    channels: colours.length,
+  };
+}
+
+// An Image model: the picture file (as the layout names it) on a w x h
+// square centred at centre. One node; the StringType decides whether the
+// picture is drawn as it is, dimmed by the node ("Single Color White",
+// xLights' default for a new Image), or tinted with the node's colour.
+export function imageShape(file: string, centre: number[], w: number, h: number, stringType = 'Single Color White', opts: { whiteAsAlpha?: boolean; offBrightness?: number } = {}): Shape {
+  const single = stringType.startsWith('Single Color') || stringType === 'Node Single Color';
+  return {
+    displayAs: 'Image',
+    stringType,
+    attrs: [
+      ...boxedAttrs(centre, [w, h, 1]),
+      ['Image', file],
+      ['WhiteAsAlpha', opts.whiteAsAlpha ? 'True' : 'False'],
+      ['OffBrightness', String(opts.offBrightness ?? 80)],
+    ],
+    nodes: 1,
+    channels: single ? 1 : 3,
+  };
+}
+
+// A Label model: the text one model unit tall and about 0.5 a character
+// wide (h and w units in the layout: keep them equal for the font's own
+// shape), centred on the w x h square centred at centre and running past
+// its sides.
+export function labelShape(text: string, fontSize: number, colour: string, centre: number[], w: number, h: number): Shape {
+  return {
+    displayAs: 'Label',
+    stringType: 'Single Color White',
+    attrs: [...boxedAttrs(centre, [w, h, 1]), ['LabelText', text], ['LabelFontSize', String(fontSize)], ['LabelTextColor', colour]],
+    nodes: 1,
+    channels: 1,
+  };
+}
+
+// A DMX model's box: centred at centre, size units across, up and deep,
+// turned by rotateX degrees about x. Its nodes are one channel each.
+function dmxBox(centre: number[], size: number[], rotateX = 0): [string, string][] {
+  return [
+    ['WorldPosX', num(centre[0])],
+    ['WorldPosY', num(centre[1])],
+    ['WorldPosZ', num(centre[2])],
+    ['ScaleX', num(size[0])],
+    ['ScaleY', num(size[1])],
+    ['ScaleZ', num(size[2])],
+    ...(rotateX !== 0 ? [['RotateX', num(rotateX)] as [string, string]] : []),
+  ];
+}
+
+// A DMX Floodlight or Flood Area of channels channels: red 1, green 2, blue 3
+// and white 4 when there are four or more (DmxColorAbilityRGB's defaults
+// but white). A Floodlight is a disc size[0] by size[1], a Flood Area a
+// rectangle; in 3D its beam, beamLength times the smaller of the two long,
+// leaves along the box's z, which rotateX turns (-90: straight up).
+export function dmxFloodShape(
+  kind: 'DmxFloodlight' | 'DmxFloodArea',
+  channels: number,
+  centre: number[],
+  size: number[],
+  beamLength = 1,
+  rotateX = 0,
+): Shape {
+  return {
+    displayAs: kind,
+    stringType: 'Single Color White',
+    attrs: [
+      ['DmxChannelCount', String(channels)],
+      ['DmxRedChannel', '1'],
+      ['DmxGreenChannel', '2'],
+      ['DmxBlueChannel', '3'],
+      ['DmxWhiteChannel', channels >= 4 ? '4' : '0'],
+      ['DmxBeamLength', num(beamLength)],
+      ...dmxBox(centre, size, rotateX),
+    ],
+    nodes: channels,
+    channels,
+  };
+}
+
+// A DMX General of channels channels, red, green, blue and white on the first
+// four: a bar per channel, as long as its value.
+export function dmxGeneralShape(channels: number, centre: number[], size: number[]): Shape {
+  return {
+    displayAs: 'DmxGeneral',
+    stringType: 'Single Color White',
+    attrs: [
+      ['DmxChannelCount', String(channels)],
+      ['DmxRedChannel', '1'],
+      ['DmxGreenChannel', '2'],
+      ['DmxBlueChannel', '3'],
+      ['DmxWhiteChannel', channels >= 4 ? '4' : '0'],
+      ...dmxBox(centre, size),
+    ],
+    nodes: channels,
+    channels,
+  };
+}
+
+// A DMX Servo of one 16-bit servo on channels 1 and 2: the static picture
+// base and the picture arm, which the servo turns about the box's centre by
+// up to range degrees. Pictures are named as the layout names them.
+export function dmxServoShape(base: string, arm: string, range: number, centre: number[], size: number[]): Shape {
+  return {
+    displayAs: 'DmxServo',
+    stringType: 'Single Color White',
+    attrs: [['DmxChannelCount', '2'], ['NumServos', '1'], ['Bits16', '1'], ['Brightness', '100'], ...dmxBox(centre, size)],
+    nodes: 2,
+    channels: 2,
+    children: [
+      `<Servo1 Channel="1" MinLimit="1" MaxLimit="65535" RangeOfMotion="${num(range)}" ServoStyle="Rotate Z"/>`,
+      `<StaticImage1 Image="${xmlEsc(base)}"/>`,
+      `<MotionImage1 Image="${xmlEsc(arm)}" OffsetX="25" ScaleX="0.5" ScaleY="0.12"/>`,
+    ],
+  };
+}
+
+// A DMX Moving Head of 10 channels in DmxStyle style ('Moving Head Top',
+// 'Moving Head Side', 'Moving Head Bars', 'Moving Head TopBars',
+// 'Moving Head SideBars' or 'Moving Head 3D'): pan on 1 and 2 (540 degrees),
+// tilt on 3 and 4 (180 degrees), a dimmer on 5, a shutter on 6 open at 128 and
+// up, red, green and blue on 7, 8 and 9, white on 10. No slew limit, so a
+// frame after the first shows where its channels point. The beam is
+// beamLength model widths long (xLights' default 4).
+export function dmxMovingHeadShape(style: string, centre: number[], size: number[], beamLength = 4): Shape {
+  return {
+    displayAs: 'DmxMovingHead',
+    stringType: 'Single Color White',
+    attrs: [
+      ['DmxStyle', style],
+      ['DmxBeamLength', num(beamLength)],
+      ['DmxChannelCount', '10'],
+      ['MhDimmerChannel', '5'],
+      ['DmxShutterChannel', '6'],
+      ['DmxShutterOpen', '128'],
+      ['DmxRedChannel', '7'],
+      ['DmxGreenChannel', '8'],
+      ['DmxBlueChannel', '9'],
+      ['DmxWhiteChannel', '10'],
+      ...dmxBox(centre, size),
+    ],
+    nodes: 10,
+    channels: 10,
+    children: [
+      '<PanMotor ChannelCoarse="1" ChannelFine="2" RangeOfMotion="540"/>',
+      '<TiltMotor ChannelCoarse="3" ChannelFine="4" RangeOfMotion="180"/>',
+    ],
+  };
+}
+
+// A DMX Moving Head Adv of 10 channels, its channels as dmxMovingHeadShape's,
+// drawn with xLights' own SimpleMovingHead meshes (the model names none),
+// about 30 x 36 units at scale 1 with its base's foot 7.3 below its centre.
+// No slew limit. The beam is beamLength times the head mesh's largest side
+// long, beamWidth degrees wide.
+export function dmxMovingHeadAdvShape(centre: number[], scale: number, beamLength = 4, beamWidth = 4): Shape {
+  return {
+    displayAs: 'DmxMovingHeadAdv',
+    stringType: 'Single Color White',
+    attrs: [
+      ['DmxBeamLength', num(beamLength)],
+      ['DmxBeamWidth', num(beamWidth)],
+      ['DmxChannelCount', '10'],
+      ['MhDimmerChannel', '5'],
+      ['DmxShutterChannel', '6'],
+      ['DmxShutterOpen', '128'],
+      ['DmxRedChannel', '7'],
+      ['DmxGreenChannel', '8'],
+      ['DmxBlueChannel', '9'],
+      ['DmxWhiteChannel', '10'],
+      ...dmxBox(centre, [scale, scale, scale]),
+    ],
+    nodes: 10,
+    channels: 10,
+    children: [
+      '<PanMotor ChannelCoarse="1" ChannelFine="2" RangeOfMotion="540" SlewLimit="0"/>',
+      '<TiltMotor ChannelCoarse="3" ChannelFine="4" RangeOfMotion="180" SlewLimit="0"/>',
+    ],
+  };
+}
+
+// A DMX Servo 3D of two 16-bit servos built from xLights' own
+// SimpleMovingHead meshes, named by a path into another machine's
+// resources folder: the base stands still (and sets the size, about 30 x
+// 36 units at scale 1), servo 1 on channels 1 and 2 turns the yoke about y
+// by up to 180 degrees, and servo 2 on 3 and 4 tilts the head about x by up
+// to 90 degrees about its hinge 17 up, the head linked to the yoke so it
+// turns with it.
+export function dmxServo3dShape(centre: number[], scale: number): Shape {
+  const mesh = (name: string): string => `/opt/xLights/resources/meshobjects/SimpleMovingHead/${name}.obj`;
+  return {
+    displayAs: 'DmxServo3d',
+    stringType: 'Single Color White',
+    attrs: [
+      ['DmxChannelCount', '4'],
+      ['NumServos', '2'],
+      ['NumStatic', '1'],
+      ['NumMotion', '2'],
+      ['Bits16', '1'],
+      ['Mesh2Linkage', 'Mesh 1'],
+      ...dmxBox(centre, [scale, scale, scale]),
+    ],
+    nodes: 4,
+    channels: 4,
+    children: [
+      '<Servo1 Channel="1" MinLimit="1" MaxLimit="65535" RangeOfMotion="180" ServoStyle="Rotate Y"/>',
+      '<Servo2 Channel="3" MinLimit="1" MaxLimit="65535" RangeOfMotion="90" PivotOffsetY="17" ServoStyle="Rotate X"/>',
+      `<StaticMesh1 ObjFile="${xmlEsc(mesh('MovingHeadBase'))}" Brightness="40"/>`,
+      `<MotionMesh1 ObjFile="${xmlEsc(mesh('MovingHeadYoke'))}" Brightness="50" RotateY="90"/>`,
+      `<MotionMesh2 ObjFile="${xmlEsc(mesh('MovingHead'))}" Brightness="80" RotateX="90" RotateY="90" OffsetY="17"/>`,
+    ],
+  };
+}
+
+// A DMX Skull of 18 channels with xLights' own Skull meshes (the model
+// names none) and its default servos, each 16-bit: jaw on 1 and 2, pan 3
+// and 4, tilt 5 and 6, nod 7 and 8, eyes up and down 9 and 10, eyes left
+// and right 11 and 12, the eye brightness on 15 and the eye colour's red,
+// green and blue on 16, 17 and 18. The head is 0.7 of the box wide.
+export function dmxSkullShape(centre: number[], scale: number): Shape {
+  return {
+    displayAs: 'DmxSkull',
+    stringType: 'Single Color White',
+    attrs: [
+      ['DmxChannelCount', '18'],
+      ['DmxRedChannel', '16'],
+      ['DmxGreenChannel', '17'],
+      ['DmxBlueChannel', '18'],
+      ['DmxEyeBrtChannel', '15'],
+      ...dmxBox(centre, [scale, scale, scale]),
+    ],
+    nodes: 18,
+    channels: 18,
+  };
+}
+
+// A Sphere of strings pole-to-pole strands, diameter units across.
+export function sphereShape(strings: number, perString: number, centre: number[], diameter: number): Shape {
+  // SphereModel::SetSphereCoord: the sphere is max(strands, nodes per strand) / 1.8 units across.
+  const s = diameter / (Math.max(strings, perString) / 1.8);
+  return {
+    displayAs: 'Sphere',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['versionNumber', '8'],
+      ['NumStrings', String(strings)],
+      ['NodesPerString', String(perString)],
+      ['StrandsPerString', '1'],
+      ['StartLatitude', '-86'],
+      ['EndLatitude', '86'],
+      ['Degrees', '360'],
+      ...boxedAttrs(centre, [s, s, s]),
+    ],
+    nodes: strings * perString,
+    channels: strings * perString * 3,
+  };
+}
+
+// Icicles hanging from the line from from to to; height is the drop length
+// as a ratio of the spacing between drops, negative to hang down.
+export function iciclesShape(nodes: number, dropPattern: string, from: number[], to: number[], height: number): Shape {
+  return {
+    displayAs: 'Icicles',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumStrings', '1'],
+      ['NodesPerString', String(nodes)],
+      ['DropPattern', dropPattern],
+      ['AlternateNodes', 'false'],
+      ['WorldPosX', num(from[0])],
+      ['WorldPosY', num(from[1])],
+      ['WorldPosZ', num(from[2])],
+      ['X2', num(to[0] - from[0])],
+      ['Y2', num(to[1] - from[1])],
+      ['Z2', num(to[2] - from[2])],
+      ['Height', num(height)],
+      ['Angle', '0'],
+      ['Shear', '0'],
+    ],
+    nodes,
+    channels: nodes * 3,
+  };
+}
+
+// A Star of one layer per entry of layers (outermost first), top point up.
+// xLights' LayerSizes runs the other way: its last layer is the outer one
+// (StarModel::InitModel). scale multiplies xLights' own size, which grows
+// with the layers' node counts.
+export function starShape(layers: number[], points: number, centre: number[], scale: number): Shape {
+  const nodes = layers.reduce((a, b) => a + b, 0);
+  return {
+    displayAs: 'Star',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['NumStrings', '1'],
+      ['NodesPerString', String(nodes)],
+      ['StarPoints', String(points)],
+      ['LayerSizes', layers.toReversed().join(',')],
+      ['StarStartLocation', 'Top Ctr-CW'],
+      ['starRatio', '2.618034'],
+      ...boxedAttrs(centre, [scale, scale, scale]),
+    ],
+    nodes,
+    channels: nodes * 3,
+  };
+}
+
+// A Cube of w x h x d nodes, spacing units apart, wired from the front bottom
+// left in vertical strands front to back.
+export function cubeShape(w: number, h: number, d: number, centre: number[], spacing: number): Shape {
+  return {
+    displayAs: 'Cube',
+    stringType: 'RGB Nodes',
+    attrs: [
+      ['CubeWidth', String(w)],
+      ['CubeHeight', String(h)],
+      ['CubeDepth', String(d)],
+      ['Start', 'Front Bottom Left'],
+      ['Style', 'Vertical Front/Back'],
+      ['StrandPerLine', 'Zig Zag'],
+      ['StrandPerLayer', 'FALSE'],
+      ['Strings', '1'],
+      ...boxedAttrs(centre, [spacing, spacing, spacing]),
+    ],
+    nodes: w * h * d,
+    channels: w * h * d * 3,
   };
 }
 
@@ -379,8 +845,12 @@ export interface ModelXml {
   pixelSize: number;
   startChannel: string; // as xLights writes it, unescaped: "1", "!Controller:1", ">Model:1"
   controller?: string; // the Controller attribute, when wired to one by name
+  modelChain?: string; // the ModelChain attribute: ">Model", the model before it on its port
   sourceVersion?: string; // the SourceVersion attribute
   children?: string[]; // child elements, one per line, unindented
+  transparency?: number; // Transparency, 0..100 (default 0)
+  blackTransparency?: number; // BlackTransparency, 0..100 (default 0)
+  active?: boolean; // Active (default true)
 }
 
 // One <model>, its lines indented as xLights indents them: the common
@@ -391,22 +861,76 @@ export function modelXml(m: ModelXml): string[] {
     ['StringType', m.shape.stringType],
     ['StartSide', 'B'],
     ['Dir', 'L'],
-    ['Antialias', '1'],
+    ['Antialias', String(m.shape.pixelStyle ?? 1)],
     ['PixelSize', String(m.pixelSize)],
-    ['Transparency', '0'],
-    ['BlackTransparency', '0'],
+    ['Transparency', String(m.transparency ?? 0)],
+    ['BlackTransparency', String(m.blackTransparency ?? 0)],
     ['LayoutGroup', 'Default'],
-    ['Active', '1'],
+    ['Active', m.active === false ? '0' : '1'],
     ...(m.sourceVersion !== undefined ? [['SourceVersion', m.sourceVersion] as [string, string]] : []),
     ['xlId', m.xlId],
     ['name', m.name],
     ['StartChannel', m.startChannel],
     ...(m.controller !== undefined ? [['Controller', m.controller] as [string, string]] : []),
+    ...(m.modelChain !== undefined ? [['ModelChain', m.modelChain] as [string, string]] : []),
     ...m.shape.attrs,
   ];
   const text = attrs.map(([k, v]) => `${k}="${xmlEsc(v)}"`).join(' ');
-  if (!m.children || m.children.length === 0) return [`    <model ${text}/>`];
-  return [`    <model ${text}>`, ...m.children.map((c) => `      ${c}`), '    </model>'];
+  const children = [...(m.shape.children ?? []), ...(m.children ?? [])];
+  if (children.length === 0) return [`    <model ${text}/>`];
+  return [`    <model ${text}>`, ...children.map((c) => `      ${c}`), '    </model>'];
+}
+
+export interface RgbeffectsXml {
+  models: string[]; // the <model> lines, from modelXml
+  viewObjects?: string[]; // <view_object> elements, one per line, unindented
+  camera?: string; // one <Camera> element for <Viewpoints>, unindented
+  is3d?: boolean; // LayoutMode3D; true when absent
+}
+
+// xlights_rgbeffects.xml for a show on one controller, without groups: the
+// demo show's and the browser tests' gallery shows (e2e/shows.ts).
+// tools/fake-show.ts writes its own, for many controllers and model groups.
+export function rgbeffectsXml(o: RgbeffectsXml): string {
+  const views = o.viewObjects && o.viewObjects.length > 0 ? ['  <view_objects>', ...o.viewObjects.map((v) => `    ${v}`), '  </view_objects>'] : ['  <view_objects/>'];
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<xrgb>',
+    '  <models type="rgb_effects">',
+    ...o.models,
+    '  </models>',
+    ...views,
+    '  <effects version="0007"/>',
+    '  <palettes/>',
+    '  <modelGroups/>',
+    '  <layoutGroups/>',
+    '  <perspectives/>',
+    '  <settings>',
+    `    <LayoutMode3D value="${o.is3d === false ? 0 : 1}"/>`,
+    '  </settings>',
+    '  <colors/>',
+    ...(o.camera !== undefined ? ['  <Viewpoints>', `    ${o.camera}`, '  </Viewpoints>'] : ['  <Viewpoints/>']),
+    '</xrgb>',
+    '',
+  ].join('\n');
+}
+
+// xlights_networks.xml with one DDP controller of `channels` channels, as
+// the demo show and the gallery shows have. tools/fake-show.ts writes its
+// own, for E1.31 and DDP controllers with brightness and gamma.
+// The models of those shows have plain start channels and no port, so the
+// controller is not AutoSize: ReworkStartChannel would size it to the one
+// channel its (empty) ports need.
+export function ddpNetworksXml(computer: string, name: string, ip: string, channels: number): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<Networks computer="${xmlEsc(computer)}">`,
+    `\t<Controller Id="1" Name="${xmlEsc(name)}" Type="Ethernet" Vendor="" Model="" Protocol="DDP" IP="${ip}" ActiveState="Active" AutoLayout="1" AutoSize="0" FullxLightsControl="1">`,
+    `\t\t<network NetworkType="DDP" ComPort="${ip}" BaudRate="1" MaxChannels="${channels}" KeepChannelNumbers="1" ChannelsPerPacket="1440"/>`,
+    '\t</Controller>',
+    '</Networks>',
+    '',
+  ].join('\n');
 }
 
 // ------------------------------------------------------------------ the .xsq
@@ -553,7 +1077,7 @@ export function nodeGeometry(layout: Layout): NodeGeometry {
     const midZ = (Math.min(...cz) + Math.max(...cz)) / 2;
     const round = m.displayAs.startsWith('Tree');
     for (let k = 0; k < nodes.length; k++, i++) {
-      g.chan[i] = m.startChannel + nodes[k].offset;
+      g.chan[i] = nodeChannel(m.startChannel, nodes[k]);
       g.ncc[i] = m.channelsPerNode;
       g.fu[i] = maxX > minX ? (cx[k] - minX) / (maxX - minX) : 0.5;
       g.fv[i] = maxY > minY ? (cy[k] - minY) / (maxY - minY) : 0.5;

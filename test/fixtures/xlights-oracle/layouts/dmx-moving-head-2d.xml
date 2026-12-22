@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The DMX Moving Head in a 2D layout (LayoutMode3D 0): every DmxStyle
+     flattened to the 0.5 plane with the model's depth and out-of-screen
+     rotation applied as the 2D preview applies them, and the red cross for a
+     channel the head does not have. Channels as in dmx-moving-head.xml: 1 pan,
+     2 pan fine, 3 tilt, 4 tilt fine, 5 dimmer, 6 shutter, 7-9 red, green,
+     blue, 10 white. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="0"/>
+  </settings>
+  <models>
+    <model name="Flat Top" DisplayAs="DmxMovingHead" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxWhiteChannel="10" MhDimmerChannel="5" DmxShutterChannel="6" WorldPosX="0" WorldPosY="0" WorldPosZ="50" ScaleX="40" ScaleY="30" ScaleZ="20" RotateX="30" RotateZ="20">
+      <PanMotor ChannelCoarse="1" ChannelFine="2" RangeOfMotion="540"/>
+      <TiltMotor ChannelCoarse="3" ChannelFine="4" RangeOfMotion="180"/>
+    </model>
+    <model name="Flat Side" DisplayAs="DmxMovingHead" DmxStyle="Moving Head Side" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" WorldPosX="100" WorldPosY="0" WorldPosZ="-40" ScaleX="30" ScaleY="50" ScaleZ="20" RotateY="35">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="360" OrientZero="30"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180"/>
+    </model>
+    <model name="Flat Bars" DisplayAs="DmxMovingHead" DmxStyle="Moving Head Bars" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" WorldPosX="200" WorldPosY="0" WorldPosZ="10" ScaleX="60" ScaleY="40" ScaleZ="10" RotateZ="-15">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="540"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180"/>
+    </model>
+    <model name="Flat Top Bars" DisplayAs="DmxMovingHead" DmxStyle="Moving Head TopBars" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" WorldPosX="0" WorldPosY="100" WorldPosZ="20" ScaleX="60" ScaleY="40" ScaleZ="10" RotateY="-20">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="540"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180"/>
+    </model>
+    <model name="Flat Side Bars" DisplayAs="DmxMovingHead" DmxStyle="Moving Head SideBars" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" WorldPosX="100" WorldPosY="100" WorldPosZ="0" ScaleX="60" ScaleY="40" ScaleZ="10">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="540"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180" Reverse="1"/>
+    </model>
+    <model name="Flat 3D" DisplayAs="DmxMovingHead" DmxStyle="Moving Head 3D" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" WorldPosX="200" WorldPosY="100" WorldPosZ="30" ScaleX="50" ScaleY="50" ScaleZ="50" RotateX="25">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="540"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180"/>
+    </model>
+    <model name="Flat Bad" DisplayAs="DmxMovingHead" LayoutGroup="Default" StartChannel="1" DmxChannelCount="2" WorldPosX="-100" WorldPosY="50" WorldPosZ="10" ScaleX="20" ScaleY="20" ScaleZ="20" RotateX="45">
+      <PanMotor ChannelCoarse="1"/>
+      <TiltMotor ChannelCoarse="3"/>
+    </model>
+  </models>
+  <oracleFrames>
+    <frame ms="1000">
+      <set ch="1" values="40,0,200,0,255,255,255,128,0,0"/>
+    </frame>
+    <frame ms="3000">
+      <set ch="1" values="180,90,60,30,128,255,20,90,255,0"/>
+    </frame>
+  </oracleFrames>
+</xrgb>

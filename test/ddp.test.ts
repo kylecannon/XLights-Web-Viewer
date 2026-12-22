@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { copyRuns, ddpPackets, destinationFor, fillTarget, isLoopback, parseDestination, planOutputs } from '../src/core/ddp.ts';
 import { networkControllers } from '../src/core/layout.ts';
+import { showControllers } from '../src/core/show.ts';
 import { parseXml } from '../src/core/xml.ts';
 
 function bytes(n: number, f: (i: number) => number): Uint8Array {
@@ -98,6 +99,64 @@ test('the plan: DDP controllers numbered after the ones before them, the rest li
     { controller: 'Spare DDP', ip: '192.0.2.12', protocol: 'DDP', reason: 'inactive in xLights' },
   ]);
   assert.deepEqual(plan.players, [{ controller: 'Show Player', ip: '192.0.2.20' }]);
+});
+
+test('every controller that runs FPP is asked whether it plays, whichever name the file has for it', () => {
+  const asked = (vendor: string, model: string, variant = '', protocol = 'DDP', ip = '192.0.2.40'): boolean =>
+    planOutputs(
+      networkControllers(
+        parseXml(
+          `<Networks><Controller Name="C" Type="Ethernet" IP="${ip}" Protocol="${protocol}" Vendor="${vendor}" Model="${model}" Variant="${variant}">` +
+            `<network NetworkType="${protocol}" ComPort="${ip}" BaudRate="1" MaxChannels="30"/></Controller></Networks>`,
+        ),
+      ),
+    ).players.length === 1;
+  // The names xLights gave these boards until May 2022, which it now files under ScottNation.
+  for (const [model, variant] of [['PB16', 'No Expansion'], ['PB16v2', 'Expansion'], ['BBB16', 'Expansion'], ['BBB16v2', 'No Expansion'], ['BBB16-Flex', ''], ['BBB16-Exp', '']]) {
+    assert.ok(asked('FPP', model, variant), `FPP ${model}`);
+    assert.ok(asked('ScottNation', model, variant), `ScottNation ${model}`);
+  }
+  // Vendor FPP with any model or none, over any protocol.
+  for (const model of ['', 'LED Panels', 'Pi Hat', 'No Such Board']) {
+    assert.ok(asked('FPP', model), `FPP ${model}`);
+    assert.ok(asked('FPP', model, '', 'E131'), `FPP ${model} over E1.31`);
+  }
+  // Boards of other makers that run FPP, and one saved under a vendor xLights does not have.
+  assert.ok(asked('KulpLights', 'K8', 'K8-B'));
+  assert.ok(asked('KulpLights', 'A Newer Board'));
+  assert.ok(asked('Kulp', 'K8', 'K8-B'));
+  assert.ok(asked('Hanson Electronics', 'HE123', 'One Expansion'));
+  assert.ok(asked('Falcon', 'PiCap V2'));
+  // Boards that do not, and an FPP with no address.
+  assert.ok(!asked('Falcon', 'F16V5', '16 Local Ports + 4 Smart Receiver Chains'));
+  assert.ok(!asked('Hanson Electronics', 'DMX36'));
+  assert.ok(!asked('', ''));
+  assert.ok(!asked('FPP', 'PB16', 'No Expansion', 'DDP', ''));
+});
+
+test('the plan follows an AutoSize controller to the size xLights gives it with the show open', () => {
+  const networks = `<Networks>
+    <Controller Name="A" Type="Ethernet" IP="192.0.2.50" Protocol="DDP" AutoSize="1"><network NetworkType="DDP" ComPort="192.0.2.50" MaxChannels="100"/></Controller>
+    <Controller Name="B" Type="Ethernet" IP="192.0.2.51" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.51" MaxChannels="300"/></Controller>
+  </Networks>`;
+  const line = (name: string, attrs: string, nodes: number, cc: string): string =>
+    `<model name="${name}" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" ${attrs} NumStrings="1" NodesPerString="${nodes}" ` +
+    `X2="10" Y2="0" Z2="0">${cc}</model>`;
+  const rgbeffects = `<xrgb><models>
+    ${line('M1', 'Controller="A" StartChannel="!A:1"', 200, '<ControllerConnection Port="1" Protocol="ws2811"/>')}
+    ${line('M2', 'StartChannel="!B:1"', 100, '')}
+  </models></xrgb>`;
+  // M1's 600 channels grow A from 100 to 600, so B starts at 601
+  const plan = planOutputs(showControllers(rgbeffects, networks));
+  assert.deepEqual(
+    plan.targets.map((t) => [t.controller, t.start1, t.channels]),
+    [
+      ['A', 1, 600],
+      ['B', 601, 300],
+    ],
+  );
+  // the networks file alone has A at its saved 100 channels
+  assert.equal(planOutputs(networkControllers(parseXml(networks))).targets[1].start1, 101);
 });
 
 test('the legacy Active attribute when there is no ActiveState', () => {

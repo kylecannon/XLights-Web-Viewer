@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The DMX Moving Head Adv in 3D: its base, yoke and head meshes (xLights'
+     built-in SimpleMovingHead ones when the model has no element for one; a
+     made-up box from /images; a built-in found by the "/meshobjects/" part of
+     a path from another machine, or by file name from a Windows path; the
+     MovingHead3D head no model gets unless it names it; a file that is
+     missing), each mesh's brightness, scale, rotation, offset and
+     wireframe, the beam the size mesh sets the length of, the colour
+     abilities, the dimmer, the shutter, position zones, a preset, slew
+     between frames, the red cross for too few channels, and two legacy
+     DmxMovingHead3D heads, which xLights migrates to Moving Head Adv ones.
+     Channels: 1 pan, 2 pan fine, 3 tilt, 4 tilt fine, 5 dimmer, 6 shutter,
+     7-9 red, green, blue (or cyan, magenta, yellow), 10 white or wheel. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Adv Default" DisplayAs="DmxMovingHeadAdv" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1"/>
+    <model name="Adv Custom" DisplayAs="DmxMovingHeadAdv" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxWhiteChannel="10" MhDimmerChannel="5" DmxShutterChannel="6" DmxShutterOpen="128" DmxBeamLength="2.5" DmxBeamWidth="10" DmxBeamOrient="45" DmxBeamYOffset="12" DmxPresetChannel0="10" DmxPresetValue0="200" WorldPosX="120" WorldPosY="10" WorldPosZ="-30" ScaleX="1.5" ScaleY="0.75" ScaleZ="2" RotateX="10" RotateY="-25" RotateZ="5">
+      <PanMotor ChannelCoarse="1" ChannelFine="2" RangeOfMotion="540" OrientZero="30" SlewLimit="90"/>
+      <TiltMotor ChannelCoarse="3" ChannelFine="4" RangeOfMotion="270" OrientZero="-20" SlewLimit="60" Reverse="1"/>
+      <BaseMesh ObjFile="/images/prism.obj" Brightness="70" ScaleX="2" ScaleY="0.5" ScaleZ="1.5" OffsetY="-4" RotateZ="30"/>
+      <YokeMesh ObjFile="C:\Shows\Old Machine\meshobjects\SimpleMovingHead\MovingHeadYoke.obj" MeshOnly="1" Brightness="150" OffsetX="2" RotateY="90"/>
+      <HeadMesh ObjFile="/opt/elsewhere/resources/meshobjects/SimpleMovingHead/MovingHead.obj" Brightness="-5" RotateX="90" RotateY="200" OffsetY="15" ScaleX="-2" ScaleY="1.25" Width="7" Height="9" Depth="11"/>
+    </model>
+    <model name="Adv Missing Head" DisplayAs="DmxMovingHeadAdv" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" WorldPosX="-120" WorldPosY="0" WorldPosZ="40" ScaleX="1" ScaleY="1" ScaleZ="1">
+      <HeadMesh ObjFile="/images/missing.obj" Brightness="60"/>
+    </model>
+    <model name="Adv Picked Head" DisplayAs="DmxMovingHeadAdv" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" WorldPosX="-240" WorldPosY="0" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1">
+      <HeadMesh ObjFile="/Applications/xLights.app/Contents/Resources/meshobjects/MovingHead3D/MovingHead3D_Head.obj" Brightness="80"/>
+    </model>
+    <model name="Adv Base Sized" DisplayAs="DmxMovingHeadAdv" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxBeamLength="1.5" WorldPosX="0" WorldPosY="120" WorldPosZ="0" ScaleX="2" ScaleY="1" ScaleZ="0.5">
+      <BaseMesh ObjFile="/images/prism.obj" Brightness="90"/>
+      <YokeMesh ObjFile=""/>
+      <HeadMesh ObjFile=""/>
+    </model>
+    <model name="Adv Wheel" DisplayAs="DmxMovingHeadAdv" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxColorType="1" DmxColorWheelChannel="10" DmxDimmerChannel="5" DmxColorWheelColor0="#FF0000" DmxColorWheelDMX0="0" DmxColorWheelColor1="#00FF00" DmxColorWheelDMX1="100" DmxColorWheelColor2="#0000FF" DmxColorWheelDMX2="200" DmxShutterChannel="6" DmxShutterOpen="10" WorldPosX="120" WorldPosY="120" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="360" SlewLimit="0"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180"/>
+      <PositionZone Label="Closed" PanMin="150" PanMax="255" TiltMin="0" TiltMax="100" Channel="6" Value="0"/>
+    </model>
+    <model name="Adv CMY" DisplayAs="DmxMovingHeadAdv" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxColorType="2" DmxCyanChannel="7" DmxMagentaChannel="8" DmxYellowChannel="9" MhDimmerChannel="5" WorldPosX="-120" WorldPosY="120" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1">
+      <PanMotor ChannelCoarse="1" RangeOfMotion="540" SlewLimit="0"/>
+      <TiltMotor ChannelCoarse="3" RangeOfMotion="180" SlewLimit="0"/>
+      <PositionZone Label="Dim" PanMin="0" PanMax="100" TiltMin="0" TiltMax="255" Channel="5" Value="64"/>
+      <PositionZone Label="Cyan" PanMin="0" PanMax="255" TiltMin="50" TiltMax="70" Channel="7" Value="300"/>
+      <PositionZone Label="Past the end" PanMin="0" PanMax="255" TiltMin="0" TiltMax="255" Channel="40" Value="255"/>
+    </model>
+    <model name="Adv Too Few" DisplayAs="DmxMovingHeadAdv" LayoutGroup="Default" StartChannel="1" DmxChannelCount="4" WorldPosX="240" WorldPosY="0" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1"/>
+    <model name="Old 3D Head" DisplayAs="DmxMovingHead3D" DmxStyle="Moving Head 3D" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxPanChannel="1" DmxPanDegOfRot="540" DmxPanOrient="90" DmxPanSlewLimit="200" DmxTiltChannel="3" DmxTiltDegOfRot="-180" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxBeamLength="3" WorldPosX="240" WorldPosY="120" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1">
+      <BaseMesh ObjFile="D:/Program Files/xLights/resources/meshobjects/MovingHead3D/MovingHead3D_Base.obj" Brightness="60"/>
+      <HeadMesh ObjFile="D:/Program Files/xLights/resources/meshobjects/MovingHead3D/MovingHead3D_Head.obj" Brightness="75"/>
+    </model>
+    <model name="Old 3D Bare" DisplayAs="DmxMovingHead3D" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" WorldPosX="240" WorldPosY="240" WorldPosZ="0" ScaleX="0.5" ScaleY="0.5" ScaleZ="0.5"/>
+  </models>
+  <oracleFrames>
+    <frame ms="1000">
+      <set ch="1" values="40,0,200,0,255,255,255,128,0,200"/>
+    </frame>
+    <frame ms="1200">
+      <set ch="1" values="180,90,60,30,128,200,20,90,255,120"/>
+    </frame>
+    <frame ms="3000">
+      <set ch="1" values="200,255,60,0,64,5,0,0,0,40"/>
+    </frame>
+  </oracleFrames>
+</xrgb>

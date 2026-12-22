@@ -21,6 +21,31 @@ export const PORTED_NOTICES = 'licenses/ported-code.md';
 // The demo show's song, which the build ships as the one asset that is
 // neither script nor style.
 export const DEMO_SONG = 'src/web/demo/jingle-bells.mp3';
+// The Label fonts (tools/label-fonts.ts), each shipped as an asset of its own,
+// fetched only for a show with a Label: label-font-<size>.png and
+// label-font-metrics.json, the very files in this folder.
+export const LABEL_FONTS_DIR = 'src/web/label-fonts';
+const LABEL_FONT_ASSET = /^assets\/(label-font-(?:\d+|metrics))-[A-Za-z0-9_-]{8}\.(png|json)$/;
+// xLights' moving head and Skull meshes (src/web/builtin-meshes.ts), each
+// shipped as an asset of its own, fetched only for a show whose Moving Head
+// Adv, Servo 3D or Skull draws it: <name>.obj, <name>.mtl and the .jpg
+// textures the .mtl files name, the very files in this folder's
+// subfolders. Files of the same name and bytes (the Skull's head and jaw
+// share a texture) ship as the one asset Vite makes of them.
+export const MESHES_DIR = 'src/web/meshobjects';
+const MESH_ASSET = /^assets\/([A-Za-z0-9_]+)-[A-Za-z0-9_-]{8}\.(obj|mtl|jpg)$/;
+
+// The mesh files under MESHES_DIR, as their paths under it, at any depth.
+function meshSources(root: string): string[] {
+  const dir = path.join(root, MESHES_DIR);
+  if (!fs.existsSync(dir)) return [];
+  const walk = (rel: string): string[] =>
+    fs
+      .readdirSync(path.join(dir, rel), { withFileTypes: true })
+      .filter((e) => !e.name.startsWith('.'))
+      .flatMap((e) => (e.isDirectory() ? walk(path.posix.join(rel, e.name)) : [path.posix.join(rel, e.name)]));
+  return walk('').sort();
+}
 const CODE_ASSET = /\.(js|css)$/;
 
 export interface DistOptions {
@@ -206,9 +231,38 @@ export const CHECKS: Check[] = [
       // demo's song: one MP3, the very file in the source.
       const re = o.sourcemap ? /^assets\/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.(js|css|js\.map)$/ : /^assets\/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.(js|css)$/;
       const songs = assets.filter((a) => /^assets\/jingle-bells-[A-Za-z0-9_-]{8}\.mp3$/.test(a));
-      for (const a of assets) if (!re.test(a) && !songs.includes(a)) p.push(`unexpected asset ${a}`);
+      const fonts = assets.filter((a) => LABEL_FONT_ASSET.test(a));
+      const meshes = assets.filter((a) => MESH_ASSET.test(a));
+      for (const a of assets) if (!re.test(a) && !songs.includes(a) && !fonts.includes(a) && !meshes.includes(a)) p.push(`unexpected asset ${a}`);
       if (songs.length !== 1) p.push(`the demo's song: ${songs.length} files (${songs.join(', ')}), want 1`);
       else if (!d.bytes(songs[0]).equals(fs.readFileSync(path.join(o.root, DEMO_SONG)))) p.push(`${songs[0]} is not ${DEMO_SONG}`);
+      // Each Label font once, the very file in the source.
+      const fontFiles = fs.readdirSync(path.join(o.root, LABEL_FONTS_DIR)).filter((f) => !f.startsWith('.')).sort();
+      const shipped = fonts.map((a) => {
+        const m = LABEL_FONT_ASSET.exec(a) as RegExpExecArray;
+        return { asset: a, source: `${m[1]}.${m[2]}` };
+      });
+      const names = shipped.map((s) => s.source).sort();
+      if (JSON.stringify(names) !== JSON.stringify(fontFiles)) p.push(`the Label fonts: shipped ${names.join(', ') || 'none'}; want each of ${LABEL_FONTS_DIR} once (${fontFiles.join(', ')})`);
+      for (const s of shipped) {
+        const src = path.join(o.root, LABEL_FONTS_DIR, s.source);
+        if (fs.existsSync(src) && !d.bytes(s.asset).equals(fs.readFileSync(src))) p.push(`${s.asset} is not ${LABEL_FONTS_DIR}/${s.source}`);
+      }
+      // Each mesh file name once, the very bytes of every source file of that name.
+      const meshFiles = meshSources(o.root);
+      const fileName = (f: string): string => f.slice(f.lastIndexOf('/') + 1);
+      const shippedMeshes = meshes.map((a) => {
+        const m = MESH_ASSET.exec(a) as RegExpExecArray;
+        return { asset: a, name: `${m[1]}.${m[2]}` };
+      });
+      const meshNames = shippedMeshes.map((s) => s.name).sort();
+      const wantNames = [...new Set(meshFiles.map(fileName))].sort();
+      if (JSON.stringify(meshNames) !== JSON.stringify(wantNames)) p.push(`the meshes: shipped ${meshNames.join(', ') || 'none'}; want each file name of ${MESHES_DIR} once (${wantNames.join(', ')})`);
+      for (const s of shippedMeshes) {
+        for (const f of meshFiles.filter((g) => fileName(g) === s.name)) {
+          if (!d.bytes(s.asset).equals(fs.readFileSync(path.join(o.root, MESHES_DIR, f)))) p.push(`${s.asset} is not ${MESHES_DIR}/${f}`);
+        }
+      }
       return p;
     },
   },

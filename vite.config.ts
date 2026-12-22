@@ -127,6 +127,12 @@ export default defineConfig(({ command }) => ({
     // when asked for. The built page has no <link rel=modulepreload>, so the
     // polyfill for it would do nothing.
     modulePreload: { polyfill: false },
+    // The Label fonts (src/web/label-fonts) and xLights' moving head and
+    // Skull meshes (src/web/meshobjects) stay files of their own, however
+    // small, so a show without a Label or a DMX model that draws them never loads them
+    // (src/web/label-fonts.ts, src/web/builtin-meshes.ts).
+    assetsInlineLimit: (file) =>
+      ['label-fonts', 'meshobjects'].some((dir) => file.startsWith(path.join(webRoot, dir) + path.sep)) ? false : undefined,
     // The viewer is one script the page needs whole before it can draw;
     // splitting it would not load anything later. About 200 kB gzipped.
     chunkSizeWarningLimit: 800,

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Custom background images in a 2D layout (LayoutMode3D 0): the quad goes
+     through the model's 2D matrix, a deep model's tilt included, and is
+     flattened to z = 0 like the lights. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="0"/>
+  </settings>
+  <models>
+    <model name="Flat Panel" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" CustomWidth="4" CustomHeight="2" CustomModel="1,,2,;,3,,4" CustomBkgImage="/layouts/custom-background.png" CustomBkgScale="120" CustomBkgBrightness="100" WorldPosX="100" WorldPosY="200" WorldPosZ="15" ScaleX="20" ScaleY="25" ScaleZ="5" RotateZ="12"/>
+    <model name="Flat Deep Panel" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" CustomWidth="3" CustomHeight="2" Depth="2" CustomModel="1,,2;3,,|,4,;,5,6" CustomBkgImage="/layouts/custom-background.png" WorldPosX="300" WorldPosY="100" WorldPosZ="0" ScaleX="15" ScaleY="15" ScaleZ="15" RotateX="30"/>
+  </models>
+</xrgb>

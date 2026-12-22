@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Solid and blended circle lights in a 2D layout (LayoutMode3D 0): the
+     preview flattens the model to z = 0 after laying each circle in the
+     model's plane, so a model turned out of the screen draws ellipses, and a
+     tree's 2D perspective tilts its circles too. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="0"/>
+  </settings>
+  <models>
+    <model name="Flat Disc Grid" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Antialias="2" PixelSize="12" CustomWidth="3" CustomHeight="2" CustomModel="1,2,3;4,,5" WorldPosX="0" WorldPosY="0" WorldPosZ="30" ScaleX="6" ScaleY="6" ScaleZ="6" RotateX="50"/>
+    <model name="Flat Glow Tree" DisplayAs="Tree 270" TreePerspective="0.5" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" Antialias="3" PixelSize="10" NumStrings="4" NodesPerString="4" StrandsPerString="1" WorldPosX="60" WorldPosY="0" WorldPosZ="10" ScaleX="3" ScaleY="4" ScaleZ="3" RotateY="20"/>
+    <model name="Flat Disc Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="201" Antialias="2" PixelSize="18" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="60" WorldPosZ="20" X2="50" Y2="30" Z2="40"/>
+    <model name="Flat Glow Matrix" DisplayAs="Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" Antialias="3" PixelSize="16" Transparency="20" NumStrings="1" NodesPerString="6" StrandsPerString="2" WorldPosX="120" WorldPosY="40" WorldPosZ="-20" ScaleX="4" ScaleY="3" ScaleZ="1" RotateY="35" RotateZ="10"/>
+  </models>
+</xrgb>

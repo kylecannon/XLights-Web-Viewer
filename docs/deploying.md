@@ -15,7 +15,8 @@ Production is public; the page links its source
    from its commit, and refuses the local-only switches `XLWV_PREVIEW_SHOW`
    and `XLWV_SOURCEMAP`. On Cloudflare (`CF_PAGES=1` or `WORKERS_CI=1`) it
    lists changes instead of refusing.
-2. every test, then `tsc -p .`, then `vite build`.
+2. the unit tests (`node --test test/`), then `tsc -p .`, then `vite build`.
+   The browser tests (`pnpm e2e`) are not part of it.
 
 `dist/` then holds:
 
@@ -23,6 +24,8 @@ Production is public; the page links its source
 | --- | --- |
 | `index.html`, `assets/*.js`, `assets/*.css` | the viewer, minified, with content-hashed names (the demo and its worker are separate chunks) |
 | `assets/jingle-bells-*.mp3` | the demo show's song, byte for byte `src/web/demo/jingle-bells.mp3`, fetched only when the demo is opened |
+| `assets/label-font-*.png`, `assets/label-font-metrics-*.json` | the Label models' bitmap fonts, byte for byte `src/web/label-fonts/`, fetched only for a show with a Label, and only the sizes it uses |
+| `assets/MovingHead*`, `assets/SkullHead*`, `assets/SkullJaw*`, `assets/Eyeball*`, `assets/Stone_Brushed_Khaki-*.jpg`, `assets/controller-*` | xLights' own meshes, byte for byte `src/web/meshobjects/` (the head's and the jaw's identical texture shipped once), fetched only for a show whose Moving Head Adv, Servo 3D or Skull draws them, or a 3D show that draws a Controller view object: 245,759 bytes of moving head meshes, 11,531,287 bytes for the Skull and 10,270 for the controller enclosure, uncompressed, as the build compresses no asset |
 | `_headers` | the response headers, from `src/web/public/_headers`; read by Cloudflare, never served |
 | `404.html` | the answer, with status 404, for any path that is not a file (from `src/web/public/`) |
 | `LICENSE.txt` | this project's GPL-3.0, copied from `LICENSE` |
@@ -88,8 +91,9 @@ headers by status, so the site accepts this.
 Workers & Pages, Create, Import a repository makes this Worker.
 `wrangler.jsonc` at the repository root configures it: `dist/` as static
 assets with no Worker script, `404.html` with status 404 for unknown paths,
-production at its `workers.dev` address (`workers_dev: true`), and no preview
-URLs (`preview_urls: false`).
+production at its `workers.dev` address (`workers_dev: true`), and a Preview
+for each pull request at its own `workers.dev` address (`preview_urls: true`
+and an empty `previews` block).
 
 The committed `wrangler.jsonc` also keeps Cloudflare's automatic
 configuration from running. Without it, Workers Builds adds
@@ -103,11 +107,11 @@ In the Worker's Settings, Build:
 | --- | --- |
 | Build command | `pnpm build:prod` (the import fills in `pnpm run build`, which skips the release guard and the tests) |
 | Deploy command | `npx wrangler@4.172.1 deploy` |
-| Non-production branch deploy command (Preview command) | the default; non-production builds are off |
+| Non-production branch deploy command (Preview command) | `npx wrangler preview` (the default) |
 | Root directory | empty (the repository root, which holds `wrangler.jsonc`) |
 | Build variables and secrets | none |
 | Production branch | `main` |
-| Builds for non-production branches (Enable Preview Builds) | off |
+| Builds for non-production branches (Enable Preview Builds) | on |
 | Build watch paths | the default |
 
 - workers.dev and Preview URLs are set from `wrangler.jsonc` on each deploy,
@@ -128,9 +132,13 @@ In the Worker's Settings, Build:
   Worker must have the same name. Cloudflare documents a different name as a
   build failure; Wrangler 4.172.1 locally warned and deployed under the
   dashboard's name.
-- To turn previews on later, use `npx wrangler@4.172.1 preview` as the Preview
-  command (or `versions upload` as the non-production deploy command) and add
-  a `previews` block to `wrangler.jsonc`. Previews are public.
+- `npx wrangler preview` fails with "missing a `previews` block" on any branch
+  whose `wrangler.jsonc` lacks one, so a branch made before the block was
+  added fails its Preview until it takes the change from `main`.
+- Previews are public. A Preview gets an address only after `main` has
+  deployed with `preview_urls: true`; until then the pull request comment
+  says No Preview URL. To turn Previews off, set `preview_urls` to `false` and
+  turn off Builds for non-production branches.
 
 After the first build on `main`, the log should show Node 26.15.0, pnpm
 10.30.3 and no `@cloudflare/vite-plugin`. The browser's network panel should
@@ -217,8 +225,8 @@ project's copy is served that way at https://xlights-viewer.kcannon.io/.
 Then keep the `workers.dev` copy out of search engines as
 [What the hosted site does](#what-the-hosted-site-does) describes.
 
-Preview URLs stay off (`preview_urls: false`), so a branch never gets a
-public address of its own.
+Each pull request's Preview has a public `workers.dev` address of its own
+(`preview_urls: true`). It serves that branch's build with the same headers.
 
 ## Source code and licences
 

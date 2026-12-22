@@ -1,0 +1,36 @@
+{
+  "dumpSources": "4dc7373e5eaf",
+  "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "dc53eef5f13aba510033fdcbb0ab4993186014eab2c7e2d5f9c0989c15134c79",
+  "networksSha256": "",
+  "is3d": true,
+  "models": [
+    {"name": "Gate Lights", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 39, "centre": [25, 30, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 39, "coords": [[0, 20, 0]]},
+      {"ch": 42, "coords": [[12.5, 25, 0]]},
+      {"ch": 45, "coords": [[25, 30, 0]]},
+      {"ch": 48, "coords": [[37.5, 35, 0]]},
+      {"ch": 51, "coords": [[50, 40, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Gate Shadow", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 39, "centre": [25, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 39, "coords": [[0, 0, 0]]},
+      {"ch": 42, "coords": [[12.5, 0, 0]]},
+      {"ch": 45, "coords": [[25, 0, 0]]},
+      {"ch": 48, "coords": [[37.5, 0, 0]]},
+      {"ch": 51, "coords": [[50, 0, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Lost Shadow", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 69, "centre": [20, 60, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 69, "coords": [[0, 40, 0]]},
+      {"ch": 72, "coords": [[13.333334, 53.3333359, 0]]},
+      {"ch": 75, "coords": [[26.6666679, 66.6666718, 0]]},
+      {"ch": 78, "coords": [[40, 80, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]}
+  ],
+  "viewObjects": [
+  ],
+  "notLoaded": [],
+  "meshFiles": {}
+}

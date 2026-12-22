@@ -1,0 +1,64 @@
+{
+  "dumpSources": "4dc7373e5eaf",
+  "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "b049087824aca450ce184d837bade1538e2e71cb649f308589fe68794f2141af",
+  "networksSha256": "fdd696730d6564d26cc5ae5718eb2b2e2eb99e015e6ee32105fb5eb9d40bb42a",
+  "is3d": true,
+  "models": [
+    {"name": "Start After", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 1035, "centre": [35, 60, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 1035, "coords": [[0, 40, 0]]},
+      {"ch": 1038, "coords": [[11.666666, 46.6666641, 0]]},
+      {"ch": 1041, "coords": [[23.3333321, 53.3333321, 0]]},
+      {"ch": 1044, "coords": [[35, 59.9999962, 0]]},
+      {"ch": 1047, "coords": [[46.6666641, 66.6666641, 0]]},
+      {"ch": 1050, "coords": [[58.3333282, 73.3333282, 0]]},
+      {"ch": 1053, "coords": [[69.9999924, 79.9999924, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Start Controller", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 1023, "centre": [20, 15, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 1023, "coords": [[0, 10, 0]]},
+      {"ch": 1026, "coords": [[13.333334, 13.333334, 0]]},
+      {"ch": 1029, "coords": [[26.6666679, 16.6666679, 0]]},
+      {"ch": 1032, "coords": [[40, 20.0000019, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Start From", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 531, "centre": [40, 75, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 531, "coords": [[0, 50, 0]]},
+      {"ch": 534, "coords": [[11.4285717, 57.1428604, 0]]},
+      {"ch": 537, "coords": [[22.8571434, 64.2857208, 0]]},
+      {"ch": 540, "coords": [[34.285717, 71.4285736, 0]]},
+      {"ch": 543, "coords": [[45.7142868, 78.571434, 0]]},
+      {"ch": 546, "coords": [[57.1428604, 85.7142944, 0]]},
+      {"ch": 549, "coords": [[68.5714264, 92.8571472, 0]]},
+      {"ch": 552, "coords": [[80, 100.000008, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Start Number", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 30, "centre": [15, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 30, "coords": [[0, 0, 0]]},
+      {"ch": 33, "coords": [[15, 0, 0]]},
+      {"ch": 36, "coords": [[30, 0, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Start Universe", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 519, "centre": [25, 30, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 519, "coords": [[0, 20, 0]]},
+      {"ch": 522, "coords": [[12.5, 25, 0]]},
+      {"ch": 525, "coords": [[25, 30, 0]]},
+      {"ch": 528, "coords": [[37.5, 35, 0]]},
+      {"ch": 531, "coords": [[50, 40, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Start Universe IP", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 1026, "centre": [30, 45, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 1026, "coords": [[0, 30, 0]]},
+      {"ch": 1029, "coords": [[12, 36, 0]]},
+      {"ch": 1032, "coords": [[24, 42, 0]]},
+      {"ch": 1035, "coords": [[36, 48, 0]]},
+      {"ch": 1038, "coords": [[48, 54.0000038, 0]]},
+      {"ch": 1041, "coords": [[60, 60.0000038, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]}
+  ],
+  "viewObjects": [
+  ],
+  "notLoaded": [],
+  "meshFiles": {}
+}

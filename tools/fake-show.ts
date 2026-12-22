@@ -32,8 +32,9 @@
 //
 // The node count is exact: the last props are sized to land on --pixels.
 // Before writing the sequence the layout is loaded through the viewer's own
-// loader (src/core/show.ts) and the run stops if any model is skipped, warns,
-// or the node count is off. Every channel offset and light position the
+// loader (src/core/show.ts) and the run stops if any model is skipped, warns
+// or gets a note, starts off its planned channel, shares a channel with
+// another, or the node count is off. Every channel offset and light position the
 // effects use comes from that load, so the effects land on the nodes the
 // viewer draws.
 
@@ -43,6 +44,8 @@ import zlib from 'node:zlib';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import type { Layout } from '../src/core/layout.ts';
 import { parseXml } from '../src/core/xml.ts';
+import { controllerCaps } from '../src/core/controller-caps.ts';
+import { nodeChannel } from '../src/core/geometry/types.ts';
 import { parseTimingTracks, pickBeatTrack, pickSectionsTrack } from '../src/core/timing.ts';
 import {
   archesShape,
@@ -519,6 +522,7 @@ interface Controller {
   name: string;
   vendor: string;
   model: string;
+  variant: string;
   protocol: 'DDP' | 'E131';
   ip: string;
   ports: number;
@@ -526,15 +530,18 @@ interface Controller {
   gamma: number;
   channels: number;
   firstUniverse: number;
+  // start: the prop's first channel on the controller, 1-based.
   props: { prop: Prop; port: number; start: number; chained: boolean; brightness?: number; gamma?: number }[];
 }
 
-const PIXEL_CONTROLLERS: { vendor: string; model: string; ports: number; protocol: 'DDP' | 'E131' }[] = [
-  { vendor: 'Falcon', model: 'F48V5', ports: 48, protocol: 'DDP' },
-  { vendor: 'HinksPix', model: 'PRO V3', ports: 48, protocol: 'E131' },
-  { vendor: 'Falcon', model: 'F16V5', ports: 16, protocol: 'DDP' },
-  { vendor: 'Advatek', model: 'PixLite 16 MkII', ports: 16, protocol: 'E131' },
-  { vendor: 'Kulp', model: 'K32D-B', ports: 32, protocol: 'DDP' },
+// Names as xLights' controller table has them (src/core/controller-caps.ts),
+// so the viewer finds each one's capabilities and has nothing to note.
+const PIXEL_CONTROLLERS: { vendor: string; model: string; variant: string; ports: number; protocol: 'DDP' | 'E131' }[] = [
+  { vendor: 'Falcon', model: 'F48V5', variant: '4 + 4 Smart Receiver Chains', ports: 48, protocol: 'DDP' },
+  { vendor: 'HinksPix', model: 'PRO V3', variant: '', ports: 48, protocol: 'E131' },
+  { vendor: 'Falcon', model: 'F16V5', variant: '16 Local Ports + 4 Smart Receiver Chains', ports: 16, protocol: 'DDP' },
+  { vendor: 'Advatek', model: 'PixLite 16 MkII', variant: 'Normal', ports: 16, protocol: 'E131' },
+  { vendor: 'KulpLights', model: 'K32', variant: 'K32A-B', ports: 32, protocol: 'DDP' },
 ];
 
 const DEFAULTS: [number, number][] = [
@@ -560,6 +567,7 @@ function wire(props: Prop[], rng: () => number): { controllers: Controller[]; mo
       name: `FS Controller ${String(controllers.length + 1).padStart(2, '0')}`,
       vendor: kind.vendor,
       model: kind.model,
+      variant: kind.variant,
       protocol: kind.protocol,
       ip: `${TEST_NET}${ipLast++}`,
       ports: kind.ports,
@@ -609,15 +617,22 @@ function wire(props: Prop[], rng: () => number): { controllers: Controller[]; mo
     }
   }
   for (const c of controllers) {
-    if (c.protocol === 'E131') {
+    if (c.protocol !== 'E131') continue;
+    // AutoSize numbers a controller that can take a universe per string
+    // from universe 1 again (ControllerEthernet::SetChannelSize); the others
+    // keep the universes the file gives them.
+    if (controllerCaps(c.vendor, c.model, c.variant)?.supportsUniversePerString === true) {
+      c.firstUniverse = 1;
+    } else {
       c.firstUniverse = universe;
-      universe += Math.max(1, Math.ceil(c.channels / 510));
+      universe += e131Universes(c, false);
     }
   }
   const mono: Controller = {
     name: `FS Controller ${String(controllers.length + 1).padStart(2, '0')}`,
     vendor: '',
     model: '',
+    variant: '',
     protocol: 'E131',
     ip: `${TEST_NET}${ipLast++}`,
     ports: 1,
@@ -627,11 +642,27 @@ function wire(props: Prop[], rng: () => number): { controllers: Controller[]; mo
     firstUniverse: universe,
     props: [],
   };
+  // The single-colour strings share DMX port 1, each at its own DMX channel
+  // (the channel attribute ReworkStartChannel places it by).
   for (const p of props.filter((q) => q.role === 'mono')) {
-    mono.props.push({ prop: p, port: 1, start: mono.channels + 1, chained: mono.props.length > 0 });
+    mono.props.push({ prop: p, port: 1, start: mono.channels + 1, chained: false });
     mono.channels += p.channels;
   }
   return { controllers, mono };
+}
+
+// The universes an E1.31 controller holds its channels in, as AutoSize
+// leaves them (ControllerEthernet::SetChannelSize): 510 channels each for a
+// pixel controller, and for the DMX one the 512 of its first universe.
+function e131Universes(c: Controller, isMono: boolean): number {
+  return Math.max(1, Math.ceil(c.channels / (isMono ? 512 : 510)));
+}
+
+// Each controller's outputs as the networks file has them, in order.
+function controllerOutputs(c: Controller, isMono: boolean): { universe: number; channels: number }[] {
+  if (c.protocol === 'DDP') return [{ universe: 1, channels: c.channels }];
+  const per = isMono ? 512 : 510;
+  return Array.from({ length: e131Universes(c, isMono) }, (_, u) => ({ universe: c.firstUniverse + u, channels: per }));
 }
 
 function networksXml(controllers: Controller[], mono: Controller): string {
@@ -647,7 +678,7 @@ function networksXml(controllers: Controller[], mono: Controller): string {
       'Type="Ethernet"',
       `Vendor="${xmlEsc(c.vendor)}"`,
       `Model="${xmlEsc(c.model)}"`,
-      'Variant=""',
+      `Variant="${xmlEsc(c.variant)}"`,
       `Protocol="${c.protocol}"`,
       `IP="${c.ip}"`,
       'ActiveState="Active"',
@@ -659,13 +690,11 @@ function networksXml(controllers: Controller[], mono: Controller): string {
     ];
     if (!isMono) attrs.push(`DefaultBrightnessUnderFullControl="${c.brightness}"`, `DefaultGammaUnderFullControl="${num(c.gamma)}"`);
     lines.push(`\t<Controller ${attrs.join(' ')}>`);
-    if (c.protocol === 'DDP') {
-      lines.push(`\t\t<network NetworkType="DDP" ComPort="${c.ip}" BaudRate="1" MaxChannels="${c.channels}" KeepChannelNumbers="1" ChannelsPerPacket="1440"/>`);
-    } else {
-      const n = Math.max(1, Math.ceil(c.channels / 510));
-      for (let u = 0; u < n; u++) {
-        const ch = isMono ? 512 : 510;
-        lines.push(`\t\t<network NetworkType="E131" ComPort="${c.ip}" BaudRate="${c.firstUniverse + u}" MaxChannels="${ch}" Priority="100"/>`);
+    for (const o of controllerOutputs(c, isMono)) {
+      if (c.protocol === 'DDP') {
+        lines.push(`\t\t<network NetworkType="DDP" ComPort="${c.ip}" BaudRate="1" MaxChannels="${o.channels}" KeepChannelNumbers="1" ChannelsPerPacket="1440"/>`);
+      } else {
+        lines.push(`\t\t<network NetworkType="E131" ComPort="${c.ip}" BaudRate="${o.universe}" MaxChannels="${o.channels}" Priority="100"/>`);
       }
     }
     lines.push('\t</Controller>');
@@ -674,6 +703,11 @@ function networksXml(controllers: Controller[], mono: Controller): string {
   return lines.join('\n');
 }
 
+// The models as xLights saves them once it has laid the controller ports out
+// (ModelManager::ReworkStartChannel): each starts at its channel on its
+// controller, a pixel prop after another on its port names that one in
+// ModelChain, and a single-colour string gives its DMX channel on the port.
+// Laid out again on opening, every model stays where it was planned.
 function rgbeffectsXml(props: Prop[], controllers: Controller[], mono: Controller, rng: () => number): string {
   const wiring = new Map<Prop, { c: Controller; e: Controller['props'][number]; prev?: Prop }>();
   for (const c of [...controllers, mono]) {
@@ -691,7 +725,7 @@ function rgbeffectsXml(props: Prop[], controllers: Controller[], mono: Controlle
     if (!w) throw new Error(`prop ${p.name} is on no controller`);
     const cc =
       p.role === 'mono'
-        ? `<ControllerConnection Port="1" Protocol="DMX"/>`
+        ? `<ControllerConnection Port="1" Protocol="DMX" channel="${w.e.start}"/>`
         : `<ControllerConnection Port="${w.e.port}" Protocol="ws2811"${w.e.brightness !== undefined ? ` Brightness="${w.e.brightness}" gamma="${num(w.e.gamma ?? 1)}"` : ''}/>`;
     out.push(
       ...modelXml({
@@ -699,8 +733,9 @@ function rgbeffectsXml(props: Prop[], controllers: Controller[], mono: Controlle
         name: p.name,
         xlId: uuid(rng),
         pixelSize: p.role === 'matrix' ? 3 : 2,
-        startChannel: w.prev ? `>${w.prev.name}:1` : `!${w.c.name}:${w.e.start}`,
+        startChannel: `!${w.c.name}:${w.e.start}`,
         controller: w.c.name,
+        ...(w.prev ? { modelChain: `>${w.prev.name}` } : {}),
         sourceVersion: XLIGHTS_VERSION,
         children: [cc],
       }),
@@ -915,6 +950,8 @@ export interface FakeShowPlan {
   controllers: number;
   uniqueId: bigint;
   layout: Layout;
+  // Each model's 0-based absolute start channel, as the wiring planned it.
+  startChannels: Record<string, number>;
   // Writes frame f into out (channelCount bytes); every byte is written.
   render(f: number, out: Uint8Array): void;
 }
@@ -936,15 +973,33 @@ export function planShow(opts: FakeShowOptions): FakeShowPlan {
   const { controllers, mono } = wire(props, rng);
   const networks = networksXml(controllers, mono);
   const rgbeffects = rgbeffectsXml(props, controllers, mono, rng);
+  // The controllers' channels follow one another in file order; each prop
+  // starts at its controller's first channel plus its place on it.
   let totalChannels = 0;
-  for (const c of controllers) totalChannels += c.protocol === 'DDP' ? c.channels : Math.max(1, Math.ceil(c.channels / 510)) * 510;
-  if (mono.props.length > 0) totalChannels += Math.max(1, Math.ceil(mono.channels / 510)) * 512;
+  const startChannels: Record<string, number> = {};
+  for (const c of mono.props.length > 0 ? [...controllers, mono] : controllers) {
+    for (const e of c.props) startChannels[e.prop.name] = totalChannels + e.start - 1;
+    for (const o of controllerOutputs(c, c === mono)) totalChannels += o.channels;
+  }
   const channelCount = roundTo4(totalChannels);
 
-  // The viewer's own load is the check: nothing skipped, no warnings, every
-  // channel stored, the node count exact.
+  // The viewer's own load is the check: nothing skipped, warned about or
+  // noted, every model where it was planned and on channels of its own,
+  // every channel stored, the node count exact.
   const layout = loadShowLayout(rgbeffects, networks);
   if (layout.skipped.length > 0) throw new Error(`the viewer skips ${layout.skipped.length} model(s): ${layout.skipped.map((s) => `${s.name}: ${s.reason}`).join('; ')}`);
+  if (layout.notes.length > 0) throw new Error(`the viewer notes: ${layout.notes.join('; ')}`);
+  const moved = layout.models.filter((m) => m.startChannel !== startChannels[m.name]);
+  if (moved.length > 0) throw new Error(`${moved.length} model(s) start off their planned channel: ${moved.slice(0, 5).map((m) => `${m.name} at ${m.startChannel + 1}, not ${startChannels[m.name] + 1}`).join('; ')}`);
+  const ranges = layout.models
+    .map((m) => {
+      const chans = m.built.nodes.map((n) => nodeChannel(m.startChannel, n));
+      return { name: m.name, first: Math.min(...chans), end: Math.max(...chans) + m.channelsPerNode };
+    })
+    .sort((a, b) => a.first - b.first);
+  for (let i = 1; i < ranges.length; i++) {
+    if (ranges[i].first < ranges[i - 1].end) throw new Error(`${ranges[i].name} shares channels with ${ranges[i - 1].name}`);
+  }
   const show = buildShow(layout, { storedOffset: (abs) => (abs < channelCount ? abs : -1) });
   if (show.warnings.length > 0) throw new Error(`the viewer warns: ${show.warnings.slice(0, 5).join('; ')}`);
   if (show.notStored.length > 0 || show.partlyStored.length > 0) throw new Error('some model channels fall outside the sequence');
@@ -1186,6 +1241,7 @@ export function planShow(opts: FakeShowOptions): FakeShowPlan {
     controllers: controllers.length + (mono.props.length > 0 ? 1 : 0),
     uniqueId: 1765000000000000n + BigInt(hash32(seed * 131 + opts.pixels)),
     layout,
+    startChannels,
     render,
   };
 }

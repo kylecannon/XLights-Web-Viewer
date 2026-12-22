@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Poly Line: auto-distributed and per-segment node counts, corner settings,
+     curved segments, drop patterns with model height, lights per node,
+     several strings with start nodes, alternate nodes, direction, 3D points,
+     and world position and scale. The last four have no light on their own
+     start channel, or one below it: more single-node strings than lights, of
+     which the one node takes the last string's channel; start nodes that begin after 1;
+     strings that end inside a drop, run right to left; and a smart remote's
+     ts, which changes where a string run right to left starts. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Poly Base" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" NodesPerString="10" NumPoints="3" PointData="0,0,0,60,0,0,60,40,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Poly Many Points" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" NodesPerString="13" NumPoints="5" PointData="0,0,0,20,10,0,45,5,0,70,30,0,90,30,0" WorldPosX="10" WorldPosY="-5" WorldPosZ="0"/>
+    <model name="Poly Segments" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="201" NodesPerString="9" NumPoints="4" PointData="0,0,0,30,0,0,30,30,0,0,30,0" Seg1="2" Seg2="4" Seg3="3" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Poly Corners" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" NodesPerString="9" NumPoints="4" PointData="0,0,0,30,0,0,30,30,0,0,30,0" Seg1="3" Seg2="3" Seg3="3" Corner1="Leading Segment" Corner2="Trailing Segment" Corner3="Leading Segment" Corner4="Trailing Segment" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Poly Curve" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="401" NodesPerString="12" NumPoints="2" PointData="0,0,0,100,0,0" cPointData="0,20,60,0,80,60,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Poly Curve And Line" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="501" NodesPerString="14" NumPoints="3" PointData="0,0,0,50,0,0,90,40,0" cPointData="0,10,-30,0,40,-30,0" WorldPosX="-20" WorldPosY="15" WorldPosZ="0"/>
+    <model name="Poly Curve Segments" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" NodesPerString="10" NumPoints="3" PointData="0,0,0,50,0,0,90,40,0" cPointData="1,80,0,0,90,20,0" Seg1="4" Seg2="6" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Poly Drops" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="701" NodesPerString="18" NumPoints="2" PointData="0,0,0,80,0,0" DropPattern="3,4,2" ModelHeight="1" WorldPosX="0" WorldPosY="50" WorldPosZ="0"/>
+    <model name="Poly Drops Tall" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="801" NodesPerString="15" NumPoints="3" PointData="0,0,0,40,0,0,80,-10,0" DropPattern="2,3" ModelHeight="2.5" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Poly Drops Up" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="901" NodesPerString="12" NumPoints="2" PointData="0,0,0,60,0,0" DropPattern="-3,2" ModelHeight="1" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Poly Drops Alternate" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1001" NodesPerString="14" NumPoints="2" PointData="0,0,0,70,0,0" DropPattern="4,3" AlternateNodes="true" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Poly Lights" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1101" NodesPerString="5" LightsPerNode="3" NumPoints="3" PointData="0,0,0,40,0,0,40,40,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Poly Strings" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1201" NodesPerString="12" PolyStrings="3" NumPoints="3" PointData="0,0,0,50,0,0,50,30,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Poly String Starts" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1301" NodesPerString="12" PolyStrings="2" PolyNode1="1" PolyNode2="8" NumPoints="3" PointData="0,0,0,50,0,0,50,30,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Poly Right" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1401" NodesPerString="8" Dir="R" NumPoints="3" PointData="0,0,0,60,0,0,60,40,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Poly 3D" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1501" NodesPerString="11" NumPoints="4" PointData="0,0,0,30,10,20,60,-5,45,80,25,10" cPointData="2,70,40,40,75,30,20" WorldPosX="15" WorldPosY="5" WorldPosZ="-25" ScaleX="1.5" ScaleY="0.8" ScaleZ="2"/>
+    <model name="Poly Dumb" DisplayAs="Poly Line" LayoutGroup="Default" StringType="Single Color Green" StartChannel="1601" NodesPerString="6" NumPoints="3" PointData="0,0,0,40,0,0,40,40,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Poly Dumb Strings" DisplayAs="Poly Line" LayoutGroup="Default" StringType="Single Color Green" StartChannel="1701" NodesPerString="3" PolyStrings="4" NumPoints="3" PointData="0,0,0,40,0,0,40,40,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Poly Starts Late" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1801" NodesPerString="13" PolyStrings="2" PolyNode1="3" PolyNode2="8" NumPoints="3" PointData="0,0,0,50,0,0,50,30,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Poly Right Drops" DisplayAs="Poly Line" LayoutGroup="Default" StringType="Node Single Color" StartChannel="1901" NodesPerString="19" PolyStrings="4" DropPattern="5,2" Dir="R" NumPoints="3" PointData="0,0,0,50,0,0,50,30,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Poly Right Smart Ts" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="2001" NodesPerString="20" PolyStrings="3" Dir="R" NumPoints="3" PointData="0,0,0,60,0,0,60,40,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0">
+      <ControllerConnection ts="2"/>
+    </model>
+  </models>
+</xrgb>

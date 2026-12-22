@@ -1,5 +1,6 @@
 // What a ray through the scene hits that is not a prop: the mesh view objects
-// (house, lawn, driveway; the only view objects the renderer draws) and the
+// (house, lawn, driveway), the pictures of the Image and Terrain view objects
+// (src/core/view-objects.ts; grid and ruler lines are not surfaces) and the
 // ground plane under the scene. Used by a double-click glide (src/web/flyto.ts
 // glideCamera) and by Picker.pickPoint, so a drag that presses on the house
 // turns around the house.

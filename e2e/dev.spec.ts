@@ -1,0 +1,331 @@
+// The viewer on the dev server (playwright.config.ts, project chromium; the
+// tests tagged @smoke also run in Firefox and WebKit when installed): the
+// render gate, the demo show, opening a show both ways, an Image whose
+// picture is missing, and the keys.
+// Every test also fails on a console error or exception (helpers.ts).
+
+import path from 'node:path';
+import fs from 'node:fs';
+import type { Page } from '@playwright/test';
+import { chooseFiles, expect, liveTime, playerState, test, waitReady } from './helpers.ts';
+import { GALLERY_DIR, SERVER_SHOW } from './paths.ts';
+import { GALLERY_PICTURE, gallerySlug } from './gallery.ts';
+
+const SHOW_NAME = 'E2E Fake Show';
+const SHOW_MODELS = 24; // tools/fake-show.ts at 2,000 nodes, seed 7 (e2e/shows.ts)
+
+test('the render gate passes exactly', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the gate is measured in Chromium');
+  await page.goto('/dev/gate.html');
+  // 252 lights in each of three pixel styles
+  await expect(page.locator('#result')).toHaveText(/^PASS\s+exact 756\/756\s/, { timeout: 30_000 });
+});
+
+test('the demo show plays with its sections, volume and credit @smoke', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await waitReady(page, 45_000);
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+
+  // The clock moves.
+  const t0 = await liveTime(page);
+  await expect.poll(() => liveTime(page), { timeout: 10_000 }).toBeGreaterThan(t0 + 0.5);
+
+  // Section names: the title bar's current one and the timeline's bands.
+  await expect(page.locator('.show-section')).not.toBeEmpty();
+  await expect(page.locator('.tl-band-label').first()).not.toBeEmpty();
+
+  // Paused, the bar stays up (it hides while playing).
+  await page.locator('body').press('Space');
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+
+  // The volume slider and M.
+  await page.getByRole('slider', { name: 'Volume' }).fill('40');
+  await expect.poll(async () => (await playerState(page)).volume.level).toBe(40);
+  const mute = page.getByRole('button', { name: 'Mute', exact: true });
+  await expect(mute).toHaveAttribute('aria-pressed', 'false');
+  await page.locator('body').press('m');
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  expect((await playerState(page)).volume).toEqual({ level: 40, muted: true });
+  await page.locator('body').press('m');
+  await expect(mute).toHaveAttribute('aria-pressed', 'false');
+
+  // The song's credit in Status.
+  await page.getByRole('button', { name: /^Status/ }).click();
+  const status = page.getByRole('complementary', { name: 'Status' });
+  await expect(status).toContainText('"Jingle Bells" Kevin MacLeod (incompetech.com)');
+  await expect(status.getByRole('link', { name: 'https://creativecommons.org/licenses/by/4.0/' })).toBeVisible();
+});
+
+// What a loaded copy of the server's show must show: its name, every model
+// in the Models drawer, and nothing skipped in Status.
+async function expectShowLoaded(page: import('@playwright/test').Page): Promise<void> {
+  await waitReady(page);
+  await expect(page.locator('.show-title')).toHaveText(SHOW_NAME);
+  await expect(page.getByRole('button', { name: /^Models/ })).toHaveText(`Models ${SHOW_MODELS}`);
+  await page.getByRole('button', { name: /^Models/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Models' })).toContainText('FS ');
+  await page.getByRole('button', { name: 'Close models' }).click();
+  await page.getByRole('button', { name: /^Status/ }).click();
+  const status = page.getByRole('complementary', { name: 'Status' });
+  await expect(status).toContainText('None: every model is drawn.');
+  expect((await playerState(page)).skipped).toEqual([]);
+}
+
+test('a show opens from Choose files @smoke', async ({ page }) => {
+  await page.goto('/');
+  const seq = path.join(SERVER_SHOW, 'Sequences');
+  await chooseFiles(page, [
+    path.join(SERVER_SHOW, 'xlights_rgbeffects.xml'),
+    path.join(SERVER_SHOW, 'xlights_networks.xml'),
+    ...fs.readdirSync(seq).map((f) => path.join(seq, f)),
+  ]);
+  await expectShowLoaded(page);
+});
+
+// xLights draws a red box with a cross for an Image whose picture is not
+// there; the viewer does too, and names the file in Status.
+test('an Image whose picture is missing is named in Status', async ({ page }) => {
+  await page.goto('/');
+  const dir = path.join(GALLERY_DIR, gallerySlug('Image'));
+  await chooseFiles(
+    page,
+    fs
+      .readdirSync(dir)
+      .filter((f) => f !== GALLERY_PICTURE.file)
+      .map((f) => path.join(dir, f)),
+  );
+  await waitReady(page);
+  await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 1');
+  await page.getByRole('button', { name: /^Status/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Status' })).toContainText(`Image "E2E Image" needs ${GALLERY_PICTURE.file}, which is not in the show`);
+});
+
+// xLights' stb_image ignores EXIF; the browser turns a picture by it, JPEG and
+// PNG both. A 4 x 2 picture marked Orientation 6 (turn 90 degrees) decodes 2 x 4
+// as given and 4 x 2 through pictureAsStored, which the player decodes with
+// (src/core/exif-orientation.ts).
+test('a picture with an EXIF orientation decodes as stored', async ({ page }) => {
+  await page.goto('/');
+  // The module through the dev server, from outside its root (src/web).
+  const moduleUrl = `/@fs${path.resolve(import.meta.dirname, '../src/core/exif-orientation.ts')}`;
+  const sizes = await page.evaluate(async (url) => {
+    const { pictureAsStored } = (await import(url)) as typeof import('../src/core/exif-orientation.ts');
+    const canvas = new OffscreenCanvas(4, 2);
+    const g = canvas.getContext('2d');
+    if (!g) throw new Error('no 2D context');
+    g.fillStyle = '#c04020';
+    g.fillRect(0, 0, 4, 2);
+    // Big-endian TIFF, one IFD entry: Orientation (0x0112), SHORT, 1, value 6.
+    const tiff = [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
+    const bytes = async (type: string): Promise<Uint8Array<ArrayBuffer>> => new Uint8Array(await (await canvas.convertToBlob({ type })).arrayBuffer());
+    const jpeg = await bytes('image/jpeg');
+    const app1 = [0xff, 0xe1, 0, 2 + 6 + tiff.length, 0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
+    const turnedJpeg = Uint8Array.from([...jpeg.subarray(0, 2), ...app1, ...jpeg.subarray(2)]);
+    const png = await bytes('image/png');
+    const table = Array.from({ length: 256 }, (_, n) => {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      return c >>> 0;
+    });
+    const body = [0x65, 0x58, 0x49, 0x66, ...tiff]; // "eXIf" and its data
+    let crc = 0xffffffff;
+    for (const v of body) crc = table[(crc ^ v) & 255] ^ (crc >>> 8);
+    crc = (crc ^ 0xffffffff) >>> 0;
+    const chunk = [0, 0, 0, tiff.length, ...body, crc >>> 24, (crc >>> 16) & 255, (crc >>> 8) & 255, crc & 255];
+    const turnedPng = Uint8Array.from([...png.subarray(0, 33), ...chunk, ...png.subarray(33)]); // after IHDR
+    const size = async (b: Uint8Array<ArrayBuffer>): Promise<[number, number]> => {
+      const bmp = await createImageBitmap(new Blob([b]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      const s: [number, number] = [bmp.width, bmp.height];
+      bmp.close();
+      return s;
+    };
+    return {
+      jpeg: [await size(turnedJpeg), await size(pictureAsStored(turnedJpeg))],
+      png: [await size(turnedPng), await size(pictureAsStored(turnedPng))],
+    };
+  }, moduleUrl);
+  expect(sizes).toEqual({
+    jpeg: [
+      [2, 4],
+      [4, 2],
+    ],
+    png: [
+      [2, 4],
+      [4, 2],
+    ],
+  });
+});
+
+// The gallery's Image and Label shows (e2e/gallery.ts): each model, which has
+// no lights, is picked by its square, and a double-click selects it. Points
+// are in the 1280 x 720 page, on the square's middle in each baseline.
+for (const [type, x, y] of [
+  ['Image', 640, 355],
+  ['Label', 640, 355],
+] as const) {
+  test(`a lone ${type} model is picked and selected by its square`, async ({ page }) => {
+    await page.goto('/');
+    const dir = path.join(GALLERY_DIR, gallerySlug(type));
+    await chooseFiles(
+      page,
+      fs.readdirSync(dir).map((f) => path.join(dir, f)),
+    );
+    await waitReady(page);
+    const pick = (px: number, py: number): Promise<string | undefined> =>
+      page.evaluate(([a, b]) => (window as unknown as { __xlwv: { player: { pick(x: number, y: number): string | undefined } } }).__xlwv.player.pick(a, b), [px, py]);
+    expect(await pick(x, y)).toBe(`E2E ${type}`);
+    expect(await pick(80, 80)).toBeUndefined();
+    await page.mouse.dblclick(x, y);
+    await expect
+      .poll(async () => (await page.evaluate(() => (window as unknown as { __xlwv: { state(): { selectedModel?: string } } }).__xlwv.state())).selectedModel)
+      .toBe(`E2E ${type}`);
+  });
+}
+
+// The gallery's MotionParent shows (e2e/gallery.ts): the line of lights that
+// follows the servo is picked and boxed where it is drawn, at rest and with
+// the servo turned, never at the place it rests when it has moved, and its
+// lights made flood lamps stand where they are drawn. Every sixth pixel of
+// the 1280 x 720 page is tried. Then, in the turned show, the servo goes
+// back to rest and turns again, frame by frame as playback draws them
+// (Player's frame step: fillDmx, setMotion, followMotion), with the lamps
+// set before the frames change: each state comes back exactly.
+type MotionSeen = { box: number[][]; hits: string[]; lamps: { at: number[]; aim: number[] }[] };
+function motionSeen(page: Page, servo: number[] | null): Promise<MotionSeen> {
+  return page.evaluate((values) => {
+    type Info = { name: string; xlId: string; displayAs: string; bboxMin: number[]; bboxMax: number[] };
+    type Lamp = { position: number[]; direction: number[]; throw: number };
+    type ShowLike = { motion: unknown; fillDmx(f: Uint8Array, g: unknown, ready: unknown, ms: number, meshes: unknown): void };
+    const p = (
+      window as unknown as {
+        __xlwv: {
+          player: {
+            models(): Info[];
+            pick(x: number, y: number): string | undefined;
+            setPropSettings(s: (xlId: string) => { lamp?: string }): void;
+            debug(): { frame: number };
+            // the frame step's own parts, reached for this check
+            rendererImpl: { floods(): Lamp[]; setDmx(g: unknown): void; setMotion(m: unknown): void };
+            frames: { peek(n: number): Uint8Array | undefined };
+            loadedShow: ShowLike;
+            dmxGeometry: unknown;
+            dmxReady: unknown;
+            dmxMeshLookup: unknown;
+            followMotion(s: ShowLike): void;
+            dirty: boolean;
+          };
+        };
+      }
+    ).__xlwv.player;
+    const line = p.models().find((m) => m.displayAs === 'Single Line');
+    if (line === undefined) return { box: [], hits: [], lamps: [] };
+    if (values === null) {
+      // The line's lights as flood lamps.
+      p.setPropSettings((id) => (id === line.xlId ? { lamp: 'flood' } : {}));
+    } else {
+      const data = (p.frames.peek(p.debug().frame) as Uint8Array).slice();
+      data.set(values, 0); // the servo's two channels
+      const s = p.loadedShow;
+      s.fillDmx(data, p.dmxGeometry, p.dmxReady, 0, p.dmxMeshLookup);
+      p.rendererImpl.setDmx(p.dmxGeometry);
+      p.rendererImpl.setMotion(s.motion);
+      p.followMotion(s);
+      p.dirty = true;
+    }
+    const hits: string[] = [];
+    for (let y = 0; y < 720; y += 6) for (let x = 0; x < 1280; x += 6) if (p.pick(x, y) === line.name) hits.push(`${x},${y}`);
+    const lamps = p.rendererImpl.floods().map((f) => ({ at: f.position, aim: f.position.map((v, k) => v + f.direction[k] * f.throw) }));
+    return { box: [line.bboxMin, line.bboxMax], hits, lamps };
+  }, servo);
+}
+
+function expectNear(a: MotionSeen, b: MotionSeen): void {
+  expect(a.hits).toEqual(b.hits);
+  a.box.flat().forEach((v, i) => expect(Math.abs(v - b.box.flat()[i])).toBeLessThan(1e-3));
+  expect(a.lamps.length).toBe(b.lamps.length);
+  a.lamps.forEach((l, i) => [...l.at, ...l.aim].forEach((v, k) => expect(Math.abs(v - [...b.lamps[i].at, ...b.lamps[i].aim][k])).toBeLessThan(1e-3)));
+}
+
+// The view as drawn now, after two more animation frames, without the
+// interface over it (the show's name differs between the two shows).
+async function canvasShot(page: Page): Promise<Buffer> {
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  return page.locator('canvas').first().screenshot({ style: fs.readFileSync(path.join(import.meta.dirname, 'screenshot.css'), 'utf8') });
+}
+
+test('a follower of a moving part is picked, boxed and lit where the part has moved it', async ({ page }) => {
+  const seen: Record<string, MotionSeen> = {};
+  const shots: Record<string, Buffer> = {};
+  for (const state of ['rest', 'turned']) {
+    await page.goto('/');
+    const dir = path.join(GALLERY_DIR, gallerySlug(`Motion Parent ${state}`));
+    await chooseFiles(
+      page,
+      fs.readdirSync(dir).map((f) => path.join(dir, f)),
+    );
+    await waitReady(page);
+    seen[state] = await motionSeen(page, null);
+    shots[state] = await canvasShot(page);
+  }
+  const { rest, turned } = seen;
+  expect(shots.turned.equals(shots.rest)).toBe(false);
+  // In the turned show: back to rest, turned again (e2e/gallery.ts: channel 1
+  // the turn, channel 2 its low byte), drawn as the shows' own first frames.
+  expectNear(await motionSeen(page, [0, 1]), rest);
+  expect((await canvasShot(page)).equals(shots.rest)).toBe(true);
+  expectNear(await motionSeen(page, [192, 0]), turned);
+  expect((await canvasShot(page)).equals(shots.turned)).toBe(true);
+  expectNear(await motionSeen(page, [0, 1]), rest);
+  // The lamps stand where the moved lights are, still aimed at the same points.
+  expect(rest.lamps.length).toBeGreaterThan(0);
+  expect(turned.lamps.length).toBe(rest.lamps.length);
+  expect(turned.lamps.map((l) => l.at)).not.toEqual(rest.lamps.map((l) => l.at));
+  turned.lamps.forEach((l, i) => l.aim.forEach((v, k) => expect(Math.abs(v - rest.lamps[i].aim[k])).toBeLessThan(1e-3)));
+  expect(rest.hits.length).toBeGreaterThan(0);
+  expect(turned.hits.length).toBeGreaterThan(0);
+  expect(turned.box).not.toEqual(rest.box);
+  const restSet = new Set(rest.hits);
+  const turnedSet = new Set(turned.hits);
+  // The spot the line rests at no longer picks it, and where it is drawn now does.
+  expect(rest.hits.filter((h) => !turnedSet.has(h)).length).toBeGreaterThan(0);
+  expect(turned.hits.filter((h) => !restSet.has(h)).length).toBeGreaterThan(0);
+});
+
+test('the server show opens @smoke', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open the show this server was started with' }).click();
+  await expectShowLoaded(page);
+});
+
+test('the keys play, switch look, mute and seek @smoke', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open the show this server was started with' }).click();
+  await waitReady(page);
+  const body = page.locator('body');
+
+  expect((await playerState(page)).playing).toBe(false);
+  await body.press('Space');
+  await expect.poll(async () => (await playerState(page)).playing).toBe(true);
+  await body.press('Space');
+  await expect.poll(async () => (await playerState(page)).playing).toBe(false);
+
+  const look = (await playerState(page)).look;
+  await body.press('l');
+  await expect.poll(async () => (await playerState(page)).look).not.toBe(look);
+  await body.press('l');
+  await expect.poll(async () => (await playerState(page)).look).toBe(look);
+
+  await body.press('m');
+  await expect.poll(async () => (await playerState(page)).volume.muted).toBe(true);
+  await body.press('m');
+  await expect.poll(async () => (await playerState(page)).volume.muted).toBe(false);
+
+  const t0 = await liveTime(page);
+  await body.press('ArrowRight');
+  await expect.poll(() => liveTime(page)).toBeCloseTo(t0 + 5, 1);
+  await body.press('ArrowRight');
+  await expect.poll(() => liveTime(page)).toBeCloseTo(t0 + 10, 1);
+  await body.press('ArrowLeft');
+  await expect.poll(() => liveTime(page)).toBeCloseTo(t0 + 5, 1);
+});

@@ -16,7 +16,7 @@
 import type { XmlElement } from '../xml.ts';
 import { child } from '../xml.ts';
 import type { Mat4, Vec3 } from '../math.ts';
-import { mat4Identity, mat4Rotate, mat4Scale, mat4Translate, radians, transformPoint } from '../math.ts';
+import { mat4Identity, mat4Multiply, mat4Rotate, mat4Scale, mat4Translate, radians, transformPoint } from '../math.ts';
 import type { BuildContext, BuiltModel, BuiltNode } from './types.ts';
 import { UnsupportedModelError } from './types.ts';
 
@@ -89,15 +89,24 @@ export interface BoxedLocation {
 // are no longer read by xLights, so a model with only those sits at the origin
 // there too.
 export function readBoxedLocation(el: XmlElement): BoxedLocation {
-  let wx = pugiFloat(el, 'WorldPosX', 0);
-  let wy = pugiFloat(el, 'WorldPosY', 0);
-  let wz = pugiFloat(el, 'WorldPosZ', 0);
-  let sx = pugiFloat(el, 'ScaleX', 1);
-  let sy = pugiFloat(el, 'ScaleY', 1);
-  let sz = pugiFloat(el, 'ScaleZ', 1);
-  let rx = pugiFloat(el, 'RotateX', 0);
-  let ry = pugiFloat(el, 'RotateY', 0);
-  let rz = pugiFloat(el, 'RotateZ', 0);
+  return initBoxedLocation(readBoxedLocationAttrs(el));
+}
+
+// The location as the deserializer stores it, before Init; a model's
+// deserializer may change it in between (Sphere rescales it).
+export function readBoxedLocationAttrs(el: XmlElement): BoxedLocation {
+  return {
+    worldPos: [pugiFloat(el, 'WorldPosX', 0), pugiFloat(el, 'WorldPosY', 0), pugiFloat(el, 'WorldPosZ', 0)],
+    scale: [pugiFloat(el, 'ScaleX', 1), pugiFloat(el, 'ScaleY', 1), pugiFloat(el, 'ScaleZ', 1)],
+    rotate: [pugiFloat(el, 'RotateX', 0), pugiFloat(el, 'RotateY', 0), pugiFloat(el, 'RotateZ', 0)],
+  };
+}
+
+// port of src-core/models/BoxedScreenLocation.cpp:61 BoxedScreenLocation::Init
+export function initBoxedLocation(raw: BoxedLocation): BoxedLocation {
+  let [wx, wy, wz] = raw.worldPos;
+  let [sx, sy, sz] = raw.scale;
+  let [rx, ry, rz] = raw.rotate;
 
   if (!Number.isFinite(wx)) wx = 0;
   if (!Number.isFinite(wy)) wy = 0;
@@ -191,12 +200,13 @@ export function calcChannelsPerString(nodesPerString: number, cm: CommonModel): 
 // channel resolved against the controllers, which a builder cannot express as
 // an offset from the model start. One string whose String1 equals StartChannel
 // lands where the plain start channel would, so that case builds; any other
-// use throws.
+// use throws, as readModelCommon (singleline.ts) does. That includes a missing
+// or empty String1, which xLights reads as channel 1.
 export function checkIndividualStartChannels(el: XmlElement, cm: CommonModel, numStrings: number): void {
   if (!cm.hasIndivChans) return;
   const start = pugiStr(el, 'StartChannel', '1');
   const s1 = pugiStr(el, 'String1', '');
-  if (numStrings > 1 || (s1 !== '' && s1 !== start)) {
+  if (numStrings > 1 || s1 !== start) {
     throw new UnsupportedModelError(
       `Advanced="1" (individual start channels) with ${numStrings} string(s), String1="${s1}", StartChannel="${start}" is not supported`,
     );
@@ -228,9 +238,10 @@ export interface LocalCoord {
 }
 
 export interface LocalNode {
-  actChan: number; // relative to the model's first channel
+  actChan: number; // relative to the model's first channel, unless absolute
   chanCnt: number;
   coords: LocalCoord[];
+  absolute?: true; // actChan is absolute (see BuiltNode.absolute)
 }
 
 export function newCoord(): LocalCoord {
@@ -241,12 +252,26 @@ export function newCoord(): LocalCoord {
 // not apply the way the builder does.
 export function commonWarnings(el: XmlElement): string[] {
   const w: string[] = [];
-  const mp = pugiStr(el, 'MotionParent', '');
-  if (mp !== '') w.push(`MotionParent="${mp}" is ignored: the model is placed at its saved position`);
   if (el.attrs.WorldPosX === undefined && el.attrs.offsetXpct !== undefined) {
     w.push('legacy offsetXpct/offsetYpct position without WorldPosX: current xLights ignores it and places the model at the origin');
   }
   return w;
+}
+
+// The span (types.ts ModelPlacement) of a boxed model. Its TranslatePoint is
+// not the drawn matrix: it scales, turns by rotate_quat, which
+// DeserializeModelScreenLocationAttributes builds from the Euler angles as
+// the file gives them (before Init zeroes one outside -180..180), and in 2D
+// tilts by the perspective after turning, where the drawn matrix tilts first.
+// port of src-core/models/BoxedScreenLocation.cpp:104 BoxedScreenLocation::TranslatePoint
+// with src-core/XmlSerializer/XmlSerializeFunctions.cpp:27 DeserializeModelScreenLocationAttributes (SetRotation)
+export function boxedSpan(loc: BoxedLocation, rotateAsRead: Vec3, is3d: boolean, perspective: number): number {
+  let r = mat4Rotate(mat4Identity(), radians(rotateAsRead[2]), [0, 0, 1]);
+  r = mat4Rotate(r, radians(rotateAsRead[1]), [0, 1, 0]);
+  r = mat4Rotate(r, radians(rotateAsRead[0]), [1, 0, 0]);
+  if (!is3d) r = mat4Multiply(mat4Rotate(mat4Identity(), perspective, [1, 0, 0]), r);
+  const a = transformPoint(r, [2 * loc.scale[0], 2 * loc.scale[1], 2 * loc.scale[2]]);
+  return Math.max(Math.abs(a[0]), Math.abs(a[1]), Math.abs(a[2]));
 }
 
 // Applies the boxed transform to every node and produces the contract's
@@ -259,13 +284,33 @@ export function finishBoxedModel(
   perspective: number,
   warnings: string[],
 ): BuiltModel {
-  const m = boxedWorldMatrix(el, ctx.is3d, perspective);
+  return finishBoxedModelAt(readBoxedLocation(el), ctx, nodes, perspective, warnings, readBoxedLocationAttrs(el).rotate);
+}
+
+// finishBoxedModel with the location given rather than read from the element.
+// rotateAsRead: the Euler angles as the file gives them (boxedSpan).
+export function finishBoxedModelAt(
+  loc: BoxedLocation,
+  ctx: BuildContext,
+  nodes: LocalNode[],
+  perspective: number,
+  warnings: string[],
+  rotateAsRead: Vec3 = loc.rotate,
+): BuiltModel {
+  const m = boxedMatrix(loc, ctx.is3d, perspective);
+  // centre: port of src-core/models/BoxedScreenLocation.h:68 GetHcenterPos (and :71, :74)
+  const centre: Vec3 = [loc.worldPos[0], loc.worldPos[1], loc.worldPos[2]];
+  const placement = { matrix: m, centre, span: boxedSpan(loc, rotateAsRead, ctx.is3d, perspective) };
   const built: BuiltNode[] = [];
   let channelCount = 0;
   for (const n of nodes) {
     const coords: Vec3[] = n.coords.map((c) => transformPoint(m, [Math.fround(c.x), Math.fround(c.y), Math.fround(c.z)]));
+    if (n.absolute === true) {
+      built.push({ offset: n.actChan, coords, absolute: true });
+      continue;
+    }
     built.push({ offset: n.actChan, coords });
     channelCount = Math.max(channelCount, n.actChan + n.chanCnt);
   }
-  return { nodes: built, channelCount, warnings };
+  return { nodes: built, channelCount, warnings, placement };
 }

@@ -15,6 +15,7 @@ import {
   applyPan,
   cameraChoices,
   cameraMatrices,
+  flatDepthProjection,
   grabPan,
   MAX_TILT_DEGREES,
   orbitBy,
@@ -110,6 +111,24 @@ test('the distance translate is (1, 1, distance*zoom), not (0, 0, ...)', () => {
   nearVec(apply(view, [0, 0, 0]), [1, 1, 0, 1], 0, 'origin');
   const { view: v2 } = cameraMatrices(camera({ distance: -10, zoom: 2 }), 100, 100);
   nearVec(apply(v2, [0, 0, 0]), [1, 1, -20, 1], 0, 'origin');
+});
+
+test('a 2D layout resolves the half unit between z 0 and the DMX 0.5 plane in a 24-bit depth buffer', () => {
+  for (const distance of [-500, -2000, -8000]) {
+    const { view, proj } = cameraMatrices(camera({ distance }), 1280, 720);
+    const tight = flatDepthProjection(view, proj);
+    // depth in [0, 1] of a point at world z, straight on
+    const depth = (p: Float64Array, z: number): number => {
+      const eye = apply(view, [0, 0, z]);
+      const clip = apply(p, [eye[0], eye[1], eye[2]]);
+      return (clip[2] / clip[3] + 1) / 2;
+    };
+    const steps = (p: Float64Array): number => (depth(p, 0) - depth(p, 0.5)) * 2 ** 24;
+    assert.ok(steps(tight) > 100, `distance ${distance}: ${steps(tight)} steps at the fitted range`);
+    assert.ok(depth(tight, 0.5) < depth(tight, 0), 'the 0.5 plane is nearer');
+  }
+  const { view, proj } = cameraMatrices(camera({ distance: 0 }), 100, 100);
+  assert.equal(flatDepthProjection(view, proj), proj, 'no distance, no change');
 });
 
 test('overhead view matrix', () => {

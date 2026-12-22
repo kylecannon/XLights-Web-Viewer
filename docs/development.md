@@ -84,7 +84,7 @@ Served by `pnpm dev` only, at `/dev/<name>.html`:
 
 | page | what it shows |
 | --- | --- |
-| `gate` | the exact-colour gate: a synthetic grid of lights in the xLights look, read back with `gl.readPixels` and compared with `src/core/color.ts`. Result in `window.__gate` and `#result`; `window.__gateRun()` runs it again. |
+| `gate` | the exact-colour gate: a synthetic grid of 252 lights in the xLights look, drawn as square, smooth and solid circle lights in turn, read back with `gl.readPixels` and compared with `src/core/color.ts`. Result in `window.__gate` and `#result`; `window.__gateRun()` runs it again. |
 | `look` | Cinematic and xLights looks side by side; `?mode=synthetic`, `show` or `perf`, `&lights=N`. `window.__look` measures ms per frame per look. |
 | `pixels` | synthetic lights in each pixel style around a cube mesh |
 | `sync` | a click track through the audio clock, measuring clock against audible time; `?rates=` |
@@ -117,8 +117,308 @@ one. Two kinds read it:
 Tests that save the settings file (`test/prop-settings.test.ts`,
 `test/show-route.test.ts`) write only to temporary folders.
 
+### The xLights oracle
+
+`test/xlights-oracle.test.ts` checks every light the viewer places against
+xLights' own model code. Each `test/fixtures/xlights-oracle/layouts/<name>.xml`
+is a made-up layout. `test/fixtures/xlights-oracle/networks/<name>.xml`, when
+there is one, is that layout's `xlights_networks.xml`, for start channels
+written against controllers. `test/fixtures/xlights-oracle/<name>.json` is
+what xLights draws for the layout once it has loaded the models and run the
+start channel passes the app runs when it opens a show folder (two more
+`RecalcStartChannels`, with `ReworkStartChannel` between them, which rewrites
+the stored start channels of models on controller ports and on No Controller;
+the `rework-*` layouts cover it): per
+model, whether it is active, the centre the house preview sorts the models on
+every frame, and per node the node's start channel and each light's world
+position as `[x, y, z]` (a coord's `bufX` and `bufY` are not dumped: past the
+first coord they are uninitialised memory for nodes a model's own code never
+reaches, so they differ from run to run). Each file also carries
+`dumpSources`, the hash of `Dockerfile`, `CMakeLists.txt` and `dump.cpp` that
+names the image, and the test fails a fixture whose `dumpSources` is not the
+current one. From drawing each model through the fake
+graphics context of xLights' unit tests
+(`tests/unit/core/test_modelcore_fakegfx.h`) it also has the program the
+model's lights went to (solid or transparent) and, for the circle pixel
+styles, every triangle vertex of every node. An Image or Label model has no
+lights: its one node's two coords are the corners of its square, and the dump
+adds the draw calls its `DisplayModelOnWindow` makes through the same fake
+context: program, colour or brightness and alpha, and each vertex in world
+units with its texture coordinates. An Image that names
+`/layouts/oracle-picture.png`, the made-up picture beside the layouts at the
+path the container mounts it at, draws its picture; any other draws its red
+box and cross. The dump also lists the layout's view objects in xLights' draw
+order with what each one draws: the vertices and colours of its lines and
+triangles, the vertices, texture coordinates, brightness and alpha of its
+pictures, a controller label's vertices, texture coordinates and colour, and
+a controller enclosure's mesh file, matrix, vertex count and bounds, per
+program (solid, then transparent). A controller object is drawn as the house
+preview draws it: Visibility Always, and its controller in the layout's
+networks file. Only the house preview's models (LayoutGroup `Default` or
+`All Previews`) are listed, drawn and given channels; any other is named in
+`outsidePreview`, where a preview model can still follow it. A layout with an `<oracleFrames>` element is then drawn frame
+by frame as the house preview draws one, every model's channels set before
+any model draws: per frame, a DMX model's draw calls, and for a model with a
+`MotionParent` its preview motion and where its lights, Custom background
+and Image or Label draws end up moved by it. It records the xLights commit and the
+sha256 of the layout and networks files it was made from.
+
+The test loads the same files with `loadShowLayout`, builds the light batch
+with `buildShow`, and compares every model's centre, every node's channel and
+every drawn light's position within 1e-4 of the model's size, which program
+draws the model, and, for the circle styles, every disc triangle the
+renderer's circle shader draws (`src/core/draw-order.ts` circleTriangles). It
+compares an Image or Label's draws with the renderer's item for the model,
+glyph by glyph for a Label, and builds the view objects' draws with
+`sceneObjects` (`src/core/view-objects.ts`), compared within 1e-4 of the
+object's size. It draws the same frames with `show.fillDmx` and compares the
+DMX draws and every follower's moved lights, background and draws. A DMX
+model's z is recorded as xLights' own matrices leave it in 2D (the dump
+zeroes z there only for an Image or Label, whose `ScaleViewMatrix(1, 1, 0)`
+the fake context cannot apply): the shapes that park on the 0.5 plane keep
+z = 0.5 + 0.001 z, in front of the lights at z = 0.
+`dmx-over-lights-2d` has a Moving Head and a General overlapped by a Single
+Line listed after them, and a test that the DMX vertices are in front of the
+line in the dump and in the viewer.
+
+The dump also records how xLights draws ordinary lights. For every model
+drawn as lights it records the `drawPoints` call (the point size and smooth
+flag; the circle styles' `drawTriangles`), and for a layout with
+`<oracleFrames>` the colour each node is handed to the graphics context with,
+frame by frame, after RGBW handling, the dimming curve, ModelBrightness and
+Transparency. For an Image it records the picture's brightness and alpha and
+its colour overlay. The test compares them with the viewer: the size
+(`max(PixelSize, 1)`) and smoothing of every light in every layout, every
+node's colour byte for byte against `show.fillColours`, and an Image's
+brightness and alpha against `imageBrightness(offBrightness,
+imageChannelValue(r, g, b))` and `imageAlpha`. `light-colours.xml` holds the
+colour cases: RGB, GRB, RGBW, WRGB, 4 Channel, RGBWW and Superstring strings,
+each RGBWHandling, dimming curves, ModelBrightness, Transparency with
+BlackTransparency on dark colours, every pixel style, and Images with
+OffBrightness. The dump echoes what each attribute became in xLights (`look`),
+and the test checks it against the layout, so a misspelt attribute (which
+xLights loads as its default) fails; control models with the same channels
+must draw differently. A StrobeRate string is drawn with `rand()` and is not
+compared. The oracle is a plain Linux build and the shipped macOS build is
+built with `-ffast-math`, which `src/core/color.ts` follows, so a byte can
+differ by one: today the Custom colour's HSV conversion at a rounding
+boundary (`Ramp Custom` and `Col Node Single`), where compiling the pinned
+`NodeClassCustom::GetColor` and `xlColor` HSV code with and without
+`-ffast-math` gives the oracle's and the viewer's value. Each such byte is
+named in `LIGHT_TIES` in the test, with both values, and the test fails for a
+difference not listed and for a listed one that went away. There is no
+blanket tolerance, and `src/core/color.ts` follows the shipped build.
+
+The dump also holds `meshFiles`, the sha256 of every mesh, material and
+texture file under xLights' `resources/meshobjects` that a model or view
+object loaded. The test compares them with the files in `src/web/meshobjects`
+and fails if the viewer ships a file no fixture loads, so it needs no xLights
+checkout.
+
+The test fails when a dump is missing, when a layout or networks file
+changed since its dump, or when a dump is from another commit than the pin. It
+reads only the committed JSON, so `pnpm test` needs neither Docker nor
+xLights.
+
+The xLights commit is pinned in `tools/xlights-oracle/XLIGHTS_COMMIT`. After
+adding or changing a layout, regenerate the JSON from an xLights checkout that
+has that commit (what it has checked out does not matter):
+
+```sh
+tools/xlights-oracle/run.sh /path/to/xLights
+```
+
+To move the oracle to a newer xLights, check that commit out and run the same
+command with `--bump`, which writes HEAD to the pin, then regenerates every
+layout. Do that in its own change, so moved reference positions are not mixed
+into a new model type.
+
+The script needs git and Docker; it builds and runs `linux/arm64` images
+(tested under OrbStack). It exports the pinned commit with `git archive` and
+reads its submodule commits with `git ls-tree`, and changes nothing in the
+checkout. The image `xlwv-oracle:<commit>-<sources>` fetches every submodule
+under `dependencies/` but Catch2 and pybind11, Ubuntu's packages and ISPC,
+builds xLights' `src-core` as `tests/unit` does with `-DXL_TEST_FULL_CORE=ON`,
+and links `tools/xlights-oracle/dump.cpp` against it. The first build of a
+commit took 8 minutes on a 10-core Mac; later runs reuse the image and take
+about 7 seconds. Each layout then runs in its own container with no network,
+which is removed when it exits. The script deletes any `<name>.json` with no
+`layouts/<name>.xml`.
+
+The tag is the first 12 hex digits of the xLights commit, then the first 12 of
+a sha256 over `Dockerfile`, `CMakeLists.txt` and `dump.cpp` in
+`tools/xlights-oracle/`, the files that go into the image. Two checkouts whose
+dump sources differ get different tags, so a run in one never builds over or
+runs the other's image. Images of one commit share the xLights build layers,
+so a new tag rebuilds only the dump. `XLWV_ORACLE_IMAGE=<name>` builds into
+the repository `<name>` instead of `xlwv-oracle`, for a run that should not
+share images with any other checkout. Each image is about 3 GB;
+`docker images xlwv-oracle` lists them and `docker image rm xlwv-oracle:<tag>`
+removes one.
+
+`test/fixtures/xlights-oracle/caps/controller-caps.json` is the other thing the
+run writes (the dump's `--caps`). `variants` is every controller variant in
+xLights' `resources/controllers`, with its old variant names, its model's old
+names (`AltNames`), what its `ControllerCaps` says that
+`ReworkStartChannel` reads, and its `ConfigDriver`, which is `FPP` for a board
+that runs FPP. `resolutions` is what xLights makes of a set of
+old names: each variant under each of its old names, under a vendor that is
+not there, and with its variant given as the model, each loaded as a Null
+controller and read back after `Controller::SearchForNewVendor`.
+`src/core/controller-caps.ts` is the viewer's copy of `variants`, and the
+oracle test fails when it differs or when `resolveControllerVendor` gives any
+of `resolutions` another answer. When a bump of the pin changes the file,
+update the copy by hand.
+
+A layout with no `networks/<name>.xml` was dumped with no controllers at all,
+so the test loads it with an empty `<Networks/>`. The viewer reads a missing
+networks file as controllers it does not know, and keeps the stored start
+channels of the models on No Controller.
+
+A new model type gets its own `layouts/<type>.xml`, with one model per option
+that moves a light. Within a layout no two models may come out with the same
+lights, unless `SAME_ON_PURPOSE` in the test lists them: an attribute that
+does nothing in xLights is usually misspelt. A model the viewer does not match
+yet goes in the test's `TODO` with the reason. A model the viewer does not
+build as lights at all (it lands in `layout.skipped`) goes in `NOT_BUILT` with
+the reason.
+
+### Browser tests
+
+`pnpm e2e` runs the Playwright tests in `e2e/` (`playwright.config.ts`).
+`pnpm test` stays Node only. A run starts two servers itself and stops them
+when it ends, on the port `E2E_PORT` names (5370 unless set; 5370 to 5378)
+and the next one, which must be free. Two checkouts run at once with
+different ports, for example `E2E_PORT=5372 pnpm e2e`.
+
+- `pnpm dev` on `E2E_PORT`, with `XLWV_SHOW` set to a made-up show that
+  `e2e/shows.ts` writes under `local/e2e/` first (`tools/fake-show.ts`, 2,000
+  nodes), and Send to lights pointed at ports on 127.0.0.1 where nothing
+  listens. The tests never press Lights.
+- `vite build` into `local/e2e/dist`, then `vite preview` of it on the next
+  port, with every production header. `dist/` is left alone, and the build
+  skips `tsc -p .`, so a type error stops `pnpm typecheck`, not the browser
+  tests. A build that fails stops the whole run, dev tests included.
+
+| project | runs | what it checks |
+| --- | --- | --- |
+| `chromium` | `e2e/dev.spec.ts` | the render gate reads `PASS exact 756/756`; the demo show plays, its clock moves, its sections show, the volume slider and `M` work and Status carries the song's credit; the server's show opens from Choose files and from its button, with every model listed and none skipped; `Space`, `L`, `M` and the arrows |
+| `chromium` | `e2e/gallery.spec.ts` | one screenshot per drawn model type, the view objects in both looks, and the Controller view objects in 3D and 2D, below |
+| `chromium` | `e2e/drawing.spec.ts` | one screenshot per drawing scene, below |
+| `chromium-preview` | `e2e/preview.spec.ts` | the open screen's buttons, the Source code and licence links, the demo show under the production policy at 1x and at 2x (the song as a `blob:` URL), and a show opened from Choose files |
+| `firefox`, `webkit` | the `@smoke` tests of `e2e/dev.spec.ts` | the same, in that browser |
+
+A test tagged `@smoke` needs no GPU: all of them also pass with Chrome drawing
+WebGL in software. GitHub runs the four in `e2e/dev.spec.ts`
+(`pnpm e2e --project chromium --grep @smoke`). The seven in
+`e2e/preview.spec.ts`, which open the production page, do not run there until
+that command in `.github/workflows/ci.yml` also names
+`--project chromium-preview`.
+
+Every test also fails on a console error, an uncaught exception or a
+Content-Security-Policy violation (`e2e/helpers.ts`), in the page or in a
+dedicated worker. A worker's listener is added when Playwright sees the
+worker start, so a violation in its first moments can be missed.
+
+Nothing is downloaded. Playwright drives only the browser builds of its own
+release. Chromium is Playwright's own build when it is installed, else the
+installed Google Chrome. The `firefox` and `webkit` projects run only when
+Playwright's own builds of them are installed; otherwise the run prints one
+line saying they were left out. `pnpm exec playwright install firefox webkit`
+fetches them. A bare `pnpm exec playwright install` fetches Playwright's
+Chromium too, which then draws the gallery in place of Chrome.
+
+Results, the HTML report (`local/e2e/report`), the shows and the preview's
+build go under `local/e2e/`. The one output kept in git is the gallery's
+and the drawing scenes' baselines.
+
+#### The model-type gallery
+
+`e2e/gallery.ts` lists one entry per model type the viewer draws, and
+`test/e2e-gallery.test.ts` fails while a builder in
+`src/core/geometry/index.ts` has none. Each entry becomes a show holding that
+one model (an entry may add more, and a picture file for an Image), with each
+node in its own colour in every frame (golden-ratio hue
+steps, so neighbours along a string differ strongly) and a saved camera. The
+test opens it through Choose files and switches to the xLights look with the
+interface hidden. It then compares the view with
+`e2e/__screenshots__/<platform>/<renderer>/gallery-<type>.png`, where the
+renderer is `chrome` or `chromium` (`e2e/browsers.ts`). The tolerance is 10
+pixels, and a pixel counts as different from about 3 of 255 off
+(`COLOUR_THRESHOLD`), so a shader that draws a little too dark fails. Between
+runs the baselines differed by 0 pixels; two neighbouring
+lights swapped differed by 41, and one Matrix strand drawn in reverse by 296.
+One state of each DMX type is also drawn in the Cinematic look, against
+`gallery-cinematic-<type>.png`, because that look draws DMX shapes by a path
+of its own. The servo pictures have a red top-left quarter, so their
+baselines also fail on a picture drawn upside down or mirrored.
+
+`gallery view objects` opens one more show (`SCENE_VIEW_OBJECTS` in
+`e2e/gallery.ts`): a Single Line among a mesh cube and every other view
+object type the viewer draws but Controller, with a made-up picture. It
+checks that Status notes nothing, then compares `gallery-view-objects.png` in
+the xLights look and `gallery-view-objects-cinematic.png` in the Cinematic
+look by day.
+
+`gallery controller-objects` and `gallery controller-objects-2d` open two
+more (`CONTROLLER_OBJECTS` in `e2e/gallery.ts`): two Single Lines among
+Controller view objects, one labelled, in a 3D and a 2D layout, with a third
+object that the house preview does not show. Each checks that two objects are
+drawn and nothing about them is noted, then compares
+`gallery-controller-objects.png` and `gallery-controller-objects-2d.png` in
+the xLights look, then `gallery-controller-objects-cinematic.png` and
+`gallery-controller-objects-2d-cinematic.png` in the Cinematic look by day.
+
+A missing baseline fails the test and writes nothing. Only
+`pnpm e2e:update` writes baselines, and it writes every one it draws, also one
+that differs by less than the tolerance. To add a type, add its line to `GALLERY`
+in `e2e/gallery.ts`, then run
+`pnpm e2e:update --grep "gallery (cinematic )?<Type>"`, which writes its
+Cinematic picture too when it has one. Look at each new PNG before committing
+it. A change that redraws an existing type on purpose updates that type's
+baselines the same way. Baselines exist for
+`darwin` with Google Chrome (`chrome`), drawn by Chrome 159; a Chrome update
+puts another build behind the same baselines. On another platform or
+renderer the gallery fails until that one's baselines are written with
+`pnpm e2e:update --grep gallery` and each is looked at before committing.
+
+#### The drawing scenes
+
+`e2e/drawing.ts` lists made-up shows of a few models each, set up so that one
+thing the house preview does shows on screen: the transparent program, the
+order models are drawn in, circle lights in their model's plane, and a Custom
+model's background image, and, in a 2D layout, DMX shapes covering the lights
+of a Single Line listed after them (`DMX Over Lights 2D`, which sets `is3d` to
+false and gives the channels' bytes in `frame`). They are written, opened and compared like the
+gallery, against `e2e/__screenshots__/<platform>/<renderer>/drawing-<scene>.png`
+with the same tolerance; `pnpm e2e:update --grep "drawing <Scene>"` writes a
+scene's baseline. A scene with further saved cameras (Model Order's
+`Behind`) switches to each in the same page and compares it against
+`drawing-<scene>-<camera>.png`.
+
+The `2D <Scene> at every zoom` tests have no screenshot. Each scene of
+`COPLANAR` in the same file is a 2D layout with one model over another in one
+plane, or with Moving Heads, which stand just in front of it, before a
+picture drawn later. The test draws it at 240 camera distances, reads each frame back with
+`readPixels`, and counts the pixels in the colour of the model on top: at
+least nine in ten of what the same show has with nothing under that model.
+
+The `broken DMX meshes` tests have none either. Their show, `BROKEN_MESHES` in
+the same file, has a Moving Head Adv, a Servo 3D and a Skull with one broken
+`.obj` each. They check the opening camera, the ground, the white pixels, a
+click on the sky and the Status notes.
+
 `local/` holds show data and screenshots and is gitignored, as are `.fseq`,
 `.xsq`, audio and mesh files, all but `src/web/demo/jingle-bells.mp3`, the
 demo show's song. Real show data never enters git. The song's MP3 was
 re-encoded from the 320 kbps original to 160 kbps with LAME 4.0
 (`lame -b 160 --cbr -q 2`), which keeps all 102 s, and is 2,041,469 bytes.
+
+### The Label fonts
+
+`src/web/label-fonts/` holds xLights' bitmap fonts for the Label model, one
+grey PNG per size a Label can use and `label-font-metrics.json`, converted by
+`node tools/label-fonts.ts /path/to/xLights` from `include/fonts/` at the
+commit `tools/xlights-oracle/XLIGHTS_COMMIT` pins. Run it again after moving
+the pin. `test/image-label.test.ts` checks the files against the metrics and
+the pin.

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mat4Identity } from '../src/core/math.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +18,7 @@ const readFixture = (name: string): XmlElement => parseXml(fs.readFileSync(path.
 function fakeModel(n: number, ctx: BuildContext): BuiltModel {
   const nodes = [];
   for (let i = 0; i < n; i++) nodes.push({ offset: i * ctx.channelsPerNode, coords: [[i, 0, 0] as [number, number, number]] });
-  return { nodes, channelCount: n * ctx.channelsPerNode, warnings: [] };
+  return { nodes, channelCount: n * ctx.channelsPerNode, warnings: [], placement: { matrix: mat4Identity(), centre: [0, 0, 0], span: 2 } };
 }
 
 const fake: ModelBuilder = (el, ctx) => fakeModel(Number(el.attrs.TestNodes ?? '1'), ctx);
@@ -183,11 +184,30 @@ test('a model chained onto a "No Controller" model cannot be computed; @ onto it
     undefined,
     fakeBuilders,
   );
+  // no networks file: the controllers are not known, so NC keeps the channel the file gives it
   assert.equal(byName(layout, 'NC').startChannel, 49);
   assert.equal(byName(layout, 'Chained').startChannel, 2); // xLights' fallback: the number after the colon
   assert.match(byName(layout, 'Chained').built.warnings.join('\n'), /could not be computed/);
   assert.equal(byName(layout, 'Anchored').startChannel, 50);
   assert.deepEqual(byName(layout, 'Anchored').built.warnings, []);
+  assert.match(layout.notes.join('\n'), /No Controller keep the start channels the file gives them.*: there is no xlights_networks\.xml/);
+});
+
+test('with a networks file, ReworkStartChannel puts a model on No Controller after every channel in use', () => {
+  const layout = loadLayout(
+    xrgb(`
+      <model name="NC" DisplayAs="Single Line" LayoutGroup="Default" Controller="No Controller" StartChannel="50" TestNodes="2"/>
+      <model name="Anchored" DisplayAs="Single Line" LayoutGroup="Default" StartChannel="@NC:2"/>`),
+    parseXml('<Networks><Controller Name="C" Type="Ethernet" IP="192.0.2.80" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.80" MaxChannels="30"/></Controller></Networks>'),
+    fakeBuilders,
+  );
+  // C holds channels 1-30, so NC starts at 31 (0-based 30) and Anchored one after it
+  assert.equal(byName(layout, 'NC').startChannel, 30);
+  assert.equal(byName(layout, 'Anchored').startChannel, 31);
+  // nothing is kept as the file has it; the two moves are noted
+  assert.deepEqual(layout.notes, [
+    'Laid out as xLights lays out controller ports (ReworkStartChannel): 2 models moved from the start channels the file gives: Anchored 51 -> 32, NC 50 -> 31.',
+  ]);
 });
 
 test('the house preview shows Default and All Previews models, then members of groups in those', () => {
@@ -526,4 +546,66 @@ test('owner show layout (XLWV_SHOW)', (t) => {
   }
   const voTypes = layout.viewObjects.map((v) => v.displayAs).sort();
   assert.deepEqual(voTypes, ['Gridlines', 'Mesh']);
+});
+
+test('a submodel that repeats a wide range resolves at once, however many times and however many chain to it', () => {
+  // A 65 KB layout of these froze the tab for 41 s: every range was walked
+  // node by node, in every pass. "Rest" never holds node 1, so a walk that
+  // stops at the whole parent does not stop.
+  const NODES = 50_000;
+  const MANY = 200;
+  const wide = (from: number): string => new Array<string>(2000).fill(`${from}-4000000000`).join(',');
+  const sub = (name: string, range: string): string => `<subModel name="${name}" layout="horizontal" type="ranges" line0="${range}"/>`;
+  const chain = (name: string, start: string): string =>
+    `<model name="${name}" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="${start}"/>`;
+  const subs = sub('All', wide(1)) + sub('Rest', wide(2)) + sub('Bits', `9-10,${wide(40_000)},7,3-4`);
+  const chains = ['All', 'Rest', 'Bits'].flatMap((s) => [chain(`At ${s}`, `@Wall/${s}:1`), chain(`After ${s}`, `>Wall/${s}:1`)]);
+  for (let i = 0; i < MANY; i++) chains.push(chain(`Many ${i}`, '@Wall/Rest:1'));
+  const xml = xrgb(`<model name="Wall" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="61" TestNodes="${NODES}">${subs}</model>${chains.join('')}`);
+  const t0 = performance.now();
+  const layout = loadLayout(xml, undefined, fakeBuilders);
+  const ms = performance.now() - t0;
+  assert.ok(ms < 1000, `loaded in ${ms.toFixed(0)} ms`);
+  const at = (name: string): number => byName(layout, name).startChannel; // 0-based
+  assert.deepEqual([at('At All'), at('At Rest'), at('At Bits'), at('Many 199')], [60, 63, 66, 63]);
+  assert.deepEqual([at('After All'), at('After Rest'), at('After Bits')], [60 + NODES * 3, 60 + NODES * 3, 60 + NODES * 3]);
+});
+
+test('a submodel range far past its parent resolves at once, to the nodes the parent has', () => {
+  // Each "Huge" range holds the same parent nodes as its "Fits" twin: a
+  // chain to either must land on the same channel. Walking 1-4000000000
+  // node by node froze the tab.
+  const sub = (name: string, range: string) => `<subModel name="${name}" layout="horizontal" type="ranges" line0="${range}"/>`;
+  const chain = (name: string, start: string) =>
+    `<model name="${name}" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="${start}"/>`;
+  const pairs = [
+    ['Huge', '1-4000000000', 'Fits', '1-10'],
+    ['Huge Back', '4000000000-1', 'Fits Back', '10-1'],
+    ['Huge Tail', '8-4000000000', 'Fits Tail', '8-10'],
+    ['Huge Lines', '3,2-3000000000', 'Fits Lines', '3,2-10'],
+  ];
+  const subs = pairs.map(([h, hr, f, fr]) => sub(h, hr) + sub(f, fr)).join('');
+  const chains = pairs
+    .flatMap(([h, , f]) => [chain(`After ${h}`, `>Rail/${h}:1`), chain(`After ${f}`, `>Rail/${f}:1`), chain(`At ${h}`, `@Rail/${h}:1`), chain(`At ${f}`, `@Rail/${f}:1`)])
+    .join('');
+  const t0 = performance.now();
+  const layout = loadLayout(
+    xrgb(`<model name="Rail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="61" TestNodes="10">${subs}</model>${chains}`),
+    undefined,
+    fakeBuilders,
+  );
+  const ms = performance.now() - t0;
+  assert.ok(ms < 1000, `loaded in ${ms.toFixed(0)} ms`);
+  for (const [h, , f] of pairs) {
+    for (const how of ['After', 'At']) {
+      assert.equal(byName(layout, `${how} ${h}`).startChannel, byName(layout, `${how} ${f}`).startChannel, `${how} ${h} and ${how} ${f}`);
+    }
+  }
+  // Rail is nodes 0-9 at channels 61-90 (startChannel is 0-based): after its
+  // whole range is channel 91, after nodes 7-9 too; from the first node of
+  // 8-10 is channel 82.
+  assert.equal(byName(layout, 'After Fits').startChannel, 90);
+  assert.equal(byName(layout, 'After Fits Tail').startChannel, 90);
+  assert.equal(byName(layout, 'At Fits Tail').startChannel, 81);
+  assert.equal(byName(layout, 'At Fits').startChannel, 60);
 });

@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "vite --config vite.config.ts",
     "build": "tsc -p . && vite build --config vite.config.ts",
-    "build:prod":"node tools/release-guard.ts && node --test test/ && tsc -p . && vite build --config vite.config.ts",
+    "build:prod": "node tools/release-guard.ts && node --test test/ && tsc -p . && vite build --config vite.config.ts",
     "preview": "vite preview --config vite.config.ts",
     "typecheck": "tsc -p .",
     "test": "node --test test/",
+    "e2e": "playwright test",
+    "e2e:update": "playwright test --update-snapshots=all",
     "prepare-sequence": "node scripts/prepare.ts"
   },
   "packageManager": "pnpm@10.30.3",
@@ -20,6 +22,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/three": "^0.187.0",

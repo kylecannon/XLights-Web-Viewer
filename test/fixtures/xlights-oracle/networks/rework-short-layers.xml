@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The xlights_networks.xml for layouts/rework-short-layers.xml: two DDP
+     controllers on 192.0.2.0/24 (a documentation range) with no Vendor, both
+     AutoSize="1", in this order: Short House, then Short Yard. The sizes here
+     are stale; xLights gives each the channels its models take. -->
+<Networks>
+  <Controller Name="Short House" Type="Ethernet" IP="192.0.2.90" Protocol="DDP" AutoSize="1">
+    <network NetworkType="DDP" ComPort="192.0.2.90" MaxChannels="5993"/>
+  </Controller>
+  <Controller Name="Short Yard" Type="Ethernet" IP="192.0.2.91" Protocol="DDP" AutoSize="1">
+    <network NetworkType="DDP" ComPort="192.0.2.91" MaxChannels="311"/>
+  </Controller>
+</Networks>

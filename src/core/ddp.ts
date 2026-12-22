@@ -44,7 +44,8 @@ export interface NotSent {
   reason: string;
 }
 
-// An FPP that plays the show itself (Vendor FPP, or Protocol "Player Only").
+// An FPP that can play the show itself: a controller that runs FPP
+// (ControllerInfo.runsFpp), or one with Protocol "Player Only".
 export interface ShowPlayer {
   controller: string;
   ip: string;
@@ -64,7 +65,7 @@ export function planOutputs(controllers: readonly ControllerInfo[]): OutputPlan 
   const notSent: NotSent[] = [];
   const players: ShowPlayer[] = [];
   for (const c of controllers) {
-    if ((c.vendor === 'FPP' || c.protocol === 'Player Only') && c.ip !== '') players.push({ controller: c.name, ip: c.ip });
+    if ((c.runsFpp || c.protocol === 'Player Only') && c.ip !== '') players.push({ controller: c.name, ip: c.ip });
     const channels = c.outputs.reduce((n, o) => n + o.channels, 0);
     if (channels === 0) continue;
     const ddp = c.outputs.filter((o) => o.type === 'DDP');

@@ -7,16 +7,18 @@
 
 import type { XmlElement } from '../xml.ts';
 import { attrStr } from '../xml.ts';
-import type { Mat4 } from '../math.ts';
+import type { Mat4, Vec3 } from '../math.ts';
 import type { BuildContext, BuiltModel, BuiltNode, ModelBuilder } from './types.ts';
-import { UnsupportedModelError } from './types.ts';
+import { UnsupportedModelError, matrixSpan } from './types.ts';
 import {
   prepareTwoPoint,
+  readAttrWithParmFallback,
   readLightsPerNodeAttr,
   readPositiveAttrWithParmFallback,
   readSmartTs,
   readTwoPointLocation,
   translatePoint,
+  twoPointCentre,
   xmlAsInt,
 } from './twopoint.ts';
 
@@ -35,9 +37,10 @@ export interface WorkCoord {
 
 // The parts of xLights NodeBaseClass geometry needs.
 export interface WorkNode {
-  actChan: number; // relative to the model's first channel
+  actChan: number; // relative to the model's first channel, unless absolute
   stringNum: number;
   coords: WorkCoord[];
+  absolute?: true; // actChan is absolute (see BuiltNode.absolute)
 }
 
 // Model fields every builder here reads, after Model::Setup.
@@ -64,17 +67,31 @@ export function hasSingleNode(strType: string): boolean {
 // reads them, then the SingleNode/SingleChannel flags Model::Setup derives.
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:354 DeserializeCommonModelAttributes (StartSide, Dir, StringType, Advanced)
 // port of src-core/models/Model.cpp:1148 Model::Setup (SingleNode, SingleChannel)
-export function readModelCommon(el: XmlElement, ctx: BuildContext): ModelCommon {
+//
+// Individual start channels (Advanced="1") are absolute channel strings
+// ("!Controller:N", ">Model:N", ...). Resolving them needs the whole show,
+// which a builder does not see, so they are refused rather than silently
+// ignored. The one exception: a builder that passes indivStartChannels, the
+// number of String<n> values xLights reads for the model, accepts exactly one
+// whose String1 is the same text as StartChannel. SetStringStartChannels then
+// resolves string 0 to the model's start, as without Advanced.
+export function readModelCommon(el: XmlElement, ctx: BuildContext, indivStartChannels?: number): ModelCommon {
   const startSide = attrStr(el, 'StartSide');
   const isBtoT = startSide === undefined ? true : startSide === 'B';
   const isLtoR = (attrStr(el, 'Dir') ?? 'L') !== 'R';
   const stringType = attrStr(el, 'StringType') ?? 'RGB Nodes';
 
-  // Individual start channels are absolute channel strings ("!Controller:N",
-  // ">Model:N", ...). Resolving them needs the whole show, which a builder does
-  // not see, so they are refused rather than silently ignored.
   if (xmlAsInt(el, 'Advanced', 0) !== 0) {
-    throw new UnsupportedModelError(`Advanced="${attrStr(el, 'Advanced')}" (individual start channels) is not supported`);
+    const start = attrStr(el, 'StartChannel') ?? '1';
+    const s1 = attrStr(el, 'String1') ?? '';
+    if (indivStartChannels === undefined) {
+      throw new UnsupportedModelError(`Advanced="${attrStr(el, 'Advanced')}" (individual start channels) is not supported`);
+    }
+    if (indivStartChannels !== 1 || s1 !== start) {
+      throw new UnsupportedModelError(
+        `Advanced="1" (individual start channels) with ${indivStartChannels} string(s), String1="${s1}", StartChannel="${start}" is not supported`,
+      );
+    }
   }
 
   const ncc = ctx.channelsPerNode;
@@ -87,6 +104,22 @@ export function readModelCommon(el: XmlElement, ctx: BuildContext): ModelCommon 
     smartTs: readSmartTs(el),
     nodeChannelCount: ncc,
   };
+}
+
+// The number of String<n> values DeserializeCommonModelAttributes reads for a
+// model with Advanced="1", for a model type that does not read them again.
+// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:397
+export function commonIndivStartChannelCount(el: XmlElement): number {
+  let numStrings = readAttrWithParmFallback(el, 'NumStrings', 'parm1', '1');
+  if (attrStr(el, 'NumStrings') === undefined && attrStr(el, 'parm1') === undefined) {
+    for (const name of ['NumArches', 'NumCanes', 'NumChannels', 'DmxChannelCount']) {
+      if (attrStr(el, name) !== undefined) {
+        numStrings = xmlAsInt(el, name, 1);
+        break;
+      }
+    }
+  }
+  return numStrings;
 }
 
 function newCoord(): WorkCoord {
@@ -184,8 +217,9 @@ export function calcChannelsPerString(common: ModelCommon, nodesPerStringAll: nu
 }
 
 // port of src-core/models/Model.cpp:1375 Model::SetStringStartChannels
-// With StartChannel = 1 and no individual start channels (refused in
-// readModelCommon) or start nodes, so the result is relative to the model.
+// With StartChannel = 1 and no start nodes, so the result is relative to the
+// model. Individual start channels reach here only as one string at
+// StartChannel (readModelCommon), which gives the same 0.
 export function setStringStartChannels(numberOfStrings: number, channelsPerString: number): number[] {
   const startChannel = 1;
   const stringStartChan: number[] = [];
@@ -200,18 +234,22 @@ export function setStringStartChannels(numberOfStrings: number, channelsPerStrin
 // CPU form), and computes the channel span.
 // channelCount ports src-core/models/Model.cpp:1633 Model::GetLastChannel: the
 // next chained model starts at GetLastChannel() + 1, so the span is
-// max(ActChan + chanCount) relative to the model start.
-export function finishModel(nodes: WorkNode[], matrix: Mat4, chanPerNode: number, warnings: string[]): BuiltModel {
+// max(ActChan + chanCount) relative to the model start, absolute nodes left out.
+// centre is the location's GetH/V/DcenterPos (types.ts ModelPlacement); the
+// location's TranslatePoint is the matrix.
+export function finishModel(nodes: WorkNode[], matrix: Mat4, chanPerNode: number, warnings: string[], centre: Vec3): BuiltModel {
   const built: BuiltNode[] = [];
   let channelCount = 0;
   for (const n of nodes) {
-    built.push({
-      offset: n.actChan,
-      coords: n.coords.map((c) => translatePoint(matrix, [c.screenX, c.screenY, c.screenZ])),
-    });
+    const coords = n.coords.map((c) => translatePoint(matrix, [c.screenX, c.screenY, c.screenZ]));
+    if (n.absolute === true) {
+      built.push({ offset: n.actChan, coords, absolute: true });
+      continue;
+    }
+    built.push({ offset: n.actChan, coords });
     channelCount = Math.max(channelCount, n.actChan + chanPerNode);
   }
-  return { nodes: built, channelCount, warnings };
+  return { nodes: built, channelCount, warnings, placement: { matrix, centre, span: matrixSpan(matrix) } };
 }
 
 // ---------------------------------------------------------------- Single Line
@@ -328,5 +366,5 @@ export const buildSingleLine: ModelBuilder = (model: XmlElement, ctx: BuildConte
   const { nodes, renderWi } = initSingleLineModel(common, p, stringStartChan);
 
   const prepared = prepareTwoPoint(loc, renderWi);
-  return finishModel(nodes, prepared.matrix, common.nodeChannelCount, warnings);
+  return finishModel(nodes, prepared.matrix, common.nodeChannelCount, warnings, twoPointCentre(loc));
 };

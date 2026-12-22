@@ -10,7 +10,7 @@ import type { XmlElement } from '../src/core/xml.ts';
 import type { Vec3 } from '../src/core/math.ts';
 import { nodeChannelCount } from '../src/core/strings.ts';
 import type { BuildContext, BuiltModel } from '../src/core/geometry/types.ts';
-import { UnsupportedModelError } from '../src/core/geometry/types.ts';
+import { UnsupportedModelError, nodeChannel } from '../src/core/geometry/types.ts';
 import { buildSingleLine } from '../src/core/geometry/singleline.ts';
 import { buildArches, parseLayerSizes } from '../src/core/geometry/arches.ts';
 import { prepareTwoPoint, readTwoPointLocation, translatePoint } from '../src/core/geometry/twopoint.ts';
@@ -240,10 +240,16 @@ test('layered arches: outside first from StartSide B, hollow shrinks the inner l
   assert.deepEqual(offsets(r), [0, 3, 6, 9, 12, 15, 18, 21]);
 });
 
-test('layered arches with fewer layer nodes than NodesPerArch warn and drop the tail', () => {
+test('layered arches with fewer layer nodes than NodesPerArch keep the rest on channel 0, at the left end of the inner layer, with a warning', () => {
+  // As xLights leaves them (test/xlights-oracle.test.ts, rework-short-layers).
   const m = buildArches(arch({ NumArches: 1, NodesPerArch: 10, LayerSizes: '3,5', X2: 90 }), ctx);
-  assert.equal(m.nodes.length, 8);
-  assert.equal(m.warnings.length, 1);
+  assert.deepEqual(m.nodes.map((n) => nodeChannel(5992, n)), [5992, 5995, 5998, 6001, 6004, 6007, 6010, 6013, 0, 0]);
+  assert.equal(m.channelCount, 24);
+  const inner = Math.min(...m.nodes.slice(5, 8).map((n) => n.coords[0][0]));
+  for (const n of m.nodes.slice(8)) assert.deepEqual(n.coords[0].slice(0, 2).map((v) => v.toFixed(3)), [inner.toFixed(3), '0.000']);
+  assert.deepEqual(m.warnings, [
+    'LayerSizes="3,5" adds up to fewer than NodesPerArch=10; the last 2 node(s) sit at the left end of the inner layer on channel 1, as xLights leaves them (ActChan 0)',
+  ]);
 });
 
 test('ZigZag default depends on SourceVersion', () => {

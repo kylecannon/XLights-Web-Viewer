@@ -1,0 +1,156 @@
+// The DMX models' GPU side (src/web/render/dmxgpu.ts) against a WebGL2
+// stand-in: mesh uploads report a texture too large for the GPU before the
+// first frame, and a model's meshes go to the mesh program a run at a time,
+// with none handed to the transparent pass that would draw nothing.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildShow, loadShowLayout } from '../src/core/show.ts';
+import { dmxMovingHeadAdvShape, modelXml, rgbeffectsXml } from '../src/core/show-writer.ts';
+import { DmxGeometry } from '../src/core/dmx/draw.ts';
+import { builtinMeshByPath } from '../src/core/dmx/mesh-files.ts';
+import { loadObjMaterials, meshBatch, parseObj } from '../src/web/mesh.ts';
+import type { CinematicShading, FloodShadowBinding, MeshBatch, MeshGpu, MeshTexture, SunShadowBinding } from '../src/web/render/meshgpu.ts';
+import { CinematicMeshProgram, FaithfulMeshProgram } from '../src/web/render/meshgpu.ts';
+import { MAX_FLOODS } from '../src/web/render/floods.ts';
+import { DmxGpu } from '../src/web/render/dmxgpu.ts';
+import { mat4Identity } from '../src/core/math.ts';
+
+const MESHES = path.join(import.meta.dirname, '..', 'src', 'web', 'meshobjects');
+
+// Constants are their own names, objects are fresh {}, a uniform's location
+// is its name, every call is logged, by name in calls and with its
+// arguments in args.
+function stubGl(maxTexture: number): { gl: WebGL2RenderingContext; calls: string[]; args: unknown[][] } {
+  const calls: string[] = [];
+  const args: unknown[][] = [];
+  const gl = new Proxy({} as Record<string, unknown>, {
+    get(_t, prop) {
+      if (typeof prop !== 'string') return undefined;
+      if (/^[A-Z0-9_]+$/.test(prop)) return prop;
+      return (...a: unknown[]) => {
+        calls.push(prop);
+        args.push([prop, ...a]);
+        if (prop === 'getParameter') return a[0] === 'MAX_TEXTURE_SIZE' ? maxTexture : 0;
+        if (prop === 'getShaderParameter' || prop === 'getProgramParameter') return true;
+        if (prop === 'getUniformLocation') return a[1];
+        if (prop.startsWith('create')) return {};
+        return undefined;
+      };
+    },
+  });
+  return { gl: gl as unknown as WebGL2RenderingContext, calls, args };
+}
+
+test('a DMX mesh texture too large for the GPU is reported when the meshes are set, before any frame', () => {
+  const { gl, calls } = stubGl(16);
+  const dmx = new DmxGpu(gl);
+  const tri = parseObj('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n');
+  const big: MeshBatch = {
+    ...meshBatch(tri, mat4Identity(), 100),
+    groups: [{ first: 0, count: 3, material: 0 }],
+    materials: [{ name: 'Label', color: [255, 255, 255, 255], texture: { width: 32, height: 32 } as unknown as MeshTexture }],
+  };
+  const before = calls.filter((c) => c === 'createVertexArray').length;
+  dmx.setMeshes(gl, new Map([['Vendor.obj', big], ['Plain.obj', meshBatch(tri, mat4Identity(), 100)]]));
+  assert.deepEqual(dmx.meshWarnings, ['Vendor.obj: material "Label": its 32x32 texture exceeds this GPU\'s 16 limit; drawn in its Kd colour']);
+  // Both files, as solids; the next set releases them and starts again.
+  assert.equal(calls.filter((c) => c === 'createVertexArray').length - before, 2);
+  dmx.setMeshes(gl, new Map());
+  assert.deepEqual(dmx.meshWarnings, []);
+});
+
+test('a head\'s three meshes go to the mesh program as one run; the transparent pass gets only the base, which has glass', async () => {
+  let xml = rgbeffectsXml({ models: modelXml({ shape: dmxMovingHeadAdvShape([0, 60, 0], 8), name: 'Head', xlId: 'h', pixelSize: 2, startChannel: '1' }) });
+  xml = xml.replace('<xrgb>', '<xrgb><settings><LayoutMode3D value="1"/></settings>');
+  const show = buildShow(loadShowLayout(xml, undefined), { storedOffset: (c) => c });
+  const batches = new Map<string, MeshBatch>();
+  const bounds = new Map<string, ReturnType<typeof parseObj>['bounds']>();
+  const resolve = async (p: string) => {
+    const f = path.join(MESHES, p);
+    return fs.existsSync(f) ? new Blob([fs.readFileSync(f)]) : undefined;
+  };
+  for (const file of show.dmxMeshes) {
+    const rel = builtinMeshByPath(file);
+    assert.ok(rel);
+    const obj = parseObj(fs.readFileSync(path.join(MESHES, rel), 'utf8'));
+    batches.set(file, meshBatch(obj, mat4Identity(), 100, false, await loadObjMaterials(obj, rel, resolve)));
+    bounds.set(file, obj.bounds);
+  }
+  const g = new DmxGeometry();
+  show.fillDmx(Uint8Array.of(0, 0, 0, 0, 255, 255, 255, 255, 255, 255), g, () => true, 0, (f) => bounds.get(f) ?? null);
+
+  const { gl } = stubGl(4096);
+  const dmx = new DmxGpu(gl);
+  dmx.setMeshes(gl, batches);
+  dmx.upload(gl, g);
+  dmx.begin(mat4Identity(), mat4Identity(), false);
+  const runs: { pass: string; files: number }[] = [];
+  const draw = (meshes: MeshGpu[], pass: 'solid' | 'transparent'): void => {
+    runs.push({ pass, files: meshes.length });
+  };
+  dmx.drawModel(gl, 0, false, draw);
+  dmx.drawModel(gl, 0, true, draw);
+  assert.deepEqual(runs, [{ pass: 'solid', files: 3 }, { pass: 'transparent', files: 1 }]);
+});
+
+test('names that the player found as the same file share its batch, and the GPU holds it once', () => {
+  const { gl, calls } = stubGl(4096);
+  const dmx = new DmxGpu(gl);
+  const one = meshBatch(parseObj('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n'), mat4Identity(), 100);
+  const count = (name: string): number => calls.filter((c) => c === name).length;
+  const before = count('createVertexArray');
+  dmx.setMeshes(gl, new Map([['/meshobjects/Skull/SkullHead.obj', one], ['C:\\xLights\\meshobjects\\Skull\\SkullHead.obj', one], ['/opt/xLights/resources/meshobjects/Skull/SkullHead.obj', one]]));
+  assert.equal(count('createVertexArray') - before, 1);
+  dmx.setMeshes(gl, new Map());
+  assert.equal(count('deleteVertexArray'), 1, 'released once');
+});
+
+// A GPU mesh of one triangle in one material with a texture.
+const TEX = { texture: 'the texture' } as unknown as WebGLTexture;
+function texturedMesh(alpha: number, forceColor: boolean): MeshGpu {
+  return {
+    vao: {} as WebGLVertexArrayObject,
+    buffers: [],
+    count: 3,
+    wireframe: false,
+    model: mat4Identity(),
+    brightness: 100,
+    groups: [{ first: 0, count: 3, material: 0 }],
+    materials: [{ color: [0.1, 0.8, 0.2, alpha], texture: TEX, opaque: alpha === 1, forceColor }],
+    textures: [TEX],
+    hasTransparent: alpha !== 1,
+  };
+}
+
+test('a colour forced on a textured material draws in its colour in the solid pass and the texture in the transparent one, in both looks', () => {
+  const shading: CinematicShading = {
+    ambient: [0, 0, 0],
+    lightCount: 0,
+    lightPos: new Float32Array(4),
+    lightCol: new Float32Array(4),
+    lightGain: 1,
+    fogColor: [0, 0, 0],
+    fog: [0, 0, 0, 0],
+    sunDir: [0, 0, 1],
+    sunColour: [0, 0, 0],
+    floods: { count: 0 } as CinematicShading['floods'],
+  };
+  const shadow: SunShadowBinding = { texture: null, on: false, viewProj: new Float32Array(16), texel: 0, lift: 0 };
+  const floods: FloodShadowBinding = { textures: new Array<WebGLTexture>(MAX_FLOODS).fill({} as WebGLTexture), viewProj: new Float32Array(16 * MAX_FLOODS), params: new Float32Array(4 * MAX_FLOODS) };
+  for (const look of ['faithful', 'cinematic'] as const) {
+    // Whether the pass bound the material's texture, and the u_textured it drew with.
+    const drawn = (mesh: MeshGpu, pass: 'solid' | 'transparent'): { bound: boolean; textured: unknown } => {
+      const { gl, args } = stubGl(4096);
+      const id = mat4Identity();
+      if (look === 'faithful') new FaithfulMeshProgram(gl).draw(gl, [mesh], id, id, pass, null);
+      else new CinematicMeshProgram(gl).draw(gl, [mesh], id, id, pass, null, shading, shadow, floods);
+      const textured = args.filter((a) => a[0] === 'uniform1i' && a[1] === 'u_textured').pop()?.[2];
+      return { bound: args.some((a) => a[0] === 'bindTexture' && a[2] === TEX), textured };
+    };
+    assert.deepEqual(drawn(texturedMesh(1, false), 'solid'), { bound: true, textured: 1 }, `${look}: a texture`);
+    assert.deepEqual(drawn(texturedMesh(1, true), 'solid'), { bound: false, textured: 0 }, `${look}: a forced opaque colour`);
+    assert.deepEqual(drawn(texturedMesh(0.5, true), 'transparent'), { bound: true, textured: 1 }, `${look}: a forced translucent colour`);
+  }
+});

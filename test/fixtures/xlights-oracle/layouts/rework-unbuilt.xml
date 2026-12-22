@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ReworkStartChannel on controllers holding a model whose channels the
+     viewer cannot count as xLights does, with networks/rework-unbuilt.xml as
+     the networks file. "A Matrix" (exportFirstStrand="2") is not built by the
+     viewer; xLights counts its 300 channels on "Unbuilt C" port 1, so the
+     model chained after it, the next port and the next controller keep the
+     start channels they were saved with. "E Lor" is on a LOR Enhanced port:
+     its second string starts on a new unit ID, so it spans 660 channels where
+     it has 300, and "F Pix" on the next port starts at 661. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="A Matrix" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" Controller="Unbuilt C" StartChannel="!Unbuilt C:1" NumStrings="4" NodesPerString="25" StrandsPerString="1" exportFirstStrand="2" WorldPosX="0" WorldPosY="0" WorldPosZ="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="B Next" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Unbuilt C" StartChannel="!Unbuilt C:301" ModelChain=">A Matrix" NumStrings="1" NodesPerString="10" WorldPosX="40" WorldPosY="0" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="C Port2" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Unbuilt C" StartChannel="!Unbuilt C:331" NumStrings="1" NodesPerString="10" WorldPosX="40" WorldPosY="10" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="2" Protocol="ws2811"/></model>
+    <model name="D Other" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Unbuilt D" StartChannel="!Unbuilt D:1" NumStrings="1" NodesPerString="10" WorldPosX="40" WorldPosY="20" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="E Lor" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Unbuilt L" StartChannel="!Unbuilt L:1" NumStrings="2" NodesPerString="50" WorldPosX="40" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="LOR Enhanced" channel="1"/></model>
+    <model name="F Pix" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Unbuilt L" StartChannel="!Unbuilt L:661" NumStrings="1" NodesPerString="10" WorldPosX="40" WorldPosY="40" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+  </models>
+</xrgb>

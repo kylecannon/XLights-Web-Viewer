@@ -86,6 +86,41 @@ test('each light maps to its model; empty models are skipped', () => {
   assert.ok(!(p.boxMin[3] <= p.boxMax[3]), 'the empty model has no box');
 });
 
+test('a model with no lights is picked by the box given for it (an Image or Label square)', () => {
+  const b = batch([[[-200, 0, 0]], [], [[200, 0, 0]]]);
+  const p = new Picker(b, null, [undefined, { min: [-50, -40, 0], max: [50, 40, 0] }]);
+  assert.ok(p.boxMin[3] <= p.boxMax[3], 'the square has a box');
+  const [x, y] = toScreen(FRONT, [10, 10, 0]);
+  assert.equal(pickAt(p, FRONT, x, y), 1);
+  assert.equal(p.lastVia, 'box');
+  const [x0, y0] = toScreen(FRONT, [-200, 0, 0]);
+  assert.equal(pickAt(p, FRONT, x0, y0), 0, 'a light still wins at its own spot');
+});
+
+test('moveModel: a follower of a moving part is picked where it is drawn now, not where it was saved', () => {
+  const b = batch([[[-200, 0, 0]], [[100, 0, 0], [120, 0, 0]], []]);
+  const before = b.positions.slice();
+  const p = new Picker(b, null, [undefined, undefined, { min: [-20, 150, 0], max: [20, 190, 0] }]);
+  const [ox, oy] = toScreen(FRONT, [110, 0, 0]);
+  assert.equal(pickAt(p, FRONT, ox, oy), 1);
+  // Projected for this camera already: moving must project the model again.
+  p.moveModel(1, Float32Array.of(100, -150, 0, 120, -150, 0), undefined);
+  p.moveModel(2, null, { min: [180, 150, 0], max: [220, 190, 0] });
+  assert.deepEqual(b.positions, before, "the show's own positions are not touched");
+  const [nx, ny] = toScreen(FRONT, [120, -150, 0]);
+  assert.equal(pickAt(p, FRONT, nx, ny), 1);
+  assert.equal(p.lastVia, 'cover');
+  assert.equal(pickAt(p, FRONT, ox, oy), -1, 'the empty spot it rested at still picks it');
+  const [sx, sy] = toScreen(FRONT, [200, 170, 0]);
+  assert.equal(pickAt(p, FRONT, sx, sy), 2);
+  const [qx, qy] = toScreen(FRONT, [0, 170, 0]);
+  assert.equal(pickAt(p, FRONT, qx, qy), -1, 'the square still picks where it was');
+  // out of range and short input change nothing
+  p.moveModel(7, Float32Array.of(0, 0, 0), undefined);
+  p.moveModel(1, Float32Array.of(0, 0, 0), undefined);
+  assert.equal(pickAt(p, FRONT, nx, ny), 1);
+});
+
 test('a click on a light picks its model', () => {
   const b = batch([[[-200, 0, 0]], [[200, 50, 0]]]);
   const p = new Picker(b);
@@ -181,6 +216,71 @@ test('between the lights of a sparse prop, the padded box catches the click', ()
   // Well above the line: nothing.
   const [xa, ya] = toScreen(FRONT, [150, 80, 0]);
   assert.equal(pickAt(p, FRONT, xa, ya), -1);
+});
+
+test("a circle light is hit on its disc in its model's plane, not on a camera-facing one", () => {
+  // PixelSize 200 on a model scaled 1 across by 4 up (u = 0.125 x, v = 0.5 y):
+  // the disc is 25 world units to each side and 100 up and down, about 18 px
+  // and 72 px at depth 1000. The picker used to hit a round 72 px disc.
+  const b = { ...batch([[[0, 0, 0, 200, 2]]]), modelDisc: Float32Array.from([0.125, 0, 0, 0, 0.5, 0]) };
+  const p = new Picker(b);
+  const [x, y] = toScreen(FRONT, [0, 0, 0]);
+  const [, yUp] = toScreen(FRONT, [0, 90, 0]);
+  const [xSide] = toScreen(FRONT, [20, 0, 0]);
+  assert.equal(pickAt(p, FRONT, x, yUp), 0, 'inside the disc, along v');
+  assert.equal(p.lastVia, 'cover');
+  assert.equal(pickAt(p, FRONT, xSide, y), 0, 'inside the disc, along u');
+  assert.equal(p.lastVia, 'cover');
+  const [xOut] = toScreen(FRONT, [80, 0, 0]);
+  assert.ok(xOut - x > 40, 'outside the disc and the 12 px floor');
+  assert.equal(pickAt(p, FRONT, xOut, y), -1, 'beside the disc, where nothing is drawn');
+
+  // Turned 90 degrees about Y (u along -z): seen from the front the disc is
+  // edge-on, a line that covers nothing; only its centre's 12 px reach is left.
+  const edge = new Picker({ ...batch([[[0, 0, 0, 200, 2]]]), modelDisc: Float32Array.from([0, 0, -0.5, 0, 0.5, 0]) });
+  assert.equal(pickAt(edge, FRONT, x + 40, y), -1);
+  assert.equal(pickAt(edge, FRONT, x + 5, y), 0);
+  assert.equal(edge.lastVia, 'near');
+});
+
+test('moveModel: circle lights are hit on their discs as they are turned now, not as they were saved', () => {
+  // A disc 100 units to each side of a light, a point light beside its centre
+  // behind it, and a turn of 90 degrees about Y, which moves neither light.
+  const facing = [0.5, 0, 0, 0, 0.5, 0];
+  const edgeOn = [0, 0, -0.5, 0, 0.5, 0];
+  const at = Float32Array.of(0, 0, 0);
+  const lights = batch([[[0, 0, 0, 200, 2]], [[60, 0, -50]]]);
+  const picker = (disc: number[]): Picker => new Picker({ ...lights, modelDisc: Float32Array.from([...disc, ...facing]) });
+  const [x, y] = toScreen(FRONT, [60, 0, -50]);
+  const [side] = toScreen(FRONT, [-80, 0, 0]);
+  const [rim] = toScreen(FRONT, [-160, 0, 0]);
+
+  // Turned edge-on, nothing of the disc is drawn over the light behind it.
+  const p = picker(facing);
+  assert.equal(pickAt(p, FRONT, x, y), 0);
+  p.moveModel(0, at, undefined, edgeOn);
+  assert.equal(pickAt(p, FRONT, x, y), 1, 'the light behind a disc turned edge-on');
+  assert.equal(pickAt(p, FRONT, side, y), -1);
+  // Turned back, and to face the camera from edge-on: the disc covers it again.
+  p.moveModel(0, at, undefined, facing);
+  const q = picker(edgeOn);
+  assert.equal(pickAt(q, FRONT, x, y), 1);
+  assert.equal(pickAt(q, FRONT, side, y), -1);
+  q.moveModel(0, at, undefined, facing);
+  for (const turned of [p, q]) {
+    assert.deepEqual([pickAt(turned, FRONT, x, y), pickAt(turned, FRONT, side, y), pickAt(turned, FRONT, rim, y)], [0, 0, -1]);
+  }
+  // A disc drawn as a point (a 2D layout drops the axes' z) or longer than it
+  // was: its reach goes with it, out to the rim.
+  const flat = picker([0, 0, 0, 0, 0, 0]);
+  assert.equal(pickAt(flat, FRONT, side, y), -1);
+  for (const [scale, hit] of [[1, -1], [2, 0], [1, -1]]) {
+    flat.moveModel(0, at, undefined, facing.map((v) => v * scale));
+    assert.deepEqual([pickAt(flat, FRONT, side, y), pickAt(flat, FRONT, rim, y)], [0, hit], `${scale} times`);
+  }
+  // Without axes they stay as they are.
+  flat.moveModel(0, at, undefined);
+  assert.equal(pickAt(flat, FRONT, side, y), 0);
 });
 
 test('box fallback: the nearest entry wins, and the smaller box when the ray starts inside both', () => {

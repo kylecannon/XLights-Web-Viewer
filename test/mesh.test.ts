@@ -107,10 +107,11 @@ test('out-of-range face indices reject the whole mesh, as xLights', () => {
   assert.equal(parseObj('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 0 1 2\n').positions.length, 0);
 });
 
-test('lines, points and degenerate faces are reported', () => {
+test('points and degenerate faces are reported; lines are kept', () => {
   const r = parseObj('mtllib a.mtl\nusemtl red\nv 0 0 0\nv 1 0 0\nv 0 1 0\nl 1 2\np 3\nf 1 2\nf 1 2 3\n');
   assert.equal(r.positions.length, 9);
-  assert.ok(r.warnings.some((w) => w.includes('line')));
+  assert.deepEqual([...r.lines], [0, 0, 0, 1, 0, 0]);
+  assert.ok(!r.warnings.some((w) => w.includes('line')));
   assert.ok(r.warnings.some((w) => w.includes('point')));
   assert.ok(r.warnings.some((w) => w.includes('fewer than 3')));
   assert.deepEqual(r.groups, [{ first: 0, count: 3, material: 'red' }]);
@@ -256,6 +257,13 @@ test('loadObjMaterials: resolves .mtl next to the OBJ, decodes textures once, fa
   assert.ok(r.warnings.some((w) => w.includes('gone.png') && w.includes('Kd')));
   assert.ok(r.warnings.some((w) => w.includes('usemtl')));
 
+  // A texture that is there and cannot be opened is a missing one, not a failed load.
+  const shut = async (p: string): Promise<Blob | undefined> => (p.endsWith('.png') ? Promise.reject(new Error('gone')) : files[p]);
+  // @ts-expect-error the fake decoder stands in for createImageBitmap
+  const s = await loadObjMaterials(obj, 'meshes/house.obj', shut, decode);
+  assert.deepEqual(s.materials.map((m) => m.texture), [null, null, null, null, null]);
+  assert.ok(s.warnings.includes('texture brick.png could not be read (gone); material "brick" uses its Kd colour'), s.warnings.join('\n'));
+
   const batch = meshBatch(obj, meshModelMatrix([0, 0, 0], [0, 0, 0], [1, 1, 1]), 100, false, r);
   assert.equal(batch.groups?.length, 5);
   assert.deepEqual(batch.groups?.map((g) => g.material), [0, 1, 2, 3, -1]);
@@ -317,6 +325,20 @@ test('cinematic bulb sizes follow the model spacing and PixelSize', () => {
   assert.equal(covered, n);
 });
 
+test('a model whose lights are all skipped (a DMX shape) leaves the bulb spacing to the others', () => {
+  // Model 0: 4 lights 3 apart. Model 1: a DMX model's two nodes 500 apart.
+  const pos = [0, 0, 0, 3, 0, 0, 6, 0, 0, 9, 0, 0, -250, -250, 0, 250, 250, 0];
+  const b = {
+    positions: new Float32Array(pos),
+    sizePx: new Float32Array(6).fill(10),
+    nodeIndex: Uint32Array.from({ length: 6 }, (_, i) => i),
+    modelStart: new Uint32Array([0, 4]),
+  };
+  assert.ok(bulbRadii(b).spacing > 3, 'without skip the DMX model counts');
+  const skip = Uint8Array.of(0, 0, 0, 0, 1, 1);
+  assert.equal(bulbRadii(b, skip).spacing, 3);
+});
+
 test('bounds include every v and size the box as MeshObject::loadObject', () => {
   const r = parseObj('v -3 1 2\nv 1 -7 0.5\nv 0 0 -1\nv 9 9 9\nf 1 2 3\n');
   assert.deepEqual(r.bounds, { min: [-3, -7, -1], max: [9, 9, 9] });
@@ -335,6 +357,33 @@ test('meshModelMatrix is T * Rz * Ry * Rx * S', () => {
   // The reverse order would give (0,0,1).
   const r = meshModelMatrix([0, 0, 0], [90, 90, 0], [1, 1, 1]);
   nearVec(apply(r, [0, 1, 0]), [1, 0, 0], 1e-4, 'order');
+});
+
+test('l records: every vertex in file order, taken two at a time as xLights draws them', () => {
+  const v = 'v 0 0 0\nv 1 0 0\nv 0 1 0\n';
+  // "l 1 2 3" is not a strip: its 3 pairs with the next record's first.
+  const r = parseObj(`${v}l 1 2 3\nl 3 1\n`);
+  assert.deepEqual([...r.lines], [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0]);
+  assert.deepEqual(r.warnings, []);
+  // Negative indices count back from the vertices read so far; v/vt/vn forms read the v.
+  assert.deepEqual([...parseObj(`${v}l -1 -3\nl 2/1 3//1\nvt 0 0\nvn 0 0 1\n`).lines], [0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  // A lone end is left over; one with no vertex drops its pair, with a warning.
+  assert.equal(parseObj(`${v}l 1\n`).lines.length, 0);
+  const bad = parseObj('v 0 0 0\nl -3 1\nv 1 0 0\nv 0 1 0\nl 1 abc\nl 1 2\n');
+  assert.deepEqual([...bad.lines], [0, 0, 0, 1, 0, 0]);
+  assert.deepEqual(bad.warnings, ['2 line(s) with an invalid vertex index skipped']);
+  // An index past the file's vertices rejects the mesh, as xLights; 0 too.
+  assert.equal(parseObj(`${v}f 1 2 3\nl 1 99999999999\n`).lines.length, 0);
+  assert.equal(parseObj(`${v}f 1 2 3\nl 1 99999999999\n`).positions.length, 0);
+  assert.equal(parseObj(`${v}f 1 2 3\nl 0 1\n`).positions.length, 0);
+  // A huge record is read in time proportional to the file.
+  const started = Date.now();
+  assert.equal(parseObj(`${v}l${' 1 2'.repeat(200000)}\n`).lines.length, 200000 * 6);
+  assert.ok(Date.now() - started < 2000);
+  // meshBatch hands them on; a file with none has none.
+  const m = meshModelMatrix([0, 0, 0], [0, 0, 0], [1, 1, 1]);
+  assert.equal(meshBatch(r, m, 100).lines, r.lines);
+  assert.equal(meshBatch(parseObj(`${v}f 1 2 3\n`), m, 100).lines, undefined);
 });
 
 test('meshBatch clamps brightness like MeshObject::InitModel', () => {

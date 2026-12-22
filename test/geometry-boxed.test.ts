@@ -7,12 +7,15 @@ import type { XmlElement } from '../src/core/xml.ts';
 import { child, children, parseXml } from '../src/core/xml.ts';
 import type { Vec3 } from '../src/core/math.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from '../src/core/geometry/types.ts';
-import { UnsupportedModelError } from '../src/core/geometry/types.ts';
+import { nodeChannel, UnsupportedModelError } from '../src/core/geometry/types.ts';
+import { loadShowLayout } from '../src/core/show.ts';
 import { boxedWorldMatrix, readBoxedLocation } from '../src/core/geometry/boxed.ts';
 import { buildCustom, parseCompressed, parseCustomModel } from '../src/core/geometry/custom.ts';
 import { buildWindowFrame } from '../src/core/geometry/windowframe.ts';
 import { buildMatrix } from '../src/core/geometry/matrix.ts';
 import { buildTree } from '../src/core/geometry/tree.ts';
+import { buildStar } from '../src/core/geometry/star.ts';
+import { buildCube } from '../src/core/geometry/cube.ts';
 import { transformPoint } from '../src/core/math.ts';
 
 const CTX: BuildContext = { channelsPerNode: 3, is3d: true, xlightsVersion: '2026.21' };
@@ -262,6 +265,90 @@ test('tree: old "Tree 180" DisplayAs, spiral and 2D perspective', () => {
 test('tree: a first export strand other than 1 throws', () => {
   assert.throws(() => buildTree(model({ NumStrings: '4', NodesPerString: '3', exportFirstStrand: '2' }), CTX), UnsupportedModelError);
 });
+
+// ---------------------------------------------------------------- Star and Cube
+// Their placement is checked against xLights in test/xlights-oracle.test.ts;
+// these are the cases the oracle layout leaves out.
+
+// A single-node Star places one string per layer. xLights leaves the strings
+// past the last layer at ActChan 0, an absolute channel, with every light at
+// the model's centre. The channels and centres below are its own, from
+// tools/xlights-oracle run on these models.
+test('star: single-node strings past the last layer keep channel 0 at the centre, with a warning', () => {
+  const m = buildStar(
+    model({ StringType: 'Single Color White', StartChannel: '7919', NumStrings: '3', NodesPerString: '10', LayerSizes: '8,6', WorldPosX: '40', WorldPosY: '70' }),
+    { ...CTX, channelsPerNode: 1 },
+  );
+  assert.deepEqual(
+    m.nodes.map((n) => [nodeChannel(7918, n), n.coords.length]),
+    [
+      [7918, 10],
+      [7919, 10],
+      [0, 10],
+    ],
+  );
+  for (const c of m.nodes[2].coords) near(c, [40, 70, 0], 'string 3');
+  assert.equal(m.channelCount, 2);
+  assert.deepEqual(m.warnings, [
+    "a single-node Star places one string per layer, and its 2 layer(s) are fewer than its 3 strings; the last 1 string(s) sit at the model's centre on channel 1, as xLights leaves them (ActChan 0)",
+  ]);
+});
+
+test("star: two single-node strings and no LayerSizes, and a model chained to it with '@', start at channel 1 as in xLights", () => {
+  const star =
+    '<model name="A Star" DisplayAs="Star" LayoutGroup="Default" StringType="3 Channel RGB" StartChannel="5993" NumStrings="2" NodesPerString="50" ' +
+    'StarPoints="5" StarStartLocation="Bottom Ctr-CW" WorldPosX="100" WorldPosY="100"/>';
+  const next = '<model name="Next At" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="@A Star:1" NumStrings="1" NodesPerString="3" X2="10"/>';
+  const layout = loadShowLayout(`<xrgb><settings><LayoutMode3D value="1"/></settings><models>${star}${next}</models></xrgb>`);
+  const channels = (name: string): number[] => {
+    const m = layout.models.find((x) => x.name === name)!;
+    return m.built.nodes.map((n) => nodeChannel(m.startChannel, n));
+  };
+  assert.deepEqual(channels('A Star'), [5992, 0]);
+  assert.deepEqual(channels('Next At'), [0, 3, 6]);
+  const lost = layout.models.find((x) => x.name === 'A Star')!.built.nodes[1];
+  assert.equal(lost.coords.length, 50);
+  for (const c of lost.coords) near(c, [100, 100, 0], 'string 2');
+});
+
+test('star: individual start channels on several strings throw', () => {
+  const el = model({ NumStrings: '2', NodesPerString: '10', Advanced: '1', String1: '1', String2: '31' });
+  assert.throws(() => buildStar(el, CTX), UnsupportedModelError);
+});
+
+test('cube: individual start channels throw unless String1 is the start channel', () => {
+  assert.throws(() => buildCube(model({ CubeWidth: '2', Advanced: '1', StartChannel: '1', String1: '7' }), CTX), UnsupportedModelError);
+  const m = buildCube(model({ CubeWidth: '2', Strings: '2', Advanced: '1', StartChannel: '1', String1: '1', String2: '4' }), CTX);
+  assert.deepEqual(offsets(m), [0, 3]);
+});
+
+// xLights reads a missing or empty String1 as channel 1, whatever StartChannel
+// says (Model.cpp:1384; tools/xlights-oracle put every one of these on it).
+for (const [displayAs, size] of [
+  ['Circle', 'NumStrings="1" NodesPerString="16"'],
+  ['Cube', 'CubeWidth="2" CubeHeight="2" CubeDepth="2"'],
+  ['Sphere', 'NumStrings="1" NodesPerString="16"'],
+  ['Spinner', 'NumStrings="1" NodesPerString="16"'],
+  ['Star', 'NumStrings="1" NodesPerString="16"'],
+  ['Wreath', 'NumStrings="1" NodesPerString="16"'],
+  ['Horiz Matrix', 'NumStrings="1" NodesPerString="16"'],
+  ['Tree 360', 'NumStrings="1" NodesPerString="16"'],
+  ['Window Frame', 'TopNodes="4" SideNodes="4" BottomNodes="4"'],
+  ['Custom', 'CustomModel="1,2,3"'],
+]) {
+  test(`${displayAs}: individual start channels with no String1 are not drawn on StartChannel; the Status drawer lists the model`, () => {
+    const load = (attrs: string) =>
+      loadShowLayout(`<xrgb><models><model name="Prop" DisplayAs="${displayAs}" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="5993" ${size} ${attrs}/></models></xrgb>`);
+    for (const attrs of ['Advanced="1"', 'Advanced="1" String1=""']) {
+      const layout = load(attrs);
+      assert.deepEqual(layout.models, [], attrs);
+      assert.equal(layout.skipped.length, 1);
+      assert.match(layout.skipped[0].reason, /String1="", StartChannel="5993" is not supported/);
+    }
+    assert.equal(load('Advanced="1" String1="5993"').models[0].startChannel, 5992);
+    assert.equal(load('').models[0].startChannel, 5992);
+  });
+}
 
 // ---------------------------------------------------------------- the owner's show (XLWV_SHOW)
 

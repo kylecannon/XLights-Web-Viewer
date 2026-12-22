@@ -14,7 +14,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { browserFileAccess, openFseq } from '../src/core/fseq.ts';
 import { BUILDERS } from '../src/core/geometry/index.ts';
-import { buildShow, loadShowLayout } from '../src/core/show.ts';
+import { buildShow, loadShowLayout, showControllers } from '../src/core/show.ts';
+import { planOutputs } from '../src/core/ddp.ts';
 import { fseqBlockLayout, fseqBlockPlan } from '../src/core/show-writer.ts';
 import { mat4MulVec4, mat4Multiply } from '../src/core/math.ts';
 import { parseTimingTracks, pickBeatTrack, pickSectionsTrack } from '../src/core/timing.ts';
@@ -91,6 +92,18 @@ test('demo layout: about 60,000 lights, every model built by a builder the viewe
   assert.equal(show.nodeCount, NODE_COUNT);
   assert.ok(NODE_COUNT >= 59000 && NODE_COUNT <= 61000, `${NODE_COUNT} lights`);
   assert.equal(layout.viewObjects.filter((v) => v.displayAs === 'Mesh').length, 1);
+});
+
+// The models have plain start channels and no port, so ReworkStartChannel
+// gives the controller nothing to hold; it must keep the size the file gives.
+test('demo controller: with the show open it still holds every channel, so Send to lights plans them all', () => {
+  const yard = yardFiles(16 / 9);
+  const controllers = showControllers(yard.rgbeffects, yard.networks);
+  assert.deepEqual(
+    planOutputs(controllers).targets.map((t) => [t.controller, t.start1, t.channels]),
+    [['Demo Controller', 1, CHANNEL_COUNT]],
+  );
+  assert.deepEqual(loadShowLayout(yard.rgbeffects, yard.networks).notes, []);
 });
 
 test('demo layout: every channel belongs to exactly one model, in one run from the first', () => {

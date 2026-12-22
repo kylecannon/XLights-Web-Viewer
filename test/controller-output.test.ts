@@ -3,9 +3,12 @@
 // light a pixel gives, the output table the renderer reads, and the switch.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mat4Identity } from '../src/core/math.ts';
 import { parseXml } from '../src/core/xml.ts';
 import type { XmlElement } from '../src/core/xml.ts';
 import type { BuildContext, ModelBuilder } from '../src/core/geometry/types.ts';
+import { buildMultiPoint } from '../src/core/geometry/multipoint.ts';
+import { buildStar } from '../src/core/geometry/star.ts';
 import { loadLayout } from '../src/core/layout.ts';
 import type { Layout } from '../src/core/layout.ts';
 import { buildShow } from '../src/core/show.ts';
@@ -18,7 +21,7 @@ const fake: ModelBuilder = (el, ctx: BuildContext) => {
   const n = Number(el.attrs.TestNodes ?? '1');
   const nodes = [];
   for (let i = 0; i < n; i++) nodes.push({ offset: i * ctx.channelsPerNode, coords: [[i, 0, 0] as [number, number, number]] });
-  return { nodes, channelCount: n * ctx.channelsPerNode, warnings: [] };
+  return { nodes, channelCount: n * ctx.channelsPerNode, warnings: [], placement: { matrix: mat4Identity(), centre: [0, 0, 0], span: 2 } };
 };
 const builders: Record<string, ModelBuilder> = { 'Single Line': fake };
 
@@ -277,6 +280,43 @@ test('Falcon: a model that sets nothing and directly follows another on its port
     outputSummary(show.models.map((m) => m.output)),
     "Controller brightness: its own on 2 models, its port's on 1 model, the controller's default on 4 models",
   );
+});
+
+test('Falcon: a reversed MultiPoint ends where xLights GetChanCount puts it, past its lowest node', () => {
+  // 3 RGB points at StartChannel 7, Dir="R": nodes at 0-based 6, 3 and 0.
+  // ControllerUploadData.cpp:77 ends it at 7 + GetChanCount() - 1 = 7 + 9 - 1 = 15,
+  // so a model starting at 16 continues its string and runs at its brightness.
+  const points =
+    '<model name="Points" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="7" Dir="R" ' +
+    'NumPoints="3" PointData="0,0,0,10,5,0,20,0,0"><ControllerConnection Port="1" Protocol="ws2811" Brightness="30"/></model>';
+  const next = (start: string) => model('Next', start, '<ControllerConnection Port="1" Protocol="ws2811"/>');
+  const load = (models: string) =>
+    loadLayout(parseXml(`<xrgb><models type="rgb_effects">${models}</models></xrgb>`), parseXml(VENDORS), {
+      ...builders,
+      MultiPoint: buildMultiPoint,
+    });
+  assert.deepEqual(outputOf(load(points + next('16')), 'Next'), {
+    brightness: 30,
+    gamma: 1,
+    brightnessFrom: 'port',
+    gammaFrom: 'controller',
+    controller: 'Ctrl-F',
+  });
+  assert.equal(outputOf(load(points + next('10')), 'Next').brightnessFrom, 'controller');
+});
+
+test('Falcon: a Star with a string xLights leaves on channel 1 counts its channels from there', () => {
+  // Two single-node strings and one layer at StartChannel 31: 0-based nodes 30
+  // and 0, so GetChanCount (Model.cpp:2576) is 33 - 0, and the model after it
+  // on the port starts at 31 + 33 = 64, where xLights itself puts it.
+  const star =
+    '<model name="Star" DisplayAs="Star" LayoutGroup="Default" StringType="3 Channel RGB" StartChannel="31" NumStrings="2" NodesPerString="25" ' +
+    'StarPoints="5" StarStartLocation="Bottom Ctr-CW"><ControllerConnection Port="1" Protocol="ws2811" Brightness="30"/></model>';
+  const next = (start: string) => model('Next', start, '<ControllerConnection Port="1" Protocol="ws2811"/>');
+  const load = (models: string) =>
+    loadLayout(parseXml(`<xrgb><models type="rgb_effects">${models}</models></xrgb>`), parseXml(VENDORS), { ...builders, Star: buildStar });
+  assert.equal(outputOf(load(star + next('64')), 'Next').brightnessFrom, 'port');
+  assert.equal(outputOf(load(star + next('34')), 'Next').brightnessFrom, 'controller');
 });
 
 test("HinksPix and PixLite: the whole port takes its first model's brightness", () => {

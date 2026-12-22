@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Controller view objects in a 3D layout, with networks/controller-objects.xml
+     as the networks file. Drawn (Visibility Always, active, the controller in
+     the networks): a plain one; one named otherwise in the file, turned and
+     scaled, with its label; labels at LabelSize 999 and 10 (clamped to 400
+     and 25), a name long enough to shrink its label and one outside ASCII;
+     a rotation past 180 and a negative scale, which Init clears for the mesh
+     but not for the LED and label; a controller name with spaces round it.
+     Not drawn: Visibility LayoutPanel, ControllerTab, "always" and none; an
+     inactive one; an orphan; and a second object on Ctrl Twice, which
+     replaces the first. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models/>
+  <view_objects>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Plain" Controller="Ctrl Plain" Visibility="Always" WorldPosX="100" WorldPosY="50" WorldPosZ="-20" ScaleX="1" ScaleY="1" ScaleZ="1"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Turned Box" Controller="Ctrl Turned" Visibility="Always" ShowLabel="1" WorldPosX="-150" WorldPosY="80" WorldPosZ="40" ScaleX="1.5" ScaleY="0.8" ScaleZ="2" RotateX="20" RotateY="-35" RotateZ="10"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl With A Long Name For The Label" Controller="Ctrl With A Long Name For The Label" Visibility="Always" ShowLabel="1" LabelSize="999" WorldPosX="250" WorldPosY="0" WorldPosZ="0" ScaleX="2" ScaleY="2" ScaleZ="2"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Small" Controller="Ctrl Small" Visibility="Always" ShowLabel="1" LabelSize="10" WorldPosX="0" WorldPosY="-120" WorldPosZ="10" RotateZ="30"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Café" Controller="Ctrl Café" Visibility="Always" ShowLabel="1" LabelSize="150" WorldPosX="-300" WorldPosY="-60" WorldPosZ="0" ScaleX="1.2" ScaleY="1.2" ScaleZ="1"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Clamped" Controller="Ctrl Clamped" Visibility="Always" ShowLabel="1" WorldPosX="320" WorldPosY="200" WorldPosZ="-60" ScaleX="-2" ScaleY="1.5" ScaleZ="1" RotateX="-200" RotateY="250" RotateZ="15"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Twice" Controller="Ctrl Twice" Visibility="Always" WorldPosX="-320" WorldPosY="200" WorldPosZ="0"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Twice Again" Controller="Ctrl Twice" Visibility="LayoutPanel" WorldPosX="-320" WorldPosY="260" WorldPosZ="0"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Spaced" Controller=" Ctrl Spaced " Visibility="Always" WorldPosX="0" WorldPosY="200" WorldPosZ="30"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Hidden" Controller="Ctrl Hidden" Visibility="LayoutPanel" WorldPosX="50" WorldPosY="300"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Tab" Controller="Ctrl Tab" Visibility="ControllerTab" WorldPosX="100" WorldPosY="300"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Lower" Controller="Ctrl Lower" Visibility="always" WorldPosX="150" WorldPosY="300"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Default" Controller="Ctrl Default" WorldPosX="200" WorldPosY="300"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Off" Controller="Ctrl Off" Visibility="Always" Active="0" WorldPosX="250" WorldPosY="300"/>
+    <view_object DisplayAs="Controller" LayoutGroup="Default" name="Controller: Ctrl Gone" Controller="Ctrl Gone" Visibility="Always" WorldPosX="300" WorldPosY="300"/>
+  </view_objects>
+</xrgb>

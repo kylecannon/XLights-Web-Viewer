@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The DMX Servo 3D in 3D: static meshes and the meshes its servos move
+     (made-up meshes from /images, a built-in found by the "/meshobjects/"
+     part of a path, one found by its file name, a file that is missing),
+     rotate and translate servos, pivots, servo and mesh linkage (a chain and
+     a cycle), each mesh's brightness, scale, rotation, offset and wireframe,
+     8-bit servos with the channels xLights gives servos the file leaves out,
+     a channel at 0 holding the frame before, the legacy DmxServo3Axis type
+     and MotionMesh name, two size meshes of different sizes, and the red
+     crosses for an empty model, missing meshes and too few channels. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Servo3D Default" DisplayAs="DmxServo3d" LayoutGroup="Default" StartChannel="1" DmxChannelCount="2" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="40" ScaleY="40" ScaleZ="40"/>
+    <model name="Servo3D Arm" DisplayAs="DmxServo3d" LayoutGroup="Default" StartChannel="1" DmxChannelCount="4" NumServos="2" NumStatic="1" NumMotion="2" Bits16="1" Brightness="100" Mesh2Linkage="Mesh 1" WorldPosX="120" WorldPosY="10" WorldPosZ="-30" ScaleX="1.5" ScaleY="0.75" ScaleZ="2" RotateX="10" RotateY="-25" RotateZ="5">
+      <Servo1 Channel="1" MinLimit="1000" MaxLimit="60000" RangeOfMotion="120" PivotOffsetX="5" PivotOffsetY="-3" ServoStyle="Rotate Z"/>
+      <Servo2 Channel="3" MinLimit="1" MaxLimit="65535" RangeOfMotion="30" ServoStyle="Translate Y"/>
+      <StaticMesh1 ObjFile="/images/prism.obj" Brightness="60" ScaleX="1" ScaleY="0.5" ScaleZ="1"/>
+      <MotionMesh1 ObjFile="/images/wedge.obj" Brightness="80" OffsetX="8" RotateZ="20"/>
+      <MotionMesh2 ObjFile="/images/prism.obj" Brightness="150" OffsetY="12" ScaleX="0.5" RotateY="200" ScaleZ="-3"/>
+    </model>
+    <model name="Servo3D Linked" DisplayAs="DmxServo3Axis" LayoutGroup="Default" StartChannel="1" DmxChannelCount="6" NumServos="3" NumStatic="2" NumMotion="3" Bits16="0" Servo3Linkage="Mesh 1" Mesh2Linkage="Mesh 1" Mesh3Linkage="Mesh 2" WorldPosX="-120" WorldPosY="0" WorldPosZ="40" ScaleX="2" ScaleY="2" ScaleZ="2">
+      <Servo1 Channel="1" MinLimit="0" MaxLimit="300" RangeOfMotion="90" PivotOffsetZ="4" ServoStyle="Rotate Y"/>
+      <StaticMesh1 ObjFile=""/>
+      <StaticMesh2 ObjFile="/images/prism.obj" Brightness="50"/>
+      <MotionMesh ObjFile="/images/wedge.obj" Brightness="70" RotateX="-45"/>
+      <MotionMesh2 ObjFile="MovingHeadYoke.obj" Brightness="90" OffsetY="10" MeshOnly="1"/>
+      <MotionMesh3 ObjFile="/Applications/xLights.app/Contents/Resources/meshobjects/MovingHead3D/MovingHead3D_Base.obj" Brightness="100" OffsetZ="-8" ScaleX="0.2" ScaleY="0.2" ScaleZ="0.2"/>
+    </model>
+    <model name="Servo3D Cycle" DisplayAs="DmxServo3d" LayoutGroup="Default" StartChannel="1" DmxChannelCount="4" NumServos="2" NumStatic="0" NumMotion="2" Servo1Linkage="Mesh 2" Mesh1Linkage="Mesh 2" Mesh2Linkage="Mesh 1" WorldPosX="0" WorldPosY="120" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1">
+      <Servo1 Channel="1" MinLimit="1" MaxLimit="65535" RangeOfMotion="-60" PivotOffsetX="-6" ServoStyle="Rotate X"/>
+      <Servo2 Channel="3" MinLimit="1" MaxLimit="65535" RangeOfMotion="45" PivotOffsetY="2" ServoStyle="Rotate Z"/>
+      <MotionMesh1 ObjFile="/images/prism.obj" Brightness="100" RotateX="181" OffsetX="-5"/>
+      <MotionMesh2 ObjFile="/images/wedge.obj" Brightness="40" OffsetX="5" RotateZ="-30"/>
+    </model>
+    <model name="Servo3D Translate" DisplayAs="DmxServo3d" LayoutGroup="Default" StartChannel="1" DmxChannelCount="2" NumServos="3" NumStatic="1" NumMotion="2" WorldPosX="120" WorldPosY="120" WorldPosZ="0" ScaleX="0.5" ScaleY="2" ScaleZ="4">
+      <Servo1 Channel="1" MinLimit="1" MaxLimit="65535" RangeOfMotion="40" ServoStyle="Translate X"/>
+      <Servo2 Channel="3" MinLimit="1" MaxLimit="65535" RangeOfMotion="25" ServoStyle="Translate Z"/>
+      <Servo3 Channel="5" MinLimit="1" MaxLimit="65535" RangeOfMotion="10" ServoStyle="Unknown"/>
+      <StaticMesh1 ObjFile="/images/wedge.obj"/>
+      <MotionMesh1 ObjFile="/images/prism.obj" Brightness="75"/>
+      <MotionMesh2 ObjFile="/images/wedge.obj" Brightness="65" OffsetZ="9"/>
+    </model>
+    <model name="Servo3D Missing" DisplayAs="DmxServo3d" LayoutGroup="Default" StartChannel="1" DmxChannelCount="2" NumServos="1" NumStatic="1" NumMotion="1" WorldPosX="-120" WorldPosY="120" WorldPosZ="0" ScaleX="30" ScaleY="30" ScaleZ="30">
+      <Servo1 Channel="1" ServoStyle="Rotate Z"/>
+      <StaticMesh1 ObjFile="/images/missing.obj"/>
+      <MotionMesh1 ObjFile="/images/also-missing.obj"/>
+    </model>
+    <model name="Servo3D Too Few" DisplayAs="DmxServo3d" LayoutGroup="Default" StartChannel="1" DmxChannelCount="2" NumServos="1" NumStatic="1" NumMotion="1" WorldPosX="240" WorldPosY="0" WorldPosZ="0" ScaleX="30" ScaleY="30" ScaleZ="30">
+      <Servo1 Channel="9" ServoStyle="Rotate Z"/>
+      <StaticMesh1 ObjFile="/images/prism.obj"/>
+      <MotionMesh1 ObjFile="/images/wedge.obj"/>
+    </model>
+  </models>
+  <oracleFrames>
+    <frame ms="1000">
+      <set ch="1" values="128,0,200,50,30,0"/>
+    </frame>
+    <frame ms="1025">
+      <set ch="1" values="0,0,0,0,0,0"/>
+    </frame>
+    <frame ms="1050">
+      <set ch="1" values="20,255,5,0,255,255"/>
+    </frame>
+  </oracleFrames>
+</xrgb>

@@ -231,6 +231,21 @@ export function mat4ShearY(s: number): Mat4 {
   return r;
 }
 
+// glm::determinant(mat4), by cofactors along the first column.
+export function mat4Determinant(m: Mat4): number {
+  const g = (c: number, r: number): number => m[c * 4 + r];
+  const sub = (r0: number, r1: number, r2: number, c0: number, c1: number, c2: number): number =>
+    g(c0, r0) * (g(c1, r1) * g(c2, r2) - g(c2, r1) * g(c1, r2)) -
+    g(c1, r0) * (g(c0, r1) * g(c2, r2) - g(c2, r1) * g(c0, r2)) +
+    g(c2, r0) * (g(c0, r1) * g(c1, r2) - g(c1, r1) * g(c0, r2));
+  return (
+    g(0, 0) * sub(1, 2, 3, 1, 2, 3) -
+    g(0, 1) * sub(0, 2, 3, 1, 2, 3) +
+    g(0, 2) * sub(0, 1, 3, 1, 2, 3) -
+    g(0, 3) * sub(0, 1, 2, 1, 2, 3)
+  );
+}
+
 // port of include/glm/detail/func_matrix.inl:294 compute_inverse<4, 4>
 // glm::inverse(mat4). A singular matrix gives Infinity/NaN, as glm.
 export function mat4Inverse(m: Mat4): Mat4 {

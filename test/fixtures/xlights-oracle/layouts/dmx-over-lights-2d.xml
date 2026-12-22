@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- DMX shapes in front of lights in a 2D layout (LayoutMode3D 0). The Moving
+     Head and the General park their shapes on the 0.5 plane scaled by 0.001
+     (DmxMovingHead.cpp:189, DmxGeneral.cpp:164); the Single Line, listed after
+     them, has its lights at z = 0. All three sit at WorldPosZ 0 and overlap on
+     screen, and the 2D preview's depth test (LEQUAL, glm::ortho) draws the DMX
+     shapes over the line though the line is drawn later. Channels: 1 pan,
+     2 pan fine, 3 tilt, 4 tilt fine, 5 dimmer, 6 shutter, 7-9 red, green, blue,
+     10 white for the head; 21-24 the General's; 101-130 the line's ten nodes. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="0"/>
+  </settings>
+  <models>
+    <model name="Overlap Head" DisplayAs="DmxMovingHead" LayoutGroup="Default" StartChannel="1" DmxChannelCount="10" DmxRedChannel="7" DmxGreenChannel="8" DmxBlueChannel="9" DmxWhiteChannel="10" MhDimmerChannel="5" DmxShutterChannel="6" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="60" ScaleY="40" ScaleZ="20">
+      <PanMotor ChannelCoarse="1" ChannelFine="2" RangeOfMotion="540"/>
+      <TiltMotor ChannelCoarse="3" ChannelFine="4" RangeOfMotion="180"/>
+    </model>
+    <model name="Overlap General" DisplayAs="DmxGeneral" LayoutGroup="Default" StartChannel="21" DmxChannelCount="4" WorldPosX="90" WorldPosY="0" WorldPosZ="0" ScaleX="60" ScaleY="40" ScaleZ="10"/>
+    <model name="Overlap Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" NumStrings="1" NodesPerString="10" WorldPosX="-60" WorldPosY="0" WorldPosZ="0" X2="160" Y2="0" Z2="0"/>
+  </models>
+  <oracleFrames>
+    <frame>
+      <set ch="1" values="128,0,128,0,255,255,255,40,0,0"/>
+      <set ch="21" values="255,0,128,64"/>
+      <set ch="101" values="255,0,0,0,255,0,0,0,255,255,255,0,0,255,255,255,0,255,255,128,0,128,255,0,0,128,255,200,200,200"/>
+    </frame>
+  </oracleFrames>
+</xrgb>

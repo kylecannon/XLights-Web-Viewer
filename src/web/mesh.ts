@@ -8,6 +8,7 @@ import type { Mat4, Vec3 } from '../core/math.ts';
 import { mat4Identity, mat4Rotate, mat4Scale, mat4Translate } from '../core/math.ts';
 import type { MeshBatch, MeshGroup, MeshMaterial, MeshTexture } from './renderer.ts';
 import type { FileResolver } from './types.ts';
+import { decodeAsStored } from './picture.ts';
 
 // A run of consecutive triangles that share one usemtl name, in file order.
 export interface ObjGroup {
@@ -25,6 +26,10 @@ export interface ParsedObj {
   // no vt gets (0, 0) before the flip, as xlMetalMesh::getOrAddIndex.
   uvs: Float32Array;
   groups: ObjGroup[]; // covers every triangle, in file order
+  // xyz per end, two ends per line: every vertex the l records name, in file
+  // order, taken two at a time (an odd last one is left over), as
+  // xlMetalMesh::LoadBuffers flattens them and drawMeshSolids draws them.
+  lines: Float32Array;
   mtllibs: string[][]; // per mtllib line, the file names it lists (tinyobj tries them in order)
   warnings: string[];
   // Bounds of every "v" record in the file, as xlMesh computes them (unused
@@ -239,7 +244,9 @@ function splitEscaped(s: string): string[] {
 // - a face corner with no vn gets the face's flat normal. xLights passes a zero
 //   normal to the shader, which normalises it to NaN;
 // - polygons of five or more corners are ear clipped, where xLights runs mapbox earcut;
-// - l and p records are ignored (xLights draws l records as black lines);
+// - p records are ignored (xLights draws them as points);
+// - a line end whose vertex is missing drops its pair, where xLights reads
+//   past its vertex list;
 // - usemtl names are matched to materials after the .mtl files are read
 //   (loadObjMaterials), not as each line is read, so a usemtl that comes before
 //   its mtllib line still finds its material.
@@ -254,6 +261,7 @@ export function parseObj(text: string): ParsedObj {
     normals: new Float32Array(0),
     uvs: new Float32Array(0),
     groups: [],
+    lines: new Float32Array(0),
     mtllibs,
     warnings,
     bounds: { min, max },
@@ -269,7 +277,8 @@ export function parseObj(text: string): ParsedObj {
   const vn: number[] = [];
   const faces: Face[] = [];
   let material: string | null = null;
-  let ignoredLines = 0;
+  // The l records' vertices, 0-based (fixIndex), in file order.
+  const lineEnds: number[] = [];
   let ignoredPoints = 0;
   let degenerate = 0;
 
@@ -330,13 +339,33 @@ export function parseObj(text: string): ParsedObj {
     } else if (key === 'mtllib') {
       mtllibs.push(splitEscaped(rest));
     } else if (key === 'l') {
-      ignoredLines++;
+      // port of src-core/graphics/tiny_obj_loader.h:2596 (the l record) and
+      // :1844 (its indices flattened)
+      const nv = v.length / 3;
+      for (const tok of rest.split(/[ \t]+/)) {
+        if (tok === '') continue;
+        lineEnds.push(fixIndex(parseCornerToken(tok)[0], nv));
+      }
     } else if (key === 'p') {
       ignoredPoints++;
     }
   }
   if (degenerate) warnings.push(`${degenerate} face(s) with fewer than 3 vertices skipped`);
-  if (ignoredLines) warnings.push(`${ignoredLines} line (l) record(s) ignored`);
+  // port of src-core/graphics/metal/xlMetalGraphicsContext.mm:1250 (the
+  // lines drawn as a line list, after the triangles)
+  const nv = v.length / 3;
+  const ends: number[] = [];
+  let badLines = 0;
+  for (let i = 0; i + 1 < lineEnds.length; i += 2) {
+    const a = lineEnds[i];
+    const b = lineEnds[i + 1];
+    if (!(a >= 0 && a < nv && b >= 0 && b < nv)) {
+      badLines++;
+      continue;
+    }
+    ends.push(v[a * 3], v[a * 3 + 1], v[a * 3 + 2], v[b * 3], v[b * 3 + 1], v[b * 3 + 2]);
+  }
+  if (badLines) warnings.push(`${badLines} line(s) with an invalid vertex index skipped`);
   if (ignoredPoints) warnings.push(`${ignoredPoints} point (p) record(s) ignored`);
 
   const pos: number[] = [];
@@ -388,6 +417,7 @@ export function parseObj(text: string): ParsedObj {
     normals: new Float32Array(nrm),
     uvs: new Float32Array(uv),
     groups,
+    lines: new Float32Array(ends),
     mtllibs,
     warnings,
     bounds: { min, max },
@@ -527,13 +557,6 @@ export function textureCandidates(objPath: string, texname: string): string[] {
   return out;
 }
 
-// Decodes an image file to what the renderer uploads: straight (not
-// premultiplied) alpha and no colour-space conversion, so the bytes are the
-// file's, as xLights' xlImage loads them.
-export function decodeImageBlob(blob: Blob): Promise<MeshTexture> {
-  return createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'from-image' });
-}
-
 export interface ObjMaterials {
   materials: MeshMaterial[];
   groupMaterial: number[]; // per ParsedObj group: index into materials, -1 for none (drawn white)
@@ -545,13 +568,16 @@ export interface ObjMaterials {
 // (tinyobj's mtl_search_path is the OBJ's folder, xlMesh.cpp:89) and each
 // mtllib line loads the first of its files that exists
 // (tiny_obj_loader.h:2731). resolve should accept those relative paths the way
-// it accepts the OBJ's own path. A texture that is missing or does not decode
-// leaves its material on the Kd colour, as xLights does, with a warning.
+// it accepts the OBJ's own path. Textures are decoded as xlImage reads them
+// (src/web/picture.ts decodeAsStored: no EXIF turn, and a WebP or other kind
+// xLights cannot read does not decode). A texture that is missing or does
+// not decode leaves its material on the Kd colour, as xLights does, with a
+// warning.
 export async function loadObjMaterials(
   obj: ParsedObj,
   objPath: string,
   resolve: FileResolver,
-  decode: (blob: Blob) => Promise<MeshTexture> = decodeImageBlob,
+  decode: (blob: Blob) => Promise<MeshTexture> = decodeAsStored,
 ): Promise<ObjMaterials> {
   const warnings: string[] = [];
   const dir = dirName(objPath);
@@ -599,19 +625,16 @@ export async function loadObjMaterials(
       if (textureCache.has(key)) {
         texture = textureCache.get(key) ?? null;
       } else {
-        let blob: Blob | undefined;
-        for (const c of textureCandidates(objPath, m.diffuseTexname)) {
-          blob = await resolve(c);
-          if (blob) break;
-        }
-        if (!blob) {
-          warnings.push(`texture ${baseOf(m.diffuseTexname)} not found; material "${m.name}" uses its Kd colour`);
-        } else {
-          try {
-            texture = await decode(blob);
-          } catch (err) {
-            warnings.push(`texture ${baseOf(m.diffuseTexname)} could not be decoded (${err instanceof Error ? err.message : String(err)}); material "${m.name}" uses its Kd colour`);
+        try {
+          let blob: Blob | undefined;
+          for (const c of textureCandidates(objPath, m.diffuseTexname)) {
+            blob = await resolve(c);
+            if (blob) break;
           }
+          if (blob) texture = await decode(blob);
+          else warnings.push(`texture ${baseOf(m.diffuseTexname)} not found; material "${m.name}" uses its Kd colour`);
+        } catch (err) {
+          warnings.push(`texture ${baseOf(m.diffuseTexname)} could not be read (${err instanceof Error ? err.message : String(err)}); material "${m.name}" uses its Kd colour`);
         }
         textureCache.set(key, texture);
       }
@@ -687,6 +710,7 @@ export function clampBrightness(b: number): number {
 export function meshBatch(obj: ParsedObj, model: Mat4, brightness: number, meshOnly = false, materials?: ObjMaterials): MeshBatch {
   const b: MeshBatch = { positions: obj.positions, normals: obj.normals, model, brightness: clampBrightness(brightness), meshOnly };
   if (obj.uvs && obj.uvs.length * 3 === obj.positions.length * 2) b.uvs = obj.uvs;
+  if (obj.lines && obj.lines.length >= 6) b.lines = obj.lines;
   if (materials && obj.groups) {
     const groups: MeshGroup[] = obj.groups.map((g, i) => ({ first: g.first, count: g.count, material: materials.groupMaterial[i] ?? -1 }));
     b.groups = groups;

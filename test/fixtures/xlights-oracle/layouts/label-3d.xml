@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Label in a 3D layout (LayoutMode3D 1), where nothing is flattened: a
+     turned Label keeps the depth of its glyph quads (label.xml is the 2D
+     case). "Label Off" is inactive and draws its text all the same:
+     LabelModel::DisplayModelOnWindow never asks IsActive. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Label Deep" DisplayAs="Label" LayoutGroup="Default" StringType="Single Color White" StartChannel="1" LabelText="North Pole" LabelFontSize="20" LabelTextColor="#40C0FF" WorldPosX="-40" WorldPosY="80" WorldPosZ="-60" ScaleX="25" ScaleY="25" ScaleZ="3" RotateX="15" RotateY="40" RotateZ="-10"/>
+    <model name="Label Near" DisplayAs="Label" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="11" LabelText="Elf Desk 7" LabelFontSize="10" WorldPosX="90" WorldPosY="-20" WorldPosZ="45" ScaleX="18" ScaleY="14" ScaleZ="1"/>
+    <model name="Label Off" DisplayAs="Label" LayoutGroup="Default" StringType="Single Color White" StartChannel="21" Active="0" LabelText="Back Gate" LabelFontSize="16" LabelTextColor="#FFD040" WorldPosX="-10" WorldPosY="30" WorldPosZ="20" ScaleX="22" ScaleY="16" ScaleZ="1" RotateY="-25"/>
+  </models>
+</xrgb>
