@@ -50,6 +50,13 @@ test('the demo show plays with its sections, volume and credit @smoke', async ({
   await page.locator('body').press('m');
   await expect(mute).toHaveAttribute('aria-pressed', 'false');
 
+  // One of everything the viewer draws (test/demo-yard.test.ts), and nothing to
+  // say about any of it: no model skipped, no picture, mesh, font or lamp missing.
+  expect((await playerState(page)).skipped).toEqual([]);
+  const report = await page.evaluate(() => (window as unknown as { __xlwv: { state(): { report?: { summary: string[]; notes: string[] } } } }).__xlwv.state().report);
+  expect(report?.summary[1]).toMatch(/^147 models drawn, .*, 2 meshes, 5 other view objects$/);
+  expect(report?.notes).toEqual([]);
+
   // The song's credit in Status.
   await page.getByRole('button', { name: /^Status/ }).click();
   const status = page.getByRole('complementary', { name: 'Status' });

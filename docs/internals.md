@@ -90,6 +90,14 @@ large ones, the Skull's (0.5 MB), wait until the show plays:
 - Opening the same show again, or reloading it, draws the meshes it has at its
   first frame.
 
+The demo show uses all of this. The page's own part of it is 5 KB of script
+(`src/web/demo/plan.ts`: the sequence's size, its blocks and the files the
+first frame draws). The code that makes the yard, 72 KB, goes only to the web
+workers, and the song is the only download beside it. Once the first worker
+answers, the page asks for the meshes and fonts. The Skull that sings comes
+after the song, and the show is laid out to do without him until then: at
+0.4 Mbit/s he arrives 49 s into it.
+
 `PlayerState.arriving` lists what is on its way, has failed or is held back,
 and is empty once the show is all there; `src/web/arriving.ts` has every
 sentence the page says about it. It never goes through `state.report`: a new

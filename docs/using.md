@@ -16,27 +16,36 @@ the page lists every key, mouse, trackpad and touch control, generated from
 ## Demo show and tour
 
 **Try the demo show** builds a 102-second show in web workers: a two-storey
-house with about 60,000 lights in 100 props, played to Kevin MacLeod's
-"Jingle Bells". The workers write a zlib-compressed `.fseq` of about 33 MB in
-25 ms frames while the page fetches the song, a 2 MB MP3 the site serves and
-asks for only on that click. The open screen says how far both have got, and
+house and its yard, about 56,000 lights in 147 props, played to Kevin
+MacLeod's "Jingle Bells". It has one of everything the viewer draws: every
+model type, every kind of DMX model and every view object. A skull in a Santa
+hat sings the tune from a wreath on the garage roof, moving heads cross their
+beams over the house, two bells swing on the lawn, a snowman waves, and the
+snow, the living room and Santa's shadow upstairs are pictures.
+
+The workers write a zlib-compressed `.fseq` of about 30 MB in 25 ms frames
+while the page fetches the song, a 2 MB MP3 the site serves and asks for only
+on that click. The open screen says how far both have got, and
 the same button (now **Stop building the demo**) stops them. On a slow
 connection the show starts on the first seconds of the song, 8 or as many as
 it takes for the rest to stay ahead, and a line at the bottom left counts the
-rest in ("Downloading the song 40%"). Play or seek past what is here and the
-lights go on in silence until the song is that far. Other speeds, and Record,
-start when the song is whole. The lights follow a
+rest in ("Downloading the song 40%"), then the skull. Until he is here his hat
+hangs in the wreath. Play or seek past what is here of the song and the
+lights go on in silence until it is that far. Other speeds start when the song
+is whole, and Record when the skull is here too. The lights follow a
 timing map measured from the song (`src/web/demo/song.ts`): 120 bpm with its
 first beat at 10 ms, and the sections Intro, Verse, Chorus, Verse 2,
-Chorus 2, Verse 3, Final chorus and Ending, which the timeline shows. Its
-camera fits the whole yard to the window and refits when the window changes
-shape. Per-prop settings last only while the demo is open.
+Chorus 2, Verse 3, Final chorus and Ending, which the timeline shows. Its six
+saved cameras (Yard, Singer, Bells, Garden, Rooftop, Garage wall) fit what
+they look at to the window, and fit again when the window changes shape.
+Per-prop settings last only while the demo is open.
 
-**Take the tour** opens the demo and walks through 6 steps: Play and jump
-around, Move around the house, Two looks, Every prop by name, Every key and
-gesture, Now your own show. Its text follows the device (touch or keyboard)
-and the layout (2D or 3D). The tour is also on the `?` sheet; it never opens
-by itself and stores nothing.
+**Take the tour** opens the demo and walks through 7 steps: Play and jump
+around, Move around the house, Saved views, Two looks, Every prop by name,
+Every key and gesture, Now your own show. Its text follows the device (touch
+or keyboard) and the layout (2D or 3D), and Saved views names two of the
+show's own cameras; a show with one or none skips that step. The tour is also
+on the `?` sheet; it never opens by itself and stores nothing.
 
 ## Opening a show
 
@@ -84,8 +93,9 @@ the browser keeps them for the next visit:
 | a Controller object, in a 3D layout | 2 KB |
 | a Skull | 0.5 MB, after the show is on screen |
 
-The demo show's song (2 MB) is the one other download, and a Skull waits for
-it.
+The demo show downloads about 2.7 MB in all: its song (2 MB, the one download
+that is not a part of xLights), about 0.1 MB of meshes and fonts while it is
+being built, and its Skull, which waits for the song.
 
 The show plays while a Skull comes in: a line at the bottom left says
 "Loading the skull 40%", and the Skull shows, whole, when it is here. Record
