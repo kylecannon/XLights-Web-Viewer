@@ -4,7 +4,8 @@
 // fseq 2.2 of zlib blocks laid out as xLights lays them, inside the memory
 // budget; the song the shipped MP3, credited; the timing map's sections cover
 // the song and its beats are where the lights change; the lights never go
-// dark before the end; and the generator gives the same frames every time.
+// dark, and stop on a picture; and the generator gives the same frames every
+// time.
 // What stands in the yard, and what moves in it, is test/demo-yard.test.ts.
 // Made here in this thread (makeHere), reading the song from disk; the page
 // makes the same blocks in web workers and fetches the song (index.ts), which
@@ -27,11 +28,11 @@ import { DEMO_TITLE, demoFiles, demoProgress, demoShow, SONG_CREDIT, SONG_FILE, 
 import { blockRenderer, makeHere, pictureFiles } from '../src/web/demo/build.ts';
 import { CHANNEL_COUNT, FSEQ_PLAN, YARD_ASSETS } from '../src/web/demo/plan.ts';
 import { catalogueShow, memoryFolder, openSequence, readSettingsText, settingsTarget } from '../src/web/sources/index.ts';
-import { FADE_FROM_S, FADE_TO_S } from '../src/web/demo/effects.ts';
+import { CLOSE_FROM_S, CLOSE_TO_S } from '../src/web/demo/effects.ts';
 import { BEAT_S, BEATS, beatTime, creditText, FIRST_BEAT_S, FRAMES, LAST_CHORD_BEAT, LAST_CHORD_S, markMs, SECTIONS, SONG_BYTES, SONG_SECONDS, STEP_MS } from '../src/web/demo/song.ts';
 import { CAMERA_NAMES, camerasFor } from '../src/web/demo/cameras.ts';
 import { HEAD_NAMES } from '../src/web/demo/machines.ts';
-import { corners, HOUSE_BOXES } from '../src/web/demo/places.ts';
+import { corners, HOUSE_BOXES, STREET } from '../src/web/demo/places.ts';
 import { LIGHT_COUNT, PROPS, yardExtents, yardFiles, yardLayoutText } from '../src/web/demo/yard.ts';
 import type { Layout, LayoutModel } from '../src/core/layout.ts';
 import { dmxMeshFiles } from '../src/core/dmx/model.ts';
@@ -77,9 +78,11 @@ test('demo folder: the files a show folder holds, and nothing else', async () =>
     'Jingle Bells.mp3',
     'demo-arm.png',
     'demo-bell.obj',
+    'demo-bobble.obj',
+    'demo-candles.png',
     'demo-deer.png',
     'demo-gantry.obj',
-    'demo-hat.png',
+    'demo-hat.obj',
     'demo-house.mtl',
     'demo-house.obj',
     'demo-props.mtl',
@@ -333,10 +336,11 @@ test('demo house: the .obj parses with no warnings, every material is in the .mt
   assert.deepEqual(mtl.warnings, []);
   const names = new Set(mtl.materials.map((m) => m.name));
   const used = new Set(obj.groups.map((g) => g.material));
-  assert.deepEqual([...used].sort(), ['batten', 'cladding', 'door', 'fascia', 'frame', 'glass', 'handle', 'paving', 'render', 'roof', 'timber']);
+  assert.deepEqual([...used].sort(), ['asphalt', 'batten', 'cladding', 'door', 'fascia', 'frame', 'glass', 'handle', 'marking', 'paving', 'render', 'roof', 'timber']);
   for (const u of used) assert.ok(names.has(u!), `material ${u}`);
   assert.equal(obj.bounds.max[1], 626, 'the upper roof');
-  assert.ok(obj.bounds.max[0] - obj.bounds.min[0] > 1800, 'about 19 m across');
+  // The house about 19 m across, the street past it on both sides.
+  assert.ok(obj.bounds.min[0] < -2000 && obj.bounds.max[0] > 2000 && obj.bounds.max[2] === STREET[3]);
 });
 
 // One pass over every frame, read back through the viewer's reader one at a
@@ -399,26 +403,53 @@ function scan(): Promise<Scan> {
 // starts at most 12.5 ms before it.
 const beatFrame = (t: number): number => Math.max(0, Math.ceil((t * 1000) / STEP_MS - 0.5));
 
-test('demo lights: every frame before the fade lights at least 20% of the lights (a channel at 30 or more), and in the last every light, beam and flood is out', { timeout: 120000 }, async () => {
+test('demo lights: every frame lights at least 20% of the lights (a channel at 30 or more), and the last, which stays on screen, is a quiet picture with the heads out', { timeout: 120000 }, async () => {
   const s = await scan();
   let darkest = 1;
   let at = -1;
-  for (let f = 0; f < FRAMES && f * STEP_MS < FADE_FROM_S * 1000; f++) {
+  for (let f = 0; f < FRAMES; f++) {
     if (s.lit[f] < darkest) {
       darkest = s.lit[f];
       at = f;
     }
   }
   assert.ok(darkest >= 0.2, `frame ${at} (${((at * STEP_MS) / 1000).toFixed(3)} s) lights ${(darkest * 100).toFixed(1)}%`);
-  assert.ok(FADE_TO_S < SONG_SECONDS - STEP_MS / 1000);
-  // The sign's words and the window stay lit a little, and the singer's and the
-  // snowman's channels hold their servos.
+  // Settled for the last half second, and dimmer than any frame before the
+  // song ends.
+  assert.ok(CLOSE_TO_S <= SONG_SECONDS - 0.5);
+  const loudest = Math.max(...s.total.slice(0, Math.floor((CLOSE_FROM_S * 1000) / STEP_MS)));
+  assert.ok(s.total[FRAMES - 1] < 0.25 * loudest, `the last frame is ${((100 * s.total[FRAMES - 1]) / loudest).toFixed(0)}% of the brightest`);
   const layout = loadShowLayout(await text('xlights_rgbeffects.xml'));
-  for (const o of lightChannels(layout)) assert.deepEqual([s.last[o], s.last[o + 1], s.last[o + 2]], [0, 0, 0], `the light at channel ${o}`);
+  const level = (name: string): number => {
+    const c = s.last.slice(...span(named(layout, name)));
+    return c.reduce((a, b) => a + b, 0) / c.length;
+  };
+  for (const n of ['Demo House Roofline', 'Demo Tree', 'Demo Tree Star', 'Demo House Wreath Outer', 'Demo Singer Wreath Outer', 'Demo Singer Hat Cone', 'Demo Singer Hat Band', 'Demo Lawn Floods', 'Demo Singer Spots']) {
+    assert.ok(level(n) > 20, `${n} is lit: ${level(n).toFixed(0)}`);
+  }
+  assert.ok(level('Demo Roof Sign Board') > 200 && level('Demo Roof Sign Text') === 255, 'the sign is full');
+  // The star on the screen: a few of its lights bright, the rest dark blue.
+  const [from, end] = span(named(layout, 'Demo Screen'));
+  const bright = Array.from({ length: (end - from) / 3 }, (_, k) => s.last[from + 3 * k]).filter((r) => r > 150).length / ((end - from) / 3);
+  assert.ok(bright > 0.03 && bright < 0.2, `${(bright * 100).toFixed(1)}% of the screen is the star`);
   for (const n of HEAD_NAMES) assert.equal(s.last[span(named(layout, n))[0] + 4], 0, `${n}'s dimmer`);
-  const floods = layout.models.filter((m) => m.displayAs === 'DmxFloodlight' || m.displayAs === 'DmxFloodArea');
-  assert.equal(floods.length, 7);
-  for (const m of [...floods, named(layout, 'Demo Singer Footlights')]) assert.ok(s.last.slice(...span(m)).every((v) => v === 0), m.name);
+});
+
+test('demo lights: on each white hit the screen and the garage door stay a dark picture, no more than 35% of white, and the baubles at 60%', async () => {
+  const layout = loadShowLayout(await text('xlights_rgbeffects.xml'));
+  const fseq = await openFseq(browserFileAccess((await files()).get(FSEQ)!));
+  const hits = [...SECTIONS.filter((x) => x.look === 'chorus' || x.look === 'chorus2').map((x) => x.start), LAST_CHORD_S];
+  assert.equal(hits.length, 3);
+  for (const t of hits) {
+    const b = await fseq.readFrame(beatFrame(t));
+    const mean = (name: string): number => {
+      const c = b.slice(...span(named(layout, name)));
+      return c.reduce((x, y) => x + y, 0) / c.length / 255;
+    };
+    assert.ok(mean('Demo Tree') > 0.95, 'a white hit');
+    for (const n of ['Demo Screen', 'Demo Garage Matrix']) assert.ok(mean(n) > 0.1 && mean(n) <= 0.35, `${n} at ${t} s: ${mean(n).toFixed(2)}`);
+    for (const n of ['Demo Tree Bauble 1', 'Demo Tree Bauble 2']) assert.ok(mean(n) <= 0.61, `${n} at ${t} s: ${mean(n).toFixed(2)}`);
+  }
 });
 
 test('demo lights: at every beat of the first Chorus the floods and the lawn arches are brighter than 200 ms later', { timeout: 120000 }, async () => {
@@ -466,9 +497,10 @@ test('demo lights: the last chord\'s white hit lands on its own frame, the brigh
   }
   assert.equal(brightest, hit, `the brightest frame is ${brightest}`);
   assert.equal(biggest, hit, `the biggest change is on frame ${biggest}`);
-  // Nearly every light at full on the hit; the singer's hat stays red.
+  // Nearly every light at full on the hit, but for the two matrices, which are
+  // four in ten of them and show a burst, and the singer's hat, which stays red.
   const mean = s.total[hit] / (3 * LIGHT_COUNT);
-  assert.ok(mean > 250, `the hit's mean level ${mean.toFixed(1)}`);
+  assert.ok(mean > 175, `the hit's mean level ${mean.toFixed(1)}`);
 });
 
 test('demo lights: every verse and chorus marks the beat (the median beat frame jumps more than 15% of the channels by over 64)', { timeout: 120000 }, async () => {
@@ -514,11 +546,11 @@ test('demo: the other files are the same from run to run', async () => {
 
 // What each of the other cameras is named for: all of it is to be in view.
 const SUBJECTS: Readonly<Record<string, readonly string[]>> = {
-  Singer: ['Demo Singer Wreath Outer', 'Demo Singer Hat', 'Demo Singer Footlights', 'Demo Singer'],
+  Singer: ['Demo Singer Wreath Outer', 'Demo Singer Hat Cone', 'Demo Singer Hat Bobble', 'Demo Singer Footlights', 'Demo Singer'],
   Bells: ['Demo Bells Gantry', 'Demo Bells Rim 1', 'Demo Bells Rim 2', 'Demo Bells Ribs 1', 'Demo Bells Ribs 2'],
-  Garden: ['Demo Garden Snowman Lights', 'Demo Garden Snowman Arm', 'Demo Garden Lollipop 1', 'Demo Garden Lollipop 2', 'Demo Garden Lollipop 3', 'Demo Garden Fir 1', 'Demo Garden Fir 2', 'Demo Garden Fir 3'],
+  Garden: ['Demo Screen', 'Demo Garden Snowman Lights', 'Demo Garden Snowman Arm', 'Demo Garden Lollipop 1', 'Demo Garden Lollipop 2', 'Demo Garden Lollipop 3', 'Demo Garden Fir 1', 'Demo Garden Fir 2', 'Demo Garden Fir 3'],
   Rooftop: ['Demo Roof Sign Board', 'Demo Roof Sign Text', 'Demo Roof Head 1', 'Demo Roof Head 4'],
-  'Garage wall': ['Demo Garage Meter'],
+  Controller: ['Demo Garage Meter'],
 };
 
 test('demo cameras: every light and the house in the Yard\'s view, and what the others are named for in theirs, from a phone upright to 21:9, above the controls and never from under the ground', () => {
@@ -541,26 +573,51 @@ test('demo cameras: every light and the house in the Yard\'s view, and what the 
     [360, 740],
   ]) {
     // An upright window's controls take up to its lower half: the yard
-    // stays above that.
-    const bottom = w >= h ? -0.55 : -0.05;
+    // stays above that. In a wide one they may come over the foreground.
+    const bottom = w >= h ? -0.8 : -0.05;
     const layout = loadShowLayout(yardFiles(w / h).rgbeffects);
     assert.deepEqual(layout.cameras.map((c) => c.name), ['Yard', ...Object.keys(SUBJECTS)]);
     for (const cam of layout.cameras) {
       const mvp = mat4Multiply(projectionMatrix(w, h), viewMatrix(cam));
       let widest = 0;
+      let lowest = 1;
       const inView = (c: readonly number[], what: string): void => {
         const v = mat4MulVec4(mvp, [c[0], c[1], c[2], 1]);
         const x = v[0] / v[3];
         const y = v[1] / v[3];
         widest = Math.max(widest, Math.abs(x));
-        assert.ok(v[3] > 0 && Math.abs(x) <= 0.92 && y >= bottom && y <= 0.9, `${w}x${h} ${cam.name}: ${what} at ${x.toFixed(2)}, ${y.toFixed(2)}`);
+        lowest = Math.min(lowest, y);
+        assert.ok(v[3] > 0 && Math.abs(x) <= 0.95 && y >= bottom && y <= 0.92, `${w}x${h} ${cam.name}: ${what} at ${x.toFixed(2)}, ${y.toFixed(2)}`);
       };
-      const held = cam.name === 'Yard' ? layout.models : SUBJECTS[cam.name].map((n) => named(layout, n));
+      // The light on the street is the Yard's foreground, and may run off it.
+      const held = cam.name === 'Yard' ? layout.models.filter((m) => !m.name.startsWith('Demo Street')) : SUBJECTS[cam.name].map((n) => named(layout, n));
       for (const m of held) for (const node of m.built.nodes) for (const c of node.coords) inView(c, m.name);
       if (cam.name === 'Yard') {
         for (const c of HOUSE_BOXES.flatMap(corners)) inView(c, 'the house');
         // The nearest camera that fits: the yard fills the width, or the height.
-        assert.ok(widest > 0.85 || w < h || w / h > 2, `${w}x${h}: the yard spans ${widest.toFixed(2)} of the width`);
+        assert.ok(widest > 0.88 || w < h || w / h > 2, `${w}x${h}: the yard spans ${widest.toFixed(2)} of the width`);
+        // Down to about the last quarter of a wide window, and the street in
+        // what is left.
+        if (w / h > 1.5 && w / h < 2) assert.ok(lowest < -0.4, `${w}x${h}: the yard ends at ${lowest.toFixed(2)}`);
+        const kerb = mat4MulVec4(mvp, [0, 0, STREET[2], 1]);
+        assert.ok(kerb[1] / kerb[3] > -0.9, `${w}x${h}: the street begins at ${(kerb[1] / kerb[3]).toFixed(2)}`);
+      }
+      // No star of the drive's in front of the box and the meter, on any shape
+      // of window.
+      if (cam.name === 'Controller') {
+        const at = (p: readonly number[]): number[] => {
+          const v = mat4MulVec4(mvp, [p[0], p[1], p[2], 1]);
+          return v[3] > 1 ? [v[0] / v[3], v[1] / v[3]] : [9, 9];
+        };
+        const box = [[862, 175, -32], [918, 175, -32], [862, 285, -32], [918, 285, -32]].map(at);
+        const [x0, x1] = [Math.min(...box.map((p) => p[0])), Math.max(...box.map((p) => p[0]))];
+        const [y0, y1] = [Math.min(...box.map((p) => p[1])), Math.max(...box.map((p) => p[1]))];
+        for (const m of layout.models.filter((q) => q.name.startsWith('Demo Drive Star'))) {
+          for (const node of m.built.nodes) for (const c of node.coords) {
+            const [x, y] = at(c);
+            assert.ok(x < x0 || x > x1 || y < y0 || y > y1, `${w}x${h}: ${m.name} stands before the controller`);
+          }
+        }
       }
       // The eye: distance back from what it looks at, up by its angle.
       const tilt = (cam.angleX * Math.PI) / 180;

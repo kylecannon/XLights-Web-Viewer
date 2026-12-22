@@ -17,7 +17,7 @@ export const DEMO_TITLE = 'Demo show';
 
 // Channels stored per frame: every prop's, rounded up to a multiple of 4. The
 // test "demo layout" (test/demo.test.ts) keeps this what the yard has.
-export const CHANNEL_COUNT = 168_116;
+export const CHANNEL_COUNT = 168_820;
 
 // xLights' small meshes (by path under meshobjects/) and the Label fonts' sizes
 // (the sign's words and the controller's name). index.ts asks for them while

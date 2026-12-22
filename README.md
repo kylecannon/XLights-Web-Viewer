@@ -44,7 +44,7 @@ Open http://127.0.0.1:5180/ and pick one:
 
 - **Try the demo show** builds a made-up show in your browser and plays it
   to Kevin MacLeod's "Jingle Bells", sung by a skull in a Santa hat. Its
-  yard has one of everything the viewer draws, 147 props and about 56,000
+  yard has one of everything the viewer draws, 157 props and about 56,000
   lights. From the click to the first frame took 3.3 s in Chrome on an M1 Max,
   and 8 s with the connection held to 0.4 Mbit/s, where the rest of the song
   downloads as it plays. **Take the tour** beside it walks through the

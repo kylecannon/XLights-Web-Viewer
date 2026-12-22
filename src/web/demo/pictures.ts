@@ -5,7 +5,7 @@
 //   demo-santa.png    a shadow on the blind upstairs
 //   demo-snowman.png  a DMX Servo's still picture
 //   demo-arm.png      its waving arm, whose shoulder is the picture's middle
-//   demo-hat.png      behind the lights of the singer's hat
+//   demo-candles.png  behind the lights of the arch of candles upstairs
 //   demo-deer.png     an Image view object on the lawn
 //   demo-snow.png     the Terrain's, seen from above, the street at the bottom
 //
@@ -14,7 +14,7 @@
 // a small shape costs its own box and not the whole picture. All of them take
 // about 0.3 s.
 
-import { DRIVE, HAT_BOBBLE, HAT_CONE, PATH, SNOW } from './places.ts';
+import { candleAt, CANDLES, DRIVE, PATH, SNOW, STREET } from './places.ts';
 
 type Rgb = readonly [number, number, number];
 type Point = readonly [number, number];
@@ -154,9 +154,9 @@ function sign(): Picture {
   p.put(board, [232, 178, 72]);
   p.put(grown(board, -7), (_x, y) => [126, 14, 22].map((c) => c * (1 - (0.15 * (y - 26)) / (h - 32))) as unknown as Rgb);
   p.put({ box: board.box, d: (x, y) => Math.abs(board.d(x, y) + 15) - 1.6 }, [232, 178, 72]);
-  // Holly at both ends: three leaves and three berries.
+  // Holly at both ends, clear of the words: three leaves and three berries.
   for (const side of [-1, 1]) {
-    const at: Point = [side < 0 ? 58 : w - 58, 104];
+    const at: Point = [side < 0 ? 54 : w - 54, 108];
     for (const [turn, long] of [[-0.5, 40], [0.55, 40], [2.6, 34]]) {
       const a = side < 0 ? turn : Math.PI - turn;
       const tip: Point = [at[0] + Math.cos(a) * long, at[1] + Math.sin(a) * long];
@@ -269,12 +269,25 @@ function arm(): Picture {
   return p.done('demo-arm.png');
 }
 
-function hat(): Picture {
-  const p = new Painting(160, 160);
-  const s = 160;
-  p.put(polygon(HAT_CONE.map(([u, v]): Point => [u * s, (1 - v) * s])), [178, 16, 26]);
-  p.put(together(slab(0.07 * s, 0.78 * s, 0.93 * s, 0.97 * s, 14), disc(HAT_BOBBLE.u * s, (1 - HAT_BOBBLE.v) * s, HAT_BOBBLE.r * s)), [240, 240, 244]);
-  return p.done('demo-hat.png');
+// Half an oval of wood on a board, a lit candle at each place round it.
+function candles(): Picture {
+  const s = 256;
+  const p = new Painting(s, s);
+  const at = (u: number, v: number): Point => [u * s, (1 - v) * s];
+  const { board, wide, high, tall } = CANDLES;
+  const [cx, cy] = at(0.5, board);
+  const foot = slab(cx - (wide + 0.06) * s, cy - 2, cx + (wide + 0.06) * s, cy + 14, 4);
+  const oval2 = oval(cx, cy, wide * s, high * s);
+  p.put({ box: grown(oval2, 6).box, d: (x, y) => Math.max(Math.abs(oval2.d(x, y)) - 5, y - cy) }, WOOD);
+  p.put(foot, WOOD);
+  for (let k = 0; k < CANDLES.count; k++) {
+    const [x, y] = at(...candleAt(k));
+    const top = y - tall * s;
+    p.put(oval(x, top - 9, 26, 28), [255, 176, 60], 0.28, 9);
+    p.put(slab(x - 4, top, x + 4, y, 1), [246, 238, 214]);
+    p.put(oval(x, top - 8, 3.6, 9), [255, 214, 110], 1, 1);
+  }
+  return p.done('demo-candles.png');
 }
 
 // Cut out of board, with a pale edge: a young one and a grown one.
@@ -311,11 +324,12 @@ function deer(): Picture {
   return p.done('demo-deer.png');
 }
 
-// Drifts, fading out raggedly at the edges, and none on the path or the drive.
+// Drifts, fading out raggedly at the edges, and none on the path, the drive or
+// the street.
 function snow(): Picture {
   const [x0, x1, z0, z1] = SNOW;
-  const w = 560;
-  const h = 320;
+  const w = 576;
+  const h = 450;
   const rgba = new Uint8Array(w * h * 4);
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
@@ -326,7 +340,10 @@ function snow(): Picture {
       const edge = clamp01(Math.min((x - x0) / 420, (x1 - x) / 420, (z - z0) / 260, (z1 - z) / 230) + 0.25 * (noise(x * 0.006, z * 0.006) - 0.5));
       // Swept by hand: the edges wander.
       const wander = 9 * (noise(x * 0.05, z * 0.05) - 0.5) + 4 * (hash(i, j) - 0.5);
-      const fromSwept = Math.min(...[PATH, DRIVE].map(([a, b, from]) => Math.max(Math.abs(x - (a + b) / 2) - (b - a) / 2 - 5 + wander, from - 4 - z)));
+      const fromSwept = Math.min(
+        ...[PATH, DRIVE].map(([a, b, from]) => Math.max(Math.abs(x - (a + b) / 2) - (b - a) / 2 - 5 + wander, from - 4 - z, z - STREET[2])),
+        Math.max(STREET[2] - z, z - STREET[3]) + wander,
+      );
       const a = edge * clamp01(fromSwept / 10 + 0.5);
       const o = (j * w + i) * 4;
       rgba[o] = 214 * l;
@@ -338,7 +355,7 @@ function snow(): Picture {
   return { file: 'demo-snow.png', width: w, height: h, rgba };
 }
 
-export const PICTURES: readonly (() => Picture)[] = [sign, room, santa, snowman, arm, hat, deer, snow];
+export const PICTURES: readonly (() => Picture)[] = [sign, room, santa, snowman, arm, candles, deer, snow];
 
 // ------------------------------------------------------------------ PNG
 

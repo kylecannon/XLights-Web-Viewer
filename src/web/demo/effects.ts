@@ -24,17 +24,21 @@
 //   Final chorus  the Chorus for four bars, the Chorus 2 for two, then white
 //                 fills every prop from the ground up to the last chord's hit
 //                 (beat 198), held while the chord rings
-//   Ending       snow and a turning star outline, then down to black
+//   Ending       snow and a turning star outline, settling into the quiet
+//                 picture the show stops on: dim warm white, a gold star on
+//                 the screen, the singer's hat lit
 // The ornaments (icicles, wreaths, presents, canes, lollipops, the bells'
 // lights and the like) keep a pattern of their own all through, in the
-// section's colours. The singer's hat stays red. What is not a light (moving
-// heads, the singer, floods, pictures) follows the same map in machines.ts.
+// section's colours. The singer's hat stays red, and on a white hit the two
+// matrices show a burst of rays. What is not a light (moving heads, the
+// singer, floods, pictures) follows the same map in machines.ts.
 //
 // Levels are fractions of full (255). The matrices show shapes and sweeps
 // only: no names, no text, no digits.
 
 import type { Layout } from '../../core/layout.ts';
 import { makeRng, nodeGeometry } from '../../core/show-writer.ts';
+import { CANDLES } from './places.ts';
 import { BAR_S, BEAT_S, beatAt, LAST_CHORD_S, sinceBeat, SPANS, spanAt, STEP_MS } from './song.ts';
 
 export type Rgb = readonly [number, number, number];
@@ -57,14 +61,22 @@ export const BEAT_COLOURS: readonly Rgb[] = [
   [120, 255, 0],
 ];
 
-// The Ending dims to nothing between these two times, as the last chord's
-// tail dies away: slowly at first. fadeAt: 1 before them, 0 after.
-export const FADE_FROM_S = 100.1;
-export const FADE_TO_S = 101.8;
-export function fadeAt(t: number): number {
-  const x = clamp01((t - FADE_FROM_S) / (FADE_TO_S - FADE_FROM_S));
-  return 1 - x * x;
+// The Ending settles into the picture the show stops on between these two
+// times, as the last chord's tail dies away. closingAt: 0 before them, 1
+// after.
+export const CLOSE_FROM_S = 99.9;
+export const CLOSE_TO_S = 101.4;
+export function closingAt(t: number): number {
+  const x = clamp01((t - CLOSE_FROM_S) / (CLOSE_TO_S - CLOSE_FROM_S));
+  return x * x * (3 - 2 * x);
 }
+
+// How far to white the baubles go on a white hit: any more and their close
+// lights run together into two blobs.
+const BAUBLE_HIT = 0.6;
+
+// The turn that stands the screen's star on two points.
+const UPRIGHT = 0.05;
 
 // Which prop a node belongs to.
 export const Kind = {
@@ -90,18 +102,20 @@ export const Kind = {
   Wreath: 18,
   SingerWreath: 19,
   Hat: 20,
-  Gift: 21,
-  Bauble: 22,
-  Lollipop: 23,
-  Cane: 24,
-  Bell: 25,
-  Gantry: 26,
-  Oak: 27,
-  Snowman: 28,
-  SnowmanArm: 29,
-  Ring: 30,
-  Spots: 31,
-  Other: 32,
+  HatFur: 21,
+  Candles: 22,
+  Gift: 23,
+  Bauble: 24,
+  Lollipop: 25,
+  Cane: 26,
+  Bell: 27,
+  Gantry: 28,
+  Oak: 29,
+  Snowman: 30,
+  SnowmanArm: 31,
+  Ring: 32,
+  Spots: 33,
+  Other: 34,
 } as const;
 export type Kind = (typeof Kind)[keyof typeof Kind];
 
@@ -120,7 +134,9 @@ const KIND_PREFIXES: readonly [string, Kind][] = [
   ['Demo Garage Matrix', Kind.GarageMatrix],
   ['Demo Screen', Kind.Screen],
   ['Demo Singer Wreath', Kind.SingerWreath],
-  ['Demo Singer Hat', Kind.Hat],
+  ['Demo Singer Hat Cone', Kind.Hat],
+  ['Demo Singer Hat', Kind.HatFur],
+  ['Demo House Candles', Kind.Candles],
   ['Demo Singer Spots', Kind.Spots],
   ['Demo Tree Star', Kind.TreeStar],
   ['Demo Tree Gift', Kind.Gift],
@@ -373,9 +389,17 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
             put(i, 0.55 + 0.45 * kick);
           } else set(i, frac(ang[i] * 10 + (pr.rank ? 0.12 : 0) - beat * 0.25) < 0.5 ? a : b, scale * (0.55 + 0.45 * kick));
           break;
-        case Kind.Hat: {
-          const white = fv[i] < 0.17 || (fu[i] > 0.8 && fv[i] > 0.44 && fv[i] < 0.67); // the band and the bobble
-          set(i, white ? WHITE : RED, scale * ((white ? 0.55 : 0.75) + 0.25 * kick));
+        case Kind.Hat:
+          set(i, RED, scale * (0.75 + 0.25 * kick));
+          break;
+        case Kind.HatFur:
+          set(i, WHITE, scale * (0.45 + 0.25 * kick));
+          break;
+        case Kind.Candles: {
+          // Two lights a flame, each flickering in its own time over a steady arch.
+          const flame = n0 < 2 * CANDLES.count;
+          const own = Math.floor(n0 / 2) * 2.4;
+          set(i, flame ? WARM : GOLD, scale * (flame ? 0.8 + 0.12 * Math.sin(t * 11 + own) + 0.08 * Math.sin(t * 27 + 3 * own) : 0.3 + 0.1 * kick));
           break;
         }
         case Kind.Gift: {
@@ -432,16 +456,68 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
           break;
       }
     };
-    // A white hit, over whatever was put: at the start of a chorus and on the
-    // last chord. The singer's hat stays red.
-    const hitOver = (k: number): void => {
+    // An ornament's part of the picture the show stops on, k of the way there.
+    const settle = (pr: Prop, k: number): void => {
+      for (let i = pr.first; i < pr.end; i++) {
+        const n0 = i - pr.first;
+        const [c, level] = ((): readonly [Rgb, number] => {
+          switch (pr.kind) {
+            case Kind.Wreath:
+              return n0 % 6 === 0 ? [RED, 0.6] : [GREEN, 0.4];
+            case Kind.SingerWreath:
+              return [WARM, 0.45];
+            case Kind.Hat:
+              return [RED, 0.8];
+            case Kind.HatFur:
+              return [WHITE, 0.5];
+            case Kind.Candles:
+              return n0 < 2 * CANDLES.count ? [WARM, 0.8 + 0.12 * Math.sin(t * 11 + Math.floor(n0 / 2) * 2.4)] : [GOLD, 0.35];
+            case Kind.Cane:
+              return Math.floor((n0 % ((pr.end - pr.first) / pr.parts)) / 3) % 2 ? [RED, 0.4] : [WHITE, 0.3];
+            case Kind.Snowman:
+              return [WHITE, 0.35];
+            case Kind.SnowmanArm:
+              return [RED, 0.5];
+            case Kind.Bell:
+              return [GOLD, 0.4];
+            case Kind.Oak:
+              return [WARM, 0.15 + 0.25 * rnd[i]];
+            case Kind.Spots:
+              return [WARM, 0.55];
+            case Kind.Icicles:
+              return [WARM, 0.12];
+            default:
+              return [WARM, 0.2];
+          }
+        })();
+        const o = chan[i];
+        for (let q = 0; q < 3; q++) out[o + q] = out[o + q] * (1 - k) + c[q] * level * k;
+      }
+    };
+    // A white hit, over whatever was put, `since` seconds after it: at the
+    // start of a chorus and on the last chord. The singer's hat stays red. The
+    // screen and the garage door show a burst on a dark ground instead, rays
+    // and a ring running out from the middle.
+    const hitOver = (since: number): void => {
+      const k = decay(since, 2.5);
       if (k <= 0.02) return;
+      const reach = 0.85 + 2.6 * since;
+      const heart = Math.max(0.2, 0.62 - 2 * since);
       for (const pr of whitened) {
+        const matrix = pr.kind === Kind.Screen || pr.kind === Kind.GarageMatrix;
+        const most = pr.kind === Kind.Bauble ? BAUBLE_HIT : 1;
         for (let i = pr.first; i < pr.end; i++) {
+          let to = 255 * most;
+          if (matrix) {
+            const r = rad[i];
+            // Twelve rays, narrowing as they go.
+            const ray = r < reach && Math.abs(frac(ang[i] * 12) - 0.5) * r < 0.075 - 0.02 * r;
+            to = r < heart || ray || Math.abs(r - reach) < 0.09 ? 255 : 0;
+          }
           const o = chan[i];
-          out[o] = out[o] * (1 - k) + 255 * k;
-          out[o + 1] = out[o + 1] * (1 - k) + 255 * k;
-          out[o + 2] = out[o + 2] * (1 - k) + 255 * k;
+          out[o] = out[o] * (1 - k) + to * k;
+          out[o + 1] = out[o + 1] * (1 - k) + to * k;
+          out[o + 2] = out[o + 2] * (1 - k) + to * k;
         }
       }
     };
@@ -449,9 +525,10 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
     out.fill(0);
     // The song starts loud: up from half in the first bar.
     const whole = Math.min(1, 0.5 + (0.5 * t) / BAR_S);
-    const fade = fadeAt(t);
+    const closing = closingAt(t);
     // In the fill they fill with the rest, but for the hat.
-    for (const pr of part === 'fill' ? hats : ornaments) for (let i = pr.first; i < pr.end; i++) ornament(pr, i, part === 'ending' ? 0.6 * fade : whole);
+    for (const pr of part === 'fill' ? hats : ornaments) for (let i = pr.first; i < pr.end; i++) ornament(pr, i, part === 'ending' ? 0.6 : whole);
+    if (closing > 0) for (const pr of ornaments) settle(pr, closing);
 
     switch (part) {
       case 'intro': {
@@ -677,7 +754,7 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
             }
           }
         }
-        hitOver(decay(t - start, 2.5));
+        hitOver(t - start);
         return;
       }
 
@@ -831,50 +908,61 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
             }
           }
         }
-        hitOver(decay(t - LAST_CHORD_S, 2.5));
+        hitOver(t - LAST_CHORD_S);
         return;
       }
 
       case 'ending': {
+        // Snow, settling into the picture the show stops on: the house, the
+        // tree and the wreaths in dim warm white, a star on the screen.
+        const from = (now: Rgb, level: number, then: Rgb, rest: number): void => {
+          mix(now, then, closing);
+          put(at, level + (rest - level) * closing);
+        };
+        let at = 0;
         for (const pr of mains) {
           for (let i = pr.first; i < pr.end; i++) {
+            at = i;
             switch (pr.kind) {
               case Kind.BigTree:
-                set(i, rnd[i] < 0.3 ? WHITE : ICE, fade * (0.12 + 0.88 * fall(i)));
+                from(rnd[i] < 0.3 ? WHITE : ICE, 0.12 + 0.88 * fall(i), WARM, 0.2 + 0.25 * (rnd[i] < 0.25 ? 1 : 0));
                 break;
               case Kind.Screen: {
-                // A five-point star's outline, turning slowly.
-                set(i, ICE, fade * (starDistance(ang[i] + t * 0.03, rad[i]) < 0.045 ? 1 : 0.03));
+                // A five-point star's outline, turning slowly to upright.
+                const star = starDistance(ang[i] + UPRIGHT + Math.min(0, t - CLOSE_TO_S) * 0.03, rad[i]) < 0.045;
+                from(ICE, star ? 1 : 0.03, star ? GOLD : DEEP_BLUE, star ? 0.75 : 0.05);
                 break;
               }
               case Kind.GarageMatrix: {
                 const s = flake(pr, i, 0.3);
-                set(i, s > 0 ? WHITE : DEEP_BLUE, fade * (s > 0 ? s : 0.06));
+                from(s > 0 ? WHITE : DEEP_BLUE, s > 0 ? s : 0.06, s > 0 ? ICE : DEEP_BLUE, s > 0 ? 0.6 * s : 0.05);
                 break;
               }
               case Kind.Roofline:
               case Kind.Soffit:
               case Kind.Corner:
               case Kind.Window:
-                set(i, WARM, fade * 0.55);
+                from(WARM, 0.55, WARM, 0.35);
                 break;
               case Kind.Floods:
-                set(i, DEEP_BLUE, fade * 0.6);
+                from(DEEP_BLUE, 0.6, WARM, 0.16);
                 break;
               case Kind.TreeStar:
+                from(GOLD, 0.8, GOLD, 0.6);
+                break;
               case Kind.PoleStar:
-                set(i, GOLD, fade * 0.8);
+                from(GOLD, 0.8, GOLD, 0.3);
                 break;
               case Kind.Fir:
-                set(i, rnd[i] < 0.5 ? ICE : WHITE, fade * (0.3 + 0.7 * twinkle(i, 1.2)));
+                from(rnd[i] < 0.5 ? ICE : WHITE, 0.3 + 0.7 * twinkle(i, 1.2), WARM, 0.18 + 0.2 * twinkle(i, 0.6));
                 break;
               default:
-                set(i, ICE, fade * (0.3 + 0.3 * (frac(along(pr, i) * 4 - t * 0.5) < 0.5 ? 1 : 0)));
+                from(ICE, 0.3 + 0.3 * (frac(along(pr, i) * 4 - t * 0.5) < 0.5 ? 1 : 0), WARM, 0.18);
             }
           }
         }
         // The last chord's white hit dies away into it.
-        hitOver(fade * decay(t - LAST_CHORD_S, 2.5));
+        hitOver(t - LAST_CHORD_S);
         return;
       }
     }

@@ -1,18 +1,21 @@
 // The demo show's channels that are not lights, on the same timing map as the
-// lights (effects.ts): the eight moving heads, the singer, the bells, the
-// snowman, the floodlights on the house, the pictures, the footlights and the
-// meter on the garage wall. As there, a frame is a function of its number alone.
+// lights (effects.ts): the nine moving heads, the singer and his hat, the
+// bells, the snowman, the soft floodlights on the house and the street, the
+// pictures, the footlights and the meter on the garage wall. As there, a frame
+// is a function of its number alone.
 //
 //   the heads    swing with the bars and fan out in the choruses, cross over
 //                the star and the house, open wide in the fill and close on the
 //                last chord, all white
 //   the singer   sings the tune, a mouth shape to each syllable (song.ts), sways
 //                over eight bars, nods on the beat and looks at the big tree and
-//                back at the street
+//                back at the street, the bobble of his hat swinging
 //   the bells    swing a second each way all through; the snowman waves in the
 //                choruses and in every fourth bar of a verse
-//   the house    uplights and a glow behind the wreath in the part's colour;
-//                Santa's shadow passes in Verse 2 and Chorus 2
+//   the house    uplights and a glow behind the wreath in the colour the lawn's
+//                floods give the wall (effects.ts), the street under it all
+//                catching the same; Santa's shadow passes in Verse 2 and Chorus
+//                2 and comes back to wave at the end
 //
 // A head's lean is degrees off straight up, to the right.
 //
@@ -20,11 +23,12 @@
 // are", so a seek would show something else than playing up to the same frame.
 
 import type { Layout } from '../../core/layout.ts';
-import { BEAT_COLOURS, BLUE, clamp01, decay, fadeAt, GOLD, GREEN, ICE, PURPLE, RED, WARM, WHITE } from './effects.ts';
+import { BEAT_COLOURS, BLUE, clamp01, closingAt, decay, GOLD, GREEN, ICE, PURPLE, RED, WARM, WHITE } from './effects.ts';
 import type { Rgb } from './effects.ts';
 import { BEAT_S, beatAt, beatTime, CHORUS_SYLLABLES, LAST_CHORD_S, sectionAt, sinceBeat, SPANS, spanAt, STEP_MS, VERSE_SYLLABLES } from './song.ts';
 
 const smooth = (x: number): number => x * x * (3 - 2 * x);
+const between = (a: Rgb, b: Rgb, k: number): Rgb => [0, 1, 2].map((q) => a[q] + (b[q] - a[q]) * k) as unknown as Rgb;
 
 // How far the singer's mouth is open, 0 to 1, `at` eighths into a verse or
 // chorus: open in a sixteenth of a bar at each syllable, longer notes wider, and
@@ -46,14 +50,19 @@ const SUNG_TO_S = 99.7;
 
 // ------------------------------------------------------------------ the heads
 
-// The roof's four, left to right, the garage's two and the tree's two.
-export const HEAD_NAMES: readonly string[] = ['Roof Head 1', 'Roof Head 2', 'Roof Head 3', 'Roof Head 4', 'Singer Head 1', 'Singer Head 2', 'Tree Head 1', 'Tree Head 2'].map((n) => `Demo ${n}`);
+// The roof's four, left to right, the garage's two, the tree's two, and the one
+// behind the sign.
+export const HEAD_NAMES: readonly string[] = ['Roof Head 1', 'Roof Head 2', 'Roof Head 3', 'Roof Head 4', 'Singer Head 1', 'Singer Head 2', 'Tree Head 1', 'Tree Head 2', 'Roof Sign Head'].map((n) => `Demo ${n}`);
 
 export interface HeadPose {
   lean: number;
-  level: number; // 0..1
+  level: number; // 0..1 of the most its colour is run at
   colour: Rgb;
 }
+
+// The most a head is run at, of full: a white beam as bright as a coloured one
+// looks solid, and draws the eye off the singer and the sign.
+export const BEAM_MOST = { white: 0.5, coloured: 0.8 };
 
 interface Moment {
   t: number;
@@ -78,16 +87,23 @@ function posesIn(k: number, m: Moment): HeadPose[] {
     { lean, level, colour: left },
     { lean: -lean, level, colour: right },
   ];
+  // The one behind the sign: dark but in the choruses and at the end.
+  const sign = (lean: number, level: number, colour: Rgb): HeadPose => ({ lean, level, colour });
   switch (part) {
     case 'intro': {
       const up = 0.35 * clamp01((t - 2) / 2);
-      return [...roof([0, 0, 0, 0], [WARM], up), ...pair(0, 0, WARM), ...pair(15, up, WARM)];
+      return [...roof([0, 0, 0, 0], [WARM], up), ...pair(0, 0, WARM), ...pair(15, up, WARM), sign(0, 0, WARM)];
     }
     case 'verse':
-      return [...roof([-8, 8, -8, 8].map((v) => v + 6 * sway), [RED, GREEN], 0.3 + 0.15 * half), ...pair(10 + 8 * sway, 0.35, GREEN, RED), ...pair(15, 0, WARM)];
+      return [...roof([-8, 8, -8, 8].map((v) => v + 6 * sway), [RED, GREEN], 0.4 + 0.2 * half), ...pair(10 + 8 * sway, 0.45, GREEN, RED), ...pair(15, 0, WARM), sign(0, 0, WARM)];
     case 'chorus': {
       const a = 32 + 22 * sway;
-      return [...roof([a, 0.45 * a, -0.45 * a, -a], [c, next], 0.65 + 0.35 * kick), ...pair(-(18 + 16 * sway), 0.6 + 0.4 * kick, next), ...pair(15 + 9 * sway, 0.5 + 0.4 * kick, next)];
+      return [
+        ...roof([a, 0.45 * a, -0.45 * a, -a], [c, next], 0.65 + 0.35 * kick),
+        ...pair(-(18 + 16 * sway), 0.6 + 0.4 * kick, next),
+        ...pair(15 + 9 * sway, 0.5 + 0.4 * kick, next),
+        sign(-12 * sway, 0.5 + 0.4 * kick, next),
+      ];
     }
     case 'verse2': {
       // The outer pair and the inner take turns, gold and purple, each half bar.
@@ -96,23 +112,28 @@ function posesIn(k: number, m: Moment): HeadPose[] {
       const on = halfBar % 2 === 1;
       const [a, b] = on ? [0.8, 0.12] : [0.12, 0.8];
       const across = 24 * (2 * smooth(clamp01((beat - 2 * halfBar) / 0.5)) - 1);
-      return [...roof([34, -20, 20, -34], [GOLD, PURPLE], [a, b, b, a]), ...pair(on ? across : -across, 0.6, GOLD, PURPLE), ...pair(15, 0.45, on ? GOLD : PURPLE)];
+      return [...roof([34, -20, 20, -34], [GOLD, PURPLE], [a, b, b, a]), ...pair(on ? across : -across, 0.6, GOLD, PURPLE), ...pair(15, 0.45, on ? GOLD : PURPLE), sign(0, 0, GOLD)];
     }
     case 'chorus2': {
       const a = 38 * Math.sin((Math.PI * beat) / 2);
-      return [...roof([a, -a, a, -a], [c, BEAT_COLOURS[(bi + 3) % 4]], 1), ...pair(30 * Math.sin(Math.PI * beat), 0.5 + 0.5 * kick, WHITE), ...pair(15 + 12 * Math.cos((Math.PI * beat) / 2), 0.8, next)];
+      return [
+        ...roof([a, -a, a, -a], [c, BEAT_COLOURS[(bi + 3) % 4]], 1),
+        ...pair(30 * Math.sin(Math.PI * beat), 0.5 + 0.5 * kick, WHITE),
+        ...pair(15 + 12 * Math.cos((Math.PI * beat) / 2), 0.8, next),
+        sign(0, 0.8, next),
+      ];
     }
     case 'verse3':
-      return [...roof([-14, -5, 5, 14].map((v) => v + 3 * sway), [ICE, BLUE], 0.4), ...pair(4, 0.3, ICE), ...pair(15, 0.35, ICE)];
+      return [...roof([-14, -5, 5, 14].map((v) => v + 3 * sway), [ICE, BLUE], 0.5), ...pair(4, 0.4, ICE), ...pair(15, 0.45, ICE), sign(0, 0, ICE)];
     case 'fill': {
       // Wide open, closing over the house until the last chord.
       const p = clamp01((t - start) / (LAST_CHORD_S - start));
       const e = smooth(p);
       const from = [-70, -48, 48, 70];
-      return [...roof([30, 23, -23, -30].map((to, i) => from[i] + (to - from[i]) * e), [WHITE], 0.35 + 0.65 * p), ...pair(-60 + 60 * e, 0.3 + 0.7 * p, WHITE), ...pair(-45 + 60 * e, 0.3 + 0.7 * p, WHITE)];
+      return [...roof([30, 23, -23, -30].map((to, i) => from[i] + (to - from[i]) * e), [WHITE], 0.35 + 0.65 * p), ...pair(-60 + 60 * e, 0.3 + 0.7 * p, WHITE), ...pair(-45 + 60 * e, 0.3 + 0.7 * p, WHITE), sign(0, 0.3 + 0.7 * p, WHITE)];
     }
     case 'ending':
-      return [...roof([30, 23, -23, -30], [ICE], 0.5 * clamp01(1 - (t - start) / 1.6)), ...pair(0, 0, ICE), ...pair(15, 0, ICE)];
+      return [...roof([30, 23, -23, -30], [ICE], 0.5 * clamp01(1 - (t - start) / 1.4)), ...pair(0, 0, ICE), ...pair(15, 0, ICE), sign(0, 0, ICE)];
   }
 }
 
@@ -160,11 +181,14 @@ export function demoMachines(layout: Layout): (f: number, out: Uint8Array) => vo
     return c;
   };
   const heads = HEAD_NAMES.map((n) => at(n.slice('Demo '.length)));
-  const uplights = [1, 2, 3, 4, 5].map((k) => at(`House Uplight ${k}`));
+  const uplights = [1, 2, 3, 4].map((k) => at(`House Uplight ${k}`));
+  const streetGlows = [1, 2, 3, 4, 5].map((k) => at(`Street Glow ${k}`));
   const singer = at('Singer');
+  const hat = at('Singer Hat');
   const halo = at('Singer Halo');
   const footlights = at('Singer Footlights');
-  const wash = at('House Wall Wash');
+  const wreathGlow = at('House Wreath Glow');
+  const fire = at('House Fire Light');
   const room = at('House Living Room');
   const santa = at('House Santa');
   const board = at('Roof Sign Board');
@@ -183,8 +207,12 @@ export function demoMachines(layout: Layout): (f: number, out: Uint8Array) => vo
     const kick = decay(sinceBeat(t), 6);
     const half = decay(sinceBeat(t, 2), 6);
     const eighth = decay(sinceBeat(t, 0.5), 14);
-    const fade = fadeAt(t);
+    // How far into the picture the show stops on (effects.ts), and a level on
+    // its way to what it is there.
+    const closing = closingAt(t);
+    const to = (level: number, rest: number): number => level + (rest - level) * closing;
     const c = BEAT_COLOURS[bi % 4];
+    const next = BEAT_COLOURS[(bi + 1) % 4];
     const word = (o: number, v: number): void => {
       const x = Math.max(1, Math.min(65535, Math.round(v)));
       out[o] = x >> 8;
@@ -200,7 +228,7 @@ export function demoMachines(layout: Layout): (f: number, out: Uint8Array) => vo
       const o = heads[k];
       word(o, 0);
       word(o + 2, ((90 - lean) / 180) * 65535);
-      out[o + 4] = 255 * clamp01(level) * fade;
+      out[o + 4] = 255 * clamp01(level) * (colour === WHITE ? BEAM_MOST.white : BEAM_MOST.coloured);
       out[o + 5] = level > 0.01 ? 255 : 0;
       rgb(o + 6, colour, 1);
     });
@@ -224,7 +252,8 @@ export function demoMachines(layout: Layout): (f: number, out: Uint8Array) => vo
     servo(singer + 10, 499, 878, 0.5 + 0.28 * barTurn(beat, singerLooks));
     out[singer + 14] = 255;
 
-    // The part's colour: on the wall, behind him and in his eyes.
+    // The part's colour: on the wall, as the lawn's floods give it (effects.ts),
+    // behind him and in his eyes.
     let wall: Rgb = c;
     let behind: Rgb = c;
     let eyes: Rgb = c;
@@ -232,41 +261,57 @@ export function demoMachines(layout: Layout): (f: number, out: Uint8Array) => vo
       case 'intro':
         [wall, behind, eyes] = [WARM, WARM, GREEN];
         break;
-      case 'verse':
-        [wall, behind, eyes] = bar % 2 ? [RED, GREEN, GREEN] : [GREEN, RED, GREEN];
+      case 'verse': {
+        const red = 0.5 + 0.5 * Math.cos((Math.PI * into) / 4);
+        [wall, behind, eyes] = [between(GREEN, RED, red), between(RED, GREEN, red), GREEN];
         break;
+      }
       case 'verse2':
-        [wall, behind, eyes] = [bar % 2 ? PURPLE : GOLD, PURPLE, PURPLE];
+        [wall, behind, eyes] = [bar % 2 ? GOLD : PURPLE, PURPLE, PURPLE];
         break;
       case 'verse3':
-      case 'ending':
         [wall, behind, eyes] = [BLUE, BLUE, ICE];
+        break;
+      case 'ending':
+        [wall, behind, eyes] = [BLUE, BLUE, ICE].map((from) => between(from, WARM, closing));
         break;
       case 'fill':
         [wall, behind] = [WHITE, WHITE];
         break;
     }
-    rgb(singer + 15, eyes, fade);
-    rgb(halo, behind, (0.18 + 0.3 * kick) * fade);
-    uplights.forEach((o, k) => rgb(o, part === 'chorus2' ? BEAT_COLOURS[(bi + k) % 4] : wall, (0.3 + 0.4 * kick) * fade));
-    rgb(wash, wall, (0.15 + 0.35 * half) * fade);
+    rgb(singer + 15, eyes, to(1, 0.7));
+    rgb(halo, behind, to(0.18 + 0.3 * kick, 0.3));
+    // Bright and nearly see-through (yard.ts glow): a dim one would lay its own
+    // darkness over a wall the floods light.
+    for (const o of uplights) rgb(o, wall, to(0.75 + 0.25 * kick, 0.7));
+    rgb(wreathGlow, wall, to(0.7 + 0.3 * half, 0.8));
+    // In the wet street: the wall's colour under the house, the singer's either
+    // side of it, and in the choruses the beat's and the next one's. Faint
+    // under the fill's white, which would show as grey pools.
+    const chorus = part === 'chorus' || part === 'chorus2';
+    streetGlows.forEach((o, k) => rgb(o, k % 2 === 0 ? wall : chorus ? next : behind, to((0.3 + 0.35 * kick) * (part === 'fill' ? 0.5 : 1), 0.25)));
 
     // The bells: a little apart, up to their full swing over the intro and
     // settling after the last chord.
     const swing = part === 'intro' ? clamp01(t / 4) : part === 'ending' ? 0.7 * clamp01(1 - into / 2) : 1;
-    [0.2, -0.35].forEach((ahead, k) => word(bells + 2 * k, 32768 + 28800 * swing * Math.sin((Math.PI * beat) / 2 + ahead)));
+    [0.12, -0.12].forEach((ahead, k) => word(bells + 2 * k, 32768 + 30000 * swing * Math.sin((Math.PI * beat) / 2 + ahead)));
+    // The bobble, a little behind the turn of his head.
+    word(hat, 32768 + 26000 * swing * Math.sin((Math.PI * beat) / 2 - 0.9));
     const resting = 0.12 + 0.06 * Math.sin((Math.PI * beat) / 4);
     word(snowman, 65535 * (resting + (0.72 + 0.28 * Math.sin(Math.PI * beat) - resting) * barTurn(beat, snowmanWaves)));
 
-    // The pictures. The room flickers with its fire; the sign beats.
-    out[board] = 255 * (0.35 + 0.65 * kick) * fade;
+    // The pictures. The room flickers with its fire, and its light on the snow
+    // with it; the sign beats, and stays full at the end.
+    const flicker = 0.75 + 0.1 * Math.sin(t * 9) + 0.08 * Math.sin(t * 23.7);
+    out[board] = 255 * to(0.35 + 0.65 * kick, 0.9);
     out[words] = 255;
-    out[room] = 255 * (0.75 + 0.1 * Math.sin(t * 9) + 0.08 * Math.sin(t * 23.7)) * fade;
-    out[santa] = 200 * (part === 'verse2' || section.look === 'chorus2' ? 1 : part === 'verse3' ? clamp01(1 - into / 4) : 0);
+    out[room] = 255 * flicker;
+    rgb(fire, WARM, 0.8 * flicker);
+    out[santa] = 200 * (part === 'verse2' || section.look === 'chorus2' ? 1 : part === 'verse3' ? clamp01(1 - into / 4) : part === 'ending' ? closing : 0);
 
     // The footlights chase from the ends in, an eighth each; the meter's bars
     // bounce on the beat, the half bar and the eighth.
-    for (let k = 0; k < 8; k++) out[footlights + k] = 255 * fade * (0.12 + 0.88 * (Math.floor(beat * 2 + 1e-9) % 4 === Math.min(k, 7 - k) ? 1 : 0.2 * kick));
-    for (let k = 0; k < 12; k++) out[meter + k] = 255 * fade * (0.12 + 0.8 * [kick, half, eighth][k % 3] * (0.5 + 0.5 * Math.sin(k * 1.9 + bar)));
+    for (let k = 0; k < 8; k++) out[footlights + k] = 255 * to(0.12 + 0.88 * (Math.floor(beat * 2 + 1e-9) % 4 === Math.min(k, 7 - k) ? 1 : 0.2 * kick), 0.35);
+    for (let k = 0; k < 12; k++) out[meter + k] = 255 * to(0.12 + 0.8 * [kick, half, eighth][k % 3] * (0.5 + 0.5 * Math.sin(k * 1.9 + bar)), 0.12);
   };
 }

@@ -54,7 +54,7 @@ test('the demo show plays with its sections, volume and credit @smoke', async ({
   // say about any of it: no model skipped, no picture, mesh, font or lamp missing.
   expect((await playerState(page)).skipped).toEqual([]);
   const report = await page.evaluate(() => (window as unknown as { __xlwv: { state(): { report?: { summary: string[]; notes: string[] } } } }).__xlwv.state().report);
-  expect(report?.summary[1]).toMatch(/^147 models drawn, .*, 2 meshes, 5 other view objects$/);
+  expect(report?.summary[1]).toMatch(/^157 models drawn, .*, 2 meshes, 5 other view objects$/);
   expect(report?.notes).toEqual([]);
 
   // The song's credit in Status.

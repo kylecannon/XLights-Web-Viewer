@@ -27,11 +27,13 @@ const VIEWS: readonly View[] = [
   { name: DEMO_CAMERA, angleX: 14, angleY: 0, x: 0, z: 0, box: null },
   { name: 'Singer', angleX: 3, angleY: -8, x: 590, z: -120, box: [330, 850, 300, 790, -200, -30] },
   { name: 'Bells', angleX: 6, angleY: 12, x: -840, z: 640, box: [-1080, -600, 0, 330, 560, 700] },
-  { name: 'Garden', angleX: 6, angleY: -12, x: 1290, z: 640, box: [950, 1670, 0, 440, 560, 900] },
+  { name: 'Garden', angleX: 8, angleY: 12, x: 1400, z: 520, box: [1060, 1770, 0, 490, 250, 900] },
   // Looking up at the beams; any steeper and an upright window, which stands
   // farther back, would look from under the ground.
   { name: 'Rooftop', angleX: -4, angleY: 10, x: -420, z: 90, box: [-960, 140, 600, 1000, 60, 160] },
-  { name: 'Garage wall', angleX: 2, angleY: -10, x: 890, z: -34, box: [830, 950, 165, 280, -40, -20] },
+  // The box that drives it all, the meter under it and the end of the matrix it
+  // feeds, from the left and above, over the stars along the drive.
+  { name: 'Controller', angleX: 24, angleY: 18, x: 838, z: -34, box: [760, 922, 168, 290, -40, -20] },
 ];
 
 export const CAMERA_NAMES: readonly string[] = VIEWS.map((v) => v.name);
@@ -39,12 +41,14 @@ export const CAMERA_NAMES: readonly string[] = VIEWS.map((v) => v.name);
 // The fields of a saved camera that are the demo's to set.
 export type CameraFields = Pick<LayoutCamera, 'angleX' | 'angleY' | 'panX' | 'panY' | 'panZ' | 'distance'>;
 
-// Where what it holds goes, in clip space: across within SIDE, and up from
-// BOTTOM to TOP. An upright window's controls take up to its lower half, so
-// there it stays above them.
-const SIDE = 0.92;
-const TOP = 0.9;
-const BOTTOM_WIDE = -0.55;
+// Where what it holds goes, in clip space: across within SIDE, and centred up
+// and down between BOTTOM and TOP. An upright window's controls take up to its
+// lower half, so there it stays above them. In a wide one, where they hide
+// while the show plays, the street at the bottom of the picture may go under
+// them.
+const SIDE = 0.95;
+const TOP = 0.92;
+const BOTTOM_WIDE = -0.8;
 const BOTTOM_UPRIGHT = -0.05;
 
 // The clip-space bounds of the points under this camera, or null when one is

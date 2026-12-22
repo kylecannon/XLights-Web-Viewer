@@ -8,18 +8,22 @@
 //
 //   the tree      left, 9 m, a star of three layers on it; under it two
 //                 presents, a drum, two baubles and three firs, and a moving
-//                 head either side
+//                 head on a tower either side
 //   the bells     two on a gantry, swung by a Servo 3D, their lights with them
 //   the lawn      two spinners in rings, arches, candy canes, six floods
 //   the house     lights round every edge and window, icicles, wreaths, a
-//                 living room and Santa's shadow behind the glass, uplights
-//   the roof      a sign with its words, two moving heads either side
-//   the garage    the singer, a Skull in a Santa hat, on its roof in a wreath
-//                 with footlights and two heads; its door a matrix
+//                 living room and Santa's shadow behind the glass, an arch of
+//                 candles upstairs, soft light up the walls
+//   the roof      a sign with its words, two moving heads either side and one
+//                 behind it
+//   the garage    the singer, a Skull in a Santa hat (a Servo 3D that follows his
+//                 head), on its roof in a wreath with footlights and two heads;
+//                 its door a matrix
 //   the path      seven arches from the door to the street, stakes and two trees
 //   the drive     fourteen poles, a star on each
 //   the garden    right: a big screen, a bare oak, a waving snowman,
 //                 lollipops, firs and canes
+//   the street    wet, with the show's colours in it, snow ploughed to its edges
 //
 // Every name starts with "Demo" and then its place. The order matters: the
 // viewer keeps a layout's models by name, and the Cinematic look gathers
@@ -62,11 +66,13 @@ import {
 } from '../../core/show-writer.ts';
 import type { Shape } from '../../core/show-writer.ts';
 import { camerasFor } from './cameras.ts';
-import { BELL_FILE, GANTRY_FILE, HOUSE_FILE, meshFiles, PROPS_FILE } from './meshes.ts';
+import { BELL_FILE, BOBBLE_FILE, GANTRY_FILE, HAT_FILE, HOUSE_FILE, meshFiles, PROPS_FILE } from './meshes.ts';
 import {
   BELL_OUTSIDE,
   bellRadius,
   BELLS,
+  candleAt,
+  CANDLES,
   corners,
   DOOR,
   DRUM,
@@ -74,14 +80,17 @@ import {
   GARAGE_DOOR,
   GIFTS,
   GROUND,
+  HAT_BAND,
   HAT_BOBBLE,
-  HAT_CONE,
+  HAT_RINGS,
   HOUSE_BOXES,
   LIVING,
   OAK,
+  onHat,
   ROOF_GARAGE,
   ROOF_GROUND,
   ROOF_UPPER,
+  SCREEN,
   SINGER,
   SINGER_WREATH,
   SLIT,
@@ -89,6 +98,9 @@ import {
   SNOWMAN,
   SNOWMAN_ARM_DEGREES,
   SNOWMAN_SHOULDER,
+  STREET,
+  TOWER_TOP,
+  TOWERS,
   UPPER,
   UPPER_LEFT,
   UPPER_RIGHT,
@@ -106,6 +118,7 @@ export interface YardProp {
   name: string;
   shape: Shape;
   pixelSize: number;
+  transparency?: number;
   blackTransparency?: number;
   startChannel?: string; // in place of the next free channel, which it must name
 }
@@ -192,36 +205,48 @@ export const LAMPS: readonly Lamps[] = [
 // 0 to the whole swing, so the mesh starts half the swing the other way.
 const BELLS_NAME = 'Demo Bells';
 const HALF_SWING = BELLS.swing / 2;
-function bellsShape(): Shape {
-  const servo = (k: number): string => `<Servo${k} Channel="${2 * k - 1}" MinLimit="1" MaxLimit="65535" RangeOfMotion="${BELLS.swing}" ServoStyle="Rotate Z"/>`;
-  const bell = (k: number, side: number): string => `<MotionMesh${k} ObjFile="${BELL_FILE}" Brightness="80" OffsetX="${side * BELLS.dx}" OffsetY="${BELLS.hang}" RotateZ="${HALF_SWING}"/>`;
+
+// A Servo 3D at a place: one still mesh, and meshes that each swing by their
+// own servo, `swing` degrees about the point they hang from.
+function swinging(at: readonly number[], still: string, swing: number, moving: readonly { file: string; from: readonly number[] }[]): Shape {
+  const n = moving.length;
   return {
     displayAs: 'DmxServo3d',
     stringType: 'Single Color White',
     attrs: [
-      ['DmxChannelCount', '4'],
-      ['NumServos', '2'],
+      ['DmxChannelCount', String(2 * n)],
+      ['NumServos', String(n)],
       ['NumStatic', '1'],
-      ['NumMotion', '2'],
+      ['NumMotion', String(n)],
       ['Bits16', '1'],
-      ['WorldPosX', num(BELLS.x)],
-      ['WorldPosY', '0'],
-      ['WorldPosZ', num(BELLS.z)],
+      ...(['X', 'Y', 'Z'] as const).map((axis, k): [string, string] => [`WorldPos${axis}`, num(at[k])]),
       ['ScaleX', '1'],
       ['ScaleY', '1'],
       ['ScaleZ', '1'],
     ],
-    nodes: 4,
-    channels: 4,
-    children: [servo(1), servo(2), `<StaticMesh1 ObjFile="${GANTRY_FILE}" Brightness="70"/>`, bell(1, -1), bell(2, 1)],
+    nodes: 2 * n,
+    channels: 2 * n,
+    children: [
+      ...moving.map((_, k) => `<Servo${k + 1} Channel="${2 * k + 1}" MinLimit="1" MaxLimit="65535" RangeOfMotion="${swing}" ServoStyle="Rotate Z"/>`),
+      `<StaticMesh1 ObjFile="${still}" Brightness="70"/>`,
+      ...moving.map(({ file, from }, k) => `<MotionMesh${k + 1} ObjFile="${file}" Brightness="80" OffsetX="${num(from[0])}" OffsetY="${num(from[1])}" OffsetZ="${num(from[2])}" RotateZ="${swing / 2}"/>`),
+    ],
   };
 }
+
+const bellsShape = (): Shape => swinging([BELLS.x, 0, BELLS.z], GANTRY_FILE, BELLS.swing, [-1, 1].map((side) => ({ file: BELL_FILE, from: [side * BELLS.dx, BELLS.hang, 0] })));
+
+// Turned about z by `degrees`, then moved: where a light on a swinging mesh is
+// with its servo at 0.
+const swung = (degrees: number, about: readonly number[]) => {
+  const a = (degrees * Math.PI) / 180;
+  return (x: number, y: number, z: number): number[] => [about[0] + x * Math.cos(a) - y * Math.sin(a), about[1] + x * Math.sin(a) + y * Math.cos(a), about[2] + z];
+};
 
 // The lights on bell k: a ring at its lip, a band round its waist and eight
 // ribs down it, all where the bell is with its servo at 0.
 function bellLights(k: number, side: number): YardProp[] {
-  const a = (HALF_SWING * Math.PI) / 180;
-  const at = (x: number, y: number, z: number): number[] => [BELLS.x + side * BELLS.dx + x * Math.cos(a) - y * Math.sin(a), BELLS.hang + x * Math.sin(a) + y * Math.cos(a), BELLS.z + z];
+  const at = swung(HALF_SWING, [BELLS.x + side * BELLS.dx, BELLS.hang, BELLS.z]);
   const ring = (depth: number, nodes: number): Shape => styled(having(circleShape([nodes], 0, at(0, -depth, 0), 2 * (bellRadius(depth) + 2)), { RotateX: 90, RotateZ: HALF_SWING }), DISC);
   const ribs = Array.from({ length: 72 }, (_, n) => {
     const depth = 20 + (n % 9) * 11.5;
@@ -286,35 +311,74 @@ function snowmanArmLights(): Shape {
   return fixedTo(SNOWMAN_NAME, 'Servo 1', singleLineShape(14, at(6), at(62)));
 }
 
-// The singer's hat, on his head: lights over a picture of it, which only the
-// xLights look draws. They fill the cone, the band under it and the bobble.
+// The singer's hat: a second Servo 3D, its cone and band worn on his head and
+// so turning with it, its bobble swinging from the tip. The lights lie on it,
+// all but round the back: the cone's and the band's follow his head, the
+// bobble's follow the bobble, which follows the hat.
 const SINGER_NAME = 'Demo Singer';
-function hatShape(): Shape {
-  const inCone = (u: number, v: number): boolean => {
-    let inside = false;
-    HAT_CONE.forEach(([x, y], i) => {
-      const [px, py] = HAT_CONE[(i + HAT_CONE.length - 1) % HAT_CONE.length];
-      if (y > v !== py > v && u < ((px - x) * (v - y)) / (py - y) + x) inside = !inside;
-    });
-    return inside;
+const HAT_NAME = 'Demo Singer Hat';
+const onSinger = (p: readonly number[]): number[] => [SINGER.x + p[0], SINGER.y + p[1], SINGER.z + p[2]];
+
+const hatShape = (): Shape => fixedTo(SINGER_NAME, 'Head', swinging([SINGER.x, SINGER.y, SINGER.z], HAT_FILE, HAT_BOBBLE.swing, [{ file: BOBBLE_FILE, from: HAT_BOBBLE.from }]));
+
+function hatLights(): [string, Shape][] {
+  const AROUND = 0.34; // of a turn, either side of the front
+  // Points on an oval, `apart` along its front, every other row half a step on.
+  const row = (wide: number, deep: number, apart: number, odd: boolean): number[] => {
+    const n = Math.max(3, Math.round((2 * AROUND * 2 * Math.PI * Math.sqrt((wide * wide + deep * deep) / 2)) / apart));
+    return Array.from({ length: n }, (_, k) => -AROUND + (2 * AROUND * (k + (odd ? 0.5 : 0))) / n);
   };
-  const GRID = 51;
-  const pts: number[][] = [];
-  // The bobble in every cell, the band in every other one, the cone in every
-  // other one of every other row, the rows shifted by one in turn.
-  for (let row = 0; row < GRID; row++) {
-    for (let col = 0; col < GRID; col++) {
-      const u = col / (GRID - 1);
-      const v = row / (GRID - 1);
-      const bobble = Math.hypot(u - HAT_BOBBLE.u, v - HAT_BOBBLE.v) < HAT_BOBBLE.r;
-      const band = u > 0.08 && u < 0.92 && v > 0.04 && v < 0.19 && (row + col) % 2 === 0;
-      const cone = row % 2 === 0 && (row / 2 + col) % 2 === 0 && v > 0.2 && inCone(u, v);
-      if (bobble || band || cone) pts.push([u, v]);
-    }
+  const cone: number[][] = [];
+  let since = Infinity; // up the cone from the last row
+  let rows = 0;
+  for (let i = 3; i < HAT_RINGS.length - 1; i++) {
+    since += Math.hypot(...HAT_RINGS[i].at.map((v, k) => v - HAT_RINGS[i - 1].at[k]));
+    if (since < 9) continue;
+    since = 0;
+    for (const turn of row(HAT_RINGS[i].wide, HAT_RINGS[i].deep, 11, rows++ % 2 === 1)) cone.push(onSinger(onHat(i, turn, 3)));
   }
-  // Any further back and his forehead covers the band.
-  const shape = customPointsShape(GRID, pts, [SINGER.x + 8, SINGER.y + 178, SINGER.z + 90], 196);
-  return fixedTo(SINGER_NAME, 'Head', having(shape, { CustomBkgImage: 'demo-hat.png' }));
+  const b = HAT_BAND;
+  const band = [-0.7, 0, 0.7].flatMap((up, k) => {
+    const out = b.thick * Math.cos(up) + 3;
+    return row(b.wide + out, b.deep + out, 9, k % 2 === 1).map((turn) => {
+      const a = turn * 2 * Math.PI;
+      return onSinger([Math.sin(a) * (b.wide + out), b.y + (b.thick + 2) * Math.sin(up), b.z + Math.cos(a) * (b.deep + out)]);
+    });
+  });
+  const at = swung(HAT_BOBBLE.swing / 2, onSinger(HAT_BOBBLE.from));
+  const N = 60;
+  const bobble = Array.from({ length: N }, (_, k) => {
+    const y = 1 - (2 * k + 1) / N;
+    const a = k * 2.39996; // the golden angle: even all round
+    const r = HAT_BOBBLE.radius + 1.5;
+    return at(r * Math.sqrt(1 - y * y) * Math.sin(a), r * y - HAT_BOBBLE.down, r * Math.sqrt(1 - y * y) * Math.cos(a));
+  });
+  return [
+    ['Cone', fixedTo(SINGER_NAME, 'Head', multiPointShape(cone))],
+    ['Band', fixedTo(SINGER_NAME, 'Head', multiPointShape(band))],
+    ['Bobble', fixedTo(HAT_NAME, 'Mesh 1', multiPointShape(bobble))],
+  ];
+}
+
+// The arch of candles in the high window: a Custom model over a picture of it,
+// which only the xLights look draws. The flames first, two lights each.
+function candlesShape(): Shape {
+  const GRID = 57;
+  const c = CANDLES;
+  const step = 1 / (GRID - 1);
+  const flames: number[][] = [];
+  const sticks: number[][] = [];
+  for (let k = 0; k < c.count; k++) {
+    const [u, v] = candleAt(k);
+    flames.push([u, v + c.tall + 1.5 * step], [u, v + c.tall + 2.5 * step]);
+    for (let y = 1; y * step < c.tall; y += 2) sticks.push([u, v + y * step]);
+  }
+  const arch = Array.from({ length: 34 }, (_, k): number[] => {
+    const a = (Math.PI * (k + 0.5)) / 34;
+    return [0.5 - c.wide * Math.cos(a), c.board + c.high * Math.sin(a)];
+  });
+  const board = Array.from({ length: 27 }, (_, k): number[] => [0.5 + ((k - 13) / 13) * (c.wide + 0.04), c.board - 0.03]);
+  return having(customPointsShape(GRID, [...flames, ...sticks, ...arch, ...board], [c.x, c.y, c.z], c.size), { CustomBkgImage: 'demo-candles.png' });
 }
 
 // The oak's lights: wound round the trunk and the thick branches, strung along
@@ -339,14 +403,22 @@ function makeProps(): YardProp[] {
   const add = (name: string, shape: Shape, pixelSize = 2, more: Partial<YardProp> = {}): void => {
     out.push({ name: `Demo ${name}`, shape, pixelSize, ...more });
   };
+  // A moving head on its base, `long` times its base long in its beam: about
+  // where the street's view ends, so that the beam, which fades along its
+  // length, is gone there and not cut off. See-through, or a white beam hides
+  // the sky and the roof behind it.
+  const head = (at: number[], long: number): [Shape, number, Partial<YardProp>] => [dmxMovingHeadAdvShape(at, 2, long, 4.5), 2, { blackTransparency: 62 }];
+  // A soft-edged disc of light: flat against a wall, in the air behind a prop
+  // or, lying, on the ground. transparency: how much of what is behind it shows.
+  const glow = (name: string, at: number[], size: readonly [number, number], transparency: number, lying = false): void =>
+    add(name, dmxFloodShape('DmxFloodlight', 3, at, [size[0], size[1], 1], 0.02, lying ? -90 : 0), 2, { transparency, blackTransparency: 100 });
 
   // The tree, 64 strings of 200, and what lies round it.
   add('Tree', treeShape(64, 200, 900, [-1300, 0, 300]));
   const star = starShape([60, 40, 24], 5, [-1300, 966, 300], 2.7);
   add('Tree Star', { ...star, children: [submodel('Outer', '1-60'), submodel('Middle', '61-100'), submodel('Inner', '101-124')] }, 3);
-  // On stands (meshes.ts): the Cinematic look puts the ground under a head as
-  // low as it could reach.
-  [-1610, -1000].forEach((x, k) => add(`Tree Head ${k + 1}`, dmxMovingHeadAdvShape([x, 60, 0], 2, 24, 4), 2, { blackTransparency: 45 }));
+  // On their towers (meshes.ts).
+  TOWERS.forEach(([x, z], k) => add(`Tree Head ${k + 1}`, ...head([x, TOWER_TOP + 15, z], 19)));
   GIFTS.forEach((g, k) => add(`Tree Gift ${k + 1}`, cubeShape(g.w, g.h, g.d, [g.x, Math.trunc(g.h / 2) * g.spacing + 4, g.z], g.spacing), 3));
   add('Tree Drum', having(cubeShape(24, 7, 1, [DRUM.x, 37, DRUM.z], 11), { CubeShape: 1 }), 3);
   add('Tree Bauble 1', styled(sphereShape(20, 14, [-1450, 64, 620], 122), DISC), 8);
@@ -357,11 +429,11 @@ function makeProps(): YardProp[] {
   out.push(...bellLights(1, -1), ...bellLights(2, 1));
   const top = BELLS.beam + 14;
   const gz = BELLS.z + 10;
-  add('Bells Gantry', polyLine([[BELLS.x - 160, 0, gz], [BELLS.x - 150, top, gz], [BELLS.x + 150, top, gz], [BELLS.x + 160, 0, gz]], 5));
+  add('Bells Gantry', polyLine([[BELLS.x - BELLS.foot, 0, gz], [BELLS.x - BELLS.head, top, gz], [BELLS.x + BELLS.head, top, gz], [BELLS.x + BELLS.foot, 0, gz]], 5));
 
   // Each ring is wired after its spinner's arms, by the submodel's name, so it
   // goes straight after it here.
-  [-575, -395].forEach((x, k) => {
+  [-530, -356].forEach((x, k) => {
     const name = `Lawn Spinner ${k + 1}`;
     add(name, { ...spinnerShape(8, 3, 16, [x, 130, 640], 146), children: [submodel('Arms', '1-384')] });
     add(`Lawn Ring ${k + 1}`, wreathShape(96, [x, 130, 640], 168), 2, { startChannel: `>Demo ${name}/Arms:1` });
@@ -395,24 +467,32 @@ function makeProps(): YardProp[] {
   add('House Wreath Outer', styled(wreathShape(66, [-435, 450, 158], 156), DISC), 5);
   add('House Wreath Inner', styled(wreathShape(54, [-435, 450, 158], 126), DISC), 5);
   add('House Wreath Door', styled(wreathShape(36, [60, 170, 21], 66), DISC), 4);
-  [[-790, 5, 26], [-546, 304, 160], [-324, 304, 160], [290, 5, -14], [890, 5, -14]].forEach((at, k) => add(`House Uplight ${k + 1}`, dmxFloodShape('DmxFloodlight', 3, at, [58, 58, 1], 4.7, -90), 2, { blackTransparency: 100 }));
-  add('House Wall Wash', dmxFloodShape('DmxFloodArea', 3, [-435, 450, 145], [262, 290, 1], 0.02), 2, { blackTransparency: 100 });
+  // A pool of light up the foot of each pale wall, its lower half in the ground.
+  [[-790, 4, 76, 460], [-235, 7, 250, 480], [290, -33, 90, 460], [888, -33, 72, 460]].forEach(([x, z, wide, high], k) => glow(`House Uplight ${k + 1}`, [x, 0, z], [wide, high], 75));
+  glow('House Wreath Glow', [-435, 450, 146], [262, 290], 75);
+  // The living room's light on the snow under its window.
+  add('House Fire Light', dmxFloodShape('DmxFloodArea', 3, [(LIVING[0] + LIVING[1]) / 2, 4, 120], [470, 230, 1], 0.02, -90), 2, { transparency: 55, blackTransparency: 100 });
+  add('House Candles', candlesShape(), 3);
 
   add('Roof Sign Board', imageShape('demo-sign.png', [-410, 706, 118], 560, 150, 'Single Color White', { offBrightness: 30 }));
-  add('Roof Sign Text', labelShape('Happy Holidays', 40, '#FFE9B0', [-410, 694, 124], 57, 57));
-  [-905, -775, -45, 85].forEach((x, k) => add(`Roof Head ${k + 1}`, having(dmxMovingHeadShape('Moving Head 3D', [x, ROOF_UPPER[3] + 30, 90], [90, 90, 90], 30), { DmxBeamWidth: 5 }), 2, { blackTransparency: 35 }));
+  add('Roof Sign Text', labelShape('Happy Holidays', 40, '#FFE9B0', [-410, 694, 124], 51, 51));
+  [-905, -775, -45, 85].forEach((x, k) => add(`Roof Head ${k + 1}`, ...head([x, ROOF_UPPER[3] + 15, 90], 16)));
+  // Behind the sign, so only its beam shows: one of the box heads xLights draws
+  // without a mesh.
+  add('Roof Sign Head', having(dmxMovingHeadShape('Moving Head 3D', [-410, ROOF_UPPER[3] + 50, 60], [90, 90, 90], 22), { DmxBeamWidth: 6 }), 2, { blackTransparency: 62 });
 
   const w = SINGER_WREATH;
   const stage = ROOF_GARAGE[3];
   add('Singer', dmxSkullShape([SINGER.x, SINGER.y, SINGER.z], SINGER.size));
-  add('Singer Hat', hatShape(), 3);
-  add('Singer Halo', dmxFloodShape('DmxFloodlight', 3, [w.x, w.y, -260], [560, 560, 1], 0.05), 2, { blackTransparency: 100 });
+  add('Singer Hat', hatShape());
+  for (const [what, shape] of hatLights()) add(`Singer Hat ${what}`, styled(shape, DISC), 4);
+  glow('Singer Halo', [w.x, w.y, -260], [560, 560], 0);
   add('Singer Wreath Outer', styled(wreathShape(130, [w.x, w.y, w.z], w.outer), DISC), 5);
   add('Singer Wreath Inner', styled(wreathShape(116, [w.x, w.y, w.z], w.inner), DISC), 5);
   add('Singer Spots', singleLineShape(LAMPS[1].aim.length, [470, stage + 8, -34], [710, stage + 8, -34]), 4);
   const half = ['#ff2020', '#ffb000', '#20ff40', '#2060ff'];
   add('Singer Footlights', styled(channelBlockShape([...half, ...half.toReversed()], [350, stage + 12, -36], [830, stage + 12, -36]), DISC), 16);
-  [318, 866].forEach((x, k) => add(`Singer Head ${k + 1}`, dmxMovingHeadAdvShape([x, stage + 15, -120], 2, 20, 4.5), 2, { blackTransparency: 45 }));
+  [318, 866].forEach((x, k) => add(`Singer Head ${k + 1}`, ...head([x, stage + 15, -120], 18)));
 
   const [gx0, gx1, gy0, gy1] = GARAGE_DOOR;
   add('Garage Matrix', styled(matrixShape(108, 48, false, 5, [(gx0 + gx1) / 2, (gy0 + gy1) / 2, GARAGE[5] + 8]), SQUARE));
@@ -433,18 +513,23 @@ function makeProps(): YardProp[] {
   }
 
   // The screen, 176 x 96 at 3.2, on its scaffold; the garden before it.
-  add('Screen', matrixShape(176, 96, true, 3.2, [1330, 332, 250]));
+  add('Screen', matrixShape(176, 96, true, 3.2, [SCREEN.x, SCREEN.y, SCREEN.z]));
   add('Oak', styled(multiPointShape(oakPoints()), BLENDED_DISC), 5);
   add('Garden Snowman', snowmanShape());
   add('Garden Snowman Lights', snowmanLights(), 3);
   add('Garden Snowman Arm', snowmanArmLights(), 4);
-  [[1205, 150, 620, 108], [1310, 205, 590, 128], [1415, 140, 640, 100]].forEach(([x, y, z, d], k) => {
+  [[1322, 150, 620, 108], [1420, 205, 590, 128], [1518, 140, 640, 100]].forEach(([x, y, z, d], k) => {
     add(`Garden Lollipop ${k + 1}`, styled(circleShape([1, 9, 17, 25, 33], 0, [x, y, z], d), DISC), 4);
     add(`Garden Stick ${k + 1}`, singleLineShape(along(y - d / 2, 6), [x, 0, z], [x, y - d / 2 - 4, z]));
   });
-  for (const [k, x, z, height, strings, nodes] of [[1, 1560, 690, 235, 24, 46], [2, 1500, 830, 160, 18, 34], [3, 1625, 850, 130, 16, 30]]) add(`Garden Fir ${k}`, treeShape(strings, nodes, height, [x, 0, z]));
+  for (const [k, x, z, height, strings, nodes] of [[1, 1640, 690, 235, 24, 46], [2, 1580, 830, 160, 18, 34], [3, 1705, 850, 130, 16, 30]]) add(`Garden Fir ${k}`, treeShape(strings, nodes, height, [x, 0, z]));
   add('Garden Canes', candyCanesShape(5, 24, [1010, 0, 1090], [1590, 0, 1090], 0.55), 3);
   add('Garden Fence', line([985, 8, 1150], [1660, 8, 1150], 4));
+
+  // The show in the wet street and on the snow along it. Side by side: where two
+  // lay over each other the xLights look would hide one behind the other's rim.
+  const road = (STREET[2] + STREET[3]) / 2;
+  [-1840, -920, 0, 920, 1840].forEach((x, k) => glow(`Street Glow ${k + 1}`, [x, 7, road], [918, 1000], 55, true));
   return out;
 }
 
@@ -474,7 +559,7 @@ function viewObjects(): string[] {
     viewObject('Image', 'Demo Deer', [-232, 80, 96], { Image: 'demo-deer.png', Brightness: 85, ScaleX: 0.8, ScaleY: 0.8, ScaleZ: 1 }),
     viewObject('Controller', `Controller: ${CONTROLLER}`, [890, 249, GARAGE[5] + 8], { Controller: CONTROLLER, Visibility: 'Always', ShowLabel: 1, LabelSize: 130, ScaleX: 0.5, ScaleY: 0.5, ScaleZ: 0.5 }),
     // The scaffold the screen stands on.
-    viewObject('Gridlines', 'Demo Screen Frame', [1330, 88, 244], { GridLineSpacing: 44, GridWidth: 616, GridHeight: 176, GridColor: '#30363F', ScaleX: 1, ScaleY: 1, ScaleZ: 1, RotateX: 0, RotateY: 0, RotateZ: 0 }),
+    viewObject('Gridlines', 'Demo Screen Frame', [SCREEN.x, 88, 244], { GridLineSpacing: 44, GridWidth: 528, GridHeight: 176, GridColor: '#7A828E', ScaleX: 1, ScaleY: 1, ScaleZ: 1, RotateX: 0, RotateY: 0, RotateZ: 0 }),
     // Up the middle of the tree.
     viewObject('Ruler', 'Demo Tree Height', [-1300, 0, 300], { Units: 1, Length: 9, X2: 0, Y2: 900, Z2: 0 }),
   ];
@@ -503,7 +588,7 @@ function models(): Models {
   for (const p of PROPS) {
     const xlId = uuid(rng);
     ids.set(p.name, xlId);
-    lines.push(...modelXml({ shape: p.shape, name: p.name, xlId, pixelSize: p.pixelSize, blackTransparency: p.blackTransparency, startChannel: p.startChannel ?? String(next) }));
+    lines.push(...modelXml({ shape: p.shape, name: p.name, xlId, pixelSize: p.pixelSize, transparency: p.transparency, blackTransparency: p.blackTransparency, startChannel: p.startChannel ?? String(next) }));
     next += p.shape.channels;
   }
   return { lines, ids };
@@ -545,14 +630,16 @@ export function yardFiles(aspect: number): YardFiles {
 }
 
 // The corners of every prop and of the house: once a camera has them all in
-// view it has everything, since each prop lies within its box. About a
-// thousand points; finding them builds the whole layout (about 300 ms), so the
-// worker that does it hands them to the page, which fits the cameras again
+// view it has everything, since each prop lies within its box. The light on the
+// street is left out: it is the foreground, and may run off the picture. About
+// a thousand points; finding them builds the whole layout (about 300 ms), so
+// the worker that does it hands them to the page, which fits the cameras again
 // whenever the window changes shape (app.tsx).
 let extents: number[][] | undefined;
 export function yardExtents(): number[][] {
   if (extents) return extents;
-  const boxes = loadShowLayout(yardLayoutText()).models.map((m) => {
+  const inYard = loadShowLayout(yardLayoutText()).models.filter((m) => !m.name.startsWith('Demo Street'));
+  const boxes = inYard.map((m) => {
     const lo = [Infinity, Infinity, Infinity];
     const hi = [-Infinity, -Infinity, -Infinity];
     for (const n of m.built.nodes) {

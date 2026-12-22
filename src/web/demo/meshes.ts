@@ -1,14 +1,19 @@
 // The demo's meshes, as the .obj and .mtl texts its folder holds:
 //
-//   demo-house.obj    the house, the driveway and the path
+//   demo-house.obj    the house, the driveway, the path and the street
 //   demo-props.obj    what the lights are fixed to: the wreaths' greenery, the
-//                     sign's posts, the heads' stands, the presents, the oak
+//                     sign's posts, the heads' towers, the screen's legs, the
+//                     presents, the oak; and the snow ploughed off the street
 //   demo-gantry.obj   the beam the bells hang from, and one bell: the parts of
 //   demo-bell.obj     a DMX Servo 3D, about its own origin
+//   demo-hat.obj      the singer's hat about his middle, and the bobble that
+//   demo-bobble.obj   swings from its tip: a second Servo 3D's
 //
 // Faces are wound counter-clockwise seen from outside, one normal each.
 
 import {
+  BANK,
+  BANKS,
   BATTENS,
   BELL_OUTSIDE,
   BELLS,
@@ -17,17 +22,26 @@ import {
   DRUM,
   ENTRY_WALL,
   GARAGE,
+  GANTRY_POST,
   GARAGE_DOOR,
   GIFTS,
   GROUND,
+  HAT_BAND,
+  HAT_BOBBLE,
+  HAT_RINGS,
   LIVING,
   OAK,
+  onHat,
   PATH,
   ROOF_GARAGE,
   ROOF_GROUND,
   ROOF_UPPER,
+  SCREEN,
   SINGER_WREATH,
   SLIT,
+  STREET,
+  TOWER_TOP,
+  TOWERS,
   UPPER,
   UPPER_LEFT,
   UPPER_RIGHT,
@@ -40,6 +54,8 @@ export const PROPS_FILE = 'demo-props.obj';
 export const PROPS_MTL = 'demo-props.mtl';
 export const GANTRY_FILE = 'demo-gantry.obj';
 export const BELL_FILE = 'demo-bell.obj';
+export const HAT_FILE = 'demo-hat.obj';
+export const BOBBLE_FILE = 'demo-bobble.obj';
 
 type P3 = readonly number[];
 
@@ -117,15 +133,20 @@ class ObjWriter {
     }
   }
 
+  // A sheet of faces over a grid of points: seen from its front, i goes to the
+  // right and j up.
+  sheet(material: string, across: number, up: number, at: (i: number, j: number) => number[]): void {
+    for (let i = 0; i < across; i++) for (let j = 0; j < up; j++) this.face(material, at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+  }
+
   // A garland: a ring facing the street, a little lumpy.
   garland(material: string, centre: P3, radius: number, thick: number, around: number, sides: number): void {
-    const at = (i: number, j: number): number[] => {
+    this.sheet(material, around, sides, (i, j) => {
       const a = (i / around) * 2 * Math.PI;
       const b = (j / sides) * 2 * Math.PI;
       const r = thick * (1 + 0.16 * Math.sin((i % around) * 2.1 + (j % sides) * 1.7));
       return [centre[0] + (radius + r * Math.cos(b)) * Math.cos(a), centre[1] + (radius + r * Math.cos(b)) * Math.sin(a), centre[2] + r * Math.sin(b)];
-    };
-    for (let i = 0; i < around; i++) for (let j = 0; j < sides; j++) this.face(material, at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+    });
   }
 
   text(mtl: string): string {
@@ -151,6 +172,8 @@ const HOUSE_COLOURS = {
   door: '0.2 0.2 0.21',
   handle: '0.6 0.6 0.6',
   paving: '0.32 0.31 0.3',
+  asphalt: '0.2 0.205 0.22',
+  marking: '0.62 0.62 0.58',
 };
 
 // Boxes for the floors, the garage and the roof slabs, and panels on their
@@ -214,10 +237,13 @@ function house(): string {
   leftSide('glass', -512, -128, 348, 552, UPPER[0] - 7.5);
   leftSide('frame', -600, -200, 40, 260, GROUND[0] - 3);
   leftSide('glass', -592, -208, 48, 252, GROUND[0] - 6);
-  // The driveway and the path to the street, above the snow, which lies at 0.
-  const pave = ([x0, x1, z0, z1]: Paving): void => o.face('paving', [x0, 3, z1], [x1, 3, z1], [x1, 3, z0], [x0, 3, z0]);
-  pave(DRIVE);
-  pave(PATH);
+  // The driveway, the path and the street, above the snow, which lies at 0.
+  const pave = (m: string, [x0, x1, z0, z1]: Paving, y = 3): void => o.face(m, [x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0]);
+  pave('paving', DRIVE);
+  pave('paving', PATH);
+  pave('asphalt', STREET);
+  const middle = (STREET[2] + STREET[3]) / 2;
+  for (let x = STREET[0] + 100; x < STREET[1]; x += 300) pave('marking', [x, x + 140, middle - 5, middle + 5], 6);
   return o.text(HOUSE_MTL);
 }
 
@@ -232,6 +258,9 @@ const PROP_COLOURS = {
   steel: '0.2 0.2 0.22',
   wrap: '0.1 0.1 0.12',
   bark: '0.16 0.11 0.08',
+  snow: '0.84 0.88 0.95',
+  felt: '0.66 0.05 0.08',
+  fur: '0.9 0.9 0.93',
 };
 
 function props(): string {
@@ -253,10 +282,62 @@ function props(): string {
   const r = DRUM.radius - 3;
   o.tube('red', [DRUM.x, 0, DRUM.z], [DRUM.x, 76, DRUM.z], r, r, 20);
   o.tube('gold', [DRUM.x, 76, DRUM.z], [DRUM.x, 76.5, DRUM.z], r, 0, 20);
-  // Stands under the two heads by the tree, posts behind the sign.
-  for (const x of [-1610, -1000]) o.block('steel', [x - 22, x + 22, 0, 45, -22, 22]);
+  // Towers under the two heads by the tree: four legs, a zigzag up each side
+  // and a plate on top. Posts behind the sign, legs under the screen.
+  for (const [x, z] of TOWERS) {
+    const h = 20;
+    const corner = (k: number, y: number): number[] => [x + (k % 4 === 0 || k % 4 === 3 ? -h : h), y, z + (k % 4 < 2 ? h : -h)];
+    for (let k = 0; k < 4; k++) {
+      o.tube('steel', corner(k, 0), corner(k, TOWER_TOP - 6), 2.6, 2.6, 5);
+      for (let j = 0; j < 5; j++) o.tube('steel', corner(k + (j % 2), (j * (TOWER_TOP - 6)) / 5), corner(k + 1 - (j % 2), ((j + 1) * (TOWER_TOP - 6)) / 5), 1.6, 1.6, 4);
+    }
+    o.block('steel', [x - 34, x + 34, TOWER_TOP - 6, TOWER_TOP, z - 28, z + 28]);
+  }
   for (const x of [-640, -410, -180]) o.block('steel', [x - 4, x + 4, ROOF_UPPER[3] - 2, 780, 104, 110]);
+  for (const s of [-1, 1]) {
+    const x = SCREEN.x + s * (SCREEN.w / 2 - 30);
+    o.block('steel', [x - 7, x + 7, 0, SCREEN.y + SCREEN.h / 2, SCREEN.z - 26, SCREEN.z - 12]);
+    o.tube('steel', [x, 0, SCREEN.z - 150], [x, SCREEN.y - 40, SCREEN.z - 20], 4, 4, 5);
+  }
   for (const l of OAK) o.tube('bark', l.from, l.to, l.radius, l.radius * 0.9, l.depth === 0 ? 8 : 5);
+  // The snow along the street: ridges that rise and fall in long heaps, round
+  // enough that no face stands out, tapering at their ends.
+  for (const [x0, x1, z] of BANKS) {
+    const n = Math.max(6, Math.round((x1 - x0) / 50));
+    const across = [-1, -0.55, -0.15, 0.2, 0.6, 1];
+    o.sheet('snow', across.length - 1, n, (j, i) => {
+      const x = x0 + ((x1 - x0) * i) / n;
+      const heap = 0.72 + 0.16 * Math.sin(x * 0.011) + 0.12 * Math.sin(x * 0.027 + 2);
+      const end = Math.min(1, (x - x0) / 90, (x1 - x) / 90);
+      return [x, heap * Math.sin((end * Math.PI) / 2) * Math.cos((across[j] * Math.PI) / 2) * BANK.top, z + across[j] * BANK.half + 5 * Math.sin(x * 0.017)];
+    });
+  }
+  return o.text(PROPS_MTL);
+}
+
+// ------------------------------------------------------------------ the singer's hat
+
+function hat(): string {
+  const o = new ObjWriter();
+  const SIDES = 30;
+  o.sheet('felt', SIDES, HAT_RINGS.length - 1, (i, j) => onHat(j, i / SIDES));
+  // The band: a thick roll of fur, uneven to the touch.
+  const b = HAT_BAND;
+  const ROUND = 8;
+  o.sheet('fur', SIDES, ROUND, (i, j) => {
+    const a = (i / SIDES) * 2 * Math.PI;
+    const c = (j / ROUND) * 2 * Math.PI;
+    const r = b.thick * (1 + 0.1 * Math.sin((i % SIDES) * 2.4 + (j % ROUND) * 1.9));
+    return [Math.sin(a) * (b.wide + r * Math.cos(c)), b.y + r * Math.sin(c), b.z + Math.cos(a) * (b.deep + r * Math.cos(c))];
+  });
+  return o.text(PROPS_MTL);
+}
+
+// About the point it hangs from.
+function bobble(): string {
+  const o = new ObjWriter();
+  const { radius: r, down } = HAT_BOBBLE;
+  o.lathe('fur', Array.from({ length: 9 }, (_, k) => [r * Math.sin((k / 8) * Math.PI), down - r * Math.cos((k / 8) * Math.PI)] as const), 14);
   return o.text(PROPS_MTL);
 }
 
@@ -265,8 +346,8 @@ function props(): string {
 function gantry(): string {
   const o = new ObjWriter();
   const top = BELLS.beam + 6;
-  for (const s of [-1, 1]) o.tube('wood', [s * 160, 0, 0], [s * 150, top, 0], 6, 5, 8);
-  o.tube('wood', [-176, top, 0], [176, top, 0], 7, 7, 8);
+  for (const s of [-1, 1]) o.tube('wood', [s * BELLS.foot, 0, 0], [s * BELLS.head, top, 0], GANTRY_POST, GANTRY_POST - 1, 8);
+  o.tube('wood', [-BELLS.head - 26, top, 0], [BELLS.head + 26, top, 0], 7, 7, 8);
   return o.text(PROPS_MTL);
 }
 
@@ -299,5 +380,7 @@ export function meshFiles(): [string, string][] {
     [PROPS_MTL, mtlText(PROP_COLOURS)],
     [GANTRY_FILE, gantry()],
     [BELL_FILE, bell()],
+    [HAT_FILE, hat()],
+    [BOBBLE_FILE, bobble()],
   ];
 }

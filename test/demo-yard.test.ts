@@ -1,8 +1,10 @@
 // What stands in the demo's yard (src/web/demo/yard.ts) and what moves in it
 // (machines.ts). The yard has one of everything the viewer draws, so a type
 // added to the viewer and not to the demo fails here; its pictures and meshes
-// are the ones its layout names; its moving heads never jump, its servos never
-// read "stay", and the singer's mouth follows the tune.
+// are the ones its layout names; from the street nothing stands in front of
+// what it should not, the bells swing clear and the singer wears his hat; its
+// moving heads never jump, its servos never read "stay", and the singer's
+// mouth follows the tune.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MH_3D } from '../src/core/dmx/model.ts';
@@ -11,11 +13,15 @@ import { BUILDERS } from '../src/core/geometry/index.ts';
 import type { LayoutModel } from '../src/core/layout.ts';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
 import { sceneObjects, VIEW_OBJECT_KINDS } from '../src/core/view-objects.ts';
+import { labelQuads } from '../src/core/label-text.ts';
 import type { LabelFont } from '../src/core/label-text.ts';
+import { mat4MulVec4, mat4Multiply } from '../src/core/math.ts';
+import { projectionMatrix, viewMatrix } from '../src/web/camera.ts';
 import { pictureFiles } from '../src/web/demo/build.ts';
 import { kindOf, Kind } from '../src/web/demo/effects.ts';
 import { demoMachines, HEAD_NAMES, headPoses, mouth } from '../src/web/demo/machines.ts';
 import { PICTURES } from '../src/web/demo/pictures.ts';
+import { BELL_OUTSIDE, BELLS, GANTRY_POST, HAT_BAND, HAT_RINGS, SINGER, SNOWMAN, TOWER_TOP, TOWERS } from '../src/web/demo/places.ts';
 import { BEAT_S, beatTime, CHORUS_SYLLABLES, FRAMES, SECTIONS, SPANS, STEP_MS, VERSE_SYLLABLES } from '../src/web/demo/song.ts';
 import { CHANNEL_COUNT } from '../src/web/demo/plan.ts';
 import { LAMPS, PROPS, yardFiles } from '../src/web/demo/yard.ts';
@@ -77,7 +83,7 @@ test('demo yard: every pixel style, both matrix directions, a Custom picture, su
   const show = buildShow(layout, { storedOffset: (c) => c });
   const attr = (m: LayoutModel, k: string): string => m.element.attrs[k] ?? '';
   assert.deepEqual([...new Set(layout.models.map((m) => attr(m, 'Antialias')))].sort(), ['0', '1', '2', '3']);
-  assert.deepEqual(show.backgrounds.map((b) => b.name), ['Demo Singer Hat']);
+  assert.deepEqual(show.backgrounds.map((b) => b.name), ['Demo House Candles']);
   assert.ok(layout.models.some((m) => m.element.children.some((c) => c.name === 'subModel')));
   // Wired to its spinner by the submodel's name, and still where the channels run on.
   for (const k of [1, 2]) {
@@ -90,6 +96,9 @@ test('demo yard: every pixel style, both matrix directions, a Custom picture, su
     ...['Band', 'Ribs', 'Rim'].flatMap((w) => [1, 2].map((k) => `Demo Bells ${w} ${k} > Demo Bells Mesh ${k}`)),
     'Demo Garden Snowman Arm > Demo Garden Snowman Servo 1',
     'Demo Singer Hat > Demo Singer Head',
+    'Demo Singer Hat Band > Demo Singer Head',
+    'Demo Singer Hat Bobble > Demo Singer Hat Mesh 1', // which follows the singer in its turn
+    'Demo Singer Hat Cone > Demo Singer Head',
   ]);
   // A DMX model and its followers move together from frame to frame.
   const render = demoMachines(layout);
@@ -163,15 +172,156 @@ test('demo yard: the lights know every prop, the flood lamps are all the house c
     assert.equal(m.xlId, id);
     assert.equal(p.aim.length, m.built.nodes.length, p.name);
   }
-  // Drawn as solid heads and not xLights' flat diagrams.
-  const styles = layout.models.flatMap((m) => (m.built.dmx?.kind === 'movingHead' ? [m.built.dmx.style] : []));
-  assert.deepEqual(styles, [MH_3D, MH_3D, MH_3D, MH_3D]);
+  // The heads are xLights' meshes, but for one drawn from boxes, which reads as
+  // a heap of rocks and stands behind the sign with only its beam in sight.
+  const boxes = layout.models.flatMap((m) => (m.built.dmx?.kind === 'movingHead' ? [[m.name, m.built.dmx.style]] : []));
+  assert.deepEqual(boxes, [['Demo Roof Sign Head', MH_3D]]);
+  assert.equal(layout.models.filter((m) => m.built.dmx?.kind === 'movingHeadAdv').length, 8);
+});
+
+// ------------------------------------------------------------------ what stands where
+
+// A point as the Yard camera has it in a window: across and up in pixels from
+// its top left.
+type Seen = readonly [number, number];
+function fromTheStreet(w: number, h: number): (p: ArrayLike<number>) => Seen {
+  const cam = loadShowLayout(yardFiles(w / h).rgbeffects).cameras.find((c) => c.name === 'Yard');
+  assert.ok(cam);
+  const mvp = mat4Multiply(projectionMatrix(w, h), viewMatrix(cam));
+  return (p) => {
+    const v = mat4MulVec4(mvp, [p[0], p[1], p[2], 1]);
+    return [((v[0] / v[3] + 1) / 2) * w, ((1 - v[1] / v[3]) / 2) * h];
+  };
+}
+const nodesOf = (name: string): ArrayLike<number>[] => named(name).built.nodes.flatMap((n) => n.coords);
+const boxOf = (pts: readonly Seen[]): { x0: number; x1: number; y0: number; y1: number } => ({
+  x0: Math.min(...pts.map((p) => p[0])),
+  x1: Math.max(...pts.map((p) => p[0])),
+  y0: Math.min(...pts.map((p) => p[1])),
+  y1: Math.max(...pts.map((p) => p[1])),
+});
+const WINDOWS = [[1920, 1080], [1280, 720], [844, 390], [820, 1180], [390, 844]] as const;
+
+test('demo yard, from the street: no star or pole of the drive stands in front of the snowman, nor a lollipop beside him', () => {
+  const s = SNOWMAN;
+  const near = layout.models.filter((m) => /^Demo (Drive (Star|Pole)|Garden (Lollipop|Stick))/.test(m.name));
+  assert.equal(near.length, 14 * 2 + 3 * 2);
+  for (const [w, h] of WINDOWS) {
+    const seen = fromTheStreet(w, h);
+    // His three balls and his hat; his arms may cross what is behind them.
+    const him = boxOf([-0.21, 0.21].flatMap((x) => [-0.5, 0.48].map((y) => seen([s.x + x * s.size, s.y + y * s.size, s.z]))));
+    for (const m of near) {
+      const it = boxOf(m.built.nodes.flatMap((n) => n.coords.map(seen)));
+      assert.ok(it.x1 < him.x0 || it.x0 > him.x1 || it.y1 < him.y0 || it.y0 > him.y1, `${w}x${h}: ${m.name} at ${it.x0.toFixed(0)}..${it.x1.toFixed(0)}, him at ${him.x0.toFixed(0)}..${him.x1.toFixed(0)}`);
+    }
+  }
+});
+
+test('demo yard, from the street: the heads by the tree stand clear of the tree and over the bells\' beam', () => {
+  for (const [w, h] of WINDOWS) {
+    const seen = fromTheStreet(w, h);
+    const tree = nodesOf('Demo Tree').map(seen);
+    const gantry = boxOf(nodesOf('Demo Bells Gantry').map(seen));
+    for (const [x, z] of TOWERS) {
+      // A head on its base is about 64 wide and 90 high.
+      const head = boxOf([-32, 32].flatMap((dx) => [0, 90].map((y) => seen([x + dx, TOWER_TOP + y, z]))));
+      const beside = tree.filter(([, y]) => y >= head.y0 && y <= head.y1);
+      assert.ok(beside.length > 0);
+      for (const [tx] of beside) assert.ok(tx < head.x0 || tx > head.x1, `${w}x${h}: the head at ${x} and the tree`);
+      assert.ok(head.y1 < gantry.y0 || head.x1 < gantry.x0 || head.x0 > gantry.x1, `${w}x${h}: the head at ${x} and the gantry`);
+    }
+  }
+});
+
+test('demo bells: on every frame they swing inside the posts and never into each other', () => {
+  const render = demoMachines(layout);
+  const frame = new Uint8Array(CHANNEL_COUNT);
+  const o = named('Demo Bells').startChannel;
+  const LIGHT = 5; // how far the lights stand off a bell, with the light's own size
+  let widest = 0;
+  for (let f = 0; f < FRAMES; f++) {
+    render(f, frame);
+    const [left, right] = [-1, 1].map((side, k) => {
+      // A servo turns from 0 to the whole swing, the mesh starting half of it
+      // the other way (yard.ts swinging).
+      const v = (frame[o + 2 * k] << 8) | frame[o + 2 * k + 1];
+      const a = ((BELLS.swing / 2 - ((v - 1) / 65534) * BELLS.swing) * Math.PI) / 180;
+      return BELL_OUTSIDE.flatMap(([r, depth]) =>
+        [-1, 1].map((s) => {
+          const x = s * (r + LIGHT);
+          return [side * BELLS.dx + x * Math.cos(a) + depth * Math.sin(a), BELLS.hang + x * Math.sin(a) - depth * Math.cos(a)] as const;
+        }),
+      );
+    });
+    for (const [x, y] of [...left, ...right]) {
+      const post = BELLS.foot - ((BELLS.foot - BELLS.head) * y) / (BELLS.beam + 6) - GANTRY_POST;
+      widest = Math.max(widest, Math.abs(x) / post);
+      assert.ok(Math.abs(x) < post, `frame ${f}: a bell at ${x.toFixed(0)}, ${y.toFixed(0)} and the post at ${post.toFixed(0)}`);
+    }
+    const gap = Math.min(...right.map((p) => p[0])) - Math.max(...left.map((p) => p[0]));
+    assert.ok(gap > 0, `frame ${f}: ${gap.toFixed(1)} between them`);
+  }
+  assert.ok(widest > 0.8, 'and they do swing wide');
+});
+
+test('demo singer: his hat is on his head: all of his crown is inside it, and its lights lie on it', () => {
+  const head = parseObj(fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'web', 'meshobjects', 'Skull', 'SkullHead.obj'), 'utf8'));
+  const { min, max } = head.bounds;
+  // Where xLights puts it (src/core/dmx/skull-draw.ts): 1 wide, times 0.7 of
+  // his size, 0.7 of that down.
+  const scale = (0.7 * SINGER.size) / (max[0] - min[0]);
+  // The hat's width and depth at a height, up to where it begins to fold.
+  const hatAt = (y: number): { x: number; z: number; wide: number; deep: number } => {
+    const k = HAT_RINGS.findIndex((r) => r.at[1] >= y);
+    const [a, b] = [HAT_RINGS[k - 1], HAT_RINGS[k]];
+    const t = (y - a.at[1]) / (b.at[1] - a.at[1]);
+    const mix = (p: number, q: number): number => p + (q - p) * t;
+    return { x: mix(a.at[0], b.at[0]), z: mix(a.at[2], b.at[2]), wide: mix(a.wide, b.wide), deep: mix(a.deep, b.deep) };
+  };
+  let above = 0;
+  for (let i = 0; i < head.positions.length; i += 3) {
+    const y = head.positions[i + 1] * scale - 0.49 * SINGER.size;
+    if (y < HAT_BAND.y) continue;
+    above++;
+    const h = hatAt(y);
+    const out = Math.hypot((head.positions[i] * scale - h.x) / h.wide, (head.positions[i + 2] * scale - h.z) / h.deep);
+    assert.ok(out < 0.97, `his head at ${y.toFixed(0)} up reaches ${out.toFixed(2)} of the way out`);
+  }
+  assert.ok(above > 1000, `${above} points of his crown`);
+  // Each light within a few units of the cloth, none 90 in front as they were.
+  const hat = parseObj(new Map(files.meshes).get('demo-hat.obj')!).positions;
+  for (const name of ['Demo Singer Hat Cone', 'Demo Singer Hat Band']) {
+    for (const p of nodesOf(name)) {
+      const [x, y, z] = [p[0] - SINGER.x, p[1] - SINGER.y, p[2] - SINGER.z];
+      let nearest = Infinity;
+      for (let i = 0; i < hat.length; i += 3) nearest = Math.min(nearest, Math.hypot(hat[i] - x, hat[i + 1] - y, hat[i + 2] - z));
+      assert.ok(nearest < 20, `${name}: a light ${nearest.toFixed(0)} from the hat`);
+    }
+  }
+});
+
+test('demo sign: its words end before the holly', () => {
+  const metrics = path.join(import.meta.dirname, '..', 'src', 'web', 'label-fonts', 'label-font-metrics.json');
+  const font = (JSON.parse(fs.readFileSync(metrics, 'utf8')) as { fonts: LabelFont[] }).fonts.find((f) => f.size === 40)!;
+  const text = named('Demo Roof Sign Text').element.attrs;
+  const board = named('Demo Roof Sign Board').element.attrs;
+  const quads = labelQuads(font, text.LabelText);
+  const xs = Array.from({ length: quads.length / 4 }, (_, k) => quads[k * 4] * Number(text.ScaleX) + Number(text.WorldPosX));
+  // The board between its two sprigs, from the picture: the green and red that
+  // is not the board's, below its snow.
+  const p = PICTURES.map((paint) => paint()).find((x) => x.file === 'demo-sign.png')!;
+  const holly: number[] = [];
+  for (let y = 70; y < 150; y++) for (let x = 0; x < p.width; x++) if (p.rgba[(y * p.width + x) * 4 + 1] > 90 && p.rgba[(y * p.width + x) * 4] < 100) holly.push((x + 0.5) / p.width - 0.5);
+  const inner = Math.min(...holly.map(Math.abs)) * Number(board.ScaleX);
+  assert.ok(holly.some((x) => x < 0) && holly.some((x) => x > 0));
+  const reach = Math.max(...xs.map((x) => Math.abs(x - Number(board.WorldPosX))));
+  assert.ok(reach < inner - 4, `the words reach ${reach.toFixed(0)} from the middle, the holly comes to ${inner.toFixed(0)}`);
 });
 
 const frameTime = (f: number): number => ((f + 0.5) * STEP_MS) / 1000;
 
-test('demo heads: eight, lit in every verse and chorus, and none turns more than 12 degrees in a frame, at a section\'s start too', () => {
-  assert.equal(HEAD_NAMES.length, 8);
+test('demo heads: nine, lit in every verse and chorus, and none turns more than 12 degrees in a frame, at a section\'s start too', () => {
+  assert.equal(HEAD_NAMES.length, 9);
   let before = headPoses(frameTime(0));
   let fastest = 0;
   for (let f = 1; f < FRAMES; f++) {
@@ -186,17 +336,28 @@ test('demo heads: eight, lit in every verse and chorus, and none turns more than
   }
   assert.ok(fastest > 2, 'and they do move');
   for (const s of SPANS) if (s.part !== 'intro' && s.part !== 'ending') assert.ok(headPoses(s.start + 1.2).filter((h) => h.level > 0.1).length >= 4, s.part);
-  // The last chord: every head white and at full.
+  // The last chord: every head white and at the most white is run at.
   for (const h of headPoses(beatTime(198) + 0.01)) assert.deepEqual([h.colour, h.level], [[255, 255, 255], 1]);
+  // On the channels: a white beam never past half, a coloured one never past 80%.
+  const render = demoMachines(layout);
+  const frame = new Uint8Array(CHANNEL_COUNT);
+  for (let f = 0; f < FRAMES; f++) {
+    render(f, frame);
+    for (const name of HEAD_NAMES) {
+      const o = named(name).startChannel;
+      const white = frame[o + 6] === 255 && frame[o + 7] === 255 && frame[o + 8] === 255;
+      assert.ok(frame[o + 4] <= (white ? 128 : 204), `${name} at frame ${f}: ${frame[o + 4]}`);
+    }
+  }
 });
 
 // xLights reads a servo channel of 0 as "stay where you are" (docs/
 // compatibility.md): after a seek such a frame would show the frame before it.
-test('demo servos: no servo of the singer, the bells or the snowman is ever sent 0', () => {
+test('demo servos: no servo of the singer, his hat, the bells or the snowman is ever sent 0', () => {
   const render = demoMachines(layout);
   const frame = new Uint8Array(CHANNEL_COUNT);
-  const words = [['Demo Singer', 6], ['Demo Bells', 2], ['Demo Garden Snowman', 1]].flatMap(([name, n]) => Array.from({ length: Number(n) }, (_, k) => [name, named(String(name)).startChannel + 2 * k] as const));
-  assert.equal(words.length, 9);
+  const words = [['Demo Singer', 6], ['Demo Singer Hat', 1], ['Demo Bells', 2], ['Demo Garden Snowman', 1]].flatMap(([name, n]) => Array.from({ length: Number(n) }, (_, k) => [name, named(String(name)).startChannel + 2 * k] as const));
+  assert.equal(words.length, 10);
   const seen = new Map<number, Set<number>>(words.map(([, o]) => [o, new Set()]));
   for (let f = 0; f < FRAMES; f++) {
     render(f, frame);
@@ -207,7 +368,7 @@ test('demo servos: no servo of the singer, the bells or the snowman is ever sent
     }
   }
   // All but the singer's eyes up and down, which stay level.
-  assert.deepEqual([...seen.values()].map((s) => s.size > 20), [true, true, true, true, false, true, true, true, true]);
+  assert.deepEqual([...seen.values()].map((s) => s.size > 20), [true, true, true, true, false, true, true, true, true, true]);
 });
 
 test('demo singer: his mouth opens within 75 ms of every syllable, closes by the end of a long one, and stays shut outside the verses and choruses', () => {

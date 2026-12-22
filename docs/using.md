@@ -16,12 +16,13 @@ the page lists every key, mouse, trackpad and touch control, generated from
 ## Demo show and tour
 
 **Try the demo show** builds a 102-second show in web workers: a two-storey
-house and its yard, about 56,000 lights in 147 props, played to Kevin
+house and its yard, about 56,000 lights in 157 props, played to Kevin
 MacLeod's "Jingle Bells". It has one of everything the viewer draws: every
 model type, every kind of DMX model and every view object. A skull in a Santa
 hat sings the tune from a wreath on the garage roof, moving heads cross their
 beams over the house, two bells swing on the lawn, a snowman waves, and the
-snow, the living room and Santa's shadow upstairs are pictures.
+snow, the living room and Santa's shadow upstairs are pictures. It ends on a
+quiet frame, dim warm white with a star on the screen, which stays up.
 
 The workers write a zlib-compressed `.fseq` of about 30 MB in 25 ms frames
 while the page fetches the song, a 2 MB MP3 the site serves and asks for only
@@ -36,7 +37,7 @@ is whole, and Record when the skull is here too. The lights follow a
 timing map measured from the song (`src/web/demo/song.ts`): 120 bpm with its
 first beat at 10 ms, and the sections Intro, Verse, Chorus, Verse 2,
 Chorus 2, Verse 3, Final chorus and Ending, which the timeline shows. Its six
-saved cameras (Yard, Singer, Bells, Garden, Rooftop, Garage wall) fit what
+saved cameras (Yard, Singer, Bells, Garden, Rooftop, Controller) fit what
 they look at to the window, and fit again when the window changes shape.
 Per-prop settings last only while the demo is open.
 
