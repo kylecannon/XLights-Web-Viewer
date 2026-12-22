@@ -105,10 +105,10 @@ function fontRequests(page: Page): string[] {
   return seen;
 }
 
-// xLights' moving head and Skull meshes are assets of their own too
-// (src/web/builtin-meshes.ts): fetched only for a show whose Moving Head
-// Adv, Servo 3D or Skull draws them.
-const MESH_FILE = /\/assets\/([A-Za-z0-9_]+)-[A-Za-z0-9_-]{8}\.(obj|mtl|jpg)$/;
+// xLights' moving head, Skull and controller meshes are assets of their own
+// too, packed (src/web/builtin-meshes.ts): fetched only for a show that draws
+// them.
+const MESH_FILE = /\/assets\/([A-Za-z0-9_]+)-[A-Za-z0-9_-]{8}\.(mesh|obj|mtl|jpg)$/;
 
 function meshRequests(page: Page): string[] {
   const seen: string[] = [];
@@ -142,7 +142,7 @@ test('a show with a Moving Head Adv fetches the meshes it draws under the produc
   await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 1', { timeout: 30_000 });
   await page.getByRole('button', { name: /^Status/ }).click();
   await expect(page.getByRole('complementary', { name: 'Status' })).toContainText('None: every model is drawn.');
-  expect(meshes.sort()).toEqual(['MovingHead.mtl', 'MovingHead.obj', 'MovingHeadBase.mtl', 'MovingHeadBase.obj', 'MovingHeadYoke.mtl', 'MovingHeadYoke.obj']);
+  expect(meshes.sort()).toEqual(['MovingHead.mesh', 'MovingHeadBase.mesh', 'MovingHeadYoke.mesh']);
 });
 
 test('a show with a Skull fetches xLights\' Skull meshes and their texture under the production policy, and decodes it @smoke', async ({ page }) => {
@@ -157,9 +157,9 @@ test('a show with a Skull fetches xLights\' Skull meshes and their texture under
   await expect(status).not.toContainText('could not be read');
   await expect(status).not.toContainText('mesh is not drawn');
   // The head's and the jaw's texture are one file: one asset, fetched once or twice.
-  expect([...new Set(meshes)].sort()).toEqual(['Eyeball.mtl', 'Eyeball.obj', 'SkullHead.mtl', 'SkullHead.obj', 'SkullJaw.mtl', 'SkullJaw.obj', 'Stone_Brushed_Khaki.jpg']);
-  // Every other file once, the two eyes' Eyeball.obj included.
-  expect(meshes.filter((m) => !m.endsWith('.jpg')).sort()).toEqual(['Eyeball.mtl', 'Eyeball.obj', 'SkullHead.mtl', 'SkullHead.obj', 'SkullJaw.mtl', 'SkullJaw.obj']);
+  expect([...new Set(meshes)].sort()).toEqual(['Eyeball.mesh', 'SkullHead.mesh', 'SkullJaw.mesh', 'Stone_Brushed_Khaki.jpg']);
+  // Every other file once, the two eyes' Eyeball included.
+  expect(meshes.filter((m) => !m.endsWith('.jpg')).sort()).toEqual(['Eyeball.mesh', 'SkullHead.mesh', 'SkullJaw.mesh']);
 });
 
 test('a show with a Label fetches its font under the production policy @smoke', async ({ page }) => {

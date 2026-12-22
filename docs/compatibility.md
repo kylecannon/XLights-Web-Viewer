@@ -196,8 +196,8 @@ How each type draws:
   too. A Servo 3D is clicked by the box of the last mesh that sets its
   size, as an Adv is.
 - A Skull with no mesh settings draws xLights' own Skull meshes (head, jaw
-  and two eyeballs, about 11.5 MB with the head's texture), which the viewer
-  ships and fetches only for a show with a Skull. Mesh settings it does
+  and two eyeballs, 0.5 MB with the head's texture as the viewer packs
+  them), fetched only for a show with a Skull. Mesh settings it does
   have are found as an Adv's are, and keep their brightness, scale and
   rotation as written, as xLights keeps them. Once the head has loaded,
   every mesh is scaled so the head is one unit wide and the eyes sit at

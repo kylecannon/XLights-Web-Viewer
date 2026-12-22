@@ -59,7 +59,7 @@ import type { SurfaceItem } from './render/surfaces.ts';
 import { DmxGeometry } from '../core/dmx/draw.ts';
 import type { DmxMeshBounds, DmxMeshLookup } from '../core/dmx/draw.ts';
 import { dmxImageFiles, dmxMeshFiles } from '../core/dmx/model.ts';
-import { readDmxMeshes } from './builtin-meshes.ts';
+import type { readDmxMeshes } from './builtin-meshes.ts'; // the module itself loads for a show that needs it
 import type { ObjMaterials } from './mesh.ts';
 import { Picker } from './pick.ts';
 import type { PickViewport } from './pick.ts';
@@ -274,7 +274,7 @@ const IDENTITY: Mat4 = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 
 // from its resources folder only, so a show folder's file of the same name
 // does not replace it)
 async function controllerMesh(notes: string[]): Promise<MeshBatch | null> {
-  const [res] = await readDmxMeshes([`/meshobjects/${CONTROLLER_MESH}`], async () => undefined);
+  const [res] = await readMeshes([`/meshobjects/${CONTROLLER_MESH}`], async () => undefined);
   if ('err' in res || res.read === null) {
     notes.push(`The controller enclosure mesh could not be loaded${'err' in res ? ` (${errorText(res.err)})` : ''}.`);
     return null;
@@ -282,6 +282,15 @@ async function controllerMesh(notes: string[]): Promise<MeshBatch | null> {
   for (const w of res.read.warnings) notes.push(`The controller enclosure mesh: ${w}`);
   return res.read.batch;
 }
+
+// readDmxMeshes (src/web/builtin-meshes.ts), in a chunk of its own: only a
+// show that draws a DMX mesh or a controller's enclosure loads it. A chunk
+// that cannot be fetched is every file's error, as a mesh that cannot be is.
+const readMeshes: typeof readDmxMeshes = (files, ...rest) =>
+  import('./builtin-meshes.ts').then(
+    (m) => m.readDmxMeshes(files, ...rest),
+    (err: unknown) => files.map(() => ({ err })),
+  );
 
 // The font a controller object's label is drawn in, with its atlas as a
 // white picture at the atlas's alpha; null when it could not be loaded.
@@ -893,7 +902,7 @@ export class Player {
       if (m.built.dmx === undefined) continue;
       for (const file of dmxMeshFiles(m.built.dmx)) users.set(file, [...(users.get(file) ?? []), m.name]);
     }
-    const results = await readDmxMeshes(s.dmxMeshes, (p) => files.file(p), fetch, (b) => files.bitmap(b));
+    const results = await readMeshes(s.dmxMeshes, (p) => files.file(p), undefined, (b) => files.bitmap(b));
     s.dmxMeshes.forEach((file, i) => {
       const who = (users.get(file) ?? []).map((n) => `"${n}"`).join(', ');
       const res = results[i];

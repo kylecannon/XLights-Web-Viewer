@@ -213,7 +213,9 @@ The dump also holds `meshFiles`, the sha256 of every mesh, material and
 texture file under xLights' `resources/meshobjects` that a model or view
 object loaded. The test compares them with the files in `src/web/meshobjects`
 and fails if the viewer ships a file no fixture loads, so it needs no xLights
-checkout.
+checkout. The page fetches packed copies of the `.obj` files
+([deploying.md](deploying.md#the-mesh-packs)); `test/mesh-pack.test.ts`
+checks that each gives back exactly the mesh of its `.obj`.
 
 The test fails when a dump is missing, when a layout or networks file
 changed since its dump, or when a dump is from another commit than the pin. It

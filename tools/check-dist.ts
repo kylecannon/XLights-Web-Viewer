@@ -7,8 +7,13 @@
 // check refuses anything that would carry source.
 import fs from 'node:fs';
 import path from 'node:path';
+import { gzipSync, inflateSync } from 'node:zlib';
 import { findLeaks, showTerms, walkFiles } from './show-terms.ts';
 import { headersFor, parseHeaders } from './pages-headers.ts';
+import { meshDifference } from './mesh-packs.ts';
+import { decodeFaces } from '../src/web/mesh-pack-faces.ts';
+import { parseObj } from '../src/web/mesh.ts';
+import { MESH_PACKS } from '../src/web/meshpacks/index.ts';
 
 // The files beside index.html that the page links (src/web/ui/Notices.tsx).
 export const LICENSE_FILE = 'LICENSE.txt';
@@ -26,25 +31,61 @@ export const DEMO_SONG = 'src/web/demo/jingle-bells.mp3';
 // label-font-metrics.json, the very files in this folder.
 export const LABEL_FONTS_DIR = 'src/web/label-fonts';
 const LABEL_FONT_ASSET = /^assets\/(label-font-(?:\d+|metrics))-[A-Za-z0-9_-]{8}\.(png|json)$/;
-// xLights' moving head and Skull meshes (src/web/builtin-meshes.ts), each
-// shipped as an asset of its own, fetched only for a show whose Moving Head
-// Adv, Servo 3D or Skull draws it: <name>.obj, <name>.mtl and the .jpg
-// textures the .mtl files name, the very files in this folder's
-// subfolders. Files of the same name and bytes (the Skull's head and jaw
+// xLights' moving head, Skull and controller meshes (src/web/builtin-meshes.ts),
+// fetched only for a show that draws them: a pack of each .obj in MESHES_DIR
+// (PACKS_DIR, made by tools/mesh-packs.ts), and the .jpg textures themselves.
+// No .obj ships, as Cloudflare sends one uncompressed, and no .mtl, whose text
+// is in the script. Files of the same name and bytes (the Skull's head and jaw
 // share a texture) ship as the one asset Vite makes of them.
 export const MESHES_DIR = 'src/web/meshobjects';
-const MESH_ASSET = /^assets\/([A-Za-z0-9_]+)-[A-Za-z0-9_-]{8}\.(obj|mtl|jpg)$/;
+export const PACKS_DIR = 'src/web/meshpacks';
+const MESH_ASSET = /^assets\/([A-Za-z0-9_]+)-[A-Za-z0-9_-]{8}\.(mesh|jpg)$/;
+// The most all the packs may come to: 593,993 bytes today, of which a show
+// with a Skull fetches 521 KB.
+export const PACKS_MAX_BYTES = 700_000;
+// The most a visitor downloads before the open screen shows, gzipped: the
+// page, its script and its style. 269,328 bytes before the packs.
+export const FIRST_LOAD_MAX_BYTES = 272_000;
 
-// The mesh files under MESHES_DIR, as their paths under it, at any depth.
-function meshSources(root: string): string[] {
-  const dir = path.join(root, MESHES_DIR);
+// The files in dir with one of these endings, as their paths under it, at any
+// depth.
+function filesUnder(dir: string, ends: RegExp): string[] {
   if (!fs.existsSync(dir)) return [];
   const walk = (rel: string): string[] =>
     fs
       .readdirSync(path.join(dir, rel), { withFileTypes: true })
       .filter((e) => !e.name.startsWith('.'))
       .flatMap((e) => (e.isDirectory() ? walk(path.posix.join(rel, e.name)) : [path.posix.join(rel, e.name)]));
-  return walk('').sort();
+  return walk('').filter((f) => ends.test(f)).sort();
+}
+
+// What is wrong with the packs in the source: one for each .obj, giving back
+// exactly the mesh parseObj reads from it, at the length the page expects.
+// The build's own check of them, read once in a run.
+const packsByRoot = new Map<string, string[]>();
+function packProblems(root: string): string[] {
+  const known = packsByRoot.get(root);
+  if (known) return known;
+  const p: string[] = [];
+  const objs = filesUnder(path.join(root, MESHES_DIR), /\.obj$/);
+  const packs = filesUnder(path.join(root, PACKS_DIR), /\.mesh$/);
+  const again = 'run node tools/mesh-packs.ts';
+  if (JSON.stringify(objs.map((f) => f.replace(/\.obj$/, '.mesh'))) !== JSON.stringify(packs)) p.push(`the packs in ${PACKS_DIR} (${packs.join(', ')}) are not one for each .obj of ${MESHES_DIR}: ${again}`);
+  for (const f of objs.filter((x) => packs.includes(x.replace(/\.obj$/, '.mesh')))) {
+    const pack = fs.readFileSync(path.join(root, PACKS_DIR, f.replace(/\.obj$/, '.mesh')));
+    const about = MESH_PACKS[f];
+    if (about?.bytes !== pack.length) p.push(`${f}: its pack is ${pack.length} bytes, and ${PACKS_DIR}/index.ts says ${about?.bytes}: ${again}`);
+    try {
+      const raw = new Uint8Array(inflateSync(pack));
+      const text = fs.readFileSync(path.join(root, MESHES_DIR, f), 'utf8');
+      const differs = meshDifference(about?.kind === 'faces' ? decodeFaces(raw) : parseObj(new TextDecoder().decode(raw)), parseObj(text));
+      if (differs !== '') p.push(`${f}: its pack does not give back its ${differs}: ${again}`);
+    } catch (err) {
+      p.push(`${f}: its pack does not unpack (${(err as Error).message}): ${again}`);
+    }
+  }
+  packsByRoot.set(root, p);
+  return p;
 }
 const CODE_ASSET = /\.(js|css)$/;
 
@@ -248,21 +289,37 @@ export const CHECKS: Check[] = [
         const src = path.join(o.root, LABEL_FONTS_DIR, s.source);
         if (fs.existsSync(src) && !d.bytes(s.asset).equals(fs.readFileSync(src))) p.push(`${s.asset} is not ${LABEL_FONTS_DIR}/${s.source}`);
       }
-      // Each mesh file name once, the very bytes of every source file of that name.
-      const meshFiles = meshSources(o.root);
+      // Each pack and texture by its file name once, the very bytes of every
+      // source file of that name; and the packs those of the .obj files.
+      const sources = [...filesUnder(path.join(o.root, PACKS_DIR), /\.mesh$/).map((f) => `${PACKS_DIR}/${f}`), ...filesUnder(path.join(o.root, MESHES_DIR), /\.jpg$/).map((f) => `${MESHES_DIR}/${f}`)];
       const fileName = (f: string): string => f.slice(f.lastIndexOf('/') + 1);
       const shippedMeshes = meshes.map((a) => {
         const m = MESH_ASSET.exec(a) as RegExpExecArray;
         return { asset: a, name: `${m[1]}.${m[2]}` };
       });
       const meshNames = shippedMeshes.map((s) => s.name).sort();
-      const wantNames = [...new Set(meshFiles.map(fileName))].sort();
-      if (JSON.stringify(meshNames) !== JSON.stringify(wantNames)) p.push(`the meshes: shipped ${meshNames.join(', ') || 'none'}; want each file name of ${MESHES_DIR} once (${wantNames.join(', ')})`);
+      const wantNames = [...new Set(sources.map(fileName))].sort();
+      if (JSON.stringify(meshNames) !== JSON.stringify(wantNames)) p.push(`the meshes: shipped ${meshNames.join(', ') || 'none'}; want each file name once (${wantNames.join(', ')})`);
       for (const s of shippedMeshes) {
-        for (const f of meshFiles.filter((g) => fileName(g) === s.name)) {
-          if (!d.bytes(s.asset).equals(fs.readFileSync(path.join(o.root, MESHES_DIR, f)))) p.push(`${s.asset} is not ${MESHES_DIR}/${f}`);
+        for (const f of sources.filter((g) => fileName(g) === s.name)) {
+          if (!d.bytes(s.asset).equals(fs.readFileSync(path.join(o.root, f)))) p.push(`${s.asset} is not ${f}`);
         }
       }
+      return [...p, ...packProblems(o.root)];
+    },
+  },
+  {
+    // What a visitor on a slow connection waits for.
+    name: 'the downloads stay small: what the open screen needs, and the meshes',
+    run(d) {
+      const p: string[] = [];
+      const html = d.read('index.html');
+      const first = ['index.html', ...[...html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)].map((m) => m[1])];
+      const bytes = first.reduce((n, f) => n + gzipSync(d.bytes(f), { level: 9 }).length, 0);
+      if (first.length < 3) p.push(`index.html loads ${first.slice(1).join(', ') || 'nothing'}; want a script and a style`);
+      if (bytes > FIRST_LOAD_MAX_BYTES) p.push(`the first load is ${bytes} bytes gzipped (${first.join(', ')}), over ${FIRST_LOAD_MAX_BYTES}: load what the open screen does not need only when it is needed`);
+      const packs = d.files.filter((f) => f.endsWith('.mesh')).reduce((n, f) => n + d.bytes(f).length, 0);
+      if (packs > PACKS_MAX_BYTES) p.push(`the mesh packs are ${packs} bytes, over ${PACKS_MAX_BYTES}`);
       return p;
     },
   },
@@ -308,11 +365,14 @@ export const CHECKS: Check[] = [
       const p: string[] = [];
       for (const f of d.files.filter((x) => x.startsWith('assets/') && CODE_ASSET.test(x))) {
         // Minified code runs together on a few very long lines; only template
-        // strings (the shaders) keep theirs. Unminified, lines average under 40.
-        const lines = d.read(f).split('\n');
+        // strings (the shaders) keep theirs. Unminified, lines average under
+        // 40, and none is much of the file; a small chunk is one line, however
+        // short that is.
+        const text = d.read(f);
+        const lines = text.split('\n');
         const longest = Math.max(...lines.map((l) => l.length));
         const average = lines.reduce((n, l) => n + l.length, 0) / lines.length;
-        if (!(longest > 10_000 && average > 300)) p.push(`${f}: longest line ${longest}, average ${Math.round(average)}`);
+        if (!((longest > 10_000 && average > 300) || longest > text.length / 2)) p.push(`${f}: longest line ${longest}, average ${Math.round(average)}`);
       }
       return p;
     },

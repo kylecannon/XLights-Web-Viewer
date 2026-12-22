@@ -140,16 +140,17 @@ test('the checks pin the Label fonts: each file of src/web/label-fonts once, byt
   assert.match(copy((dir) => fs.copyFileSync(path.join(dir, atlas), path.join(dir, 'assets/label-font-99-abcdefgh.png'))), /the Label fonts: shipped/);
 });
 
-test('the checks pin the meshes: each file name of src/web/meshobjects once, byte for byte, none inlined in a script', () => {
+test('the checks pin the meshes: a pack of each .obj and each texture once, byte for byte, none inlined in a script, and no .obj', () => {
   const src = path.join(ROOT, 'src', 'web', 'meshobjects');
-  const all = (fs.readdirSync(src, { recursive: true }) as string[]).filter((f) => fs.statSync(path.join(src, f)).isFile());
-  const want = [...new Set(all.map((f) => path.basename(f)))].sort();
+  const all = (fs.readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.(obj|jpg)$/.test(f));
+  const want = [...new Set(all.map((f) => path.basename(f).replace(/\.obj$/, '.mesh')))].sort();
   // The Skull's head and jaw textures are one file's bytes, under one name: one asset.
   assert.ok(all.length > want.length, 'two mesh files share a name');
-  const meshes = dist.files.filter((f) => /^assets\/[A-Za-z0-9_]+-[A-Za-z0-9_-]{8}\.(obj|mtl|jpg)$/.test(f));
-  assert.deepEqual(meshes.map((f) => f.replace(/^assets\/([A-Za-z0-9_]+)-[A-Za-z0-9_-]{8}(\.obj|\.mtl|\.jpg)$/, '$1$2')).sort(), want);
+  assert.deepEqual(dist.files.filter((f) => /\.(obj|mtl)$/.test(f)), [], 'Cloudflare sends these uncompressed');
+  const meshes = dist.files.filter((f) => /^assets\/[A-Za-z0-9_]+-[A-Za-z0-9_-]{8}\.(mesh|jpg)$/.test(f));
+  assert.deepEqual(meshes.map((f) => f.replace(/^assets\/([A-Za-z0-9_]+)-[A-Za-z0-9_-]{8}(\.mesh|\.jpg)$/, '$1$2')).sort(), want);
   // Fetched, never inlined: no data: URL of theirs in the bundle (Vite gives
-  // .obj and .mtl the model/ types, or none, and a .jpg image/jpeg).
+  // a .mesh the type model/mesh, or none, and a .jpg image/jpeg).
   assert.ok(!/data:(model\/|application\/octet-stream|image\/jpeg)/.test(dist.bundle()), 'a mesh file is inlined in the bundle');
   const copy = (change: (dir: string) => void): string => {
     const bad = fs.mkdtempSync(path.join(TMP, 'xlwv-meshes-'));
@@ -158,15 +159,46 @@ test('the checks pin the meshes: each file name of src/web/meshobjects once, byt
     change(bad);
     return checkDist(bad, opts).join('\n');
   };
-  const obj = meshes.find((f) => f.endsWith('.obj')) as string;
-  assert.match(copy((dir) => fs.appendFileSync(path.join(dir, obj), 'x')), /is not src\/web\/meshobjects\/\w+\/\w+\.obj/);
-  assert.match(copy((dir) => fs.rmSync(path.join(dir, obj))), /the meshes: shipped/);
-  assert.match(copy((dir) => fs.copyFileSync(path.join(dir, obj), path.join(dir, 'assets/Other-abcdefgh.obj'))), /the meshes: shipped/);
+  const pack = meshes.find((f) => f.endsWith('.mesh')) as string;
+  assert.match(copy((dir) => fs.appendFileSync(path.join(dir, pack), 'x')), /is not src\/web\/meshpacks\/\w+\/\w+\.mesh/);
+  assert.match(copy((dir) => fs.rmSync(path.join(dir, pack))), /the meshes: shipped/);
+  assert.match(copy((dir) => fs.copyFileSync(path.join(dir, pack), path.join(dir, 'assets/Other-abcdefgh.mesh'))), /the meshes: shipped/);
+  assert.match(copy((dir) => fs.writeFileSync(path.join(dir, 'assets/MovingHead-abcdefgh.obj'), 'v 0 0 0\n')), /unexpected asset assets\/MovingHead-abcdefgh\.obj/);
   // A texture changed is not either file of its name.
   const jpg = meshes.find((f) => f.endsWith('.jpg')) as string;
   const problems = copy((dir) => fs.appendFileSync(path.join(dir, jpg), 'x'));
   assert.match(problems, /is not src\/web\/meshobjects\/Skull\/SkullHead\/Stone_Brushed_Khaki\.jpg/);
   assert.match(problems, /is not src\/web\/meshobjects\/Skull\/SkullJaw\/Stone_Brushed_Khaki\.jpg/);
+});
+
+test('the checks catch a pack that is not its .obj\'s, one missing, and downloads that have grown', () => {
+  // The project's own meshes and packs with a change, and the build checked against them.
+  const against = (change: (web: string) => void): string => {
+    const root = fs.mkdtempSync(path.join(TMP, 'xlwv-packs-'));
+    temps.push(root);
+    for (const f of ['src/web/meshobjects', 'src/web/meshpacks', 'src/web/label-fonts', 'src/web/demo/jingle-bells.mp3']) fs.cpSync(path.join(ROOT, f), path.join(root, f), { recursive: true });
+    change(path.join(root, 'src', 'web'));
+    return CHECKS[0].run(dist, { ...opts, root }).join('\n');
+  };
+  assert.equal(against(() => undefined), '');
+  assert.match(against((web) => fs.appendFileSync(path.join(web, 'meshobjects/controller/controller.obj'), '\nf 1 2 3\n')), /controller\/controller\.obj: its pack does not give back its positions: run node tools\/mesh-packs\.ts/);
+  assert.match(against((web) => fs.cpSync(path.join(web, 'meshpacks/SimpleMovingHead/MovingHead.mesh'), path.join(web, 'meshpacks/Skull/SkullJaw.mesh'))), /Skull\/SkullJaw\.obj: its pack is 8717 bytes[\s\S]*its pack does not unpack/);
+  assert.match(against((web) => fs.rmSync(path.join(web, 'meshpacks/Skull/Eyeball.mesh'))), /are not one for each \.obj/);
+
+  const small = CHECKS.find((c) => c.name.startsWith('the downloads stay small'));
+  assert.ok(small);
+  const grown = fs.mkdtempSync(path.join(TMP, 'xlwv-grown-'));
+  temps.push(grown);
+  fs.cpSync(dist.dir, grown, { recursive: true });
+  const script = /src="\.\/(assets\/[^"]+\.js)"/.exec(dist.read('index.html'))![1];
+  // Bytes gzip cannot shrink.
+  let x = 1;
+  const noise = Buffer.from(Array.from({ length: 20_000 }, () => ((x = (Math.imul(x, 1103515245) + 12345) >>> 0), x >>> 24)));
+  fs.appendFileSync(path.join(grown, script), noise);
+  fs.writeFileSync(path.join(grown, 'assets/Extra-abcdefgh.mesh'), Buffer.alloc(200_000, 1));
+  const problems = small.run(openDist(grown), opts).join('\n');
+  assert.match(problems, /the first load is \d{6} bytes gzipped \(index\.html, assets\/index-[\w-]+\.js, assets\/index-[\w-]+\.css\), over 272000/);
+  assert.match(problems, /the mesh packs are \d{6} bytes, over 700000/);
 });
 
 // A copy of the good build with one change, and the source check's problems

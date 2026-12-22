@@ -1,54 +1,44 @@
-// xLights' own moving head, Skull and controller meshes (src/web/meshobjects,
-// copied byte for byte from xLights' resources/meshobjects; src/core/dmx/
-// mesh-files.ts lists them): each a file of its own in the build, fetched
-// only when a show's Moving Head Adv, Servo 3D or Skull draws it, or a
-// Controller view object in a 3D layout. The home page and the demo never
-// ask for one (e2e/preview.spec.ts checks).
+// The meshes a show's DMX models and Controller view objects draw: found as
+// xLights finds them, in the show folder or among xLights' own moving head,
+// Skull and controller meshes, which the viewer ships (src/core/dmx/
+// mesh-files.ts lists them).
+//
+// xLights' own are fetched as packs (src/web/meshpacks), each a file of its
+// own in the build. A show that draws none never loads this module: the
+// player imports it only then (player.ts).
 
 import { BUILTIN_MESH_FILES, meshPlaces } from '../core/dmx/mesh-files.ts';
 import type { DmxMeshBounds } from '../core/dmx/draw.ts';
 import { hasExtent } from '../core/dmx/mesh-draw.ts';
 import { mat4Identity } from '../core/math.ts';
 import { loadObjMaterials, meshBatch, parseObj } from './mesh.ts';
-import type { ObjMaterials } from './mesh.ts';
+import type { ObjMaterials, ParsedObj } from './mesh.ts';
+import { MESH_MTLS, MESH_PACKS, MESH_TEXTURES } from './meshpacks/index.ts';
 import type { MeshBatch, MeshTexture } from './renderer.ts';
 import type { FileResolver } from './types.ts';
+import { downloadError, readKept, readSite } from './download.ts';
+import { inflate } from './inflate.ts';
 
-// Written out one by one so the build emits each file as its own asset.
-const URLS: Readonly<Record<string, URL>> = {
-  'SimpleMovingHead/MovingHeadBase.obj': new URL('./meshobjects/SimpleMovingHead/MovingHeadBase.obj', import.meta.url),
-  'SimpleMovingHead/MovingHeadBase.mtl': new URL('./meshobjects/SimpleMovingHead/MovingHeadBase.mtl', import.meta.url),
-  'SimpleMovingHead/MovingHeadYoke.obj': new URL('./meshobjects/SimpleMovingHead/MovingHeadYoke.obj', import.meta.url),
-  'SimpleMovingHead/MovingHeadYoke.mtl': new URL('./meshobjects/SimpleMovingHead/MovingHeadYoke.mtl', import.meta.url),
-  'SimpleMovingHead/MovingHead.obj': new URL('./meshobjects/SimpleMovingHead/MovingHead.obj', import.meta.url),
-  'SimpleMovingHead/MovingHead.mtl': new URL('./meshobjects/SimpleMovingHead/MovingHead.mtl', import.meta.url),
-  'MovingHead3D/MovingHead3D_Base.obj': new URL('./meshobjects/MovingHead3D/MovingHead3D_Base.obj', import.meta.url),
-  'MovingHead3D/MovingHead3D_Base.mtl': new URL('./meshobjects/MovingHead3D/MovingHead3D_Base.mtl', import.meta.url),
-  'MovingHead3D/MovingHead3DX_Head.obj': new URL('./meshobjects/MovingHead3D/MovingHead3DX_Head.obj', import.meta.url),
-  'MovingHead3D/MovingHead3D_Head.obj': new URL('./meshobjects/MovingHead3D/MovingHead3D_Head.obj', import.meta.url),
-  'MovingHead3D/MovingHead3D_Head.mtl': new URL('./meshobjects/MovingHead3D/MovingHead3D_Head.mtl', import.meta.url),
-  'Skull/SkullHead.obj': new URL('./meshobjects/Skull/SkullHead.obj', import.meta.url),
-  'Skull/SkullHead.mtl': new URL('./meshobjects/Skull/SkullHead.mtl', import.meta.url),
-  'Skull/SkullHead/Stone_Brushed_Khaki.jpg': new URL('./meshobjects/Skull/SkullHead/Stone_Brushed_Khaki.jpg', import.meta.url),
-  'Skull/SkullJaw.obj': new URL('./meshobjects/Skull/SkullJaw.obj', import.meta.url),
-  'Skull/SkullJaw.mtl': new URL('./meshobjects/Skull/SkullJaw.mtl', import.meta.url),
-  'Skull/SkullJaw/Stone_Brushed_Khaki.jpg': new URL('./meshobjects/Skull/SkullJaw/Stone_Brushed_Khaki.jpg', import.meta.url),
-  'Skull/Eyeball.obj': new URL('./meshobjects/Skull/Eyeball.obj', import.meta.url),
-  'Skull/Eyeball.mtl': new URL('./meshobjects/Skull/Eyeball.mtl', import.meta.url),
-  'controller/controller.obj': new URL('./meshobjects/controller/controller.obj', import.meta.url),
-  'controller/controller.mtl': new URL('./meshobjects/controller/controller.mtl', import.meta.url),
-};
+// The bytes of a built-in mesh file as the site has it, by its path under
+// meshobjects/: an .obj's pack, a .mtl's text, a texture. With no fetcher a
+// file is asked for once and kept (download.ts readKept).
+export async function fetchBuiltinMesh(rel: string, fetcher?: typeof fetch): Promise<Uint8Array> {
+  const mtl = MESH_MTLS[rel];
+  if (mtl !== undefined) return new TextEncoder().encode(mtl.join('\n'));
+  const file = MESH_PACKS[rel] ?? MESH_TEXTURES[rel];
+  if (file === undefined) throw new Error(`${rel}: not a mesh the viewer ships`);
+  try {
+    return await (fetcher ? readSite(file.url, { bytes: file.bytes, fetcher }) : readKept(file.url, file.bytes));
+  } catch (err) {
+    throw new Error(`${rel}: ${downloadError(err)}`);
+  }
+}
 
-// Every file the core lists has its URL here (test/dmx-adv.test.ts checks).
-export const BUILTIN_MESH_URL_KEYS: readonly string[] = Object.keys(URLS);
-
-// The bytes of a built-in mesh file, by its path under meshobjects/.
-export async function fetchBuiltinMesh(rel: string, fetcher: typeof fetch = fetch): Promise<Uint8Array> {
-  const url = BUILTIN_MESH_FILES.includes(rel) ? URLS[rel] : undefined;
-  if (url === undefined) throw new Error(`${rel}: not a mesh the viewer ships`);
-  const r = await fetcher(url);
-  if (!r.ok) throw new Error(`${rel}: HTTP ${r.status}`);
-  return new Uint8Array(await r.arrayBuffer());
+async function unpack(rel: string, pack: Uint8Array): Promise<ParsedObj> {
+  const { kind } = MESH_PACKS[rel];
+  if (kind === 'text') return parseObj(new TextDecoder().decode(await inflate(pack)));
+  const { unpackMesh } = await import('./mesh-unpack.ts');
+  return unpackMesh(pack, kind);
 }
 
 // A DMX mesh file as the layout names it, found in meshPlaces' order: in
@@ -87,22 +77,22 @@ export interface ReadDmxMesh {
 export async function readDmxMeshes(
   files: readonly string[],
   inShow: FileResolver,
-  fetcher: typeof fetch = fetch,
+  fetcher?: typeof fetch,
   decode?: (blob: Blob) => Promise<MeshTexture>,
 ): Promise<({ read: ReadDmxMesh | null } | { err: unknown })[]> {
   const fetched = new Map<string, Promise<Uint8Array>>();
-  const builtin: FileResolver = async (p) => {
-    if (!BUILTIN_MESH_FILES.includes(p)) return undefined;
-    let bytes = fetched.get(p);
+  const bytesOf = (rel: string): Promise<Uint8Array> => {
+    let bytes = fetched.get(rel);
     if (bytes === undefined) {
-      bytes = fetchBuiltinMesh(p, fetcher);
-      fetched.set(p, bytes);
+      bytes = fetchBuiltinMesh(rel, fetcher);
+      fetched.set(rel, bytes);
     }
-    return new Blob([(await bytes).slice()]);
+    return bytes;
   };
+  const builtin: FileResolver = async (p) => (BUILTIN_MESH_FILES.includes(p) ? new Blob([(await bytesOf(p)).slice()]) : undefined);
   const reads = new Map<string, Promise<ReadDmxMesh>>();
   const read = async (found: FoundMesh): Promise<ReadDmxMesh> => {
-    const obj = parseObj(await found.blob.text());
+    const obj = found.resolve === builtin ? await unpack(found.path, await bytesOf(found.path)) : parseObj(await found.blob.text());
     const warnings = [...obj.warnings];
     if (obj.positions.length === 0 && obj.lines.length === 0) {
       // parseObj may have said why.
