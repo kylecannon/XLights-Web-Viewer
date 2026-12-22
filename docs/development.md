@@ -91,7 +91,8 @@ Served by `pnpm dev` only, at `/dev/<name>.html`:
 | `ui` | the whole interface on a stand-in player (400 s song, 24 sections), no show needed. Query: `screen=player\|list\|open`, `dev=1`, `play=0`, `t=`, `sections=`, `duration=`, `wheel=`, `tour=1`..`6`, `arriving=loading\|failed\|held` |
 
 On the dev server, `window.__xlwv` exposes the player, its state, the clock
-time and frame on screen (`live()`), how the last sequence was opened
+time and frame on screen (`live()`), a promise that everything of the show is
+downloaded (`settled()`), how the last sequence was opened
 (`opened()`), the catalogue counts, `reload()` (the watch state) and
 `settings` (`get`, `set`, `ids`, `status`, `flush` for per-prop settings). The
 build has none of it.

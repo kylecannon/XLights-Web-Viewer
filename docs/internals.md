@@ -45,8 +45,8 @@ The song is decoded once and the buffer is kept (`src/web/audio.ts`).
   sample 20 ms ahead, at the position the clock's line gives there, and the
   line is not touched. Past the end of what is here `TailClock`'s timer runs
   the lights on, and `songGrew` puts them back on the song. The player decodes
-  again at each half as much more, or when under 4 s are left: seven times for
-  the demo. `e2e/dev.spec.ts` checks both facts in the browser: the cut
+  again at each half as much more, or when under 4 s are left: seven decodes
+  in all at 0.4 Mbit/s, four at 1.6. `e2e/dev.spec.ts` checks both facts in the browser: the cut
   decodes the same, and the sound of a song that grows twice is the song,
   sample for sample. Firefox and Safari are not checked; one that decodes a
   cut differently would be heard to blip as the song grows.
