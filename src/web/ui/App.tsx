@@ -32,7 +32,7 @@ import type { KeyId } from './shortcuts.ts';
 import { withAutoAim, withLamp } from './lamps.ts';
 import type { PropSettingsView } from './lamps.ts';
 import { Tour } from './Tour.tsx';
-import { TOUR_CLEAR_ATTR, tourStarts } from './tour.ts';
+import { otherViews, TOUR_CLEAR_ATTR, tourStarts } from './tour.ts';
 
 export interface AppDeps {
   player: PlayerLike;
@@ -641,6 +641,7 @@ export function App(deps: AppDeps) {
           step={tour}
           sections={timing.sections.length > 0}
           flat={s.layout2d}
+          views={otherViews(s.cameras)}
           hidden={panel === 'help'}
           covered={panel !== 'none'}
           escBlocked={escBlocked}

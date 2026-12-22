@@ -29,7 +29,7 @@ import {
   TOUR_AVOID_ATTR,
   TOUR_CLEAR_ATTR,
   TOUR_FOCUS_FALLBACK,
-  TOUR_STEPS,
+  tourSteps,
 } from './tour.ts';
 import type { Rect, Size, TourContext } from './tour.ts';
 
@@ -37,6 +37,7 @@ export interface TourProps {
   step: number;
   sections: boolean; // the show on screen has song sections
   flat?: boolean; // the show on screen is a 2D layout: a drag pans
+  views?: readonly string[]; // its saved cameras past the first (tour.ts otherViews)
   hidden: boolean; // the shortcut sheet is open: draw nothing, keep the step
   covered: boolean; // a drawer, a menu or the sequence list is open
   escBlocked(): boolean; // something open takes Esc first
@@ -94,14 +95,15 @@ function anchorRect(name: string | undefined, viewport: Size): Rect | null {
   return anchorShown(rect, viewport) ? rect : null;
 }
 
-export function Tour({ step, sections, flat = false, hidden, covered, escBlocked, onStep, onEnd }: TourProps) {
-  const s = TOUR_STEPS[step];
-  const last = step === TOUR_STEPS.length - 1;
+export function Tour({ step, sections, flat = false, views, hidden, covered, escBlocked, onStep, onEnd }: TourProps) {
+  const [coarse] = useState(() => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+  const ctx: TourContext = { coarse, sections, flat, views };
+  const steps = tourSteps(ctx);
+  const s = steps[step];
+  const last = step === steps.length - 1;
   const titleId = useId();
   const textId = useId();
   const cardRef = useRef<HTMLDivElement>(null);
-  const [coarse] = useState(() => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
-  const ctx: TourContext = { coarse, sections, flat };
   const [seen, setSeen] = useState<Seen>(() => ({
     anchor: null,
     card: { width: 360, height: 160 },
@@ -130,8 +132,8 @@ export function Tour({ step, sections, flat = false, hidden, covered, escBlocked
   const next = (): void => (last ? end() : onStep(step + 1));
 
   // The card moves between steps, so the second click of a double-click on
-  // Next can land on whatever the next card has there (Skip tour, at step 3
-  // to 4). A click that is the second of a pair acts only on the button that
+  // Next can land on whatever the next card has there (Skip tour, on the way
+  // from Two looks). A click that is the second of a pair acts only on the button that
   // took the first: two taps on a docked card's Next, which stays put, move
   // two steps. Space and Enter (detail 0) always act.
   const lastClicked = useRef<EventTarget | null>(null);
@@ -237,7 +239,7 @@ export function Tour({ step, sections, flat = false, hidden, covered, escBlocked
         style={place.docked ? { top: place.top } : { top: place.top, left: place.left }}
       >
         <p className="tour-step">
-          {step + 1} of {TOUR_STEPS.length}
+          {step + 1} of {steps.length}
         </p>
         <h2 id={titleId} className="tour-title">
           {s.title}

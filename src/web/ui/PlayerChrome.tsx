@@ -232,6 +232,7 @@ function CameraMenu({ cameras, current, free, open, onOpen, onChoose }: CameraMe
         ref={buttonRef}
         type="button"
         className={open ? 'btn chip is-open' : 'btn chip'}
+        data-tour="camera"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Camera: ${shown}`}

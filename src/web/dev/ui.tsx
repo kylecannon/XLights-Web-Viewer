@@ -10,7 +10,7 @@
 //   &sections=<n>                            how many sections (default 24; 0 for none)
 //   &duration=<seconds>                      the song's length (default 400)
 //   &wheel=trackpad | mouse                  the wheel device the shortcut sheet reports
-//   &tour=<1-6>                              start the tour at that step
+//   &tour=<1-7>                              start the tour at that step
 //   &arriving=loading | failed | held        a Skull's meshes on their way, or not
 //
 // While playing, the chrome hides after 3 s without input: move the pointer
