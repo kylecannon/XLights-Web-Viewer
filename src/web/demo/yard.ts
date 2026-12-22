@@ -1,316 +1,558 @@
-// The demo show's yard: a modern two-storey house (an .obj with materials)
-// and about 60,000 lights around it, the controller that drives them, the
-// flood lamps' settings and a saved camera fitted to the window. Every name
-// starts with "Demo".
+// The demo show's yard: about 56,000 lights and the moving props around a
+// modern two-storey house, the controller that drives them, the flood lamps'
+// settings and the saved cameras. It has one of everything the viewer draws:
+// every model type, every kind of DMX model and every view object
+// (test/demo-yard.test.ts fails when one is missing). Units and the places
+// things share are in places.ts, the house and the other solid parts in
+// meshes.ts, the pictures in pictures.ts.
 //
-// xLights units, about a centimetre each: x to the right, y up, z towards
-// the street. The house's ground floor front is at z = 0; the upper floor
-// stands out 140 over the entry; the street is at z = 1150.
+//   the tree      left, 9 m, a star of three layers on it; under it two
+//                 presents, a drum, two baubles and three firs, and a moving
+//                 head either side
+//   the bells     two on a gantry, swung by a Servo 3D, their lights with them
+//   the lawn      two spinners in rings, arches, candy canes, six floods
+//   the house     lights round every edge and window, icicles, wreaths, a
+//                 living room and Santa's shadow behind the glass, uplights
+//   the roof      a sign with its words, two moving heads either side
+//   the garage    the singer, a Skull in a Santa hat, on its roof in a wreath
+//                 with footlights and two heads; its door a matrix
+//   the path      seven arches from the door to the street, stakes and two trees
+//   the drive     fourteen poles, a star on each
+//   the garden    right: a big screen, a bare oak, a waving snowman,
+//                 lollipops, firs and canes
 //
-//   the house     ground floor x -820..260, garage 260..920, upper floor
-//                 -940..120 (y 300..600), flat roofs at 322 and 626
-//   the left lawn a megatree, three spinners, a row of arches, nine mini
-//                 trees and a fence along the street
-//   the path      from the door to the street under seven arches, stakes
-//                 along both sides
-//   the driveway  fourteen pixel poles, each with a star on top
-//   the right lawn a big matrix, two spinners, five mini trees, a fence
+// Every name starts with "Demo" and then its place. The order matters: the
+// viewer keeps a layout's models by name, and the Cinematic look gathers
+// neighbours in that order into the few lamps that light the house
+// (render/bulbs.ts buildClusters), so models that stand together share a name.
 
 import { loadShowLayout } from '../../core/show.ts';
-import { mat4MulVec4, mat4Multiply } from '../../core/math.ts';
 import {
   archesShape,
+  candyCanesShape,
+  channelBlockShape,
+  circleShape,
+  cubeShape,
   customPointsShape,
-  customShape,
   ddpNetworksXml,
+  dmxFloodShape,
+  dmxGeneralShape,
+  dmxMovingHeadAdvShape,
+  dmxMovingHeadShape,
+  dmxSkullShape,
+  iciclesShape,
+  imageShape,
+  labelShape,
   makeRng,
   matrixShape,
   modelXml,
+  multiPointShape,
+  num,
   polyLineShape,
   rgbeffectsXml,
   singleLineShape,
-  starPath,
+  sphereShape,
+  spinnerShape,
+  starShape,
   treeShape,
   uuid,
   windowFrameShape,
+  wreathShape,
+  xsqText,
 } from '../../core/show-writer.ts';
 import type { Shape } from '../../core/show-writer.ts';
-import { projectionMatrix, viewMatrix } from '../camera.ts';
+import { camerasFor } from './cameras.ts';
+import { BELL_FILE, GANTRY_FILE, HOUSE_FILE, meshFiles, PROPS_FILE } from './meshes.ts';
+import {
+  BELL_OUTSIDE,
+  bellRadius,
+  BELLS,
+  corners,
+  DOOR,
+  DRUM,
+  GARAGE,
+  GARAGE_DOOR,
+  GIFTS,
+  GROUND,
+  HAT_BOBBLE,
+  HAT_CONE,
+  HOUSE_BOXES,
+  LIVING,
+  OAK,
+  ROOF_GARAGE,
+  ROOF_GROUND,
+  ROOF_UPPER,
+  SINGER,
+  SINGER_WREATH,
+  SLIT,
+  SNOW,
+  SNOWMAN,
+  SNOWMAN_ARM_DEGREES,
+  SNOWMAN_SHOULDER,
+  UPPER,
+  UPPER_LEFT,
+  UPPER_RIGHT,
+} from './places.ts';
+import type { Opening } from './places.ts';
+import { CHANNEL_COUNT, DEMO_TITLE } from './plan.ts';
+import { beatMarks, FRAMES, sectionMarks, SONG_FILE, STEP_MS } from './song.ts';
 
-export const HOUSE_FILE = 'demo-house.obj';
-export const HOUSE_MTL = 'demo-house.mtl';
-export const FLOODS = 'Demo Floods';
 export const CONTROLLER_IP = '192.0.2.10'; // TEST-NET-1: never a real controller
+const CONTROLLER = 'Demo Controller';
 
-// What the yard's first frame needs of the site's own: xLights' small meshes
-// (by path under meshobjects/) and the Label fonts' sizes. index.ts asks for
-// them with the song, so they do not wait for it. A Skull's meshes are not
-// among them, as they come after the first frame (../builtin-meshes.ts). The
-// test "demo assets" (test/demo.test.ts) keeps this what the yard draws.
-export const YARD_ASSETS: { readonly meshes: readonly string[]; readonly labelSizes: readonly number[] } = { meshes: [], labelSizes: [] };
-
-// ------------------------------------------------------------------ the house's shape
-
-// Boxes as [x0, x1, y0, y1, z0, z1].
-type Box = readonly [number, number, number, number, number, number];
-
-const GROUND: Box = [-820, 260, 0, 300, -850, 0];
-const GARAGE: Box = [260, 920, 0, 300, -800, -40];
-const UPPER: Box = [-940, 120, 300, 600, -820, 140];
-// The flat roofs: slabs over the walls, 20 out at the front and sides.
-const ROOF_UPPER: Box = [-960, 140, 600, 626, -840, 160];
-const ROOF_GROUND: Box = [-840, 280, 300, 322, -870, 20];
-const ROOF_GARAGE: Box = [260, 940, 300, 322, -820, -20];
-
-// Openings on the fronts, as [x0, x1, y0, y1].
-const LIVING: readonly number[] = [-760, -320, 10, 290];
-const SLIT: readonly number[] = [150, 230, 20, 280];
-const DOOR: readonly number[] = [5, 115, 0, 255];
-const UPPER_LEFT: readonly number[] = [-900, -600, 330, 575];
-const UPPER_RIGHT: readonly number[] = [-130, 90, 420, 565];
-const GARAGE_DOOR: readonly number[] = [320, 860, 0, 245];
-const ENTRY_WALL: readonly number[] = [-150, 260, 0, 300]; // timber, under the upper floor
-const BATTENS: readonly number[] = [-300, -160, 300, 600]; // timber on the upper floor
-
-// ------------------------------------------------------------------ the props
+// ------------------------------------------------------------------ props
 
 export interface YardProp {
   name: string;
   shape: Shape;
   pixelSize: number;
+  blackTransparency?: number;
+  startChannel?: string; // in place of the next free channel, which it must name
 }
 
-function prop(name: string, shape: Shape, pixelSize = 2): YardProp {
-  return { name, shape, pixelSize };
+// The shape with these attributes in place of its own, and more besides.
+function having(shape: Shape, attrs: Readonly<Record<string, string | number>>, more: Partial<Pick<Shape, 'children' | 'pixelStyle'>> = {}): Shape {
+  const all = new Map(shape.attrs);
+  for (const [k, v] of Object.entries(attrs)) all.set(k, typeof v === 'number' ? num(v) : v);
+  return { ...shape, attrs: [...all], ...more };
 }
+const styled = (shape: Shape, pixelStyle: number): Shape => ({ ...shape, pixelStyle });
+// Moved by a moving part of a DMX model, as if fixed to it.
+const fixedTo = (parent: string, part: string, shape: Shape): Shape => having(shape, { MotionParent: parent, MotionParentPart: part });
+const submodel = (name: string, nodes: string): string => `<subModel name="${name}" layout="horizontal" type="ranges" bufferstyle="Default" line0="${nodes}"/>`;
+
+// The pixel styles (Antialias) used here; xLights' default is 1, smooth.
+const SQUARE = 0;
+const DISC = 2;
+const BLENDED_DISC = 3;
 
 // Nodes for a run of lights spaced about `spacing` apart.
 const along = (length: number, spacing: number): number => Math.round(length / spacing);
 
-// A line's length through its points.
-function polyLength(p: number[][]): number {
+function lengthOf(p: readonly number[][]): number {
   let s = 0;
   for (let i = 1; i < p.length; i++) s += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1], p[i][2] - p[i - 1][2]);
   return s;
 }
+const polyLine = (points: number[][], spacing: number): Shape => polyLineShape(along(lengthOf(points), spacing), points);
+const line = (from: number[], to: number[], spacing: number): Shape => singleLineShape(along(lengthOf([from, to]), spacing), from, to);
 
-function polyProp(name: string, points: number[][], spacing: number): YardProp {
-  return prop(name, polyLineShape(along(polyLength(points), spacing), points));
-}
-
-function lineProp(name: string, from: number[], to: number[], spacing: number, pixelSize = 2): YardProp {
-  return prop(name, singleLineShape(along(polyLength([from, to]), spacing), from, to), pixelSize);
-}
-
-// A window outline: lights about 4 apart round an opening, a little proud
-// of the glass.
-function windowProp(name: string, [x0, x1, y0, y1]: readonly number[], z: number): YardProp {
+// A window outline: lights about 4 apart round an opening, a little proud of
+// the glass.
+function round([x0, x1, y0, y1]: Opening, z: number): Shape {
   const w = x1 - x0 + 16;
   const h = y1 - y0 + 16;
-  return prop(name, windowFrameShape(along(w, 4), along(h, 4), [(x0 + x1) / 2, (y0 + y1) / 2, z], w, h));
+  return windowFrameShape(along(w, 4), along(h, 4), [(x0 + x1) / 2, (y0 + y1) / 2, z], w, h);
 }
 
-// A spinner: arms from near the middle out, numbered arm by arm from the
-// middle, then a ring round the outside.
-function spinnerShape(arms: number, perArm: number, ring: number, centre: number[], size: number): Shape {
+// ------------------------------------------------------------------ the flood lamps
+
+// Lines of lights that are flood lamps (xlights-web-viewer.json), each lamp
+// aimed at a point. The two of them have eight lamps, all the Cinematic look
+// lights a house with (render/floods.ts MAX_FLOODS). It weighs a lamp's watts
+// against the bulbs' spill, which it scales by the square of the yard's light
+// spacing: the lights here are about 4 units apart, so the wash on the front
+// takes 800 W a lamp to show beside 56,000 bulbs. The singer's spots stand 200
+// from him and need less.
+interface Lamps {
+  name: string;
+  beamDegrees: number;
+  watts: number;
+  aim: readonly (readonly number[])[];
+}
+export const LAMPS: readonly Lamps[] = [
+  {
+    name: 'Demo Lawn Floods',
+    beamDegrees: 70,
+    watts: 800,
+    aim: [
+      [-770, 150, GROUND[5]],
+      [-760, 470, UPPER[5]],
+      [-435, 460, UPPER[5]],
+      [-60, 470, UPPER[5]],
+      [-235, 150, GROUND[5]],
+      [590, 280, GARAGE[5]],
+    ],
+  },
+  {
+    name: 'Demo Singer Spots',
+    beamDegrees: 60,
+    watts: 70,
+    aim: [
+      [560, 505, -110],
+      [620, 505, -110],
+    ],
+  },
+];
+
+// ------------------------------------------------------------------ the moving props
+
+// The bells: a Servo 3D whose still mesh is the gantry and whose two servos
+// each swing a bell about the point it hangs from. A servo turns its mesh from
+// 0 to the whole swing, so the mesh starts half the swing the other way.
+const BELLS_NAME = 'Demo Bells';
+const HALF_SWING = BELLS.swing / 2;
+function bellsShape(): Shape {
+  const servo = (k: number): string => `<Servo${k} Channel="${2 * k - 1}" MinLimit="1" MaxLimit="65535" RangeOfMotion="${BELLS.swing}" ServoStyle="Rotate Z"/>`;
+  const bell = (k: number, side: number): string => `<MotionMesh${k} ObjFile="${BELL_FILE}" Brightness="80" OffsetX="${side * BELLS.dx}" OffsetY="${BELLS.hang}" RotateZ="${HALF_SWING}"/>`;
+  return {
+    displayAs: 'DmxServo3d',
+    stringType: 'Single Color White',
+    attrs: [
+      ['DmxChannelCount', '4'],
+      ['NumServos', '2'],
+      ['NumStatic', '1'],
+      ['NumMotion', '2'],
+      ['Bits16', '1'],
+      ['WorldPosX', num(BELLS.x)],
+      ['WorldPosY', '0'],
+      ['WorldPosZ', num(BELLS.z)],
+      ['ScaleX', '1'],
+      ['ScaleY', '1'],
+      ['ScaleZ', '1'],
+    ],
+    nodes: 4,
+    channels: 4,
+    children: [servo(1), servo(2), `<StaticMesh1 ObjFile="${GANTRY_FILE}" Brightness="70"/>`, bell(1, -1), bell(2, 1)],
+  };
+}
+
+// The lights on bell k: a ring at its lip, a band round its waist and eight
+// ribs down it, all where the bell is with its servo at 0.
+function bellLights(k: number, side: number): YardProp[] {
+  const a = (HALF_SWING * Math.PI) / 180;
+  const at = (x: number, y: number, z: number): number[] => [BELLS.x + side * BELLS.dx + x * Math.cos(a) - y * Math.sin(a), BELLS.hang + x * Math.sin(a) + y * Math.cos(a), BELLS.z + z];
+  const ring = (depth: number, nodes: number): Shape => styled(having(circleShape([nodes], 0, at(0, -depth, 0), 2 * (bellRadius(depth) + 2)), { RotateX: 90, RotateZ: HALF_SWING }), DISC);
+  const ribs = Array.from({ length: 72 }, (_, n) => {
+    const depth = 20 + (n % 9) * 11.5;
+    const r = bellRadius(depth) + 2;
+    const turn = (Math.floor(n / 9) / 8) * 2 * Math.PI + (n % 9) * 0.1;
+    return at(r * Math.sin(turn), -depth, r * Math.cos(turn));
+  });
+  const lip = BELL_OUTSIDE[BELL_OUTSIDE.length - 1][1];
+  const on = (what: string, shape: Shape, pixelSize: number): YardProp => ({ name: `${BELLS_NAME} ${what} ${k}`, shape: fixedTo(BELLS_NAME, `Mesh ${k}`, shape), pixelSize });
+  return [on('Rim', ring(lip - 2, 40), 5), on('Band', ring(78, 28), 5), on('Ribs', multiPointShape(ribs), 3)];
+}
+
+// The snowman: a Servo whose picture's arm waves by up to 85 degrees. The arm's
+// picture is as wide as it is high in the model too: turned at two different
+// scales, its lights would shear.
+const SNOWMAN_NAME = 'Demo Garden Snowman';
+function snowmanShape(): Shape {
+  const s = SNOWMAN;
+  return {
+    displayAs: 'DmxServo',
+    stringType: 'Single Color White',
+    attrs: [
+      ['DmxChannelCount', '2'],
+      ['NumServos', '1'],
+      ['Bits16', '1'],
+      ['Brightness', '55'],
+      ['WorldPosX', num(s.x)],
+      ['WorldPosY', num(s.y)],
+      ['WorldPosZ', num(s.z)],
+      ['ScaleX', num(s.size)],
+      ['ScaleY', num(s.size)],
+      ['ScaleZ', '100'],
+    ],
+    nodes: 2,
+    channels: 2,
+    children: [
+      '<Servo1 Channel="1" MinLimit="1" MaxLimit="65535" RangeOfMotion="-85" ServoStyle="Rotate Z"/>',
+      '<StaticImage1 Image="demo-snowman.png"/>',
+      `<MotionImage1 Image="demo-arm.png" OffsetX="${num(SNOWMAN_SHOULDER.x * 100)}" OffsetY="${num(SNOWMAN_SHOULDER.y * 100)}" OffsetZ="0" RotateZ="${SNOWMAN_ARM_DEGREES}" ScaleX="0.6" ScaleY="0.6"/>`,
+    ],
+  };
+}
+
+function snowmanLights(): Shape {
+  const s = SNOWMAN;
+  // The picture's three balls (pictures.ts snowman), in its 256 pixels.
+  const balls = [[128, 200, 54, 44], [128, 128, 41, 34], [128, 72, 30, 26]];
+  return multiPointShape(
+    balls.flatMap(([cx, cy, r, n]) =>
+      Array.from({ length: n }, (_, k) => {
+        const a = (k / n) * 2 * Math.PI;
+        return [s.x + ((cx - 128 + (r + 1.5) * Math.cos(a)) / 256) * s.size, s.y + ((128 - cy + (r + 1.5) * Math.sin(a)) / 256) * s.size, s.z + 4];
+      }),
+    ),
+  );
+}
+
+function snowmanArmLights(): Shape {
+  const s = SNOWMAN;
+  const a = (SNOWMAN_ARM_DEGREES * Math.PI) / 180;
+  const at = (d: number): number[] => [s.x + SNOWMAN_SHOULDER.x * s.size + d * Math.cos(a), s.y + SNOWMAN_SHOULDER.y * s.size + d * Math.sin(a) + 6, s.z + 30];
+  return fixedTo(SNOWMAN_NAME, 'Servo 1', singleLineShape(14, at(6), at(62)));
+}
+
+// The singer's hat, on his head: lights over a picture of it, which only the
+// xLights look draws. They fill the cone, the band under it and the bobble.
+const SINGER_NAME = 'Demo Singer';
+function hatShape(): Shape {
+  const inCone = (u: number, v: number): boolean => {
+    let inside = false;
+    HAT_CONE.forEach(([x, y], i) => {
+      const [px, py] = HAT_CONE[(i + HAT_CONE.length - 1) % HAT_CONE.length];
+      if (y > v !== py > v && u < ((px - x) * (v - y)) / (py - y) + x) inside = !inside;
+    });
+    return inside;
+  };
+  const GRID = 51;
   const pts: number[][] = [];
-  for (let a = 0; a < arms; a++) {
-    const ang = Math.PI / 2 - (a / arms) * 2 * Math.PI;
-    for (let k = 0; k < perArm; k++) {
-      const r = 0.1 + (0.36 * k) / (perArm - 1);
-      pts.push([0.5 + r * Math.cos(ang), 0.5 + r * Math.sin(ang)]);
+  // The bobble in every cell, the band in every other one, the cone in every
+  // other one of every other row, the rows shifted by one in turn.
+  for (let row = 0; row < GRID; row++) {
+    for (let col = 0; col < GRID; col++) {
+      const u = col / (GRID - 1);
+      const v = row / (GRID - 1);
+      const bobble = Math.hypot(u - HAT_BOBBLE.u, v - HAT_BOBBLE.v) < HAT_BOBBLE.r;
+      const band = u > 0.08 && u < 0.92 && v > 0.04 && v < 0.19 && (row + col) % 2 === 0;
+      const cone = row % 2 === 0 && (row / 2 + col) % 2 === 0 && v > 0.2 && inCone(u, v);
+      if (bobble || band || cone) pts.push([u, v]);
     }
   }
-  for (let k = 0; k < ring; k++) {
-    const ang = Math.PI / 2 - (k / ring) * 2 * Math.PI;
-    pts.push([0.5 + 0.49 * Math.cos(ang), 0.5 + 0.49 * Math.sin(ang)]);
-  }
-  return customPointsShape(81, pts, centre, size);
+  // Any further back and his forehead covers the band.
+  const shape = customPointsShape(GRID, pts, [SINGER.x + 8, SINGER.y + 178, SINGER.z + 90], 196);
+  return fixedTo(SINGER_NAME, 'Head', having(shape, { CustomBkgImage: 'demo-hat.png' }));
 }
 
-// Where each flood lamp points: fanned across the front, the upper floor and
-// the ground floor in turn (xlights-web-viewer.json "aim").
-const FLOOD_AIMS: readonly (readonly number[])[] = Array.from({ length: 8 }, (_, k) =>
-  k % 2 === 0 ? [-900 + k * 163, 470, UPPER[5]] : [-900 + k * 163, 170, GROUND[5]],
-);
-// The cinematic look weighs a flood's watts against its bulbs' spill, which
-// it scales by the square of the yard's light spacing (render/floods.ts). The
-// lights here are about 3 units apart, so it takes 800 W a lamp for the wash
-// to show beside 60,000 bulbs; at 30 W it is lost.
-const FLOOD_WATTS = 800;
+// The oak's lights: wound round the trunk and the thick branches, strung along
+// the thin ones.
+function oakPoints(): number[][] {
+  const pts: number[][] = [];
+  for (const { from, to, radius } of OAK) {
+    const n = Math.max(1, along(lengthOf([[...from], [...to]]), radius > 6 ? 7 : 15));
+    for (let k = 0; k < n; k++) {
+      const a = pts.length * 2.4;
+      const [x, y, z] = from.map((v, i) => v + ((to[i] - v) * k) / n);
+      pts.push([x + Math.cos(a) * radius, y, z + Math.sin(a) * radius]);
+    }
+  }
+  return pts;
+}
+
+// ------------------------------------------------------------------ the yard
 
 function makeProps(): YardProp[] {
   const out: YardProp[] = [];
-  const add = (p: YardProp): void => {
-    out.push(p);
+  const add = (name: string, shape: Shape, pixelSize = 2, more: Partial<YardProp> = {}): void => {
+    out.push({ name: `Demo ${name}`, shape, pixelSize, ...more });
   };
+
+  // The tree, 64 strings of 200, and what lies round it.
+  add('Tree', treeShape(64, 200, 900, [-1300, 0, 300]));
+  const star = starShape([60, 40, 24], 5, [-1300, 966, 300], 2.7);
+  add('Tree Star', { ...star, children: [submodel('Outer', '1-60'), submodel('Middle', '61-100'), submodel('Inner', '101-124')] }, 3);
+  // On stands (meshes.ts): the Cinematic look puts the ground under a head as
+  // low as it could reach.
+  [-1610, -1000].forEach((x, k) => add(`Tree Head ${k + 1}`, dmxMovingHeadAdvShape([x, 60, 0], 2, 24, 4), 2, { blackTransparency: 45 }));
+  GIFTS.forEach((g, k) => add(`Tree Gift ${k + 1}`, cubeShape(g.w, g.h, g.d, [g.x, Math.trunc(g.h / 2) * g.spacing + 4, g.z], g.spacing), 3));
+  add('Tree Drum', having(cubeShape(24, 7, 1, [DRUM.x, 37, DRUM.z], 11), { CubeShape: 1 }), 3);
+  add('Tree Bauble 1', styled(sphereShape(20, 14, [-1450, 64, 620], 122), DISC), 8);
+  add('Tree Bauble 2', styled(sphereShape(16, 11, [-1350, 47, 670], 88), DISC), 8);
+  for (const [k, x, z, height, strings, nodes] of [[1, -1590, 690, 235, 24, 46], [2, -1500, 800, 175, 20, 36], [3, -1610, 860, 130, 16, 30]]) add(`Tree Fir ${k}`, treeShape(strings, nodes, height, [x, 0, z]));
+
+  add('Bells', bellsShape());
+  out.push(...bellLights(1, -1), ...bellLights(2, 1));
+  const top = BELLS.beam + 14;
+  const gz = BELLS.z + 10;
+  add('Bells Gantry', polyLine([[BELLS.x - 160, 0, gz], [BELLS.x - 150, top, gz], [BELLS.x + 150, top, gz], [BELLS.x + 160, 0, gz]], 5));
+
+  // Each ring is wired after its spinner's arms, by the submodel's name, so it
+  // goes straight after it here.
+  [-575, -395].forEach((x, k) => {
+    const name = `Lawn Spinner ${k + 1}`;
+    add(name, { ...spinnerShape(8, 3, 16, [x, 130, 640], 146), children: [submodel('Arms', '1-384')] });
+    add(`Lawn Ring ${k + 1}`, wreathShape(96, [x, 130, 640], 168), 2, { startChannel: `>Demo ${name}/Arms:1` });
+  });
+  add('Lawn Arches', archesShape(6, 120, [-1460, 0, 860], [-170, 0, 860], 1));
+  add('Lawn Canes', candyCanesShape(13, 24, [-1590, 0, 1090], [-80, 0, 1090], 0.55), 3);
+  add('Lawn Fence', line([-1640, 8, 1150], [-60, 8, 1150], 4));
+  add('Lawn Floods', singleLineShape(LAMPS[0].aim.length, [-860, 6, 400], [-200, 6, 400]), 4);
+
   // Permanent-style lights round the upper roof's whole edge (seen from
   // above, a run up one side and not the back reads as a stray stroke), along
   // the lower roofs' fronts, under the upper floor and up the corners.
   const [ux0, ux1, , uy1, uz0, uz1] = ROOF_UPPER;
-  add(polyProp('Demo Roofline Upper', [[ux0 - 2, uy1 + 2, uz0 - 2], [ux0 - 2, uy1 + 2, uz1 + 2], [ux1 + 2, uy1 + 2, uz1 + 2], [ux1 + 2, uy1 + 2, uz0 - 2], [ux0 - 2, uy1 + 2, uz0 - 2]], 2));
-  const gy = ROOF_GROUND[3] + 2;
-  add(polyProp('Demo Roofline Lower', [[UPPER[1] + 2, gy, ROOF_GROUND[5] + 2], [ROOF_GROUND[1] + 2, gy, ROOF_GROUND[5] + 2], [ROOF_GROUND[1] + 2, gy, ROOF_GARAGE[5] + 2], [ROOF_GARAGE[1] + 2, gy, ROOF_GARAGE[5] + 2]], 2));
-  add(lineProp('Demo Soffit', [UPPER[0], UPPER[2] - 4, UPPER[5] + 2], [UPPER[1], UPPER[2] - 4, UPPER[5] + 2], 2));
-  add(lineProp('Demo Corner 1', [UPPER[0] - 2, UPPER[2], UPPER[5] + 2], [UPPER[0] - 2, UPPER[3], UPPER[5] + 2], 2));
-  add(lineProp('Demo Corner 2', [UPPER[1] + 2, UPPER[2], UPPER[5] + 2], [UPPER[1] + 2, UPPER[3], UPPER[5] + 2], 2));
-  add(lineProp('Demo Corner 3', [GARAGE[1] + 2, 0, GARAGE[5] + 2], [GARAGE[1] + 2, GARAGE[3], GARAGE[5] + 2], 2));
-  add(lineProp('Demo Corner 4', [GROUND[0] - 2, 0, GROUND[5] + 2], [GROUND[0] - 2, GROUND[3] - 4, GROUND[5] + 2], 2));
-  // Window and door outlines.
-  add(windowProp('Demo Window Living', LIVING, GROUND[5] + 10));
-  add(windowProp('Demo Window Hall', SLIT, GROUND[5] + 10));
-  add(windowProp('Demo Door', DOOR, GROUND[5] + 10));
-  add(windowProp('Demo Window Upper Left', UPPER_LEFT, UPPER[5] + 10));
-  add(windowProp('Demo Window Upper Right', UPPER_RIGHT, UPPER[5] + 10));
-  // The garage door is a matrix, 5 apart; the big matrix on the right lawn
-  // is 176 x 96 at 3.2.
+  add('House Roofline', polyLine([[ux0 - 2, uy1 + 2, uz0 - 2], [ux0 - 2, uy1 + 2, uz1 + 2], [ux1 + 2, uy1 + 2, uz1 + 2], [ux1 + 2, uy1 + 2, uz0 - 2], [ux0 - 2, uy1 + 2, uz0 - 2]], 2));
+  const ry = ROOF_GROUND[3] + 2;
+  add('Garage Roofline', polyLine([[UPPER[1] + 2, ry, ROOF_GROUND[5] + 2], [ROOF_GROUND[1] + 2, ry, ROOF_GROUND[5] + 2], [ROOF_GROUND[1] + 2, ry, ROOF_GARAGE[5] + 2], [ROOF_GARAGE[1] + 2, ry, ROOF_GARAGE[5] + 2]], 2));
+  add('House Soffit', line([UPPER[0], UPPER[2] - 4, UPPER[5] + 2], [UPPER[1], UPPER[2] - 4, UPPER[5] + 2], 2));
+  add('House Corner 1', line([UPPER[0] - 2, UPPER[2], UPPER[5] + 2], [UPPER[0] - 2, UPPER[3], UPPER[5] + 2], 2));
+  add('House Corner 2', line([UPPER[1] + 2, UPPER[2], UPPER[5] + 2], [UPPER[1] + 2, UPPER[3], UPPER[5] + 2], 2));
+  add('House Corner 3', line([GROUND[0] - 2, 0, GROUND[5] + 2], [GROUND[0] - 2, GROUND[3] - 4, GROUND[5] + 2], 2));
+  add('Garage Corner', line([GARAGE[1] + 2, 0, GARAGE[5] + 2], [GARAGE[1] + 2, GARAGE[3], GARAGE[5] + 2], 2));
+  add('House Icicles', iciclesShape(240, '3,5,4,6', [UPPER[0], 290, UPPER[5] + 3], [UPPER[1], 290, UPPER[5] + 3], -0.42), 3);
+  add('Garage Icicles', iciclesShape(153, '3,5,4,6', [GARAGE[0] + 4, 296, ROOF_GARAGE[5] + 2], [GARAGE[1] + 18, 296, ROOF_GARAGE[5] + 2], -0.42), 3);
+  add('House Window Living', round(LIVING, GROUND[5] + 10));
+  add('House Window Hall', round(SLIT, GROUND[5] + 10));
+  add('House Door', round(DOOR, GROUND[5] + 10));
+  add('House Window Upper Left', round(UPPER_LEFT, UPPER[5] + 10));
+  add('House Window Upper Right', round(UPPER_RIGHT, UPPER[5] + 10));
+  add('House Living Room', imageShape('demo-room.png', [-540, 150, 9], 424, 264, 'Single Color White', { offBrightness: 25 }));
+  add('House Santa', imageShape('demo-santa.png', [-750, 452.5, 152], 284, 229, 'Single Color White', { offBrightness: 0 }));
+  add('House Wreath Outer', styled(wreathShape(66, [-435, 450, 158], 156), DISC), 5);
+  add('House Wreath Inner', styled(wreathShape(54, [-435, 450, 158], 126), DISC), 5);
+  add('House Wreath Door', styled(wreathShape(36, [60, 170, 21], 66), DISC), 4);
+  [[-790, 5, 26], [-546, 304, 160], [-324, 304, 160], [290, 5, -14], [890, 5, -14]].forEach((at, k) => add(`House Uplight ${k + 1}`, dmxFloodShape('DmxFloodlight', 3, at, [58, 58, 1], 4.7, -90), 2, { blackTransparency: 100 }));
+  add('House Wall Wash', dmxFloodShape('DmxFloodArea', 3, [-435, 450, 145], [262, 290, 1], 0.02), 2, { blackTransparency: 100 });
+
+  add('Roof Sign Board', imageShape('demo-sign.png', [-410, 706, 118], 560, 150, 'Single Color White', { offBrightness: 30 }));
+  add('Roof Sign Text', labelShape('Happy Holidays', 40, '#FFE9B0', [-410, 694, 124], 57, 57));
+  [-905, -775, -45, 85].forEach((x, k) => add(`Roof Head ${k + 1}`, having(dmxMovingHeadShape('Moving Head 3D', [x, ROOF_UPPER[3] + 30, 90], [90, 90, 90], 30), { DmxBeamWidth: 5 }), 2, { blackTransparency: 35 }));
+
+  const w = SINGER_WREATH;
+  const stage = ROOF_GARAGE[3];
+  add('Singer', dmxSkullShape([SINGER.x, SINGER.y, SINGER.z], SINGER.size));
+  add('Singer Hat', hatShape(), 3);
+  add('Singer Halo', dmxFloodShape('DmxFloodlight', 3, [w.x, w.y, -260], [560, 560, 1], 0.05), 2, { blackTransparency: 100 });
+  add('Singer Wreath Outer', styled(wreathShape(130, [w.x, w.y, w.z], w.outer), DISC), 5);
+  add('Singer Wreath Inner', styled(wreathShape(116, [w.x, w.y, w.z], w.inner), DISC), 5);
+  add('Singer Spots', singleLineShape(LAMPS[1].aim.length, [470, stage + 8, -34], [710, stage + 8, -34]), 4);
+  const half = ['#ff2020', '#ffb000', '#20ff40', '#2060ff'];
+  add('Singer Footlights', styled(channelBlockShape([...half, ...half.toReversed()], [350, stage + 12, -36], [830, stage + 12, -36]), DISC), 16);
+  [318, 866].forEach((x, k) => add(`Singer Head ${k + 1}`, dmxMovingHeadAdvShape([x, stage + 15, -120], 2, 20, 4.5), 2, { blackTransparency: 45 }));
+
   const [gx0, gx1, gy0, gy1] = GARAGE_DOOR;
-  add(prop('Demo Garage Matrix', matrixShape(108, 48, true, 5, [(gx0 + gx1) / 2, (gy0 + gy1) / 2, GARAGE[5] + 8]), 2));
-  // It stands on a frame, its foot about 150 up, clear of the spinners
-  // before it.
-  add(prop('Demo Mega Matrix', matrixShape(176, 96, true, 3.2, [1330, 300, 250]), 2));
-  // The megatree, 9 m, 64 strings of 200, and its star.
-  add(prop('Demo Megatree', treeShape(64, 200, 900, [-1300, 0, 300])));
-  add(prop('Demo Tree Star', customShape(40, starPath(5), 120, [-1300, 965, 300], 150), 3));
-  // Spinners on stakes, the left three clear of the megatree's skirt.
-  const spinners: [number, number][] = [
-    [-820, 640],
-    [-570, 640],
-    [-320, 640],
-    [1150, 680],
-    [1500, 680],
-  ];
-  spinners.forEach(([x, z], k) => add(prop(`Demo Spinner ${k + 1}`, spinnerShape(24, 16, 96, [x, 130, z], 170))));
-  // Arches along the left lawn, and seven over the path.
-  add(prop('Demo Lawn Arches', archesShape(6, 120, [-1460, 0, 840], [-170, 0, 840], 1)));
-  for (let k = 0; k < 7; k++) {
-    const z = 260 + k * 130;
-    add(prop(`Demo Path Arch ${k + 1}`, archesShape(1, 150, [-40, 0, z], [160, 0, z], 2.3)));
-  }
-  // Stakes along both sides of the path.
+  add('Garage Matrix', styled(matrixShape(108, 48, false, 5, [(gx0 + gx1) / 2, (gy0 + gy1) / 2, GARAGE[5] + 8]), SQUARE));
+  add('Garage Meter', dmxGeneralShape(12, [890, 204, GARAGE[5] + 6], [46, 52, 1]));
+
+  [-90, 210].forEach((x, k) => add(`Path Tree ${k + 1}`, { ...treeShape(14, 40, 180, [x, 0, 60]), displayAs: 'Tree 180' }));
+  for (let k = 0; k < 7; k++) add(`Path Arch ${k + 1}`, archesShape(1, 150, [-40, 0, 260 + k * 130], [160, 0, 260 + k * 130], 2.3));
   for (const [side, x] of [['L', -35], ['R', 155]] as const) {
-    for (let k = 0; k < 12; k++) {
-      const z = 200 + k * 80;
-      add(prop(`Demo Stake ${side}${String(k + 1).padStart(2, '0')}`, singleLineShape(20, [x, 0, z], [x, 40, z])));
-    }
+    for (let k = 0; k < 12; k++) add(`Path Stake ${side}${String(k + 1).padStart(2, '0')}`, singleLineShape(20, [x, 0, 200 + k * 80], [x, 40, 200 + k * 80]));
   }
-  // Pixel poles down both sides of the driveway, a star on each.
+
   for (const [side, x] of [['L', 290], ['R', 890]] as const) {
     for (let k = 0; k < 7; k++) {
       const z = 120 + k * 150;
-      add(prop(`Demo Pole ${side}${k + 1}`, singleLineShape(100, [x, 0, z], [x, 160, z])));
-      add(prop(`Demo Pole Star ${side}${k + 1}`, customShape(24, starPath(5), 50, [x, 190, z], 56), 3));
+      add(`Drive Pole ${side}${k + 1}`, singleLineShape(100, [x, 0, z], [x, 160, z]));
+      add(`Drive Star ${side}${k + 1}`, starShape([30, 20], 5, [x, 188, z], 1.85), 3);
     }
   }
-  // Mini trees: a row along each lawn's street edge, and two by the door.
-  const minis: number[][] = [];
-  for (let k = 0; k < 9; k++) minis.push([-1520 + k * 170, 1010]);
-  for (let k = 0; k < 5; k++) minis.push([1010 + k * 150, 1010]);
-  minis.push([-90, 90], [210, 90]);
-  minis.forEach(([x, z], k) => add(prop(`Demo Minitree ${String(k + 1).padStart(2, '0')}`, treeShape(20, 40, 180, [x, 0, z]))));
-  // The fences along the street.
-  add(lineProp('Demo Fence Left', [-1580, 50, 1150], [-60, 50, 1150], 3));
-  add(lineProp('Demo Fence Right', [960, 50, 1150], [1640, 50, 1150], 3));
-  // Eight flood lamps on the lawn, left of the path, washing the front
-  // (FLOOD_WATTS).
-  add(prop(FLOODS, singleLineShape(FLOOD_AIMS.length, [-940, 6, 400], [-220, 6, 400]), 4));
+
+  // The screen, 176 x 96 at 3.2, on its scaffold; the garden before it.
+  add('Screen', matrixShape(176, 96, true, 3.2, [1330, 332, 250]));
+  add('Oak', styled(multiPointShape(oakPoints()), BLENDED_DISC), 5);
+  add('Garden Snowman', snowmanShape());
+  add('Garden Snowman Lights', snowmanLights(), 3);
+  add('Garden Snowman Arm', snowmanArmLights(), 4);
+  [[1205, 150, 620, 108], [1310, 205, 590, 128], [1415, 140, 640, 100]].forEach(([x, y, z, d], k) => {
+    add(`Garden Lollipop ${k + 1}`, styled(circleShape([1, 9, 17, 25, 33], 0, [x, y, z], d), DISC), 4);
+    add(`Garden Stick ${k + 1}`, singleLineShape(along(y - d / 2, 6), [x, 0, z], [x, y - d / 2 - 4, z]));
+  });
+  for (const [k, x, z, height, strings, nodes] of [[1, 1560, 690, 235, 24, 46], [2, 1500, 830, 160, 18, 34], [3, 1625, 850, 130, 16, 30]]) add(`Garden Fir ${k}`, treeShape(strings, nodes, height, [x, 0, z]));
+  add('Garden Canes', candyCanesShape(5, 24, [1010, 0, 1090], [1590, 0, 1090], 0.55), 3);
+  add('Garden Fence', line([985, 8, 1150], [1660, 8, 1150], 4));
   return out;
 }
 
 export const PROPS: readonly YardProp[] = makeProps();
 
-export const NODE_COUNT = PROPS.reduce((s, p) => s + p.shape.nodes, 0);
-// Channels stored per frame: every prop's, rounded up to a multiple of 4.
-export const CHANNEL_COUNT = Math.ceil(PROPS.reduce((s, p) => s + p.shape.channels, 0) / 4) * 4;
+// The lights of red, green and blue. The rest are pictures, footlights and the
+// DMX models, a channel a node.
+export const LIGHT_COUNT = PROPS.reduce((s, p) => s + (p.shape.channels === 3 * p.shape.nodes ? p.shape.nodes : 0), 0);
 
-// ------------------------------------------------------------------ layout
+// ------------------------------------------------------------------ view objects
+
+function viewObject(kind: string, name: string, at: readonly number[], attrs: Readonly<Record<string, string | number>>): string {
+  const all = { WorldPosX: at[0], WorldPosY: at[1], WorldPosZ: at[2], ...attrs, Active: 1 };
+  return `<view_object DisplayAs="${kind}" name="${name}" LayoutGroup="Default" ${Object.entries(all).map(([k, v]) => `${k}="${v}"`).join(' ')}/>`;
+}
+
+function viewObjects(): string[] {
+  const [x0, x1, z0, z1] = SNOW;
+  const mesh = (name: string, file: string): string => viewObject('Mesh', name, [0, 0, 0], { ObjFile: file, Brightness: 60, MeshOnly: 0, ScaleX: 1, ScaleY: 1, ScaleZ: 1, RotateX: 0, RotateY: 0, RotateZ: 0 });
+  return [
+    mesh('Demo House', HOUSE_FILE),
+    mesh('Demo Props', PROPS_FILE),
+    // Flat, as xLights draws a terrain when it opens a show: its picture has
+    // the drifts. Dim enough for the xLights look, which draws it unlit.
+    viewObject('Terrain', 'Demo Snow', [(x0 + x1) / 2, 0, (z0 + z1) / 2], { Image: 'demo-snow.png', Brightness: 30, HideGrid: 1, TerrianLineSpacing: 150, TerrianWidth: x1 - x0, TerrianDepth: z1 - z0 }),
+    // Against the pale wall right of the living room.
+    viewObject('Image', 'Demo Deer', [-232, 80, 96], { Image: 'demo-deer.png', Brightness: 85, ScaleX: 0.8, ScaleY: 0.8, ScaleZ: 1 }),
+    viewObject('Controller', `Controller: ${CONTROLLER}`, [890, 249, GARAGE[5] + 8], { Controller: CONTROLLER, Visibility: 'Always', ShowLabel: 1, LabelSize: 130, ScaleX: 0.5, ScaleY: 0.5, ScaleZ: 0.5 }),
+    // The scaffold the screen stands on.
+    viewObject('Gridlines', 'Demo Screen Frame', [1330, 88, 244], { GridLineSpacing: 44, GridWidth: 616, GridHeight: 176, GridColor: '#30363F', ScaleX: 1, ScaleY: 1, ScaleZ: 1, RotateX: 0, RotateY: 0, RotateZ: 0 }),
+    // Up the middle of the tree.
+    viewObject('Ruler', 'Demo Tree Height', [-1300, 0, 300], { Units: 1, Length: 9, X2: 0, Y2: 900, Z2: 0 }),
+  ];
+}
+
+// ------------------------------------------------------------------ the files
 
 export interface YardFiles {
   rgbeffects: string;
   networks: string;
-  obj: string;
-  mtl: string;
+  xsq: string; // the timing tracks: the song's sections and beats
   settings: string; // xlights-web-viewer.json
+  meshes: [string, string][]; // the .obj and .mtl texts, by file name
 }
 
 interface Models {
   lines: string[];
-  floodsId: string;
+  ids: Map<string, string>; // xlId by name
 }
 
-function modelLines(): Models {
+function models(): Models {
   const rng = makeRng(2025);
-  let ch = 1;
+  let next = 1;
   const lines: string[] = [];
-  let floodsId = '';
+  const ids = new Map<string, string>();
   for (const p of PROPS) {
     const xlId = uuid(rng);
-    if (p.name === FLOODS) floodsId = xlId;
-    lines.push(...modelXml({ shape: p.shape, name: p.name, xlId, pixelSize: p.pixelSize, startChannel: String(ch) }));
-    ch += p.shape.channels;
+    ids.set(p.name, xlId);
+    lines.push(...modelXml({ shape: p.shape, name: p.name, xlId, pixelSize: p.pixelSize, blackTransparency: p.blackTransparency, startChannel: p.startChannel ?? String(next) }));
+    next += p.shape.channels;
   }
-  return { lines, floodsId };
+  return { lines, ids };
 }
 
-const MESH_BRIGHTNESS = 60;
-
-function rgbeffectsText(models: string[], cam: DemoCamera | null): string {
-  return rgbeffectsXml({
-    models,
-    viewObjects: [
-      `<view_object DisplayAs="Mesh" name="Demo House" LayoutGroup="Default" Active="1" ObjFile="${HOUSE_FILE}" Brightness="${MESH_BRIGHTNESS}" MeshOnly="0" WorldPosX="0" WorldPosY="0" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1" RotateX="0" RotateY="0" RotateZ="0"/>`,
-    ],
-    camera: cam
-      ? `<Camera name="${DEMO_CAMERA}" posX="0" posY="0" posZ="0" angleX="${cam.angleX}" angleY="0" angleZ="0" distance="${cam.distance}" zoom="1" panx="0" pany="${cam.panY}" panz="0" is_3d="1"/>`
-      : undefined,
-  });
-}
-
-// The layout alone, without a camera: what the lights are rendered on.
+// The layout alone, without cameras: what the lights are rendered on.
 export function yardLayoutText(): string {
-  return rgbeffectsText(modelLines().lines, null);
+  return rgbeffectsXml({ models: models().lines, viewObjects: viewObjects() });
 }
 
-// aspect: the window's width / height, which picks the camera; 0 for none.
+// aspect: the window's width / height, which the cameras are fitted to; 0 for
+// no cameras.
 export function yardFiles(aspect: number): YardFiles {
-  const { lines, floodsId } = modelLines();
-  const rgbeffects = rgbeffectsText(lines, cameraFor(aspect));
-  const networks = ddpNetworksXml('demo', 'Demo Controller', CONTROLLER_IP, CHANNEL_COUNT);
-  const settings = `${JSON.stringify({ version: 1, props: { [floodsId]: { name: FLOODS, lamp: 'flood', beamDegrees: 70, watts: FLOOD_WATTS, aim: FLOOD_AIMS } } }, null, 2)}\n`;
-  return { rgbeffects, networks, ...house(), settings };
+  const { lines, ids } = models();
+  const cameras = [...(camerasFor(aspect, yardExtents()) ?? [])].map(
+    ([name, c]) => `<Camera name="${name}" posX="0" posY="0" posZ="0" angleX="${c.angleX}" angleY="${c.angleY}" angleZ="0" distance="${c.distance}" zoom="1" panx="${c.panX}" pany="${c.panY}" panz="${c.panZ}" is_3d="1"/>`,
+  );
+  const lamps = LAMPS.map((l) => [ids.get(l.name), { name: l.name, lamp: 'flood', beamDegrees: l.beamDegrees, watts: l.watts, aim: l.aim }]);
+  return {
+    rgbeffects: rgbeffectsXml({ models: lines, viewObjects: viewObjects(), camera: cameras.length > 0 ? cameras.join('\n    ') : undefined }),
+    networks: ddpNetworksXml('demo', CONTROLLER, CONTROLLER_IP, CHANNEL_COUNT),
+    xsq: xsqText({
+      title: DEMO_TITLE,
+      author: 'xlights-web-viewer',
+      comment: 'The demo show: made up, to "Jingle Bells" by Kevin MacLeod (incompetech.com), CC BY 4.0.',
+      sequenceType: 'Media',
+      mediaFile: SONG_FILE,
+      stepMs: STEP_MS,
+      frames: FRAMES,
+      tracks: [
+        { name: 'Sections', active: true, marks: sectionMarks() },
+        { name: 'Beats', active: false, marks: beatMarks() },
+      ],
+      models: PROPS.map((p) => p.name),
+    }),
+    settings: `${JSON.stringify({ version: 1, props: Object.fromEntries(lamps) }, null, 2)}\n`,
+    meshes: meshFiles(),
+  };
 }
 
-// ------------------------------------------------------------------ camera
-
-// The saved camera's name.
-export const DEMO_CAMERA = 'Yard';
-
-export interface DemoCamera {
-  angleX: number;
-  panY: number;
-  distance: number;
-}
-
-const CAMERA_ANGLE_X = 14;
-// Where the lights and the house go, in clip space: across within SIDE, and
-// up from BOTTOM to TOP. An upright window's controls take up to its lower
-// half, so there the yard stays above it.
-const SIDE = 0.92;
-const TOP = 0.9;
-const BOTTOM_WIDE = -0.55;
-const BOTTOM_UPRIGHT = -0.05;
-
-// The corners of every prop's lights and of the house: once the camera has
-// them all in view it has everything, since each prop lies within its box.
-// Under a thousand points; finding them builds the whole layout (about
-// 300 ms), so the worker that does it hands them to the page, which fits
-// the camera again whenever the window changes shape (app.tsx).
+// The corners of every prop and of the house: once a camera has them all in
+// view it has everything, since each prop lies within its box. About a
+// thousand points; finding them builds the whole layout (about 300 ms), so the
+// worker that does it hands them to the page, which fits the cameras again
+// whenever the window changes shape (app.tsx).
 let extents: number[][] | undefined;
 export function yardExtents(): number[][] {
   if (extents) return extents;
-  const layout = loadShowLayout(yardLayoutText());
-  const boxes: number[][] = [];
-  for (const m of layout.models) {
+  const boxes = loadShowLayout(yardLayoutText()).models.map((m) => {
     const lo = [Infinity, Infinity, Infinity];
     const hi = [-Infinity, -Infinity, -Infinity];
     for (const n of m.built.nodes) {
@@ -321,189 +563,8 @@ export function yardExtents(): number[][] {
         }
       }
     }
-    boxes.push([...lo, ...hi]);
-  }
-  for (const b of [GROUND, GARAGE, UPPER, ROOF_UPPER, ROOF_GROUND, ROOF_GARAGE]) boxes.push([b[0], b[2], b[4], b[1], b[3], b[5]]);
-  extents = [];
-  for (const [x0, y0, z0, x1, y1, z1] of boxes) for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) extents.push([x, y, z]);
+    return [lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]] as const;
+  });
+  extents = [...boxes, ...HOUSE_BOXES].flatMap(corners);
   return extents;
-}
-
-// The clip-space bounds of the points under this camera, or null when one is
-// behind it.
-function spread(aspect: number, cam: DemoCamera, pts: readonly number[][]): { side: number; lo: number; hi: number } | null {
-  const mvp = mat4Multiply(
-    projectionMatrix(aspect * 1000, 1000),
-    viewMatrix({ name: '', is3d: true, posX: 0, posY: 0, posZ: 0, angleX: cam.angleX, angleY: 0, angleZ: 0, distance: cam.distance, zoom: 1, panX: 0, panY: cam.panY, panZ: 0, zoomCorrX: 0, zoomCorrY: 0 }),
-  );
-  let side = 0;
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const p of pts) {
-    const v = mat4MulVec4(mvp, [p[0], p[1], p[2], 1]);
-    if (v[3] <= 1) return null;
-    side = Math.max(side, Math.abs(v[0] / v[3]));
-    lo = Math.min(lo, v[1] / v[3]);
-    hi = Math.max(hi, v[1] / v[3]);
-  }
-  return { side, lo, hi };
-}
-
-// The saved camera for a window of this aspect (width / height), or null for
-// none known (the player then frames "All models"): the nearest that has the
-// whole yard inside the area above, the yard centred up and down in it. pts:
-// yardExtents(), or the copy a worker sent. A few milliseconds.
-export function cameraFor(aspect: number, pts: readonly number[][] = yardExtents()): DemoCamera | null {
-  if (!(aspect > 0) || !Number.isFinite(aspect)) return null;
-  const bottom = aspect >= 1 ? BOTTOM_WIDE : BOTTOM_UPRIGHT;
-  // panY centring the yard between bottom and TOP at this distance.
-  const centred = (distance: number): DemoCamera => {
-    let a = -4000;
-    let b = 4000;
-    for (let k = 0; k < 40; k++) {
-      const panY = (a + b) / 2;
-      const s = spread(aspect, { angleX: CAMERA_ANGLE_X, panY, distance }, pts);
-      if (s && s.lo + s.hi > bottom + TOP) b = panY;
-      else a = panY;
-    }
-    return { angleX: CAMERA_ANGLE_X, panY: Math.round((a + b) / 2), distance };
-  };
-  const fits = (cam: DemoCamera): boolean => {
-    const s = spread(aspect, cam, pts);
-    return s !== null && s.side <= SIDE && s.lo >= bottom && s.hi <= TOP;
-  };
-  let near = -1000;
-  let far = -40000;
-  for (let k = 0; k < 30; k++) {
-    const d = (near + far) / 2;
-    if (fits(centred(d))) far = d;
-    else near = d;
-  }
-  // Whole units, a little farther than the closest fit.
-  return centred(Math.floor(far) - 10);
-}
-
-// ------------------------------------------------------------------ the house
-
-// The house as a .obj and its .mtl: boxes for the floors, the garage and the
-// roof slabs, and panels on their fronts for the glass, the doors and the
-// timber. Faces wound counter-clockwise seen from outside, one normal each.
-// A panel stands 3 units proud of what it covers (at 1 they fight it for
-// depth), the glass 6, in its frame.
-function house(): { obj: string; mtl: string } {
-  const v: string[] = [];
-  const vn: string[] = [];
-  const f: string[] = [];
-  let nv = 0;
-  let mat = '';
-  const face = (m: string, ...pts: number[][]): void => {
-    for (const p of pts) v.push(`v ${p[0]} ${p[1]} ${p[2]}`);
-    const [a, b, c] = pts;
-    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const nx = e1[1] * e2[2] - e1[2] * e2[1];
-    const ny = e1[2] * e2[0] - e1[0] * e2[2];
-    const nz = e1[0] * e2[1] - e1[1] * e2[0];
-    const len = Math.hypot(nx, ny, nz);
-    vn.push(`vn ${[nx, ny, nz].map((x) => Number((x / len).toFixed(4))).join(' ')}`);
-    if (m !== mat) f.push(`usemtl ${m}`);
-    mat = m;
-    f.push(`f ${pts.map((_, k) => `${nv + k + 1}//${vn.length}`).join(' ')}`);
-    nv += pts.length;
-  };
-  interface Sides {
-    front?: string;
-    back?: string;
-    left?: string;
-    right?: string;
-    top?: string;
-    bottom?: string;
-  }
-  const box = ([x0, x1, y0, y1, z0, z1]: Box, s: Sides): void => {
-    if (s.front) face(s.front, [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]);
-    if (s.back) face(s.back, [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]);
-    if (s.left) face(s.left, [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]);
-    if (s.right) face(s.right, [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]);
-    if (s.top) face(s.top, [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]);
-    if (s.bottom) face(s.bottom, [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]);
-  };
-  // A panel on a front (facing the street) at z.
-  const front = (m: string, [x0, x1, y0, y1]: readonly number[], z: number): void => {
-    face(m, [x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]);
-  };
-  // A panel on a left side (facing -x) at x.
-  const leftSide = (m: string, z0: number, z1: number, y0: number, y1: number, x: number): void => {
-    face(m, [x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0]);
-  };
-  // Glass in a dark frame, split into panes by mullions.
-  const glazing = ([x0, x1, y0, y1]: readonly number[], z: number, panes: number): void => {
-    front('frame', [x0, x1, y0, y1], z + 3);
-    const bar = 8;
-    const w = (x1 - x0 - bar * (panes + 1)) / panes;
-    for (let k = 0; k < panes; k++) {
-      const a = x0 + bar + k * (w + bar);
-      front('glass', [a, a + w, y0 + bar, y1 - bar], z + 6);
-    }
-  };
-
-  const walls = { front: 'render', back: 'render', left: 'render', right: 'render' };
-  box(GROUND, walls);
-  box(GARAGE, walls);
-  box(UPPER, { ...walls, bottom: 'timber' }); // the soffit under the overhang
-  for (const r of [ROOF_UPPER, ROOF_GROUND, ROOF_GARAGE]) box(r, { front: 'fascia', back: 'fascia', left: 'fascia', right: 'fascia', top: 'roof', bottom: 'fascia' });
-
-  // The ground floor: glass across the living room, the entry in timber
-  // with a tall pivot door and a slit window beside it.
-  const gz = GROUND[5];
-  glazing(LIVING, gz, 3);
-  front('timber', ENTRY_WALL, gz + 3);
-  front('frame', DOOR, gz + 6);
-  front('handle', [DOOR[0] + 14, DOOR[0] + 20, 60, 190], gz + 9);
-  glazing(SLIT, gz + 3, 1);
-  // The garage door, in panels.
-  const [gdx0, gdx1, gdy0, gdy1] = GARAGE_DOOR;
-  const gdz = GARAGE[5] + 3;
-  front('frame', GARAGE_DOOR, gdz);
-  for (let k = 0; k < 5; k++) {
-    const y = gdy0 + 4 + (k * (gdy1 - gdy0 - 4)) / 5;
-    front('door', [gdx0 + 6, gdx1 - 6, y, y + (gdy1 - gdy0 - 4) / 5 - 4], gdz + 3);
-  }
-  // The upper floor: its left end wrapped in charcoal metal round a big
-  // window, a high window at the right, timber battens and white render
-  // between.
-  const uz = UPPER[5];
-  front('cladding', [UPPER[0], UPPER_LEFT[1] + 30, UPPER[2], UPPER[3]], uz + 3);
-  leftSide('cladding', UPPER[4], UPPER[5], UPPER[2], UPPER[3], UPPER[0] - 1.5);
-  glazing(UPPER_LEFT, uz + 3, 2);
-  glazing(UPPER_RIGHT, uz, 2);
-  front('timber', BATTENS, uz + 3);
-  for (let x = BATTENS[0] + 8; x + 8 <= BATTENS[1]; x += 22) front('batten', [x, x + 8, BATTENS[2], BATTENS[3]], uz + 6);
-  // The side windows on the left, seen from the street at an angle.
-  leftSide('frame', -520, -120, 340, 560, UPPER[0] - 4.5);
-  leftSide('glass', -512, -128, 348, 552, UPPER[0] - 7.5);
-  leftSide('frame', -600, -200, 40, 260, GROUND[0] - 3);
-  leftSide('glass', -592, -208, 48, 252, GROUND[0] - 6);
-  // Paving: the driveway and the path to the street, just over the ground.
-  const pave = (x0: number, x1: number, z0: number, z1: number): void => face('paving', [x0, 1, z1], [x1, 1, z1], [x1, 1, z0], [x0, 1, z0]);
-  pave(300, 880, GARAGE[5], 1150);
-  pave(-10, 130, gz, 1150);
-
-  const obj = [`mtllib ${HOUSE_MTL}`, ...v, ...vn, ...f, ''].join('\n');
-  const mtl = [
-    ['render', '0.86 0.85 0.82'], // white render
-    ['cladding', '0.14 0.145 0.155'], // charcoal metal
-    ['timber', '0.36 0.22 0.12'], // cedar
-    ['batten', '0.24 0.14 0.07'],
-    ['fascia', '0.09 0.09 0.1'],
-    ['roof', '0.2 0.2 0.21'],
-    ['frame', '0.07 0.07 0.08'],
-    ['glass', '0.03 0.045 0.06'],
-    ['door', '0.2 0.2 0.21'],
-    ['handle', '0.6 0.6 0.6'],
-    ['paving', '0.32 0.31 0.3'],
-  ]
-    .flatMap(([name, kd]) => [`newmtl ${name}`, `Kd ${kd}`])
-    .concat([''])
-    .join('\n');
-  return { obj, mtl };
 }

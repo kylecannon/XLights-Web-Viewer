@@ -17,7 +17,7 @@ import type { Page } from '@playwright/test';
 import { chooseFiles, expect, test } from './helpers.ts';
 import { gallerySlug } from './gallery.ts';
 import { GALLERY_DIR } from './paths.ts';
-import { PROPS, YARD_ASSETS } from '../src/web/demo/yard.ts';
+import { YARD_ASSETS } from '../src/web/demo/plan.ts';
 
 test('the open screen offers its buttons and the source link @smoke', async ({ page }) => {
   const res = await page.goto('/');
@@ -120,9 +120,9 @@ function meshRequests(page: Page): string[] {
   return seen;
 }
 
-// What the demo's yard draws with beyond the viewer's own script
-// (src/web/demo/yard.ts YARD_ASSETS, and a Skull's meshes when it has one,
-// which come after the first frame): each file once, and nothing else.
+// What the demo's yard draws with beyond the viewer's own script: its first
+// frame's meshes and fonts (src/web/demo/plan.ts YARD_ASSETS), then the
+// singer's, a Skull's, which come after it: each file once, and nothing else.
 test('the open screen fetches no Label font and no mesh, and the demo show exactly the ones its yard draws @smoke', async ({ page }) => {
   const seen = fontRequests(page);
   const meshes = meshRequests(page);
@@ -139,8 +139,8 @@ test('the open screen fetches no Label font and no mesh, and the demo show exact
   await page.getByRole('button', { name: /^Status/ }).click();
   await expect(page.getByRole('complementary', { name: 'Status' })).toBeVisible();
   const sizes = YARD_ASSETS.labelSizes.map(String);
-  const skull = PROPS.some((p) => p.shape.displayAs === 'DmxSkull') ? ['Eyeball.mesh', 'SkullHead.mesh', 'SkullJaw.mesh', 'Stone_Brushed_Khaki.jpg'] : [];
-  expect(seen.sort()).toEqual([...sizes, ...(sizes.length > 0 ? ['metrics'] : [])].sort());
+  const skull = ['Eyeball.mesh', 'SkullHead.mesh', 'SkullJaw.mesh', 'Stone_Brushed_Khaki.jpg'];
+  expect(seen.sort()).toEqual([...sizes, 'metrics'].sort());
   expect(meshes.sort()).toEqual([...YARD_ASSETS.meshes.map((m) => path.basename(m).replace(/\.obj$/, '.mesh')), ...skull].sort());
 });
 

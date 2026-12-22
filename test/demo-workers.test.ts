@@ -8,20 +8,23 @@
 // load (the page fetches it meanwhile; here a stand-in gives it). The real
 // jobRunner then makes the whole show through six of them, with the song read
 // from disk, and the frames read back as rendered. And the page's camera fit
-// (Player.fitCamera), which the demo's saved camera follows when the window
+// (Player.fitCameras), which the demo's saved cameras follow when the window
 // changes shape.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { browserFileAccess, openFseq } from '../src/core/fseq.ts';
 import type { LayoutCamera } from '../src/core/layout.ts';
-import { blockRenderer, FSEQ_PLAN, jobRunner } from '../src/web/demo/build.ts';
-import type { PostReply, WorkerJob, WorkerReply } from '../src/web/demo/build.ts';
-import { DEMO_CAMERA, DEMO_TITLE, demoFiles, demoProgress, demoShow, SONG_FILE, SONG_URL } from '../src/web/demo/index.ts';
+import { blockRenderer, jobRunner, pictureFiles } from '../src/web/demo/build.ts';
+import { CHANNEL_COUNT, FSEQ_PLAN } from '../src/web/demo/plan.ts';
+import type { PostReply, WorkerJob, WorkerReply } from '../src/web/demo/plan.ts';
+import { camerasFor, DEMO_CAMERA } from '../src/web/demo/cameras.ts';
+import { DEMO_TITLE, demoFiles, demoProgress, demoShow, SONG_FILE, SONG_URL } from '../src/web/demo/index.ts';
 import type { DemoProgress } from '../src/web/demo/index.ts';
 import { SONG_BYTES } from '../src/web/demo/song.ts';
 import { forgetDownloads } from '../src/web/download.ts';
-import { cameraFor, CHANNEL_COUNT, yardFiles } from '../src/web/demo/yard.ts';
+import { yardExtents, yardFiles } from '../src/web/demo/yard.ts';
 import { loadShowLayout } from '../src/core/show.ts';
 import { Player } from '../src/web/player.ts';
 
@@ -69,7 +72,8 @@ class FakeWorker {
 // Two bytes a block, saying which block it is.
 const cheap: Handler = async (job, post) => {
   await Promise.resolve();
-  if (job.type === 'yard') post({ type: 'yard', files: { rgbeffects: 'r', networks: 'n', obj: 'o', mtl: 'm', settings: 's' }, extents: [[0, 0, 0]] });
+  if (job.type === 'yard') post({ type: 'yard', files: { rgbeffects: 'r', networks: 'n', xsq: 'x', settings: 's', meshes: [['a.obj', 'o']] }, extents: [[0, 0, 0]] });
+  else if (job.type === 'pictures') post({ type: 'pictures', files: [['a.png', new Uint8Array([7])]] });
   else {
     for (let k = job.from; k < job.to; k++) post({ type: 'block', index: k, bytes: new Uint8Array([k & 255, k >> 8]) });
     post({ type: 'done' });
@@ -92,7 +96,7 @@ async function withWorkers<T>(handler: () => Handler, body: () => Promise<T>): P
 const TOTAL = FSEQ_PLAN.blocks.length;
 
 for (const count of [1, 2, 6]) {
-  test(`demo workers: ${count} worker(s) make every block once and the yard, then all stop`, { timeout: 20000 }, async () => {
+  test(`demo workers: ${count} worker(s) make every block once, the yard and the pictures, then all stop`, { timeout: 20000 }, async () => {
     const progress: number[] = [];
     const files = await withWorkers(
       () => cheap,
@@ -108,9 +112,11 @@ for (const count of [1, 2, 6]) {
     const jobs = made.flatMap((w) => w.jobs);
     assert.equal(await files.get('Jingle Bells.mp3')!.text(), 'song');
     assert.deepEqual(
-      jobs.filter((j) => j.type === 'yard'),
-      [{ type: 'yard', aspect: 1.5 }],
+      jobs.filter((j) => j.type !== 'blocks').sort((a, b) => a.type.localeCompare(b.type)),
+      [{ type: 'pictures' }, { type: 'yard', aspect: 1.5 }],
     );
+    assert.equal(await files.get('a.obj')!.text(), 'o');
+    assert.deepEqual([files.get('a.png')!.type, new Uint8Array(await files.get('a.png')!.arrayBuffer())], ['image/png', new Uint8Array([7])]);
     const asked = new Array<number>(TOTAL).fill(0);
     for (const j of jobs) if (j.type === 'blocks') for (let k = j.from; k < j.to; k++) asked[k]++;
     assert.ok(
@@ -212,10 +218,12 @@ test('demo workers: a song that does not load stops them all with its reason; an
   assert.ok(FakeWorker.made.every((w) => w.terminated));
 });
 
-// The site's song, handed over a part at a time: send(n) more bytes of it.
-function slowSong(t: { after(fn: () => void): void }): { send(bytes: number): Promise<void>; aborted: () => boolean; asked: URL[] } {
+// The site's song, handed over a part at a time: send(n) more bytes of it. The
+// yard's meshes and fonts, asked for beside it, are read from disk at once.
+function slowSong(t: { after(fn: () => void): void }): { send(bytes: number): Promise<void>; aborted: () => boolean; asked: URL[]; others: string[] } {
   const file = new Uint8Array(fs.readFileSync(SONG_URL));
   const asked: URL[] = [];
+  const others: string[] = [];
   let to!: ReadableStreamDefaultController<Uint8Array>;
   let signal: AbortSignal | undefined;
   let at = 0;
@@ -225,12 +233,17 @@ function slowSong(t: { after(fn: () => void): void }): { send(bytes: number): Pr
     forgetDownloads();
   });
   globalThis.fetch = (async (url: URL, init: RequestInit) => {
+    if (url.href !== SONG_URL.href) {
+      others.push(path.basename(url.pathname));
+      return new Response(fs.readFileSync(url));
+    }
     asked.push(url);
     signal = init.signal ?? undefined;
     return new Response(new ReadableStream<Uint8Array>({ start: (c) => void (to = c) }));
   }) as unknown as typeof fetch;
   return {
     asked,
+    others,
     aborted: () => signal?.aborted === true,
     send: async (bytes) => {
       to.enqueue(file.slice(at, (at += bytes)));
@@ -271,6 +284,34 @@ test('demoShow: ready with the start of the song, whose rest goes on coming what
   );
   const fractions = told.map((p) => demoProgress(p).fraction);
   assert.ok(Math.max(...fractions) === 1 && fractions[0] < 0.01);
+});
+
+// On a slow connection the workers' code comes first: nothing is built without
+// it, and what is asked for beside it slows it down.
+test('demoShow: the yard\'s meshes and fonts are asked for once the workers have their code, each once', { timeout: 20000 }, async (t) => {
+  const s = slowSong(t);
+  let code!: () => void;
+  const here = new Promise<void>((r) => (code = r));
+  const waiting: Handler = async (job, post) => {
+    await here;
+    await cheap(job, post);
+  };
+  await withWorkers(
+    () => waiting,
+    async () => {
+      const turn = new AbortController();
+      const making = demoShow({ aspect: 1, workers: 3, signal: turn.signal });
+      await new Promise((r) => setTimeout(r, 30));
+      assert.deepEqual([s.asked.length, s.others], [1, []], 'the song at once, and nothing else');
+      code();
+      const all = ['MovingHead.mesh', 'MovingHeadBase.mesh', 'MovingHeadYoke.mesh', 'controller.mesh', 'label-font-20.png', 'label-font-40.png', 'label-font-metrics.json'];
+      while (s.others.length < all.length) await new Promise((r) => setTimeout(r, 5));
+      await new Promise((r) => setTimeout(r, 30));
+      assert.deepEqual([...s.others].sort(), all);
+      turn.abort();
+      await assert.rejects(making, (err: Error) => err.name === 'AbortError');
+    },
+  );
 });
 
 test('demoShow: an open begun while it is being made stops the song too; demoFiles waits for all of it', { timeout: 20000 }, async (t) => {
@@ -328,7 +369,7 @@ test('demo workers: a worker that cannot start stops them all', { timeout: 20000
   assert.ok(FakeWorker.made.every((w) => w.terminated));
 });
 
-test('demo workers: six real workers (jobRunner) make the show the page plays, frames as rendered, the camera fitted to any aspect', { timeout: 120000 }, async () => {
+test('demo workers: six real workers (jobRunner) make the show the page plays, frames as rendered, the cameras fitted to any aspect', { timeout: 120000 }, async () => {
   const show = await withWorkers(jobRunner, () => demoShow({ aspect: 16 / 9, workers: 6, readSong: songFile }));
   assert.equal(FakeWorker.made.length, 6);
   assert.ok(FakeWorker.made.every((w) => w.terminated));
@@ -359,18 +400,20 @@ test('demo workers: six real workers (jobRunner) make the show the page plays, f
   }
   const yard = yardFiles(16 / 9);
   assert.equal(await (await read('xlights_rgbeffects.xml')).text(), yard.rgbeffects);
-  assert.equal(await (await read('demo-house.obj')).text(), yard.obj);
-  // The worker's corner points fit the camera as this thread's do.
-  for (const aspect of [16 / 9, 390 / 844, 844 / 390, 1]) assert.deepEqual(show.camera(aspect), cameraFor(aspect));
-  assert.equal(show.camera(0), null);
+  for (const [name, t] of yard.meshes) assert.equal(await (await read(name)).text(), t, name);
+  for (const [name, bytes] of await pictureFiles()) assert.deepEqual(new Uint8Array(await (await read(name)).arrayBuffer()), bytes, name);
+  // The worker's corner points fit the cameras as this thread's do.
+  for (const aspect of [16 / 9, 390 / 844, 844 / 390, 1]) assert.deepEqual(show.cameras(aspect), camerasFor(aspect, yardExtents()));
+  assert.equal(show.cameras(0), null);
   const cams = loadShowLayout(yard.rgbeffects).cameras;
+  assert.equal(cams[0].name, DEMO_CAMERA, 'the one it opens on');
   assert.deepEqual(
-    cams.map((c) => [c.name, c.angleX, c.panY, c.distance]),
-    [[DEMO_CAMERA, ...Object.values(cameraFor(16 / 9)!)]],
+    cams.map((c) => [c.name, { angleX: c.angleX, angleY: c.angleY, panX: c.panX, panY: c.panY, panZ: c.panZ, distance: c.distance }]),
+    [...camerasFor(16 / 9, yardExtents())!],
   );
 });
 
-// ------------------------------------------------------------------ Player.fitCamera
+// ------------------------------------------------------------------ Player.fitCameras
 
 const CAM: LayoutCamera = {
   name: DEMO_CAMERA,
@@ -390,7 +433,8 @@ const CAM: LayoutCamera = {
   zoomCorrY: 0,
 };
 
-// fitCamera and what it touches, on a Player with no canvas or renderer.
+// fitCameras and what it touches, on a Player with no canvas or renderer, with
+// two saved cameras and xLights' default after them, on the first.
 function bareFitter(at: LayoutCamera) {
   const p = Object.create(Player.prototype) as Record<string, unknown>;
   let view = { ...at };
@@ -398,7 +442,7 @@ function bareFitter(at: LayoutCamera) {
   const canvas = { width: 1400, height: 900 };
   Object.assign(p, {
     canvas,
-    cameraList: [{ ...CAM }, { ...CAM, name: 'Default', distance: -2000 }],
+    cameraList: [{ ...CAM }, { ...CAM, name: 'Singer', distance: -1000 }, { ...CAM, name: 'Default', distance: -2000 }],
     cameraIndex: 0,
     cameraFit: null,
     flight: { active: false },
@@ -420,31 +464,41 @@ function bareFitter(at: LayoutCamera) {
     player,
     canvas,
     view: () => view,
-    saved: () => (p.cameraList as LayoutCamera[])[0],
+    saved: (i = 0) => (p.cameraList as LayoutCamera[])[i],
     states,
-    refit: () => (Player.prototype as unknown as { refitCamera(): void }).refitCamera.call(p),
+    refit: () => (Player.prototype as unknown as { refitCameras(): void }).refitCameras.call(p),
   };
 }
 
-const fit = (aspect: number): Partial<LayoutCamera> => ({ distance: Math.round(-4000 / Math.min(1, aspect)) });
+const fit = (aspect: number): Map<string, Partial<LayoutCamera>> =>
+  new Map([
+    [DEMO_CAMERA, { distance: Math.round(-4000 / Math.min(1, aspect)) }],
+    ['Singer', { distance: Math.round(-1000 / Math.min(1, aspect)), panX: -590 }],
+  ]);
 
-test('Player.fitCamera: on the fitted camera the view follows the window; moved off it, only the saved camera changes', () => {
+test('Player.fitCameras: every saved camera it names is fitted; on one of them the view follows the window; moved off it, only the saved cameras change', () => {
   const a = bareFitter(CAM);
-  a.player.fitCamera(DEMO_CAMERA, fit);
+  a.player.fitCameras(fit);
   assert.equal(a.saved().distance, -4000, '1400x900 keeps the fit it had');
+  assert.deepEqual([a.saved(1).distance, a.saved(1).panX], [-1000, -590]);
+  assert.deepEqual(a.view(), CAM, 'fitting another camera moves nothing on screen');
   a.canvas.width = 390;
   a.canvas.height = 844;
   a.refit();
   assert.equal(a.saved().distance, Math.round(-4000 / (390 / 844)));
+  assert.equal(a.saved(1).distance, Math.round(-1000 / (390 / 844)));
+  assert.equal(a.saved(2).distance, -2000, 'one it does not name stays');
   assert.deepEqual(a.view(), a.saved(), 'the view went with it');
   assert.ok(a.states.every((s) => s.cameraMoved !== true));
 
   const moved = { ...CAM, angleY: 30 };
   const b = bareFitter(moved);
-  b.player.fitCamera(DEMO_CAMERA, fit);
+  b.player.fitCameras(fit);
   b.canvas.width = 390;
   b.canvas.height = 844;
   b.refit();
   assert.equal(b.saved().distance, Math.round(-4000 / (390 / 844)), 'Back to camera lands on the new fit');
   assert.deepEqual(b.view(), moved, 'the view the person moved to stays');
+  b.player.fitCameras(() => null);
+  assert.equal(b.saved().distance, Math.round(-4000 / (390 / 844)), 'none known leaves them');
 });

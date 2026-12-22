@@ -50,7 +50,7 @@ import type { LabelFont } from '../core/label-text.ts';
 import { CONTROLLER_MESH } from '../core/dmx/mesh-files.ts';
 import type { BackgroundQuad, MeshBatch, MeshTexture, SceneDrawStep, SceneSteps } from './renderer.ts';
 import { GROUND_FOG_END, Renderer } from './renderer.ts';
-import { cameraChoices, OrbitController, projectionMatrix, viewMatrix } from './camera.ts';
+import { ALL_MODELS_CAMERA, cameraChoices, OrbitController, projectionMatrix, viewMatrix } from './camera.ts';
 import type { WheelDevice } from './camera.ts';
 import { loadObjMaterials, meshBatch, parseObj } from './mesh.ts';
 import { labelSizes, surfaceItems } from './image-label.ts';
@@ -120,9 +120,6 @@ const SEEK_SHOW_ANY_MS = 500;
 // The look a player starts in.
 const DEFAULT_LOOK: Look = 'cinematic';
 
-// The name of the camera made when a layout saves no 3D camera.
-const ALL_MODELS_CAMERA = 'All models';
-
 // A song still being downloaded: the shortest start of it worth playing; how
 // much more of it than last time the clock is given at once; and how little
 // may be left ahead of the time before it is given what there is.
@@ -130,9 +127,13 @@ const PART_MIN_S = 2;
 const GROW_BY = 1.5;
 const GROW_AHEAD_S = 4;
 
-// How long the canvas keeps one size before a fitted camera (Player.fitCamera)
-// is fitted to it.
+// How long the canvas keeps one size before fitted cameras (Player.fitCameras)
+// are fitted to it.
 const REFIT_WAIT_MS = 120;
+
+// The saved cameras' fields for a window of an aspect (width / height), by
+// name; null for none.
+export type CameraFit = (aspect: number) => ReadonlyMap<string, Partial<LayoutCamera>> | null;
 
 const CAMERA_FIELDS = ['posX', 'posY', 'posZ', 'angleX', 'angleY', 'angleZ', 'distance', 'zoom', 'panX', 'panY', 'panZ'] as const;
 
@@ -422,9 +423,9 @@ export class Player {
   private colours = new Uint8Array(4);
   private cameraList: LayoutCamera[] = cameraChoices([]);
   private cameraIndex = 0;
-  // A saved camera fitted to the canvas's shape (fitCamera), until the next
+  // Fits the saved cameras to the canvas's shape (fitCameras), until the next
   // show loads.
-  private cameraFit: { name: string; fit: (aspect: number) => Partial<LayoutCamera> | null } | null = null;
+  private cameraFit: CameraFit | null = null;
   private refitTimer: ReturnType<typeof setTimeout> | undefined;
   // Where the sequence stood when reading it failed; kept until a load that
   // is not Try again, or one that put the viewer back.
@@ -564,11 +565,11 @@ export class Player {
 
   private readonly onResize = (): void => {
     this.resize();
-    // A fit costs about 12 ms (the demo's), so a window dragged to a new
+    // A fit costs about 20 ms (the demo's), so a window dragged to a new
     // size is fitted once it rests, not at every frame of the drag.
     if (this.cameraFit) {
       clearTimeout(this.refitTimer);
-      this.refitTimer = setTimeout(() => this.refitCamera(), REFIT_WAIT_MS);
+      this.refitTimer = setTimeout(() => this.refitCameras(), REFIT_WAIT_MS);
     }
   };
 
@@ -1611,33 +1612,32 @@ export class Player {
     this.update({ cameraName: this.cameraList[i].name, cameraMoved: false });
   }
 
-  // Fits the show's saved camera of this name to the canvas, now and each
-  // time the canvas rests at a new shape (REFIT_WAIT_MS), until another show
-  // loads: fit(width /
-  // height) gives the fields that change, null to leave it. The view goes
-  // with it while it is on that camera; moved off it, it stays, and Back to
-  // camera and choosing that camera again land on the new fit. The demo
-  // show's "Yard" (app.tsx), so a phone turned or a window narrowed after it
-  // opened still shows the whole yard.
-  fitCamera(name: string, fit: (aspect: number) => Partial<LayoutCamera> | null): void {
-    this.cameraFit = { name, fit };
-    this.refitCamera();
+  // Fits the show's saved cameras to the canvas, now and each time the canvas
+  // rests at a new shape (REFIT_WAIT_MS), until another show loads: fit(width /
+  // height) gives, by camera name, the fields that change, null to leave them
+  // all. The view goes with its camera while it is on it; moved off it, it
+  // stays, and Back to camera and choosing that camera again land on the new
+  // fit. The demo show's (app.tsx), so a phone turned or a window narrowed
+  // after it opened still shows the whole yard, or all of the singer.
+  fitCameras(fit: CameraFit): void {
+    this.cameraFit = fit;
+    this.refitCameras();
   }
 
-  private refitCamera(): void {
-    const f = this.cameraFit;
-    if (!f) return;
-    const i = this.cameraList.findIndex((c) => c.name === f.name);
-    if (i < 0) return;
-    const fields = f.fit(Math.max(1, this.canvas.width) / Math.max(1, this.canvas.height));
+  private refitCameras(): void {
+    const fields = this.cameraFit?.(Math.max(1, this.canvas.width) / Math.max(1, this.canvas.height));
     if (!fields) return;
-    const old = this.cameraList[i];
-    const cam = { ...old, ...fields };
-    if (sameCamera(old, cam)) return;
-    const follow = i === this.cameraIndex && !this.flight.active && sameCamera(this.controller.current(), old);
-    this.cameraList[i] = cam;
-    if (follow) this.controller.set(cam);
-    else this.cameraChanged();
+    let changed = false;
+    let follow: LayoutCamera | undefined;
+    this.cameraList = this.cameraList.map((old, i) => {
+      const cam = { ...old, ...fields.get(old.name) };
+      if (sameCamera(old, cam)) return old;
+      changed = true;
+      if (i === this.cameraIndex && !this.flight.active && sameCamera(this.controller.current(), old)) follow = cam;
+      return cam;
+    });
+    if (follow) this.controller.set(follow);
+    else if (changed) this.cameraChanged();
   }
 
   // Flies back to the camera last chosen, undoing mouse moves and fly-tos. It

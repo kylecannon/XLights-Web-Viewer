@@ -75,6 +75,10 @@ export function cameraMatrices(cam: LayoutCamera, widthPx: number, heightPx: num
   return { view: viewMatrix(cam), proj: projectionMatrix(widthPx, heightPx) };
 }
 
+// The name of the camera made when a layout saves no 3D camera (player.ts
+// startCameras).
+export const ALL_MODELS_CAMERA = 'All models';
+
 // The camera menu: the saved cameras in the order the layout file lists them,
 // which is the order ViewpointMgr keeps them in, then a camera with xLights'
 // default values.

@@ -1,60 +1,62 @@
 // The demo show, made up in the browser when a visitor asks for it: a modern
-// house, about 60,000 lights, Kevin MacLeod's "Jingle Bells" (102 s, CC BY
-// 4.0) and the sequence that follows it (song.ts holds the song's timing
-// map). Loaded only on that click (app.tsx imports it lazily), and opened
-// through the viewer's normal loader as a folder of files in memory.
+// house, about 56,000 lights and one of everything the viewer draws (yard.ts),
+// Kevin MacLeod's "Jingle Bells" (102 s, CC BY 4.0) and the sequence that
+// follows it (song.ts holds the song's timing map). Loaded only on that click
+// (app.tsx imports it lazily), and opened through the viewer's normal loader as
+// a folder of files in memory.
 //
 //   demoFiles(o)   the show folder's files, by path, the song whole
 //   demoShow(o)    those files as a ShowFolder (sources/folder.ts
 //                  memoryFolder), made anew at each call, with as much of the
 //                  song as the show can start on (song-feed.ts) and the feed
-//                  that brings the rest, and the saved camera ("Yard") fitted
-//                  to any aspect, for the page to fit again when the window
-//                  changes shape. Nothing here keeps them: once another show
-//                  opens, the page lets go of them and their memory (about
-//                  35 MB: 33 MB of compressed fseq, the 2 MB song and the
-//                  house) can be freed.
+//                  that brings the rest, and the saved cameras fitted to any
+//                  aspect (cameras.ts), for the page to fit again when the
+//                  window changes shape. Nothing here keeps them: once another
+//                  show opens, the page lets go of them and their memory (about
+//                  33 MB: 30 MB of compressed fseq, the 2 MB song, the meshes
+//                  and the pictures) can be freed.
 //   demoProgress() how far the making has got, in words and as a fraction
 //   SONG_CREDIT    the song's credit, which the page shows while the demo is
 //                  on screen
 //
-// The sequence is made in a few web workers (worker.ts running build.ts
+// The show is made in a few web workers (worker.ts running build.ts
 // jobRunner), a block of frames at a time, so the page stays responsive and
-// never holds the uncompressed sequence. With workers: 0 it is made in this
-// thread instead (Node, the tests). Meanwhile the song is fetched from the
-// site (jingle-bells.mp3, a build asset of its own, asked for only now; the
-// page's policy allows connect-src 'self'), and beside it the site's meshes
-// and fonts the yard's first frame needs (yard.ts YARD_ASSETS). Aborting the
-// signal stops the workers and the song at once, until the show is made: from
-// then on the song is the caller's to cancel.
+// never holds the uncompressed sequence. This module leaves the yard's own
+// code to them (plan.ts), so the page does not download it twice. Meanwhile the
+// song is fetched from the site (jingle-bells.mp3, a build asset of its own,
+// asked for only now; the page's policy allows connect-src 'self'), and, once
+// the workers' code is here, the site's meshes and fonts the yard's first frame
+// needs (plan.ts YARD_ASSETS). Aborting the signal stops the workers and the
+// song at once, until the show is made: from then on the song is the caller's
+// to cancel.
 //
 // Nothing comes from anyone's real show.
 
-import { xsqText } from '../../core/show-writer.ts';
 import { memoryFolder } from '../sources/folder.ts';
 import type { ShowFolder } from '../sources/folder.ts';
-import { blockRenderer, deflate, FSEQ_PLAN, fseqHeader } from './build.ts';
-import type { WorkerJob, WorkerReply } from './build.ts';
-import { beatMarks, FRAMES, sectionMarks, SONG_BYTES, SONG_FILE, SONG_SECONDS, STEP_MS } from './song.ts';
+import { camerasFor } from './cameras.ts';
+import type { CameraFields } from './cameras.ts';
+import { DEMO_TITLE, FSEQ_PLAN, fseqHeader, YARD_ASSETS } from './plan.ts';
+import type { Made, WorkerJob, WorkerReply } from './plan.ts';
+import { SONG_BYTES, SONG_FILE, SONG_SECONDS } from './song.ts';
 import { SongDownload } from './song-feed.ts';
 import type { SongFeed } from '../types.ts';
-import { cameraFor, HOUSE_FILE, HOUSE_MTL, PROPS, YARD_ASSETS, yardExtents, yardFiles } from './yard.ts';
-import type { DemoCamera, YardFiles } from './yard.ts';
 
 export { SONG_CREDIT, SONG_FILE } from './song.ts';
 export type { CreditPart } from './song.ts';
-export { DEMO_CAMERA } from './yard.ts';
-export type { DemoCamera } from './yard.ts';
-export const DEMO_TITLE = 'Demo show';
+export type { CameraFields } from './cameras.ts';
+export { DEMO_TITLE } from './plan.ts';
 
 // The song as the site serves it: Vite gives it a hashed name in the build.
 export const SONG_URL = new URL('./jingle-bells.mp3', import.meta.url);
 
 export interface DemoOptions {
-  aspect: number; // the window's width / height, which picks the camera
-  // Web workers to make the sequence in: 0 for none (this thread), and by
-  // default one fewer than the cores, from 1 to 6.
+  aspect: number; // the window's width / height, which the cameras are fitted to
+  // Web workers to make the show in: by default one fewer than the cores, from
+  // 1 to 6.
   workers?: number;
+  // Makes it in place of the workers: build.ts makeHere, for the tests.
+  make?(aspect: number, signal: AbortSignal, onBlock: () => void): Promise<Made>;
   onProgress?(p: DemoProgress): void; // at each block made and each piece of the song
   signal?: AbortSignal;
   // Gives the whole song in place of the download. The tests read the file.
@@ -70,8 +72,9 @@ export interface DemoProgress {
 
 export interface DemoShow {
   folder: ShowFolder;
-  // The saved camera's fields for a window of this aspect, null for none.
-  camera(aspect: number): DemoCamera | null;
+  // The saved cameras' fields for a window of this aspect, by name; null for
+  // none.
+  cameras(aspect: number): ReadonlyMap<string, CameraFields> | null;
   // The song, which may still be coming: the folder's file is as much of it
   // as there was, and all of it from when it is here. For the player
   // (ShowInputs.songFeed), which cancels it when it is done with the show;
@@ -103,36 +106,21 @@ function aborted(signal?: AbortSignal): Error {
   return signal?.reason instanceof Error ? signal.reason : new DOMException('The demo show was not made: another open began.', 'AbortError');
 }
 
-interface Made {
-  blocks: Uint8Array<ArrayBuffer>[];
-  yard: YardFiles;
-  extents: number[][];
-}
-
-// In this thread, block after block.
-async function makeHere(o: DemoOptions, signal: AbortSignal, progress: (n: number) => void): Promise<Made> {
-  const render = blockRenderer();
-  const blocks: Uint8Array<ArrayBuffer>[] = [];
-  for (let k = 0; k < FSEQ_PLAN.blocks.length; k++) {
-    if (signal.aborted) throw aborted(signal);
-    blocks.push(await deflate(render(k) as Uint8Array<ArrayBuffer>));
-    progress(1);
-  }
-  return { blocks, yard: yardFiles(o.aspect), extents: yardExtents() };
-}
-
 // In a pool of web workers, each taking the next job as it finishes one.
-// Done once every block and the yard are in, whichever worker brings the
-// last of them.
-function makeInWorkers(o: DemoOptions, count: number, signal: AbortSignal, progress: (n: number) => void): Promise<Made> {
+// Done once every block, the yard and the pictures are in, whichever worker
+// brings the last of them. onCode: once, when the first of them answers, so
+// their code is here.
+function makeInWorkers(aspect: number, count: number, signal: AbortSignal, onBlock: () => void, onCode: () => void): Promise<Made> {
   return new Promise<Made>((resolve, reject) => {
     const total = FSEQ_PLAN.blocks.length;
-    const jobs: WorkerJob[] = [{ type: 'yard', aspect: o.aspect }];
+    const jobs: WorkerJob[] = [{ type: 'yard', aspect }, { type: 'pictures' }];
     for (let k = 0; k < total; k += JOB_BLOCKS) jobs.push({ type: 'blocks', from: k, to: Math.min(total, k + JOB_BLOCKS) });
     const blocks = new Array<Uint8Array<ArrayBuffer>>(total);
     let got = 0;
-    let yard: { files: YardFiles; extents: number[][] } | undefined;
+    let yard: Pick<Made, 'yard' | 'extents'> | undefined;
+    let pictures: Made['pictures'] | undefined;
     const workers: Worker[] = [];
+    let answered = false;
     let over = false;
     const finish = (err?: Error): void => {
       if (over) return;
@@ -140,7 +128,7 @@ function makeInWorkers(o: DemoOptions, count: number, signal: AbortSignal, progr
       for (const w of workers) w.terminate();
       signal.removeEventListener('abort', onAbort);
       if (err) reject(err);
-      else resolve({ blocks, yard: yard!.files, extents: yard!.extents });
+      else resolve({ blocks, ...yard!, pictures: pictures! });
     };
     const onAbort = (): void => finish(aborted(signal));
     if (signal.aborted) {
@@ -151,7 +139,7 @@ function makeInWorkers(o: DemoOptions, count: number, signal: AbortSignal, progr
     const next = (w: Worker): void => {
       const job = jobs.shift();
       if (job) w.postMessage(job);
-      else if (got === total && yard) finish();
+      else if (got === total && yard && pictures) finish();
     };
     for (let k = 0; k < Math.min(count, jobs.length); k++) {
       const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'demo show' });
@@ -159,12 +147,19 @@ function makeInWorkers(o: DemoOptions, count: number, signal: AbortSignal, progr
       w.onmessage = (e: MessageEvent<WorkerReply>) => {
         const r = e.data;
         if (over) return;
+        if (!answered) {
+          answered = true;
+          onCode();
+        }
         if (r.type === 'block') {
           if (blocks[r.index] === undefined) got++;
           blocks[r.index] = r.bytes;
-          progress(1);
+          onBlock();
         } else if (r.type === 'yard') {
-          yard = { files: r.files, extents: r.extents };
+          yard = { yard: r.files, extents: r.extents };
+          next(w);
+        } else if (r.type === 'pictures') {
+          pictures = r.files;
           next(w);
         } else if (r.type === 'done') next(w);
         else finish(new Error(r.message));
@@ -178,16 +173,14 @@ function makeInWorkers(o: DemoOptions, count: number, signal: AbortSignal, progr
   });
 }
 
-// The site's own meshes and fonts the first frame needs, asked for beside the
-// song and not after it: a request each, one after another, is seconds on a
-// slow connection. One that fails is asked for again when the show opens.
+// The site's own meshes and fonts the first frame needs (about 100 KB), asked
+// for while the workers build and not when the show opens, which on a slow
+// connection is seconds later. One that fails is asked for again then.
 function prefetchYard(): void {
-  const { meshes, labelSizes } = YARD_ASSETS;
-  if (meshes.length + labelSizes.length === 0) return;
   import('../site-parts.ts').then(
     (parts) => {
-      parts.prefetchBuiltins(meshes);
-      parts.prefetchLabelFonts(labelSizes);
+      parts.prefetchBuiltins(YARD_ASSETS.meshes);
+      parts.prefetchLabelFonts(YARD_ASSETS.labelSizes);
     },
     () => undefined,
   );
@@ -201,13 +194,12 @@ async function make(o: DemoOptions, whole: boolean): Promise<{ files: Map<string
     Object.assign(at, changes);
     o.onProgress?.({ ...at });
   };
-  const block = (n: number): void => progress({ blocks: at.blocks + n });
+  const onBlock = (): void => progress({ blocks: at.blocks + 1 });
   // One signal for the workers and the song: the caller's abort, or the
   // first of them to fail, stops the other.
   const stop = new AbortController();
   const onAbort = (): void => stop.abort(o.signal?.reason);
   o.signal?.addEventListener('abort', onAbort);
-  prefetchYard();
   const feed = o.readSong ? undefined : new SongDownload(SONG_URL, { bytes: SONG_BYTES, seconds: SONG_SECONDS });
   stop.signal.addEventListener('abort', () => feed?.cancel());
   const unheard = feed?.subscribe(() => progress({ song: feed.got, songNeeded: feed.needed }));
@@ -220,12 +212,11 @@ async function make(o: DemoOptions, whole: boolean): Promise<{ files: Map<string
     progress({ song: SONG_BYTES });
     return b;
   };
-  const workers = o.workers ?? defaultWorkers();
   let made: Made;
   let song: Blob;
   try {
     [made, song] = await Promise.all([
-      workers > 0 ? makeInWorkers(o, workers, stop.signal, block) : makeHere(o, stop.signal, block),
+      o.make ? o.make(o.aspect, stop.signal, onBlock) : makeInWorkers(o.aspect, o.workers ?? defaultWorkers(), stop.signal, onBlock, prefetchYard),
       readSong(),
     ]);
   } catch (err) {
@@ -240,32 +231,16 @@ async function make(o: DemoOptions, whole: boolean): Promise<{ files: Map<string
   }
   const fseq = new Blob([fseqHeader(made.blocks.map((b) => b.length)), ...made.blocks], { type: 'application/octet-stream' });
   const { yard } = made;
-
-  const xsq = xsqText({
-    title: DEMO_TITLE,
-    author: 'xlights-web-viewer',
-    comment: 'The demo show: made up, to "Jingle Bells" by Kevin MacLeod (incompetech.com), CC BY 4.0.',
-    sequenceType: 'Media',
-    mediaFile: SONG_FILE,
-    stepMs: STEP_MS,
-    frames: FRAMES,
-    tracks: [
-      { name: 'Sections', active: true, marks: sectionMarks() },
-      { name: 'Beats', active: false, marks: beatMarks() },
-    ],
-    models: PROPS.map((p) => p.name),
-  });
-
   const text = (s: string, type: string): Blob => new Blob([s], { type });
   const files = new Map<string, Blob>([
     ['xlights_rgbeffects.xml', text(yard.rgbeffects, 'application/xml')],
     ['xlights_networks.xml', text(yard.networks, 'application/xml')],
     [`${DEMO_TITLE}.fseq`, fseq],
-    [`${DEMO_TITLE}.xsq`, text(xsq, 'application/xml')],
+    [`${DEMO_TITLE}.xsq`, text(yard.xsq, 'application/xml')],
     [SONG_FILE, song],
-    [HOUSE_FILE, text(yard.obj, 'text/plain')],
-    [HOUSE_MTL, text(yard.mtl, 'text/plain')],
     ['xlights-web-viewer.json', text(yard.settings, 'application/json')],
+    ...yard.meshes.map(([name, t]): [string, Blob] => [name, text(t, 'text/plain')]),
+    ...made.pictures.map(([name, bytes]): [string, Blob] => [name, new Blob([bytes], { type: 'image/png' })]),
   ]);
   return { files, extents: made.extents, song: feed };
 }
@@ -274,7 +249,7 @@ export async function demoFiles(o: DemoOptions): Promise<Map<string, Blob>> {
   return (await make(o, true)).files;
 }
 
-// The folder's saved camera is fitted to o.aspect; camera() fits it to any.
+// The folder's saved cameras are fitted to o.aspect; cameras() fits them to any.
 export async function demoShow(o: DemoOptions): Promise<DemoShow> {
   const { files, extents, song } = await make(o, false);
   // Opened again from the Sequences list, the show has all of its song.
@@ -285,5 +260,5 @@ export async function demoShow(o: DemoOptions): Promise<DemoShow> {
   };
   const off = song?.subscribe(fill);
   fill();
-  return { folder: memoryFolder(DEMO_TITLE, files), camera: (aspect) => cameraFor(aspect, extents), song };
+  return { folder: memoryFolder(DEMO_TITLE, files), cameras: (aspect) => camerasFor(aspect, extents), song };
 }

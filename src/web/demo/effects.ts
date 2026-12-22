@@ -7,48 +7,50 @@
 // Frame f shows the moment in its middle, (f + 0.5) x 25 ms, so a beat lands
 // on the frame nearest it.
 //
-// What the props do, by section (the song plays one verse and chorus three
+// What the lights do, by section (the song plays one verse and chorus three
 // times, so each pass gets its own colours):
 //   Intro         warm white comes up, pulsing on the beat; red and green
-//                 twinkles on the mini trees
+//                 twinkles on the firs
 //   Verse         red, green and white: chases from the ends of the rooflines,
-//                 a two-colour spiral on the megatree, an equaliser on the big
-//                 matrix, the arches hopping, a pulse down the path's arches
+//                 a two-colour spiral on the big tree, an equaliser on the
+//                 screen, the arches hopping, a pulse down the path's arches
 //   Chorus        a white hit, then a rainbow pumping on the beat: ripples on
-//                 the big matrix, a turning wheel on the garage door
+//                 the screen, a turning wheel on the garage door
 //   Verse 2       gold and purple, a wipe across the whole yard each bar
 //   Chorus 2      a white hit, then a colour a beat wiping across the yard:
-//                 turning wedges on the big matrix, a fast spiral on the
-//                 megatree
-//   Verse 3       ice and blue: snow on the matrices and the megatree, all
+//                 turning wedges on the screen, a fast spiral on the big tree
+//   Verse 3       ice and blue: snow on the matrices and the big tree, all
 //                 of it pumping on each beat, and sparkles bursting on it
 //   Final chorus  the Chorus for four bars, the Chorus 2 for two, then white
 //                 fills every prop from the ground up to the last chord's hit
 //                 (beat 198), held while the chord rings
 //   Ending       snow and a turning star outline, then down to black
+// The ornaments (icicles, wreaths, presents, canes, lollipops, the bells'
+// lights and the like) keep a pattern of their own all through, in the
+// section's colours. The singer's hat stays red. What is not a light (moving
+// heads, the singer, floods, pictures) follows the same map in machines.ts.
 //
 // Levels are fractions of full (255). The matrices show shapes and sweeps
 // only: no names, no text, no digits.
 
 import type { Layout } from '../../core/layout.ts';
 import { makeRng, nodeGeometry } from '../../core/show-writer.ts';
-import { BAR_S, BEAT_S, beatAt, LAST_CHORD_S, sectionAt, sinceBeat, STEP_MS } from './song.ts';
-import type { Look } from './song.ts';
+import { BAR_S, BEAT_S, beatAt, LAST_CHORD_S, sinceBeat, SPANS, spanAt, STEP_MS } from './song.ts';
 
-type Rgb = readonly [number, number, number];
+export type Rgb = readonly [number, number, number];
 
-const RED: Rgb = [255, 20, 10];
-const GREEN: Rgb = [20, 255, 40];
-const WARM: Rgb = [255, 160, 60];
-const GOLD: Rgb = [255, 170, 20];
+export const RED: Rgb = [255, 20, 10];
+export const GREEN: Rgb = [20, 255, 40];
+export const WARM: Rgb = [255, 160, 60];
+export const GOLD: Rgb = [255, 170, 20];
 const YELLOW: Rgb = [255, 200, 0];
-const WHITE: Rgb = [255, 255, 255];
-const ICE: Rgb = [140, 200, 255];
-const BLUE: Rgb = [30, 80, 255];
+export const WHITE: Rgb = [255, 255, 255];
+export const ICE: Rgb = [140, 200, 255];
+export const BLUE: Rgb = [30, 80, 255];
 const DEEP_BLUE: Rgb = [20, 50, 200];
-const PURPLE: Rgb = [150, 20, 255];
-// The drops' beat colours, in turn: magenta, cyan, amber, lime.
-const BEAT_COLOURS: readonly Rgb[] = [
+export const PURPLE: Rgb = [150, 20, 255];
+// The choruses' beat colours, in turn: magenta, cyan, amber, lime.
+export const BEAT_COLOURS: readonly Rgb[] = [
   [255, 0, 160],
   [0, 220, 255],
   [255, 170, 0],
@@ -56,9 +58,13 @@ const BEAT_COLOURS: readonly Rgb[] = [
 ];
 
 // The Ending dims to nothing between these two times, as the last chord's
-// tail dies away.
+// tail dies away: slowly at first. fadeAt: 1 before them, 0 after.
 export const FADE_FROM_S = 100.1;
 export const FADE_TO_S = 101.8;
+export function fadeAt(t: number): number {
+  const x = clamp01((t - FADE_FROM_S) / (FADE_TO_S - FADE_FROM_S));
+  return 1 - x * x;
+}
 
 // Which prop a node belongs to.
 export const Kind = {
@@ -67,8 +73,8 @@ export const Kind = {
   Corner: 2,
   Window: 3,
   GarageMatrix: 4,
-  MegaMatrix: 5,
-  Megatree: 6,
+  Screen: 5,
+  BigTree: 6,
   TreeStar: 7,
   Spinner: 8,
   LawnArches: 9,
@@ -76,39 +82,80 @@ export const Kind = {
   Stake: 11,
   Pole: 12,
   PoleStar: 13,
-  Minitree: 14,
+  Fir: 14,
   Fence: 15,
   Floods: 16,
-  Other: 17,
+  // The ornaments, from here to Spots.
+  Icicles: 17,
+  Wreath: 18,
+  SingerWreath: 19,
+  Hat: 20,
+  Gift: 21,
+  Bauble: 22,
+  Lollipop: 23,
+  Cane: 24,
+  Bell: 25,
+  Gantry: 26,
+  Oak: 27,
+  Snowman: 28,
+  SnowmanArm: 29,
+  Ring: 30,
+  Spots: 31,
+  Other: 32,
 } as const;
 export type Kind = (typeof Kind)[keyof typeof Kind];
 
-// By name prefix; "Demo Pole Star" before "Demo Pole".
+// By name prefix, the longer of two that match first.
 const KIND_PREFIXES: readonly [string, Kind][] = [
-  ['Demo Roofline', Kind.Roofline],
-  ['Demo Soffit', Kind.Soffit],
-  ['Demo Corner', Kind.Corner],
-  ['Demo Window', Kind.Window],
-  ['Demo Door', Kind.Window],
+  ['Demo House Roofline', Kind.Roofline],
+  ['Demo Garage Roofline', Kind.Roofline],
+  ['Demo House Soffit', Kind.Soffit],
+  ['Demo House Corner', Kind.Corner],
+  ['Demo Garage Corner', Kind.Corner],
+  ['Demo House Window', Kind.Window],
+  ['Demo House Door', Kind.Window],
+  ['Demo House Icicles', Kind.Icicles],
+  ['Demo Garage Icicles', Kind.Icicles],
+  ['Demo House Wreath', Kind.Wreath],
   ['Demo Garage Matrix', Kind.GarageMatrix],
-  ['Demo Mega Matrix', Kind.MegaMatrix],
-  ['Demo Megatree', Kind.Megatree],
+  ['Demo Screen', Kind.Screen],
+  ['Demo Singer Wreath', Kind.SingerWreath],
+  ['Demo Singer Hat', Kind.Hat],
+  ['Demo Singer Spots', Kind.Spots],
   ['Demo Tree Star', Kind.TreeStar],
-  ['Demo Spinner', Kind.Spinner],
+  ['Demo Tree Gift', Kind.Gift],
+  ['Demo Tree Drum', Kind.Gift],
+  ['Demo Tree Bauble', Kind.Bauble],
+  ['Demo Tree Fir', Kind.Fir],
+  ['Demo Garden Fir', Kind.Fir],
+  ['Demo Path Tree', Kind.Fir],
+  ['Demo Tree', Kind.BigTree],
+  ['Demo Bells Gantry', Kind.Gantry],
+  ['Demo Bells', Kind.Bell],
+  ['Demo Lawn Spinner', Kind.Spinner],
+  ['Demo Lawn Ring', Kind.Ring],
   ['Demo Lawn Arches', Kind.LawnArches],
+  ['Demo Lawn Canes', Kind.Cane],
+  ['Demo Garden Canes', Kind.Cane],
+  ['Demo Lawn Fence', Kind.Fence],
+  ['Demo Garden Fence', Kind.Fence],
+  ['Demo Lawn Floods', Kind.Floods],
   ['Demo Path Arch', Kind.PathArch],
-  ['Demo Stake', Kind.Stake],
-  ['Demo Pole Star', Kind.PoleStar],
-  ['Demo Pole', Kind.Pole],
-  ['Demo Minitree', Kind.Minitree],
-  ['Demo Fence', Kind.Fence],
-  ['Demo Floods', Kind.Floods],
+  ['Demo Path Stake', Kind.Stake],
+  ['Demo Garden Stick', Kind.Stake],
+  ['Demo Drive Star', Kind.PoleStar],
+  ['Demo Drive Pole', Kind.Pole],
+  ['Demo Garden Lollipop', Kind.Lollipop],
+  ['Demo Garden Snowman Arm', Kind.SnowmanArm],
+  ['Demo Garden Snowman', Kind.Snowman],
+  ['Demo Oak', Kind.Oak],
 ];
 
 export function kindOf(name: string): Kind {
   for (const [prefix, k] of KIND_PREFIXES) if (name.startsWith(prefix)) return k;
   return Kind.Other;
 }
+const isOrnament = (k: Kind): boolean => k >= Kind.Icicles && k <= Kind.Spots;
 
 // How far a point (a turn fraction round the middle, and a radius) is from
 // the outline of a five-point star with its points at radius 0.9 and the
@@ -129,8 +176,10 @@ function starDistance(turn: number, r: number): number {
   return Math.hypot(qx - k * ex, qy - k * ey);
 }
 
-const decay = (dt: number, k: number): number => (dt < 0 ? 0 : Math.exp(-dt * k));
-const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
+export const decay = (dt: number, k: number): number => (dt < 0 ? 0 : Math.exp(-dt * k));
+export function clamp01(x: number): number {
+  return x < 0 ? 0 : x > 1 ? 1 : x;
+}
 const frac = (x: number): number => x - Math.floor(x);
 
 interface Prop {
@@ -139,12 +188,12 @@ interface Prop {
   end: number;
   rank: number; // among the props of its kind, left to right
   count: number; // props of its kind
-  arches: number; // arches in an Arches model, else 1
+  parts: number; // arches in an Arches model, canes in a Candy Canes one, else 1
   cols: number; // a matrix's columns and rows, else 1
   rows: number;
 }
 
-// render(f, out): frame f's channels into out (all of them written).
+// render(f, out): frame f's lights into out, and 0 into every other channel.
 export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => void {
   const g = nodeGeometry(layout);
   const n = g.count;
@@ -155,6 +204,8 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
   const props: Prop[] = [];
   const centre: number[] = [];
   for (const span of g.models) {
+    // The DMX models, the pictures and the footlights have a channel a node.
+    if (g.ncc[span.first] !== 3) continue;
     const model = layout.models.find((m) => m.name === span.name)!;
     let x0 = Infinity;
     let x1 = -Infinity;
@@ -189,7 +240,7 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
       end: span.end,
       rank: 0,
       count: 0,
-      arches: span.displayAs === 'Arches' ? Math.max(1, attr('NumArches')) : 1,
+      parts: Math.max(1, attr('NumArches') || attr('NumCanes')),
       cols,
       rows: matrix ? Math.round((span.end - span.first) / cols) : 1,
     });
@@ -201,10 +252,14 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
     pr.rank = same.findIndex(([q]) => q === pr);
   }
   const { chan, fu, fv, ft, fa, gx } = g;
+  const ornaments = props.filter((pr) => isOrnament(pr.kind));
+  const mains = props.filter((pr) => !isOrnament(pr.kind));
+  const hats = props.filter((pr) => pr.kind === Kind.Hat);
+  const whitened = props.filter((pr) => pr.kind !== Kind.Hat);
 
   return (f: number, out: Uint8Array): void => {
     const t = ((f + 0.5) * STEP_MS) / 1000;
-    const sec = sectionAt(t);
+    const { part, start, end } = SPANS[spanAt(t)];
     const beat = Math.max(0, beatAt(t));
     const bi = Math.floor(beat + 1e-9);
     const bp = beat - bi; // 0..1 through the beat
@@ -215,14 +270,9 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
     const eighth = decay(sinceBeat(t, 0.5), 18);
     const bar = Math.floor(beat / 4 + 1e-9);
     const barP = frac(beat / 4 + 1e-9); // 0..1 through the bar
-    // The final chorus: the Chorus's look for four bars, the Chorus 2's for
-    // two, then the fill to the last chord.
-    const inFinale = sec.look === 'finale' ? Math.floor((t - sec.start) / BAR_S + 1e-9) : -1;
-    const look: Look | 'fill' = inFinale < 0 ? sec.look : inFinale < 4 ? 'chorus' : inFinale < 6 ? 'chorus2' : 'fill';
-    const lookStart = inFinale < 0 ? sec.start : sec.start + (inFinale < 4 ? 0 : inFinale < 6 ? 4 : 6) * BAR_S;
-    // The fill is full at the last chord (beat 198, song.ts).
-    const lookEnd = inFinale < 0 ? sec.end : inFinale >= 6 ? LAST_CHORD_S : sec.start + (inFinale < 4 ? 4 : 6) * BAR_S;
-    const p = clamp01((t - lookStart) / (lookEnd - lookStart)); // 0..1 through the look
+    // 0..1 through the part; the fill is full at the last chord (beat 198,
+    // song.ts).
+    const p = clamp01((t - start) / ((part === 'fill' ? LAST_CHORD_S : end) - start));
 
     // The colour being put, as three channel levels.
     let cr = 0;
@@ -280,17 +330,113 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
     const along = (pr: Prop, i: number): number => (i - pr.first) / Math.max(1, pr.end - pr.first - 1);
     // Which arch of an Arches model a node is on, and how far up it (0 at a
     // foot, 1 at the top).
-    const archOf = (pr: Prop, i: number): number => Math.floor(((i - pr.first) * pr.arches) / (pr.end - pr.first));
+    const archOf = (pr: Prop, i: number): number => Math.floor(((i - pr.first) * pr.parts) / (pr.end - pr.first));
     const archUp = (pr: Prop, i: number): number => {
-      const per = (pr.end - pr.first) / pr.arches;
+      const per = (pr.end - pr.first) / pr.parts;
       const a = ((i - pr.first) % per) / (per - 1);
       return Math.min(a, 1 - a) * 2;
     };
+    // An ornament's light: its own pattern in the part's two colours, a the
+    // main one. scale dims it with the rest.
+    const chorus = part === 'chorus' || part === 'chorus2';
+    const beatColour = BEAT_COLOURS[bi % 4];
+    const [a, b] = ((): readonly [Rgb, Rgb] => {
+      if (chorus) return [beatColour, WHITE];
+      if (part === 'verse2') return [PURPLE, GOLD];
+      if (part === 'verse3' || part === 'ending') return [BLUE, ICE];
+      return [RED, part === 'intro' ? WARM : WHITE];
+    })();
+    const cold = part === 'verse3' || part === 'ending';
+    const ornament = (pr: Prop, i: number, scale: number): void => {
+      const n0 = i - pr.first;
+      switch (pr.kind) {
+        case Kind.Icicles: {
+          // A drip down each icicle, in its own time.
+          const own = frac(Math.round(fu[i] * 60) * 0.618);
+          const d = frac(t * 0.9 + own + fv[i] * 0.6);
+          set(i, chorus ? a : b, scale * (0.1 + 0.15 * kick + (d < 0.16 ? 0.8 * (1 - d / 0.16) : 0)));
+          break;
+        }
+        case Kind.Wreath: {
+          // Greenery with a berry at every sixth light.
+          const berry = n0 % 6 === 0;
+          if (part === 'verse2') set(i, berry ? a : b, scale * (0.35 + 0.65 * (berry ? half : kick)));
+          else if (cold) set(i, berry ? WHITE : ICE, scale * (0.3 + 0.6 * (berry ? 1 : kick)));
+          else set(i, berry ? RED : GREEN, scale * (berry ? 0.6 + 0.4 * kick : 0.45));
+          break;
+        }
+        case Kind.SingerWreath:
+          // Ribbon wound round it, the inner ring a little behind the outer;
+          // a turning rainbow in the Chorus.
+          if (part === 'chorus') {
+            hue(ang[i] - t * 0.3);
+            put(i, 0.55 + 0.45 * kick);
+          } else set(i, frac(ang[i] * 10 + (pr.rank ? 0.12 : 0) - beat * 0.25) < 0.5 ? a : b, scale * (0.55 + 0.45 * kick));
+          break;
+        case Kind.Hat: {
+          const white = fv[i] < 0.17 || (fu[i] > 0.8 && fv[i] > 0.44 && fv[i] < 0.67); // the band and the bobble
+          set(i, white ? WHITE : RED, scale * ((white ? 0.55 : 0.75) + 0.25 * kick));
+          break;
+        }
+        case Kind.Gift: {
+          const ribbon = Math.abs(fu[i] - 0.5) < 0.1 || fv[i] > 0.92;
+          const wrap = chorus ? BEAT_COLOURS[(bi + pr.rank) % 4] : part === 'verse2' ? (pr.rank % 2 ? GOLD : PURPLE) : cold ? BLUE : [RED, BLUE, GREEN][pr.rank % 3];
+          if (ribbon) set(i, part === 'verse2' ? WHITE : GOLD, scale * 0.8);
+          else set(i, wrap, scale * (0.25 + 0.45 * (pr.rank % 2 ? half : kick)));
+          break;
+        }
+        case Kind.Bauble:
+          // Bands winding round it.
+          set(i, frac(fv[i] * 3 + fa[i] - t * 0.25) < 0.5 ? a : part === 'verse' || part === 'intro' ? GOLD : b, scale * (0.45 + 0.55 * kick));
+          break;
+        case Kind.Lollipop: {
+          // Five arms in a swirl; the choruses give each its own colour.
+          const own = chorus ? BEAT_COLOURS[(bi + pr.rank) % 4] : a === RED && pr.rank === 1 ? GREEN : a;
+          set(i, frac(ang[i] * 5 + rad[i] * 0.55 - t * (chorus ? 0.9 : 0.35)) < 0.5 ? own : part === 'intro' ? WHITE : b, scale * (0.5 + 0.5 * kick));
+          break;
+        }
+        case Kind.Cane: {
+          // Stripes climbing every cane, red and white but in the cold and the gold.
+          const stripe = frac((n0 % ((pr.end - pr.first) / pr.parts)) / 6 - beat * 0.5) < 0.5;
+          const plain = part === 'verse2' || cold;
+          set(i, stripe ? (plain ? a : RED) : plain ? b : WHITE, scale * (0.6 + 0.4 * kick));
+          break;
+        }
+        case Kind.Bell: {
+          // Brightest as they pass the bottom of their swing.
+          const low = Math.abs(Math.cos(Math.PI * beat * 0.5)) > 0.9;
+          set(i, part === 'chorus2' ? a : cold ? ICE : GOLD, scale * (0.35 + 0.65 * (low ? 1 : kick)));
+          break;
+        }
+        case Kind.Gantry:
+          if (n0 % 5 === Math.floor(beat * 2 + 1e-9) % 5) set(i, WHITE, scale * (0.5 + 0.3 * eighth));
+          else set(i, n0 % 3 === 0 ? RED : GREEN, scale * (0.5 + 0.3 * eighth));
+          break;
+        case Kind.Oak:
+          set(i, chorus && rnd[i] < 0.25 ? a : cold ? ICE : part === 'verse2' ? GOLD : WARM, scale * (0.3 + 0.45 * twinkle(i, 0.9) + (chorus ? 0.25 * kick : 0)));
+          break;
+        case Kind.Snowman:
+          set(i, cold ? ICE : WHITE, scale * (0.35 + 0.4 * kick));
+          break;
+        case Kind.SnowmanArm:
+          set(i, chorus ? a : RED, scale * (0.6 + 0.4 * eighth));
+          break;
+        case Kind.Ring:
+          if (chorus) {
+            hue(ang[i] - t);
+            put(i, 0.5 + 0.5 * kick);
+          } else set(i, part === 'verse' ? (n0 % 8 < 4 ? RED : GREEN) : part === 'verse2' ? GOLD : part === 'verse3' ? WHITE : WARM, scale * (0.35 + 0.5 * kick));
+          break;
+        case Kind.Spots:
+          set(i, chorus ? WHITE : cold ? ICE : part === 'verse2' ? GOLD : WARM, scale * (0.7 + 0.3 * kick));
+          break;
+      }
+    };
     // A white hit, over whatever was put: at the start of a chorus and on the
-    // last chord.
+    // last chord. The singer's hat stays red.
     const hitOver = (k: number): void => {
       if (k <= 0.02) return;
-      for (const pr of props) {
+      for (const pr of whitened) {
         for (let i = pr.first; i < pr.end; i++) {
           const o = chan[i];
           out[o] = out[o] * (1 - k) + 255 * k;
@@ -301,20 +447,24 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
     };
 
     out.fill(0);
-    switch (look) {
+    // The song starts loud: up from half in the first bar.
+    const whole = Math.min(1, 0.5 + (0.5 * t) / BAR_S);
+    const fade = fadeAt(t);
+    // In the fill they fill with the rest, but for the hat.
+    for (const pr of part === 'fill' ? hats : ornaments) for (let i = pr.first; i < pr.end; i++) ornament(pr, i, part === 'ending' ? 0.6 * fade : whole);
+
+    switch (part) {
       case 'intro': {
-        // The song starts loud: up from half in the first bar.
-        const whole = Math.min(1, 0.5 + (0.5 * t) / BAR_S);
-        for (const pr of props) {
+        for (const pr of mains) {
           for (let i = pr.first; i < pr.end; i++) {
             switch (pr.kind) {
-              case Kind.Megatree:
+              case Kind.BigTree:
                 set(i, WARM, whole * (0.15 + 0.3 * kick + 0.55 * Math.max(0, Math.sin(Math.PI * (fv[i] * 1.5 - t * 0.5)))));
                 break;
-              case Kind.Minitree:
+              case Kind.Fir:
                 set(i, rnd[i] < 0.5 ? RED : GREEN, whole * (0.25 + 0.75 * twinkle(i, 1.4)));
                 break;
-              case Kind.MegaMatrix:
+              case Kind.Screen:
                 set(i, GOLD, whole * (rad[i] < 0.45 + 0.08 * Math.sin(t * 3) ? 0.6 : 0.03));
                 break;
               case Kind.GarageMatrix:
@@ -351,13 +501,13 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
       case 'verse': {
         const alt = bar % 2 === 0;
         // Red at the start, green 4 s in, red again at 8 s.
-        const rg = 0.5 + 0.5 * Math.cos((Math.PI * (t - sec.start)) / 4);
-        // Each half bar lights one mini tree after another along each row.
+        const rg = 0.5 + 0.5 * Math.cos((Math.PI * (t - start)) / 4);
+        // Each half bar lights one fir after another across the yard.
         const halfN = Math.floor(beat / 2 + 1e-9);
-        for (const pr of props) {
+        for (const pr of mains) {
           for (let i = pr.first; i < pr.end; i++) {
             switch (pr.kind) {
-              case Kind.Megatree: {
+              case Kind.BigTree: {
                 // Two bands of each colour round the tree, half a turn a beat.
                 const q = frac(fa[i] * 2 + fv[i] * 1.2 - beat);
                 set(i, q < 0.5 ? RED : GREEN, 0.5 + 0.5 * kick);
@@ -377,7 +527,7 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
               case Kind.Window:
                 set(i, frac(ft[i] * 4 - beat * 0.5) < 0.5 === alt ? RED : GREEN, 0.4 + 0.6 * kick);
                 break;
-              case Kind.MegaMatrix: {
+              case Kind.Screen: {
                 // An equaliser: sixteen columns on the beat, the half bar and
                 // the eighth.
                 const c = Math.floor(fu[i] * 15.999);
@@ -389,7 +539,7 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
                 // A bar rising each beat, red and green in turn.
                 set(i, bi % 2 ? RED : GREEN, Math.abs(fv[i] - bp) < 0.12 ? 1 : 0.05);
                 break;
-              case Kind.Minitree: {
+              case Kind.Fir: {
                 const lit = pr.rank === halfN % pr.count;
                 set(i, lit ? WHITE : rnd[i] < 0.5 ? RED : GREEN, lit ? 0.3 + 0.7 * half : 0.35);
                 break;
@@ -398,7 +548,7 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
                 set(i, frac(ang[i] * 6 + beat * 0.5) < 0.5 ? RED : GREEN, 0.5 + 0.5 * kick);
                 break;
               case Kind.LawnArches:
-                set(i, alt ? RED : GREEN, archOf(pr, i) === bi % pr.arches ? 0.25 + 0.75 * decay(bp * BEAT_S, 4) : 0.25);
+                set(i, alt ? RED : GREEN, archOf(pr, i) === bi % pr.parts ? 0.25 + 0.75 * decay(bp * BEAT_S, 4) : 0.25);
                 break;
               case Kind.PathArch:
                 // A pulse from the door to the street, an arch a beat.
@@ -429,17 +579,17 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
 
       case 'chorus':
       case 'chorus2': {
-        const second = look === 'chorus2';
-        const c = BEAT_COLOURS[bi % 4];
+        const second = part === 'chorus2';
+        const c = beatColour;
         const before = BEAT_COLOURS[(bi + 3) % 4];
         const reach = Math.min(1, bp * 2); // up the arches over the first half beat
         // Chorus 2: each beat's colour wipes across the yard from the left.
         const edge = bp * 1.6 - 0.2;
-        for (const pr of props) {
+        for (const pr of mains) {
           for (let i = pr.first; i < pr.end; i++) {
             const wiped = gx[i] < edge;
             switch (pr.kind) {
-              case Kind.Megatree:
+              case Kind.BigTree:
                 if (second) set(i, frac(fa[i] * 3 + fv[i] * 2 - beat) < 0.5 ? c : before, 0.5 + 0.5 * kick);
                 else {
                   hue(fa[i] + fv[i] * 0.3 - t * 0.35);
@@ -459,7 +609,7 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
                 }
                 break;
               }
-              case Kind.MegaMatrix: {
+              case Kind.Screen: {
                 if (second) {
                   // Eight wedges turning, and a ring bursting out on the kick.
                   const ring = Math.abs(rad[i] - (1 - kick) * 2.2) < 0.08;
@@ -490,7 +640,7 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
                 }
                 break;
               }
-              case Kind.Minitree: {
+              case Kind.Fir: {
                 const e8 = Math.floor(beat * 2 + 1e-9);
                 if (second) set(i, wiped ? c : before, 0.5 + 0.5 * eighth);
                 else set(i, (e8 + (rnd[i] < 0.5 ? 1 : 0)) % 2 ? c : WHITE, 0.4 + 0.6 * eighth);
@@ -527,7 +677,7 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
             }
           }
         }
-        hitOver(decay(t - lookStart, 2.5));
+        hitOver(decay(t - start, 2.5));
         return;
       }
 
@@ -535,13 +685,13 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
         // The same loud verse as the first: the snow pumps on each beat, and
         // sparkles burst on it.
         const bell = decay(bp * BEAT_S, 5);
-        for (const pr of props) {
+        for (const pr of mains) {
           for (let i = pr.first; i < pr.end; i++) {
             switch (pr.kind) {
-              case Kind.Megatree:
+              case Kind.BigTree:
                 set(i, fall(i) ? WHITE : rnd[i] < 0.3 ? ICE : BLUE, fall(i) ? 1 : 0.15 + 0.6 * kick);
                 break;
-              case Kind.MegaMatrix:
+              case Kind.Screen:
               case Kind.GarageMatrix: {
                 const s = flake(pr, i, 0.35);
                 set(i, s > 0 ? WHITE : DEEP_BLUE, s > 0 ? s : 0.06 + 0.5 * kick);
@@ -557,7 +707,7 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
                 set(i, sparkle ? WHITE : ICE, sparkle ? bell : wave * (0.4 + 0.6 * kick));
                 break;
               }
-              case Kind.Minitree:
+              case Kind.Fir:
                 set(i, rnd[i] < 0.5 ? BLUE : ICE, 0.15 + 0.45 * twinkle(i, 0.8) + 0.4 * kick);
                 break;
               case Kind.Spinner:
@@ -590,14 +740,14 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
         const b = bar % 2 ? PURPLE : GOLD;
         const edge = barP * 1.3 - 0.15;
         const bounce = Math.abs(frac(beat * 0.5) * 2 - 1); // up a beat, down a beat
-        for (const pr of props) {
+        for (const pr of mains) {
           for (let i = pr.first; i < pr.end; i++) {
             const wipe = gx[i] < edge ? a : b;
             switch (pr.kind) {
-              case Kind.Megatree:
+              case Kind.BigTree:
                 set(i, frac(fa[i] * 8 + beat * 0.25) < 0.5 ? GOLD : PURPLE, 0.5 + 0.5 * kick);
                 break;
-              case Kind.MegaMatrix: {
+              case Kind.Screen: {
                 const x = Math.round(fu[i] * (pr.cols - 1));
                 const y = Math.round((1 - fv[i]) * (pr.rows - 1));
                 set(i, frac((x + y) / 24 - beat * 0.5) < 0.5 ? GOLD : PURPLE, 0.35 + 0.65 * kick);
@@ -611,11 +761,11 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
               case Kind.Spinner:
                 set(i, frac(ang[i] * 4 - beat * 0.5) < 0.5 ? GOLD : PURPLE, 0.5 + 0.5 * kick);
                 break;
-              case Kind.Minitree:
+              case Kind.Fir:
                 set(i, rnd[i] < 0.3 && eighth > 0.5 ? WHITE : wipe, 0.5 + 0.5 * eighth);
                 break;
               case Kind.LawnArches:
-                set(i, wipe, archOf(pr, i) === bi % pr.arches ? 0.25 + 0.75 * decay(bp * BEAT_S, 4) : 0.3);
+                set(i, wipe, archOf(pr, i) === bi % pr.parts ? 0.25 + 0.75 * decay(bp * BEAT_S, 4) : 0.3);
                 break;
               case Kind.PathArch:
                 set(i, GOLD, 0.15 + 0.85 * (pr.rank === bi % pr.count ? decay(bp * BEAT_S, 3) : 0));
@@ -643,10 +793,10 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
         // eighths to the last chord's hit; held full while the chord rings.
         const under = 0.25;
         const roll = t >= LAST_CHORD_S ? 1 : eighth;
-        for (const pr of props) {
+        for (const pr of whitened) {
           for (let i = pr.first; i < pr.end; i++) {
             switch (pr.kind) {
-              case Kind.MegaMatrix:
+              case Kind.Screen:
               case Kind.GarageMatrix: {
                 // Rings closing in on the middle, faster and faster.
                 const r = Math.max(Math.abs(fu[i] - 0.5), Math.abs(fv[i] - 0.5)) * 2;
@@ -671,6 +821,7 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
                 else set(i, PURPLE, under);
                 break;
               case Kind.Floods:
+              case Kind.Spots:
                 set(i, WHITE, 0.1 + 0.8 * p * p);
                 break;
               default:
@@ -685,16 +836,13 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
       }
 
       case 'ending': {
-        // Down to black from FADE_FROM_S to FADE_TO_S, slowly at first.
-        const x = clamp01((t - FADE_FROM_S) / (FADE_TO_S - FADE_FROM_S));
-        const fade = 1 - x * x;
-        for (const pr of props) {
+        for (const pr of mains) {
           for (let i = pr.first; i < pr.end; i++) {
             switch (pr.kind) {
-              case Kind.Megatree:
+              case Kind.BigTree:
                 set(i, rnd[i] < 0.3 ? WHITE : ICE, fade * (0.12 + 0.88 * fall(i)));
                 break;
-              case Kind.MegaMatrix: {
+              case Kind.Screen: {
                 // A five-point star's outline, turning slowly.
                 set(i, ICE, fade * (starDistance(ang[i] + t * 0.03, rad[i]) < 0.045 ? 1 : 0.03));
                 break;
@@ -717,7 +865,7 @@ export function demoEffects(layout: Layout): (f: number, out: Uint8Array) => voi
               case Kind.PoleStar:
                 set(i, GOLD, fade * 0.8);
                 break;
-              case Kind.Minitree:
+              case Kind.Fir:
                 set(i, rnd[i] < 0.5 ? ICE : WHITE, fade * (0.3 + 0.7 * twinkle(i, 1.2)));
                 break;
               default:

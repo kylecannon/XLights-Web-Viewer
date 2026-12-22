@@ -1,11 +1,12 @@
 // The demo show (src/web/demo): its files load through the viewer's own
-// readers with nothing skipped, warned about or missing; about 60,000 lights
+// readers with nothing skipped, warned about or missing; about 56,000 lights
 // on models the viewer builds, their channels tiled once; the sequence an
 // fseq 2.2 of zlib blocks laid out as xLights lays them, inside the memory
 // budget; the song the shipped MP3, credited; the timing map's sections cover
 // the song and its beats are where the lights change; the lights never go
 // dark before the end; and the generator gives the same frames every time.
-// Made here in this thread (workers: 0), reading the song from disk; the page
+// What stands in the yard, and what moves in it, is test/demo-yard.test.ts.
+// Made here in this thread (makeHere), reading the song from disk; the page
 // makes the same blocks in web workers and fetches the song (index.ts), which
 // test/demo-workers.test.ts covers.
 import { test } from 'node:test';
@@ -23,11 +24,16 @@ import { parseXml } from '../src/core/xml.ts';
 import { projectionMatrix, viewMatrix } from '../src/web/camera.ts';
 import { parseMtl, parseObj } from '../src/web/mesh.ts';
 import { DEMO_TITLE, demoFiles, demoProgress, demoShow, SONG_CREDIT, SONG_FILE, SONG_URL } from '../src/web/demo/index.ts';
-import { blockRenderer, FSEQ_PLAN } from '../src/web/demo/build.ts';
+import { blockRenderer, makeHere, pictureFiles } from '../src/web/demo/build.ts';
+import { CHANNEL_COUNT, FSEQ_PLAN, YARD_ASSETS } from '../src/web/demo/plan.ts';
 import { catalogueShow, memoryFolder, openSequence, readSettingsText, settingsTarget } from '../src/web/sources/index.ts';
 import { FADE_FROM_S, FADE_TO_S } from '../src/web/demo/effects.ts';
 import { BEAT_S, BEATS, beatTime, creditText, FIRST_BEAT_S, FRAMES, LAST_CHORD_BEAT, LAST_CHORD_S, markMs, SECTIONS, SONG_BYTES, SONG_SECONDS, STEP_MS } from '../src/web/demo/song.ts';
-import { cameraFor, CHANNEL_COUNT, NODE_COUNT, PROPS, YARD_ASSETS, yardFiles, yardLayoutText } from '../src/web/demo/yard.ts';
+import { CAMERA_NAMES, camerasFor } from '../src/web/demo/cameras.ts';
+import { HEAD_NAMES } from '../src/web/demo/machines.ts';
+import { corners, HOUSE_BOXES } from '../src/web/demo/places.ts';
+import { LIGHT_COUNT, PROPS, yardExtents, yardFiles, yardLayoutText } from '../src/web/demo/yard.ts';
+import type { Layout, LayoutModel } from '../src/core/layout.ts';
 import { dmxMeshFiles } from '../src/core/dmx/model.ts';
 import { CONTROLLER_MESH, meshPlaces } from '../src/core/dmx/mesh-files.ts';
 import { CONTROLLER_LABEL_FONT, controllerLabelWanted, controllerMeshWanted } from '../src/core/view-objects.ts';
@@ -48,7 +54,7 @@ async function readSong(url: URL): Promise<Blob> {
 const progress: number[] = [];
 let made: Promise<Map<string, Blob>> | undefined;
 function files(): Promise<Map<string, Blob>> {
-  made ??= demoFiles({ aspect: 16 / 9, workers: 0, readSong, onProgress: (p) => progress.push(demoProgress(p).fraction) });
+  made ??= demoFiles({ aspect: 16 / 9, make: makeHere, readSong, onProgress: (p) => progress.push(demoProgress(p).fraction) });
   return made;
 }
 
@@ -69,8 +75,20 @@ test('demo folder: the files a show folder holds, and nothing else', async () =>
     'Demo show.fseq',
     'Demo show.xsq',
     'Jingle Bells.mp3',
+    'demo-arm.png',
+    'demo-bell.obj',
+    'demo-deer.png',
+    'demo-gantry.obj',
+    'demo-hat.png',
     'demo-house.mtl',
     'demo-house.obj',
+    'demo-props.mtl',
+    'demo-props.obj',
+    'demo-room.png',
+    'demo-santa.png',
+    'demo-sign.png',
+    'demo-snow.png',
+    'demo-snowman.png',
     'xlights-web-viewer.json',
     'xlights_networks.xml',
     'xlights_rgbeffects.xml',
@@ -79,7 +97,18 @@ test('demo folder: the files a show folder holds, and nothing else', async () =>
   assert.equal(new Set(PROPS.map((p) => p.name)).size, PROPS.length, 'names are unique');
 });
 
-test('demo layout: about 60,000 lights, every model built by a builder the viewer has, nothing skipped or warned about', async () => {
+// A model's channels, [first, end).
+const span = (m: LayoutModel): readonly [number, number] => [m.startChannel, m.startChannel + m.built.nodes.length * m.channelsPerNode];
+const named = (layout: Layout, name: string): LayoutModel => {
+  const m = layout.models.find((x) => x.name === name);
+  assert.ok(m, `${name} is in the layout`);
+  return m;
+};
+// The first channel of every light of red, green and blue: what is not one is
+// a picture, a footlight or a DMX model's, a channel a node.
+const lightChannels = (layout: Layout): number[] => layout.models.filter((m) => m.channelsPerNode === 3).flatMap((m) => m.built.nodes.map((_, k) => m.startChannel + k * 3));
+
+test('demo layout: about 56,000 lights, every model built by a builder the viewer has, nothing skipped or warned about', async () => {
   const layout = loadShowLayout(await text('xlights_rgbeffects.xml'), await text('xlights_networks.xml'));
   assert.deepEqual(layout.skipped, []);
   const show = buildShow(layout, { storedOffset: (a) => (a < CHANNEL_COUNT ? a : -1) });
@@ -88,15 +117,14 @@ test('demo layout: about 60,000 lights, every model built by a builder the viewe
   assert.deepEqual(show.partlyStored, []);
   assert.equal(layout.models.length, PROPS.length);
   for (const p of PROPS) {
-    const m = layout.models.find((x) => x.name === p.name);
-    assert.ok(m, `${p.name} is in the layout`);
+    const m = named(layout, p.name);
     assert.ok(Object.hasOwn(BUILDERS, m.displayAs), `${p.name}: ${m.displayAs} has a builder`);
     assert.equal(m.built.nodes.length, p.shape.nodes, `${p.name} builds the nodes its shape counts`);
     assert.deepEqual(m.built.warnings, [], p.name);
   }
-  assert.equal(show.nodeCount, NODE_COUNT);
-  assert.ok(NODE_COUNT >= 59000 && NODE_COUNT <= 61000, `${NODE_COUNT} lights`);
-  assert.equal(layout.viewObjects.filter((v) => v.displayAs === 'Mesh').length, 1);
+  assert.equal(lightChannels(layout).length, LIGHT_COUNT);
+  assert.ok(LIGHT_COUNT >= 55000 && LIGHT_COUNT <= 61000, `${LIGHT_COUNT} lights`);
+  assert.equal(layout.viewObjects.filter((v) => v.displayAs === 'Mesh').length, 2);
 });
 
 // index.ts asks for these beside the song, so on a slow connection none waits
@@ -129,13 +157,13 @@ test('demo controller: with the show open it still holds every channel, so Send 
 
 test('demo layout: every channel belongs to exactly one model, in one run from the first', () => {
   const layout = loadShowLayout(yardLayoutText());
-  const spans = layout.models.map((m) => [m.startChannel, m.startChannel + m.built.nodes.length * m.channelsPerNode] as const).sort((a, b) => a[0] - b[0]);
+  const spans = layout.models.map(span).sort((a, b) => a[0] - b[0]);
   let at = 0;
   for (const [a, z] of spans) {
     assert.equal(a, at, `a model starts at channel ${a}, where the last ended (${at})`);
     at = z;
   }
-  assert.equal(at, NODE_COUNT * 3);
+  assert.equal(at, PROPS.reduce((s, p) => s + p.shape.channels, 0));
   assert.equal(CHANNEL_COUNT, Math.ceil(at / 4) * 4, 'the frame holds them, rounded up to 4');
 });
 
@@ -190,7 +218,7 @@ test('demoFiles: an aborted signal stops it, with an AbortError', async () => {
   const ac = new AbortController();
   const run = demoFiles({
     aspect: 1,
-    workers: 0,
+    make: makeHere,
     readSong,
     signal: ac.signal,
     onProgress: (p) => {
@@ -205,7 +233,7 @@ test('demoFiles: a song that does not load fails the show with its reason, and t
   let failed = false;
   const run = demoFiles({
     aspect: 1,
-    workers: 0,
+    make: makeHere,
     readSong: () => Promise.reject(new Error('its song did not load (HTTP 404)')).finally(() => (failed = true)),
     onProgress: () => {
       if (failed) blocksAfter++;
@@ -312,9 +340,9 @@ test('demo house: the .obj parses with no warnings, every material is in the .mt
 });
 
 // One pass over every frame, read back through the viewer's reader one at a
-// time (the whole sequence is about 740 MB): the share of nodes lit, the sum
-// of all channels, the sums over the floods and the lawn arches, and the
-// share of channels that jump by more than 64 from the frame before.
+// time (the whole sequence is about 680 MB): over the lights' channels, the
+// share of them lit, the sum, and the share that jump by more than 64 from the
+// frame before; and the sums over the floods and the lawn arches.
 interface Scan {
   lit: Float64Array;
   total: Float64Array;
@@ -327,12 +355,9 @@ let scanned: Promise<Scan> | undefined;
 function scan(): Promise<Scan> {
   scanned ??= (async () => {
     const layout = loadShowLayout(await text('xlights_rgbeffects.xml'));
-    const span = (name: string): [number, number] => {
-      const m = layout.models.find((x) => x.name === name)!;
-      return [m.startChannel, m.startChannel + m.built.nodes.length * 3];
-    };
-    const [fa, fz] = span('Demo Floods');
-    const [aa, az] = span('Demo Lawn Arches');
+    const lights = Int32Array.from(lightChannels(layout));
+    const [fa, fz] = span(named(layout, 'Demo Lawn Floods'));
+    const [aa, az] = span(named(layout, 'Demo Lawn Arches'));
     const fseq = await openFseq(browserFileAccess((await files()).get(FSEQ)!));
     const s: Scan = {
       lit: new Float64Array(FRAMES),
@@ -346,21 +371,20 @@ function scan(): Promise<Scan> {
     for (let f = 0; f < FRAMES; f++) {
       const b = await fseq.readFrame(f);
       let jumps = 0;
-      for (let c = 0; c < CHANNEL_COUNT; c++) {
-        if (Math.abs(b[c] - prev[c]) > 64) jumps++;
-        prev[c] = b[c];
-      }
-      s.jumps[f] = f === 0 ? 0 : jumps / CHANNEL_COUNT;
       let lit = 0;
       let total = 0;
-      for (let n = 0; n < NODE_COUNT; n++) {
-        const r = b[n * 3];
-        const g = b[n * 3 + 1];
-        const bl = b[n * 3 + 2];
-        if (r >= 30 || g >= 30 || bl >= 30) lit++;
-        total += r + g + bl;
+      for (const o of lights) {
+        let on = false;
+        for (let c = o; c < o + 3; c++) {
+          if (Math.abs(b[c] - prev[c]) > 64) jumps++;
+          if (b[c] >= 30) on = true;
+          total += b[c];
+        }
+        if (on) lit++;
       }
-      s.lit[f] = lit / NODE_COUNT;
+      prev.set(b);
+      s.jumps[f] = f === 0 ? 0 : jumps / (3 * lights.length);
+      s.lit[f] = lit / lights.length;
       s.total[f] = total;
       for (let c = fa; c < fz; c++) s.floods[f] += b[c];
       for (let c = aa; c < az; c++) s.arches[f] += b[c];
@@ -375,7 +399,7 @@ function scan(): Promise<Scan> {
 // starts at most 12.5 ms before it.
 const beatFrame = (t: number): number => Math.max(0, Math.ceil((t * 1000) / STEP_MS - 0.5));
 
-test('demo lights: every frame before the fade lights at least 20% of the nodes (a channel at 30 or more), and the last is black', { timeout: 120000 }, async () => {
+test('demo lights: every frame before the fade lights at least 20% of the lights (a channel at 30 or more), and in the last every light, beam and flood is out', { timeout: 120000 }, async () => {
   const s = await scan();
   let darkest = 1;
   let at = -1;
@@ -387,7 +411,14 @@ test('demo lights: every frame before the fade lights at least 20% of the nodes 
   }
   assert.ok(darkest >= 0.2, `frame ${at} (${((at * STEP_MS) / 1000).toFixed(3)} s) lights ${(darkest * 100).toFixed(1)}%`);
   assert.ok(FADE_TO_S < SONG_SECONDS - STEP_MS / 1000);
-  assert.ok(s.last.every((v) => v === 0), 'the last frame is black');
+  // The sign's words and the window stay lit a little, and the singer's and the
+  // snowman's channels hold their servos.
+  const layout = loadShowLayout(await text('xlights_rgbeffects.xml'));
+  for (const o of lightChannels(layout)) assert.deepEqual([s.last[o], s.last[o + 1], s.last[o + 2]], [0, 0, 0], `the light at channel ${o}`);
+  for (const n of HEAD_NAMES) assert.equal(s.last[span(named(layout, n))[0] + 4], 0, `${n}'s dimmer`);
+  const floods = layout.models.filter((m) => m.displayAs === 'DmxFloodlight' || m.displayAs === 'DmxFloodArea');
+  assert.equal(floods.length, 7);
+  for (const m of [...floods, named(layout, 'Demo Singer Footlights')]) assert.ok(s.last.slice(...span(m)).every((v) => v === 0), m.name);
 });
 
 test('demo lights: at every beat of the first Chorus the floods and the lawn arches are brighter than 200 ms later', { timeout: 120000 }, async () => {
@@ -435,8 +466,9 @@ test('demo lights: the last chord\'s white hit lands on its own frame, the brigh
   }
   assert.equal(brightest, hit, `the brightest frame is ${brightest}`);
   assert.equal(biggest, hit, `the biggest change is on frame ${biggest}`);
-  // Nearly every channel at full on the hit.
-  assert.ok(s.total[hit] / CHANNEL_COUNT > 250, `the hit's mean level ${(s.total[hit] / CHANNEL_COUNT).toFixed(1)}`);
+  // Nearly every light at full on the hit; the singer's hat stays red.
+  const mean = s.total[hit] / (3 * LIGHT_COUNT);
+  assert.ok(mean > 250, `the hit's mean level ${mean.toFixed(1)}`);
 });
 
 test('demo lights: every verse and chorus marks the beat (the median beat frame jumps more than 15% of the channels by over 64)', { timeout: 120000 }, async () => {
@@ -475,14 +507,25 @@ test('demo: the same blocks from a fresh renderer, and they are what the .fseq h
 test('demo: the other files are the same from run to run', async () => {
   const again = yardFiles(16 / 9);
   assert.equal(again.rgbeffects, await text('xlights_rgbeffects.xml'));
-  assert.equal(again.obj, await text('demo-house.obj'));
-  assert.equal(again.mtl, await text('demo-house.mtl'));
   assert.equal(again.settings, await text('xlights-web-viewer.json'));
+  for (const [name, t] of again.meshes) assert.equal(t, await text(name), name);
+  for (const [name, b] of await pictureFiles()) assert.deepEqual(b, await bytes(name), name);
 });
 
-test('demo camera: every light and the house inside the view from a phone upright to 21:9, above the controls on an upright window', () => {
-  assert.equal(cameraFor(0), null);
-  assert.equal(cameraFor(Number.NaN), null);
+// What each of the other cameras is named for: all of it is to be in view.
+const SUBJECTS: Readonly<Record<string, readonly string[]>> = {
+  Singer: ['Demo Singer Wreath Outer', 'Demo Singer Hat', 'Demo Singer Footlights', 'Demo Singer'],
+  Bells: ['Demo Bells Gantry', 'Demo Bells Rim 1', 'Demo Bells Rim 2', 'Demo Bells Ribs 1', 'Demo Bells Ribs 2'],
+  Garden: ['Demo Garden Snowman Lights', 'Demo Garden Snowman Arm', 'Demo Garden Lollipop 1', 'Demo Garden Lollipop 2', 'Demo Garden Lollipop 3', 'Demo Garden Fir 1', 'Demo Garden Fir 2', 'Demo Garden Fir 3'],
+  Rooftop: ['Demo Roof Sign Board', 'Demo Roof Sign Text', 'Demo Roof Head 1', 'Demo Roof Head 4'],
+  'Garage wall': ['Demo Garage Meter'],
+};
+
+test('demo cameras: every light and the house in the Yard\'s view, and what the others are named for in theirs, from a phone upright to 21:9, above the controls and never from under the ground', () => {
+  const yard = yardExtents();
+  assert.equal(camerasFor(0, yard), null);
+  assert.equal(camerasFor(Number.NaN, yard), null);
+  assert.deepEqual(Object.keys(SUBJECTS), CAMERA_NAMES.slice(1));
   for (const [w, h] of [
     [1280, 720],
     [1400, 900],
@@ -501,24 +544,29 @@ test('demo camera: every light and the house inside the view from a phone uprigh
     // stays above that.
     const bottom = w >= h ? -0.55 : -0.05;
     const layout = loadShowLayout(yardFiles(w / h).rgbeffects);
-    assert.equal(layout.cameras.length, 1);
-    const cam = layout.cameras[0];
-    assert.equal(cam.name, 'Yard');
-    const mvp = mat4Multiply(projectionMatrix(w, h), viewMatrix(cam));
-    let widest = 0;
-    for (const m of layout.models) {
-      for (const node of m.built.nodes) {
-        for (const c of node.coords) {
-          const v = mat4MulVec4(mvp, [c[0], c[1], c[2], 1]);
-          const x = v[0] / v[3];
-          const y = v[1] / v[3];
-          widest = Math.max(widest, Math.abs(x));
-          assert.ok(Math.abs(x) <= 0.92 && y >= bottom && y <= 0.9, `${w}x${h}: ${m.name} at ${x.toFixed(2)}, ${y.toFixed(2)}`);
-        }
+    assert.deepEqual(layout.cameras.map((c) => c.name), ['Yard', ...Object.keys(SUBJECTS)]);
+    for (const cam of layout.cameras) {
+      const mvp = mat4Multiply(projectionMatrix(w, h), viewMatrix(cam));
+      let widest = 0;
+      const inView = (c: readonly number[], what: string): void => {
+        const v = mat4MulVec4(mvp, [c[0], c[1], c[2], 1]);
+        const x = v[0] / v[3];
+        const y = v[1] / v[3];
+        widest = Math.max(widest, Math.abs(x));
+        assert.ok(v[3] > 0 && Math.abs(x) <= 0.92 && y >= bottom && y <= 0.9, `${w}x${h} ${cam.name}: ${what} at ${x.toFixed(2)}, ${y.toFixed(2)}`);
+      };
+      const held = cam.name === 'Yard' ? layout.models : SUBJECTS[cam.name].map((n) => named(layout, n));
+      for (const m of held) for (const node of m.built.nodes) for (const c of node.coords) inView(c, m.name);
+      if (cam.name === 'Yard') {
+        for (const c of HOUSE_BOXES.flatMap(corners)) inView(c, 'the house');
+        // The nearest camera that fits: the yard fills the width, or the height.
+        assert.ok(widest > 0.85 || w < h || w / h > 2, `${w}x${h}: the yard spans ${widest.toFixed(2)} of the width`);
       }
+      // The eye: distance back from what it looks at, up by its angle.
+      const tilt = (cam.angleX * Math.PI) / 180;
+      const eye = -cam.panY - Math.cos(tilt) - cam.distance * Math.sin(tilt);
+      assert.ok(eye > 20, `${w}x${h} ${cam.name}: the eye is ${eye.toFixed(0)} over the ground`);
     }
-    // The nearest camera that fits: the yard fills the width, or the height.
-    assert.ok(widest > 0.85 || w < h || w / h > 2, `${w}x${h}: the yard spans ${widest.toFixed(2)} of the width`);
   }
 });
 
@@ -536,14 +584,20 @@ test('demo folder: opens through the normal loader with its song, its house and 
   assert.equal(o.song.status, 'found');
   assert.deepEqual(
     o.meshes.map((m) => [m.name, m.path]),
-    [['Demo House', 'demo-house.obj']],
+    [
+      ['Demo House', 'demo-house.obj'],
+      ['Demo Props', 'demo-props.obj'],
+    ],
   );
   assert.deepEqual(o.problems, []);
-  assert.ok(await o.inputs.resolve?.('demo-house.mtl'), 'the .mtl resolves');
+  for (const f of ['demo-house.mtl', 'demo-props.mtl', 'demo-bell.obj', 'demo-snow.png']) assert.ok(await o.inputs.resolve?.(f), `${f} resolves`);
   const settings = JSON.parse((await readSettingsText(folder)) ?? '{}') as { props: Record<string, { lamp?: string; aim?: unknown[] }> };
   assert.deepEqual(
     Object.values(settings.props).map((p) => [p.lamp, p.aim?.length]),
-    [['flood', 8]],
+    [
+      ['flood', 6],
+      ['flood', 2],
+    ],
   );
   assert.equal(settingsTarget(folder).kind, 'visit');
 });
@@ -551,7 +605,7 @@ test('demo folder: opens through the normal loader with its song, its house and 
 test('demoShow: an in-memory folder with nowhere to save', async () => {
   const ac = new AbortController();
   ac.abort();
-  await assert.rejects(demoShow({ aspect: 1, workers: 0, readSong, signal: ac.signal }), (err: Error) => err.name === 'AbortError');
+  await assert.rejects(demoShow({ aspect: 1, make: makeHere, readSong, signal: ac.signal }), (err: Error) => err.name === 'AbortError');
   const a = memoryFolder(DEMO_TITLE, await files());
   assert.equal(a.kind, 'files');
   assert.equal(a.name, DEMO_TITLE);

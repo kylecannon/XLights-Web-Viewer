@@ -5,7 +5,7 @@
 //   readSite(url, o)  one file, its bytes told as they come
 //   readKept(url)     one small file, asked for once in the page's life: two
 //                     readers of it share the request, so it can be started
-//                     early (the demo starts its yard's with its song)
+//                     early (the demo starts its yard's while it builds)
 //   Patience          gives up on a download nothing comes from
 
 // A download no byte has come from for this long has failed.

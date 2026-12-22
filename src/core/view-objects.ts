@@ -135,6 +135,21 @@ export function sceneImagePaths(layout: Pick<Layout, 'viewObjects' | 'is3d'>): s
   return [...out];
 }
 
+// How each 3D-only kind is drawn: into the object's lists, returning why it is
+// not, or null.
+type DrawObject = (el: XmlElement, o: SceneObject, image: (path: string) => ImageState, room: Room) => string | null;
+const DRAWN_IN_3D: Readonly<Record<string, DrawObject>> = {
+  Gridlines: (el, o, _image, room) => gridlinesObject(el, o, room),
+  Image: (el, o, image) => imageObject(el, o, image),
+  Terrain: (el, o, image, room) => terrainObject(el, o, image, room),
+  Ruler: (el, o) => {
+    rulerObject(el, o);
+    return null;
+  },
+};
+// Every kind of view object the viewer draws, as SceneObject.displayAs has it.
+export const VIEW_OBJECT_KINDS: readonly string[] = ['Mesh', 'Controller', ...Object.keys(DRAWN_IN_3D)];
+
 export function sceneObjects(layout: Pick<Layout, 'viewObjects' | 'is3d' | 'controllerNames'>, options: SceneOptions = {}): SceneObjects {
   const objects: SceneObject[] = [];
   const notes: string[] = [];
@@ -153,11 +168,7 @@ export function sceneObjects(layout: Pick<Layout, 'viewObjects' | 'is3d' | 'cont
     }
     if (!layout.is3d) continue;
     if (!isActive(el)) continue;
-    let why: string | null = null;
-    if (vo.displayAs === 'Gridlines') why = gridlinesObject(el, o, room);
-    else if (vo.displayAs === 'Image') why = imageObject(el, o, image);
-    else if (vo.displayAs === 'Terrain' || vo.displayAs === 'Terrian') why = terrainObject(el, o, image, room);
-    else if (vo.displayAs === 'Ruler') rulerObject(el, o);
+    const why = Object.hasOwn(DRAWN_IN_3D, o.displayAs) ? DRAWN_IN_3D[o.displayAs](el, o, image, room) : null;
     if (why !== null) {
       notes.push(`${o.displayAs} "${vo.name}" ${why}`);
       if (o.solid.length === 0 && o.transparent.length === 0) continue;

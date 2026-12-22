@@ -54,7 +54,7 @@ import type { HeldBy } from './hot-reload.ts';
 import { LastOpen } from './retry.ts';
 import { Opens } from './opens.ts';
 import type { Turn } from './opens.ts';
-import type { CreditPart, DemoCamera, DemoShow } from './demo/index.ts'; // the module itself loads on the click
+import type { CreditPart, DemoShow } from './demo/index.ts'; // the module itself loads on the click
 import { PropSettingsStore, SETTINGS_FILE, SettingsOwner, SettingsSaver } from './prop-settings.ts';
 import type { PropSettings, SaveState } from './prop-settings.ts';
 import { LiveLink } from './live.ts';
@@ -620,15 +620,15 @@ let tourRequests = 0;
 // The demo show being made, while it is: its turn, and whether to start the
 // tour once it plays.
 let demoBuild: { turn: Turn; tour: boolean } | null = null;
-// The demo's folder and the fit of its saved camera, while that folder is
+// The demo's folder and the fit of its saved cameras, while that folder is
 // the one open: every load of it on screen (the first, and choosing it again
-// from Sequences) hands the fit to the player, which refits the camera
+// from Sequences) hands the fit to the player, which refits the cameras
 // whenever the window changes shape until another show loads, and puts the
 // song's credit in the Status drawer until then. Forgotten when another
 // folder opens. fit holds only the yard's corner points.
 // song brings the rest of the demo's song: every load of the folder is given
 // it, and the player that has the show on screen cancels it.
-let demoFit: { folder: ShowFolder; name: string; fit: (aspect: number) => DemoCamera | null; credit: readonly CreditPart[]; song?: SongFeed } | null = null;
+let demoFit: { folder: ShowFolder; fit: DemoShow['cameras']; credit: readonly CreditPart[]; song?: SongFeed } | null = null;
 
 // Makes the demo show (src/web/demo, loaded only now) in web workers, saying
 // how far it has got in words (demoProgress) and with a bar, then opens it
@@ -663,13 +663,11 @@ function openDemo(tour: boolean): void {
   demoBuild = build;
   void (async () => {
     let show: DemoShow;
-    let cameraName: string;
     let credit: readonly CreditPart[];
     let said = '';
     let filled = 0; // whole percent
     try {
       const demo = await import('./demo/index.ts');
-      cameraName = demo.DEMO_CAMERA;
       credit = demo.SONG_CREDIT;
       show = await demo.demoShow({
         aspect: window.innerWidth / Math.max(1, window.innerHeight),
@@ -699,7 +697,7 @@ function openDemo(tour: boolean): void {
       song?.cancel();
       return;
     }
-    demoFit = { folder, name: cameraName, fit: show.camera, credit, song };
+    demoFit = { folder, fit: show.cameras, credit, song };
     const newest = await openFolder(folder);
     // A show that never got on screen has no player to stop its song.
     if (shownFolder !== folder) song?.cancel();
@@ -795,7 +793,7 @@ async function openEntry(
         shownEntry = entry;
         shownFolder = shown.folder;
         const demoOnScreen = demoFit !== null && shown.folder === demoFit.folder ? demoFit : null;
-        if (demoOnScreen) player.fitCamera(demoOnScreen.name, demoOnScreen.fit);
+        if (demoOnScreen) player.fitCameras(demoOnScreen.fit);
         ui.update({ credit: demoOnScreen?.credit });
         // Only the dev server's own show can be read by the server to send it.
         live?.setSequence(shown.folder.kind === 'http' ? entry.path : null);

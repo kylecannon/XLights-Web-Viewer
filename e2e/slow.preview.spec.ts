@@ -3,7 +3,8 @@
 // coming. A Skull show plays before its meshes are here, draws nothing wrong
 // meanwhile and no stutter when they land, stops downloading for another show,
 // says what failed and tries again, and holds a recording back. The demo show
-// starts on the first seconds of its song and gets the rest as it plays.
+// starts on the first seconds of its song and gets the rest, and then the Skull
+// that sings it, as it plays.
 //
 // The connection is Chromium's own throttling (CDP Network.
 // emulateNetworkConditions), started once the page itself has loaded. `vite
@@ -56,6 +57,21 @@ async function watchTasks(page: Page): Promise<void> {
 
 const line = (page: Page) => page.locator('.arriving');
 
+// Every text the line shows, noted by the page as it changes: one read from
+// here at intervals would miss some while other tests use the machine.
+async function watchLine(page: Page): Promise<() => Promise<string[]>> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __line: string[] };
+    w.__line = [];
+    const look = (): void => {
+      const text = document.querySelector('.arriving')?.textContent;
+      if (text && w.__line.at(-1) !== text) w.__line.push(text);
+    };
+    addEventListener('DOMContentLoaded', () => new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true }));
+  });
+  return () => page.evaluate(() => (window as unknown as { __line: string[] }).__line);
+}
+
 // The scene without the interface over it. Hidden through the page's own
 // style object: the policy refuses the style Playwright would add.
 async function view(page: Page): Promise<Buffer> {
@@ -74,6 +90,7 @@ const ready = (page: Page) => expect(page.getByRole('button', { name: 'Play', ex
 
 test('a Skull show plays before its meshes are here, and they land without a stutter, on 1.6 Mbit/s', async ({ page }) => {
   await watchTasks(page);
+  const said = await watchLine(page);
   const seen = packs(page);
   await page.goto('/');
   await throttle(page, 1.6, 150);
@@ -95,18 +112,9 @@ test('a Skull show plays before its meshes are here, and they land without a stu
   await expect.poll(() => seen.done.includes('Eyeball'), { timeout: 10_000 }).toBe(true);
   expect((await view(page)).equals(empty)).toBe(true);
 
-  const percents: number[] = [];
-  await expect
-    .poll(
-      async () => {
-        const text = await line(page).textContent({ timeout: 100 }).catch(() => null);
-        if (text !== null) percents.push(Number(/(\d+)%/.exec(text)?.[1]));
-        return text;
-      },
-      { timeout: 30_000, intervals: [50] },
-    )
-    .toBeNull();
+  await expect(line(page)).toHaveCount(0, { timeout: 30_000 });
   const landedMs = Date.now() - from;
+  const percents = (await said()).map((text) => Number(/(\d+)%/.exec(text)?.[1]));
   expect(new Set(percents).size).toBeGreaterThan(5);
   expect([...percents].sort((a, b) => a - b)).toEqual(percents);
   expect((await view(page)).equals(empty), 'the Skull is there').toBe(false);
@@ -172,7 +180,7 @@ for (const [mbit, latencyMs, readyS] of [
   [1.6, 150, 11],
   [0.4, 400, 16],
 ] as const) {
-  test(`the demo show starts within ${readyS} s on ${mbit} Mbit/s, saying how far it is, and gets the rest of its song as it plays`, async ({ page }) => {
+  test(`the demo show starts within ${readyS} s on ${mbit} Mbit/s, saying how far it is, and gets the rest of its song and then its singer as it plays`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto('/');
     await throttle(page, mbit, latencyMs);
@@ -213,9 +221,12 @@ for (const [mbit, latencyMs, readyS] of [
     await page.locator('body').press('>');
     await expect(line(page)).toHaveText(/^Other speeds start when the song is here \(\d+%\)\.$/);
     await page.locator('body').press('<');
-    await expect(line(page)).toHaveCount(0, { timeout: 90_000 });
+    // The singer, a Skull, comes once the song is whole.
+    await expect(line(page)).toHaveText(/^Loading the skull \d+%$/, { timeout: 90_000 });
     const whole = (Date.now() - from) / 1000;
-    console.log(`demo at ${mbit} Mbit/s: ready after ${ready.toFixed(1)} s, the whole song after ${whole.toFixed(1)} s, the bar still for ${Math.max(...gaps).toFixed(1)} s at most; ${texts.join(' | ')}`);
+    await expect(line(page)).toHaveCount(0, { timeout: 30_000 });
+    const singer = (Date.now() - from) / 1000;
+    console.log(`demo at ${mbit} Mbit/s: ready after ${ready.toFixed(1)} s, the whole song after ${whole.toFixed(1)} s, the singer after ${singer.toFixed(1)} s, the bar still for ${Math.max(...gaps).toFixed(1)} s at most; ${texts.join(' | ')}`);
     expect(ready).toBeLessThan(readyS);
     expect(Math.max(...gaps), JSON.stringify(bar)).toBeLessThan(3.5);
     for (let i = 1; i < bar.length; i++) expect(bar[i].percent).toBeGreaterThanOrEqual(bar[i - 1].percent);
