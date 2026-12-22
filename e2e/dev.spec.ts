@@ -7,7 +7,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import type { Page } from '@playwright/test';
-import { chooseFiles, expect, liveTime, playerState, test, waitReady } from './helpers.ts';
+import { chooseFiles, expect, liveTime, playerState, test, waitFirstFrame, waitReady } from './helpers.ts';
 import { GALLERY_DIR, SERVER_SHOW } from './paths.ts';
 import { GALLERY_PICTURE, gallerySlug } from './gallery.ts';
 
@@ -62,6 +62,61 @@ test('the demo show plays with its sections, volume and credit @smoke', async ({
   const status = page.getByRole('complementary', { name: 'Status' });
   await expect(status).toContainText('"Jingle Bells" Kevin MacLeod (incompetech.com)');
   await expect(status.getByRole('link', { name: 'https://creativecommons.org/licenses/by/4.0/' })).toBeVisible();
+});
+
+// The demo takes longer to make than the bar waits before it hides, so the
+// wait starts with the show (src/web/ui/hooks.ts useIdle).
+test('the demo opens with its controls on screen, and they hide 3 s later', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await page.waitForFunction(() => document.querySelector('.bar') !== null, undefined, { timeout: 45_000 });
+  await page.waitForFunction(() => (window as unknown as { __xlwv: { state(): { playing: boolean } } }).__xlwv.state().playing);
+  const from = Date.now();
+  await expect(page.locator('.bar')).not.toHaveClass(/is-hidden/);
+  await expect(page.locator('.bar')).toHaveClass(/is-hidden/, { timeout: 10_000 });
+  expect(Date.now() - from).toBeGreaterThan(2000);
+});
+
+test('on a phone every item of the Camera and Speed menus is inside the window, and the frame-rate chip moves no button', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await waitFirstFrame(page, 45_000);
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await page.locator('body').press('Space'); // paused, the bar stays up
+  for (const [width, height] of [[430, 932], [390, 844], [360, 740], [320, 568], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    for (const [name, items] of [['Camera', 8], ['Speed', 9]] as const) {
+      await page.getByRole('button', { name: new RegExp(`^${name}:`) }).click();
+      const menu = page.getByRole('menu', { name });
+      await expect(menu.getByRole('menuitemradio')).toHaveCount(items);
+      for (const box of await menu.getByRole('menuitemradio').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))) {
+        expect(box.left, `${name} at ${width} px`).toBeGreaterThanOrEqual(12);
+        expect(box.right, `${name} at ${width} px`).toBeLessThanOrEqual(width - 12);
+      }
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+    }
+  }
+
+  // The chip as a slow computer brings it up, with the meter that would take
+  // it away again held.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const places = (): Promise<unknown> => page.locator('.bar button').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON() as DOMRect));
+  const before = await places();
+  await page.evaluate(() => {
+    const player = (window as unknown as { __xlwv: { player: { readMeter(): void; update(c: object): void } } }).__xlwv.player;
+    player.readMeter = () => {};
+    player.update({ screenRate: { shownFps: 27, dueFps: 40, refreshHz: 60, capped: false } });
+  });
+  const chip = page.getByText('Screen 27 of 40 fps');
+  await expect(chip).toBeVisible();
+  expect(await places()).toEqual(before);
+  const at = (await chip.boundingBox())!;
+  const bar = (await page.locator('.bar-row').boundingBox())!;
+  expect(at.x).toBeGreaterThanOrEqual(0);
+  expect(at.x + at.width).toBeLessThanOrEqual(390);
+  expect(at.y + at.height, 'over the controls').toBeLessThanOrEqual(bar.y);
 });
 
 // An upright window sees the yard from about 10,900 away, where a panel 3 units

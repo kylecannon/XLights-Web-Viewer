@@ -345,10 +345,14 @@ test('demoShow: an open begun while it is being made stops the song too; demoFil
   );
 });
 
-test('demoProgress: tenths of the sequence, then the song in megabytes, and a bar of the two together', () => {
+test('demoProgress: a bar of the sequence and the song together, the words in tenths of that same bar, then the song in megabytes', () => {
   const p = { blocks: 0, allBlocks: 200, song: 0, songNeeded: 2_000_000 };
   assert.deepEqual(demoProgress(p), { text: 'Building the demo show… 0%', fraction: 0 });
-  assert.deepEqual(demoProgress({ ...p, blocks: 99, song: 500_000 }), { text: 'Building the demo show… 40%', fraction: (0.495 + 0.25) / 2 });
+  assert.deepEqual(demoProgress({ ...p, blocks: 99, song: 500_000 }), { text: 'Building the demo show… 30%', fraction: (0.495 + 0.25) / 2 });
+  // The song all here and the building just begun: the words are the bar's.
+  assert.deepEqual(demoProgress({ ...p, blocks: 0, song: 2_000_000 }), { text: 'Building the demo show… 50%', fraction: 0.5 });
+  // A connection that slows needs more of the song, and neither goes back.
+  assert.deepEqual(demoProgress({ ...p, blocks: 20, song: 500_000 }, 0.62), { text: 'Building the demo show… 60%', fraction: 0.62 });
   assert.deepEqual(demoProgress({ ...p, blocks: 200, song: 100_000, songNeeded: 160_000 }), { text: 'Getting the song… 0.1 of 0.2 MB', fraction: (1 + 0.625) / 2 });
   assert.deepEqual(demoProgress({ ...p, blocks: 200, song: 900_000, songNeeded: 160_000 }), { text: 'Building the demo show… 100%', fraction: 1 });
 });

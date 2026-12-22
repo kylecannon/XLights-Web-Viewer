@@ -1226,9 +1226,12 @@ export class Player {
     }
 
     const seqSeconds = (f.info.frameCount * f.info.stepMs) / 1000;
+    this.meter.loaded();
+    this.meterLatch.clear();
     this.update({
       status: 'ready',
       message: undefined,
+      screenRate: undefined,
       label,
       duration: clock.duration,
       sequenceDuration: seqSeconds,

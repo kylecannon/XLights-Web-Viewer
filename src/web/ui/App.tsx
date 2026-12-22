@@ -140,7 +140,9 @@ export function App(deps: AppDeps) {
   const [noticesDismissed, setNoticesDismissed] = useState<string[] | undefined>(undefined);
   const [recordNoticeDismissed, setRecordNoticeDismissed] = useState<{ text: string } | undefined>(undefined);
   const [notesGone, setNotesGone] = useState<ReadonlySet<SettingsNote>>(new Set());
-  const idle = useIdle(IDLE_MS);
+  // Counted anew from when a show starts to play: the demo takes longer than
+  // IDLE_MS to make, and would open with nothing to press on screen.
+  const idle = useIdle(IDLE_MS, s.playing);
   // The tour's step, or null when it is not running (tour.ts: it starts only
   // from a new tourRequest or the shortcut sheet's link, never by itself).
   const [tour, setTour] = useState<number | null>(null);

@@ -83,14 +83,16 @@ export interface DemoShow {
 }
 
 // What the open screen says while the show is made, and how full its bar is:
-// half for the sequence, half for the song it can start on.
-export function demoProgress(p: DemoProgress): { text: string; fraction: number } {
+// half for the sequence, half for the song it can start on. atLeast: how full
+// it was before, as the song needed grows when the connection slows.
+export function demoProgress(p: DemoProgress, atLeast = 0): { text: string; fraction: number } {
   const built = p.allBlocks > 0 ? p.blocks / p.allBlocks : 0;
   const heard = p.songNeeded > 0 ? Math.min(1, p.song / p.songNeeded) : 0;
+  const fraction = Math.max(atLeast, (built + heard) / 2);
   const mb = (bytes: number): string => (bytes / 1e6).toFixed(1);
-  // In tenths: the text is a live region, read out at each change.
-  const text = built < 1 || heard >= 1 ? `Building the demo show… ${Math.floor(built * 10) * 10}%` : `Getting the song… ${mb(p.song)} of ${mb(p.songNeeded)} MB`;
-  return { text, fraction: (built + heard) / 2 };
+  // In tenths of the bar: the text is a live region, read out at each change.
+  const text = built < 1 || heard >= 1 ? `Building the demo show… ${Math.floor(fraction * 10) * 10}%` : `Getting the song… ${mb(p.song)} of ${mb(p.songNeeded)} MB`;
+  return { text, fraction };
 }
 
 // Blocks a worker is given at a time: small enough that the workers finish

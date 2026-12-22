@@ -3,7 +3,7 @@
 // scene and status drawers. The scene drawer also holds the gesture speeds
 // (Controls).
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentType, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
 import type { TimingMark } from '../../core/timing.ts';
 import { msOf, sectionIndexAt } from '../../core/timing.ts';
@@ -22,6 +22,7 @@ import { SPEEDS, speedLabel } from '../speed.ts';
 import { isSilent, setLevel, toggleMute, volumeText } from '../volume.ts';
 import type { VolumeSettings } from '../volume.ts';
 import { clock, clockReadout } from './format.ts';
+import { menuShift } from './menu-place.ts';
 import { frameStepBlocked } from '../frame-step.ts';
 import { filterModels, groupModels, isGroupOpen, loadModelListPrefs, revealGroup, saveModelListPrefs } from './model-list.ts';
 import type { ModelListPrefs, ModelSort } from './model-list.ts';
@@ -156,7 +157,7 @@ function ClockLine({ now, total, reserve }: { now: string; total: string; reserv
 // it; the highlight starts on the checked item (index `checked`, or the first)
 // and moves with ArrowUp/Down, Home and End; Escape closes it back to the chip,
 // Tab closes it and moves on. The menu's items are its [role=menuitemradio]
-// elements, `count` of them.
+// elements, `count` of them. It stays inside the window (menuShift).
 function useChipMenu(open: boolean, onOpen: (open: boolean) => void, count: number, checked: number) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -172,6 +173,20 @@ function useChipMenu(open: boolean, onOpen: (open: boolean) => void, count: numb
     window.addEventListener('pointerdown', onDown, true);
     return () => window.removeEventListener('pointerdown', onDown, true);
     // Runs when the menu opens; the highlight starts on the checked item.
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = (): void => {
+      const menu = menuRef.current;
+      if (!menu) return;
+      menu.style.translate = 'none';
+      const r = menu.getBoundingClientRect();
+      menu.style.translate = `${menuShift(r.left, r.width, innerWidth)}px`;
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
   }, [open]);
 
   useEffect(() => {
@@ -1272,11 +1287,13 @@ function lightsChipTitle(v: LiveView): string {
   return `The lights got ${fpsText(w.achievedFps)} frames a second over ${Math.round(w.windowMs / 1000)} s, of ${fpsText(w.targetFps)}: ${w.late} late, ${w.skipped} skipped. The computer was too busy to send every frame on time. This clears after 3 s of full rate.`;
 }
 
-// The amber chips, only while playing and falling behind.
-function RateChips({ lights, screen }: { lights?: LiveView; screen?: ScreenRate }) {
+// The amber chips, only while playing and falling behind. They float over the
+// right end of the bar, or where it was while it hides, and never among its
+// buttons, which would move under the hand reaching for them.
+function RateChips({ lights, screen, hidden }: { lights?: LiveView; screen?: ScreenRate; hidden: boolean }) {
   if (!lights?.behind && !screen) return null;
   return (
-    <>
+    <div className={hidden ? 'rate-float is-low' : 'rate-float'}>
       {lights?.behind && (
         <span className="rate-chip" role="status" title={lightsChipTitle(lights)}>
           {lightsChipText(lights.behind)}
@@ -1287,7 +1304,7 @@ function RateChips({ lights, screen }: { lights?: LiveView; screen?: ScreenRate 
           {screenChipText(screen)}
         </span>
       )}
-    </>
+    </div>
   );
 }
 
@@ -1871,7 +1888,6 @@ export function PlayerChrome(p: PlayerChromeProps) {
           </div>
 
           <div className="view-controls">
-            <RateChips lights={p.lights?.view} screen={s.screenRate} />
             <VolumeControl volume={s.volume} onVolume={p.onVolume} />
             <SpeedMenu speed={s.speed} open={p.panel === 'speed'} onOpen={(o) => p.onPanel(o ? 'speed' : 'none')} onChoose={p.onSpeed} />
             <LookToggle look={s.look} onLook={p.onLook} />
@@ -1937,12 +1953,8 @@ export function PlayerChrome(p: PlayerChromeProps) {
 
       {/* The bar hides while playing; the recording indicator stays. Stop comes back with the bar on any pointer move, and R works throughout. */}
       {p.hidden && s.recording.active && <RecordStatus state={s} extra="record-float" />}
-      {/* The chips stay up while the bar hides, where its right end was. */}
-      {p.hidden && (p.lights?.view.behind || s.screenRate) && (
-        <div className="rate-float">
-          <RateChips lights={p.lights?.view} screen={s.screenRate} />
-        </div>
-      )}
+      {/* Not over an open menu, which on a phone reaches the chips' place. */}
+      {p.panel !== 'camera' && p.panel !== 'speed' && <RateChips lights={p.lights?.view} screen={s.screenRate} hidden={p.hidden} />}
 
       {arriving && <ArrivingLineView line={arriving} hidden={p.hidden} />}
       <ArrivingAnnouncer arriving={s.arriving} />

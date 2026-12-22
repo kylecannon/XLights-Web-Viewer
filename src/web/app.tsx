@@ -665,7 +665,7 @@ function openDemo(tour: boolean): void {
     let show: DemoShow;
     let credit: readonly CreditPart[];
     let said = '';
-    let filled = 0; // whole percent
+    let filled = 0; // how full the bar is, 0 to 1
     try {
       const demo = await import('./demo/index.ts');
       credit = demo.SONG_CREDIT;
@@ -674,13 +674,11 @@ function openDemo(tour: boolean): void {
         signal: turn.signal,
         onProgress: (p) => {
           if (!turn.latest) return;
-          const { text, fraction } = demo.demoProgress(p);
-          // The song needed can grow as the connection slows: the bar waits.
-          const percent = Math.max(filled, Math.floor(fraction * 100));
-          if (text === said && percent === filled) return;
+          const { text, fraction } = demo.demoProgress(p, filled);
+          if (text === said && Math.floor(fraction * 100) === Math.floor(filled * 100)) return;
           said = text;
-          filled = percent;
-          ui.update({ sourceBusy: text, sourceProgress: percent / 100 });
+          filled = fraction;
+          ui.update({ sourceBusy: text, sourceProgress: fraction });
         },
       });
     } catch (err) {

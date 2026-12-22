@@ -816,13 +816,18 @@ html.xlwv-idle * {
   white-space: nowrap;
 }
 
-/* While the bar is hidden: the chips alone, where the bar's right end was. */
+/* Just above the bar's controls, at their right end (PlayerChrome measures
+   --bar-controls), and where the bar was while it hides. */
 .rate-float {
   position: absolute;
   right: 28px;
-  bottom: 24px;
+  bottom: calc(var(--bar-controls, 160px) + 10px);
   display: flex;
   gap: 8px;
+}
+
+.rate-float.is-low {
+  bottom: 24px;
   pointer-events: none;
 }
 
@@ -2032,6 +2037,9 @@ html.xlwv-idle * {
   .arriving {
     left: 16px;
     max-width: calc(100% - 32px);
+  }
+  .rate-float {
+    right: 16px;
   }
   .selection-bar {
     top: 50px;

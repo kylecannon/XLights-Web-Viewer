@@ -110,18 +110,20 @@ The left group, from the left: back to the start, previous section, one
 frame back, play/pause, one frame forward, next section, the time and
 Record. The two section buttons show only when the sequence has sections.
 
-The right group: the frame-rate chips (only while one warns, see
-[Send to lights](send-to-lights.md#while-sending)), volume, speed, the look
-toggle, the Camera menu, Models, Scene, Lights (dev server only), Status,
-Sequences (folders only) and the keyboard button for the shortcut sheet.
+The right group: volume, speed, the look toggle, the Camera menu, Models,
+Scene, Lights (dev server only), Status, Sequences (folders only) and the
+keyboard button for the shortcut sheet. A frame-rate chip shows above its
+right end while one warns (see
+[Send to lights](send-to-lights.md#while-sending)).
 
 The timeline is its own row under both.
 
 - **Time.** Paused, it shows milliseconds and "frame N of M".
 - **Timeline.** Sections are labelled coloured bands, beats are ticks. Hover
   for the time and section; click or drag to seek.
-- **Auto-hide.** While playing, the bar hides after 3 s with no pointer, key,
-  wheel, focus or touch input. Any pointer move brings it back.
+- **Auto-hide.** While playing, the bar hides 3 s after playback starts or
+  the last pointer, key, wheel, focus or touch input. Any pointer move brings
+  it back.
 - **Camera menu.** Your saved 3D cameras, then **Free (drag to move)**. A
   sequence opens on the layout's first saved 3D camera, or on a camera
   framing every drawn model when there is none.
