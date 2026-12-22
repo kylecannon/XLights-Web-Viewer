@@ -128,6 +128,11 @@ cross, a Moving Head or a General included. It draws each bulb nearer the eye
 by the radius the bulb has on screen, which is more than that half unit for
 all but the smallest bulbs seen close up.
 
+In a 3D layout the Cinematic look draws a beam, or a flood's cone, as light
+in the air: the lights and beams behind it show through it, and what stands
+in front of it hides it. A picture or a Label behind a beam covers it, as the
+look draws them after the beams.
+
 How each type draws:
 
 - In 3D a Floodlight's or Flood Area's beam is `DmxBeamLength` times the

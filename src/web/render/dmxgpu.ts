@@ -27,7 +27,10 @@
 //
 // Cinematic look: the same shapes in the scene's HDR pass, their colours
 // taken to linear light and unlit by the scene: they show at the brightness
-// they have, and the bloom spreads what is bright. They light nothing.
+// they have, and the bloom spreads what is bright. They light nothing. In a
+// 3D layout a beam or a flood's cone writes no depth (begin's seeThrough):
+// the look draws every bulb after them, and depth from a beam would hide the
+// bulbs behind it.
 
 import type { DmxGeometry, DmxModelDraw, MeshColor } from '../../core/dmx/draw.ts';
 import { DMX_LINES, DMX_MESH, DMX_TEXTURE } from '../../core/dmx/draw.ts';
@@ -101,6 +104,7 @@ export class DmxGpu {
   // materials, and the materials it has been drawn with, by the colours.
   private readonly meshColours = new WeakMap<MeshGpu, { base: MaterialSet; forced: Map<string, MaterialSet> }>();
   private linear = false;
+  private seeThrough = false;
 
   constructor(gl: WebGL2RenderingContext) {
     this.colour = program(gl, COLOUR_VS, COLOUR_FS, ['u_view', 'u_proj', 'u_linear']);
@@ -259,12 +263,14 @@ export class DmxGpu {
   }
 
   // The camera and target for the drawModel calls that follow: linear for
-  // the cinematic look's linear HDR target.
-  begin(view: Float64Array, proj: Float64Array, linear: boolean): void {
+  // the cinematic look's linear HDR target; seeThrough for beams that write no
+  // depth, so what is drawn after them shows behind them.
+  begin(view: Float64Array, proj: Float64Array, linear: boolean, seeThrough = false): void {
     this.f1.set(view);
     this.f2.set(proj);
     this.mvp.set(mulInto(this.pv, proj, view));
     this.linear = linear;
+    this.seeThrough = seeThrough;
   }
 
   // Draws one model's calls of the solid or the transparent program, with
@@ -332,7 +338,11 @@ export class DmxGpu {
         gl.uniform4f(p.u.u_color, b, b, b, call.alpha / 255);
         gl.drawArrays(gl.TRIANGLES, call.first, call.count);
       } else {
+        // A beam or a flood's cone: light in the air, which hides nothing.
+        const air = this.seeThrough && transparent && call.kind !== DMX_LINES;
+        if (air) gl.depthMask(false);
         gl.drawArrays(call.kind === DMX_LINES ? gl.LINES : gl.TRIANGLES, call.first, call.count);
+        if (air) gl.depthMask(true);
       }
     }
     flush();

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
-import { dmxMovingHeadAdvShape, modelXml, rgbeffectsXml } from '../src/core/show-writer.ts';
+import { dmxMovingHeadAdvShape, dmxMovingHeadShape, modelXml, rgbeffectsXml } from '../src/core/show-writer.ts';
 import { DmxGeometry } from '../src/core/dmx/draw.ts';
 import { builtinMeshByPath } from '../src/core/dmx/mesh-files.ts';
 import { loadObjMaterials, meshBatch, parseObj } from '../src/web/mesh.ts';
@@ -139,6 +139,30 @@ test('meshes that come after the others are uploaded once, and a model waiting f
   assert.equal(drawn().meshes, 0);
   dmx.setHidden(new Set());
   assert.deepEqual(drawn(), { meshes: 3, shapes: waiting.shapes });
+});
+
+// The Cinematic look's beams (begin's seeThrough) write no depth, so the bulbs
+// drawn after them show behind them (e2e/drawing.spec.ts "a beam hides no
+// light" draws it). The depth test stays the caller's, and with seeThrough off,
+// as the xLights look has it, the depth writes are the caller's too.
+test('a beam writes no depth when it is see-through, and its head and every other draw still do', () => {
+  let xml = rgbeffectsXml({ models: modelXml({ shape: dmxMovingHeadShape('Moving Head 3D', [0, 60, 0], [90, 90, 90]), name: 'Head', xlId: 'h', pixelSize: 2, startChannel: '1' }) });
+  xml = xml.replace('<xrgb>', '<xrgb><settings><LayoutMode3D value="1"/></settings>');
+  const show = buildShow(loadShowLayout(xml, undefined), { storedOffset: (c) => c });
+  const g = new DmxGeometry();
+  show.fillDmx(Uint8Array.of(0, 0, 128, 0, 255, 255, 255, 0, 0, 0), g, () => true, 0, () => null);
+  const drawn = (seeThrough: boolean, transparent: boolean): unknown[][] => {
+    const { gl, args } = stubGl(4096);
+    const dmx = new DmxGpu(gl);
+    dmx.upload(gl, g);
+    dmx.begin(mat4Identity(), mat4Identity(), true, seeThrough);
+    const from = args.length;
+    dmx.drawModel(gl, 0, transparent);
+    return args.slice(from).flatMap((a) => (['depthMask', 'depthFunc', 'enable', 'disable'].includes(a[0] as string) ? [a] : a[0] === 'drawArrays' ? [['drawArrays']] : []));
+  };
+  assert.deepEqual(drawn(true, true), [['depthMask', false], ['drawArrays'], ['depthMask', true]], 'the beam');
+  assert.deepEqual(drawn(true, false), [['drawArrays']], 'the head');
+  assert.deepEqual(drawn(false, true), [['drawArrays']], 'the beam in the xLights look');
 });
 
 // A GPU mesh of one triangle in one material with a texture.

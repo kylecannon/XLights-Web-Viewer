@@ -1534,7 +1534,9 @@ export class Renderer implements LookRenderer {
 
   // The cinematic look's DMX shapes of one program, into its linear HDR
   // target, in the preview's model order as the xLights look draws them;
-  // depth LESS_EQUAL with writes and the frame's blending, as the lights.
+  // depth LESS_EQUAL with writes and the frame's blending, as the lights. In
+  // 3D the beams write no depth, or the bulbs drawn next would be hidden
+  // behind them; in 2D, where they share the lights' plane, they do.
   // A mesh goes through the night look's lit mesh program, which sets its
   // own blending and depth state; the shapes' state is set again after it.
   private drawDmxCinematic(view: Float64Array, proj: Float64Array, transparent: boolean, drawMesh: DmxMeshDraw): void {
@@ -1553,7 +1555,7 @@ export class Renderer implements LookRenderer {
       state();
     };
     state();
-    dmx.begin(view, proj, true);
+    dmx.begin(view, proj, true, !this.flat);
     for (const slot of this.modelOrder) {
       for (const part of this.slotParts[transparent ? 1 : 0][slot] ?? []) {
         if (part.kind === PART_SHAPES) dmx.drawModel(gl, part.index, transparent, mesh);

@@ -8,7 +8,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { chooseFiles, expect, playerState, test, waitReady } from './helpers.ts';
 import { GALLERY_CAMERA } from './gallery.ts';
-import { BROKEN_MESHES, COPLANAR, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
+import { BEAMS, BROKEN_MESHES, COPLANAR, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
 import type { Coplanar } from './drawing.ts';
 import { DRAWING_DIR } from './paths.ts';
 
@@ -219,6 +219,67 @@ for (const mode of ['3D', '2D']) {
     expect(got.sky).toBeUndefined();
   });
 }
+
+// A beam is light in the air (e2e/drawing.ts BEAMS). The Cinematic look draws
+// the bulbs after it: those behind it show through it, and what stands in front
+// of it hides it.
+test('a beam hides no light behind it in the Cinematic look, and a wall hides the beam', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'one browser is enough to measure in');
+  const dir = path.join(DRAWING_DIR, sceneSlug(BEAMS.name));
+  // Over each lamp: how many pixels of the beam's middle are green light, and
+  // the mean red of the beam's middle and of the wall before it.
+  type Seen = { green: number; beam: number; wall: number };
+  const seen = async (from: string): Promise<Seen[]> => {
+    await openIn(page, from, 'cinematic');
+    // A moving head turns to its channels on the frame after the first.
+    await page.evaluate(() => (window as unknown as { __xlwv: { player: { seek(s: number): void } } }).__xlwv.player.seek(0.5));
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __xlwv: { live(): { frame: number } } }).__xlwv.live().frame)).toBe(20);
+    return page.evaluate(
+      ([at, wallY, wallZ]) => {
+        interface Handle {
+          player: {
+            matrices(): { view: Float64Array; proj: Float64Array };
+            renderer: { render(view: Float64Array, proj: Float64Array): void; gl: WebGL2RenderingContext };
+          };
+        }
+        const { player } = (window as unknown as { __xlwv: Handle }).__xlwv;
+        const { gl } = player.renderer;
+        const { view, proj } = player.matrices();
+        player.renderer.render(view, proj);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        const times = (m: Float64Array, v: number[]): number[] => [0, 1, 2, 3].map((r) => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] * v[3]);
+        const place = (x: number, y: number, z: number): [number, number] => {
+          const c = times(proj, times(view, [x, y, z, 1]));
+          return [Math.round((c[0] / c[3] / 2 + 0.5) * gl.drawingBufferWidth), Math.round((c[1] / c[3] / 2 + 0.5) * gl.drawingBufferHeight)];
+        };
+        const pixels = (a: [number, number], b: [number, number]): Uint8Array => {
+          const px = new Uint8Array((b[0] - a[0]) * (b[1] - a[1]) * 4);
+          gl.readPixels(a[0], a[1], b[0] - a[0], b[1] - a[1], gl.RGBA, gl.UNSIGNED_BYTE, px);
+          return px;
+        };
+        const mean = (px: Uint8Array): number => px.reduce((s, v, i) => (i % 4 === 0 ? s + v : s), 0) / (px.length / 4);
+        return at.map((x) => {
+          const beam = pixels(place(x - 25, 220, 0), place(x + 25, 330, 0));
+          let green = 0;
+          for (let i = 0; i < beam.length; i += 4) if (beam[i + 1] > 120) green++;
+          return { green, beam: mean(beam), wall: mean(pixels(place(x - 25, wallY[0] + 20, wallZ), place(x + 25, wallY[1] - 20, wallZ))) };
+        });
+      },
+      [BEAMS.at, BEAMS.wall.y, BEAMS.wall.z] as const,
+    );
+  };
+  const lit = await seen(dir);
+  const dark = await seen(`${dir}-dark`);
+  lit.forEach((l, i) => {
+    const d = dark[i];
+    const which = `lamp ${i + 1}: ${JSON.stringify({ lit: l, dark: d })}`;
+    expect(d.green, which).toBeGreaterThan(100);
+    expect(l.beam, which).toBeGreaterThan(d.beam + 40);
+    expect(l.green, which).toBeGreaterThanOrEqual(d.green * 0.9);
+    // Nothing of the beam on the wall but the glow round it.
+    expect(l.wall - d.wall, which).toBeLessThan((l.beam - d.beam) / 10);
+  });
+});
 
 for (const scene of SCENES) {
   test(`drawing ${scene.name}`, async ({ page, browserName }) => {

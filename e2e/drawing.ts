@@ -328,6 +328,28 @@ export const BROKEN_MESHES = {
   ],
 } as const;
 
+// Two beams between the camera and a grid of green lights, a moving head's and
+// a Floodlight's, both red and straight up, with a wall across the foot of
+// both, nearer the camera. frame(false) is the same show with both lamps
+// dark: what the lights and the wall look like without them.
+export const BEAMS = {
+  name: 'Beams Before Lights',
+  at: [-150, 150], // the head's x and the Floodlight's
+  wall: { file: 'wall.obj', y: [60, 160], z: 150 },
+  models: (): SceneModel[] => [
+    { name: 'A Lights', shape: matrixShape(24, 20, true, 24, [0, 240, -120]), pixelSize: 8, pixelStyle: 1 },
+    { name: 'B Head', shape: dmxMovingHeadShape('Moving Head 3D', [-150, 0, 0], [80, 80, 80], 12), pixelSize: 8 },
+    { name: 'C Flood', shape: dmxFloodShape('DmxFloodlight', 3, [150, 0, 0], [110, 110, 1], 5, -90), pixelSize: 8 },
+  ],
+  // The head at tilt 90 of 180, its shutter open.
+  frame: (lit: boolean): number[] => {
+    const v = lit ? 255 : 0;
+    return [...Array.from({ length: 24 * 20 }, () => [0, 255, 0]).flat(), 0, 0, 128, 0, v, 255, 255, 0, 0, 0, v, 0, 0];
+  },
+  files: { 'wall.obj': 'v -300 60 150\nv 300 60 150\nv 300 160 150\nv -300 160 150\nvn 0 0 1\nf 1//1 2//1 3//1 4//1\n' },
+  viewObjects: ['<view_object DisplayAs="Mesh" name="Wall" ObjFile="wall.obj" Brightness="100" MeshOnly="0"/>'],
+};
+
 // The folder name for a scene: lowercase, words joined by dashes.
 export function sceneSlug(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
