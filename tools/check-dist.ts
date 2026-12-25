@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { gzipSync, inflateSync } from 'node:zlib';
-import { findLeaks, showTerms, walkFiles } from './show-terms.ts';
+import { fileText, findLeaks, showTerms, walkFiles } from './show-terms.ts';
 import { headersFor, parseHeaders } from './pages-headers.ts';
 import { meshDifference } from './mesh-packs.ts';
 import { decodeFaces } from '../src/web/mesh-pack-faces.ts';
@@ -369,13 +369,13 @@ export const CHECKS: Check[] = [
       for (const f of d.files.filter((x) => x.startsWith('assets/') && CODE_ASSET.test(x))) {
         // Minified code runs together on a few very long lines; only template
         // strings (the shaders) keep theirs. Unminified, lines average under
-        // 40, and none is much of the file; a small chunk is one line, however
-        // short that is.
+        // 40. A small chunk is one line, which may be shorter than 10,000.
         const text = d.read(f);
         const lines = text.split('\n');
         const longest = Math.max(...lines.map((l) => l.length));
         const average = lines.reduce((n, l) => n + l.length, 0) / lines.length;
-        if (!((longest > 10_000 && average > 300) || longest > text.length / 2)) p.push(`${f}: longest line ${longest}, average ${Math.round(average)}`);
+        const long = longest > 10_000 || (text.length < 20_000 && longest > text.length / 2);
+        if (!(long && average > 300)) p.push(`${f}: longest line ${longest}, average ${Math.round(average)}`);
       }
       return p;
     },
@@ -404,7 +404,7 @@ export const CHECKS: Check[] = [
       const p: string[] = [];
       const res = [/\/Users\//, /\/Volumes\//, /\/home\//, /[A-Z]:\\\\Users/, /\b192\.168\.\d/, /\b10\.\d+\.\d+\.\d+\b/, /\b172\.(1[6-9]|2\d|3[01])\.\d+\.\d+\b/];
       for (const f of d.files) {
-        const text = d.read(f);
+        const text = fileText(path.join(d.dir, f));
         for (const re of res) if (re.test(text)) p.push(`${f} matches ${re}`);
       }
       return p;

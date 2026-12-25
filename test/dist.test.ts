@@ -8,7 +8,7 @@ import { before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { deflateSync, gzipSync } from 'node:zlib';
 import { build } from 'vite';
 import { ARCHIVE_NAME, AUTOCONFIG_HINT, CHECKS, checkDist, openDist, TYPESCRIPT_NAME } from '../tools/check-dist.ts';
 import type { Dist, DistOptions } from '../tools/check-dist.ts';
@@ -169,6 +169,22 @@ test('the checks pin the meshes: a pack of each .obj and each texture once, byte
   const problems = copy((dir) => fs.appendFileSync(path.join(dir, jpg), 'x'));
   assert.match(problems, /is not src\/web\/meshobjects\/Skull\/SkullHead\/Stone_Brushed_Khaki\.jpg/);
   assert.match(problems, /is not src\/web\/meshobjects\/Skull\/SkullJaw\/Stone_Brushed_Khaki\.jpg/);
+});
+
+test('the checks catch a script that is not minified, whatever long line it holds, and a private path inside a mesh pack', () => {
+  const bad = fs.mkdtempSync(path.join(TMP, 'xlwv-plain-'));
+  temps.push(bad);
+  fs.mkdirSync(path.join(bad, 'assets'));
+  const plain = (bytes: number): string => 'const lights = frame.lightsOf(prop);\n'.repeat(Math.ceil(bytes / 38));
+  const data = (bytes: number): string => `const table = "${'7'.repeat(bytes)}";\n`;
+  fs.writeFileSync(path.join(bad, 'assets/plain-abcdefgh.js'), plain(300_000));
+  fs.writeFileSync(path.join(bad, 'assets/large-abcdefgh.js'), data(400_000) + plain(300_000));
+  fs.writeFileSync(path.join(bad, 'assets/small-abcdefgh.js'), data(6_000) + plain(5_000));
+  fs.writeFileSync(path.join(bad, 'assets/tiny-abcdefgh.js'), 'export const a=1;'.repeat(60));
+  const run = (name: string): string[] => CHECKS.find((c) => c.name.startsWith(name))!.run(openDist(bad), opts);
+  assert.deepEqual(run('the scripts and styles are minified').map((p) => p.split(':')[0]), ['assets/large-abcdefgh.js', 'assets/plain-abcdefgh.js', 'assets/small-abcdefgh.js']);
+  fs.writeFileSync(path.join(bad, 'assets/Hat-abcdefgh.mesh'), deflateSync('# saved in /Users/someone/hat.obj\nv 0 0 0\n'));
+  assert.deepEqual(run('no private path or address in the build'), ['assets/Hat-abcdefgh.mesh matches /\\/Users\\//']);
 });
 
 test('the checks catch a pack that is not its .obj\'s, one missing, and downloads that have grown', () => {

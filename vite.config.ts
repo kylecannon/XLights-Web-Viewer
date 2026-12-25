@@ -135,7 +135,8 @@ export default defineConfig(({ command }) => ({
     assetsInlineLimit: (file) =>
       ['label-fonts', 'meshpacks', 'meshobjects'].some((dir) => file.startsWith(path.join(webRoot, dir) + path.sep)) ? false : undefined,
     // The viewer is one script the page needs whole before it can draw;
-    // splitting it would not load anything later. About 200 kB gzipped.
+    // splitting it would not load anything later. tools/check-dist.ts holds
+    // its gzipped size to a limit (FIRST_LOAD_MAX_BYTES).
     chunkSizeWarningLimit: 800,
     // The licences of every package the bundle holds, read from node_modules.
     license: { fileName: THIRD_PARTY_FILE },

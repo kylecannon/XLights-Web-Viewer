@@ -61,7 +61,7 @@ for (const [rel, p] of Object.entries(MESH_PACKS)) {
 }
 
 test('the packs are what tools/mesh-packs.ts makes now', () => {
-  for (const rel of ['Skull/SkullJaw.obj', 'controller/controller.obj']) {
+  for (const rel of Object.keys(MESH_PACKS)) {
     const made = packMesh(rel);
     assert.equal(made.kind, MESH_PACKS[rel].kind);
     // The same content, whatever matches zlib chose.

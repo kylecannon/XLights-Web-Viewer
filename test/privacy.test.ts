@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { deflateSync } from 'node:zlib';
 import { findLeaks, showTerms, walkFiles } from '../tools/show-terms.ts';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
@@ -45,6 +46,10 @@ test('the leak check matches whole terms in any case, joined by spaces, hyphens,
       'porch rail left.json (file name) "Porch Rail Left"',
       'Porch Rail Left.mp3 (file name) "Porch Rail Left"',
     ]);
+    // Inside a mesh pack: the name, and not the number, which is a vertex.
+    const m = path.join(tmp, 'Hat.mesh');
+    fs.writeFileSync(m, deflateSync('# made for porch rail left\nv 77.125 0 0\n'));
+    assert.deepEqual(findLeaks({ words: new Set(['Porch Rail Left']), numbers: new Set(['-77.125']) }, [m], tmp), ['Hat.mesh:1 "Porch Rail Left"']);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
