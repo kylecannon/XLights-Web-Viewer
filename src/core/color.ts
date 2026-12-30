@@ -21,7 +21,7 @@
 
 import type { XmlElement } from './xml.ts';
 import { strtod } from './attributes.ts';
-import { hasSingleNode, nodeChannelCount } from './strings.ts';
+import { hasSingleNode, nodeChannelCount, pixelClass } from './strings.ts';
 import { NAMED_COLOURS, NAME_MAP } from './color-names.ts';
 
 const f32 = Math.fround;
@@ -63,6 +63,7 @@ export interface NodeColourSpec {
   rgbwHandling: string;
   customColor: string; // '#rrggbb' (any form xlColor::SetFromString reads, except colour names)
   superStringColours: string[];
+  oneByOne?: boolean; // a Custom model's node (strings.ts pixelClass)
 }
 
 export interface NodeDecoder {
@@ -373,17 +374,6 @@ function rgbwClass(rgbOrder: string, wLast: boolean, handling: number): NodeClas
   };
 }
 
-function rgbwwClass(rgbOrder: string, handling: number): NodeClass {
-  // port of src-core/models/Node.h:564 NodeClassRGBWW::NodeClassRGBWW
-  return {
-    kind: 'rgbw',
-    offsets: [findOffset(rgbOrder, 'R'), findOffset(rgbOrder, 'G'), findOffset(rgbOrder, 'B')],
-    wOffset: 0,
-    wIndex: 3,
-    handling,
-  };
-}
-
 function baseClass(rgbOrder: string): NodeClass {
   // port of src-core/models/Node.h:208 NodeBaseClass::NodeBaseClass(int, size_t, const std::string& rgbOrder, ...)
   return { kind: 'base', offsets: [findOffset(rgbOrder, 'R'), findOffset(rgbOrder, 'G'), findOffset(rgbOrder, 'B')], chanCnt: 3 };
@@ -391,8 +381,7 @@ function baseClass(rgbOrder: string): NodeClass {
 
 // port of src-core/models/Model.cpp:2355 Model::SetNodeCount (node class choice)
 // together with src-core/models/Model.cpp:1148 Model::Setup (SingleNode, rgbOrder,
-// rgbwHandlingType). The NodesPerString == 0 branch is not taken separately: for
-// every string type xLights offers it picks the same class as the branches below.
+// rgbwHandlingType).
 function chooseNodeClass(spec: NodeColourSpec, ncc: number, colours: Rgb[]): NodeClass {
   const st = spec.stringType;
   const singleNode = hasSingleNode(st);
@@ -438,15 +427,14 @@ function chooseNodeClass(spec: NodeColourSpec, ncc: number, colours: Rgb[]): Nod
     }
     // 3 Channel RGB, and any other single-node type such as a plain "Single Color".
     return baseClass('RGB');
-  } else if (chr(st, 3) === ' ') {
-    return baseClass(rgbOrder);
-  } else if (st === 'Node Single Color') {
-    return { kind: 'custom', lut: customLut(spec.customColor) };
-  } else if (st === 'RGBWW Nodes') {
-    return rgbwwClass(rgbOrder, handling);
   }
-  const wLast = chr(st, 3) === 'W';
-  return rgbwClass(rgbOrder, wLast, handling);
+  const channels = pixelClass(st, spec.oneByOne === true);
+  if (channels === 1) return { kind: 'custom', lut: customLut(spec.customColor) };
+  if (channels === 3) return baseClass(rgbOrder);
+  // A node with two whites reads its colours and the first white as an RGBW
+  // node with the white last does.
+  // port of src-core/models/Node.h:564 NodeClassRGBWW::NodeClassRGBWW
+  return rgbwClass(rgbOrder, channels === 5 || chr(st, 3) === 'W', handling);
 }
 
 // A DMX model's nodes. DmxModel::InitModel sets the string type to Single

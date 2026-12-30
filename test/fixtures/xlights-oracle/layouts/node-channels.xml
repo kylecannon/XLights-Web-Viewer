@@ -11,7 +11,11 @@
      The "Type" models hang one after the other (>name:1), one string type
      each, so a wrong count moves every one after it. The "Shape" models hang
      the same way, one of each model type with lights, all Single Color
-     Yellow. "Hung Half" starts after a submodel. On "Porch Box" the models of
+     Yellow. The "Odd" models are Custom ones that hang the same way, each
+     with a string type that is none of xLights' names. SetNodeCount makes a
+     Custom model's nodes one at a time, by what the name contains (RGBWW,
+     then a W before or after the three colours), not by its fourth character.
+     "Hung Half" starts after a submodel. On "Porch Box" the models of
      each port are laid end to end by xLights when it opens the show
      (ModelManager::ReworkStartChannel), and "Loose Rope" is on No Controller. -->
 <xrgb>
@@ -57,6 +61,16 @@
     <model name="Custom Empty" DisplayAs="Custom" LayoutGroup="Default" StringType="Superstring" StartChannel="&gt;Custom Plain:1" CustomWidth="3" CustomHeight="1" CustomModel="1,2,3" WorldPosX="200" WorldPosY="10" WorldPosZ="0"/>
     <model name="Custom White First" DisplayAs="Custom" LayoutGroup="Default" StringType="WRGB Nodes" StartChannel="&gt;Custom Empty:1" CustomWidth="5" CustomHeight="1" CustomModel="1,2,3,4,5" WorldPosX="200" WorldPosY="20" WorldPosZ="0"/>
     <model name="Custom End" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Custom White First:1" NumStrings="1" NodesPerString="5" WorldPosX="200" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Odd Three Letters" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB" StartChannel="713" CustomWidth="5" CustomHeight="1" CustomModel="1,2,3,4,5" WorldPosX="250" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Odd Green First" DisplayAs="Custom" LayoutGroup="Default" StringType="GRB" StartChannel="&gt;Odd Three Letters:1" CustomWidth="4" CustomHeight="1" CustomModel="1,2,3,4" WorldPosX="250" WorldPosY="10" WorldPosZ="0"/>
+    <model name="Odd Colour" DisplayAs="Custom" LayoutGroup="Default" StringType="Blue" StartChannel="&gt;Odd Green First:1" CustomWidth="3" CustomHeight="1" CustomModel="1,2,3" WorldPosX="250" WorldPosY="20" WorldPosZ="0"/>
+    <model name="Odd Letter" DisplayAs="Custom" LayoutGroup="Default" StringType="BRGX Nodes" StartChannel="&gt;Odd Colour:1" CustomWidth="3" CustomHeight="1" CustomModel="1,2,3" WorldPosX="250" WorldPosY="30" WorldPosZ="0"/>
+    <model name="Odd Space" DisplayAs="Custom" LayoutGroup="Default" StringType=" RGB Nodes" StartChannel="&gt;Odd Letter:1" CustomWidth="3" CustomHeight="1" CustomModel="1,2,3" WorldPosX="250" WorldPosY="40" WorldPosZ="0"/>
+    <model name="Odd White" DisplayAs="Custom" LayoutGroup="Default" StringType="White" StartChannel="&gt;Odd Space:1" CustomWidth="3" CustomHeight="1" CustomModel="1,2,3" WorldPosX="250" WorldPosY="50" WorldPosZ="0"/>
+    <model name="Odd White Last" DisplayAs="Custom" LayoutGroup="Default" StringType="GBRW" StartChannel="&gt;Odd White:1" CustomWidth="3" CustomHeight="1" CustomModel="1,2,3" WorldPosX="250" WorldPosY="60" WorldPosZ="0"/>
+    <model name="Odd White Late" DisplayAs="Custom" LayoutGroup="Default" StringType="XRGBW Nodes" StartChannel="&gt;Odd White Last:1" CustomWidth="3" CustomHeight="1" CustomModel="1,2,3" WorldPosX="250" WorldPosY="70" WorldPosZ="0"/>
+    <model name="Odd Two Whites" DisplayAs="Custom" LayoutGroup="Default" StringType="RGBWW" StartChannel="&gt;Odd White Late:1" CustomWidth="3" CustomHeight="1" CustomModel="1,2,3" WorldPosX="250" WorldPosY="80" WorldPosZ="0"/>
+    <model name="Odd End" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Odd Two Whites:1" NumStrings="1" NodesPerString="3" WorldPosX="250" WorldPosY="90" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
     <model name="Port Plain" DisplayAs="Single Line" LayoutGroup="Default" StringType="Single Color" Controller="Porch Box" StartChannel="7" NumStrings="2" NodesPerString="3" WorldPosX="300" WorldPosY="0" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
     <model name="Port Next" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Porch Box" StartChannel="7" ModelChain="&gt;Port Plain" NumStrings="1" NodesPerString="6" WorldPosX="300" WorldPosY="10" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
     <model name="Port Empty" DisplayAs="Single Line" LayoutGroup="Default" StringType="Superstring" Controller="Porch Box" StartChannel="7" NumStrings="2" NodesPerString="7" WorldPosX="300" WorldPosY="20" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="2" Protocol="ws2811"/></model>
@@ -70,6 +84,7 @@
       <set ch="31" values="200,100,50,10,20,30,0,0,0,63,0,0,64,0,0,255,255,255,128,128,128,17,34,51,1,1,1,90,0,200,0,63,0,0,0,64,31,31,31,63,172,166,29,45,180,90,11,22,33,44,55,66,77,88,99,111,122,133,144,155,166,177,188,199,210,221,232,243,254,5,15,25,35,45,55,65,75,85,95,105,115,125,135,145,155,165,175,185,195,205,215,225,235,245,3,13,23,33,43,53,63,73,83,93,103,113,123,133,143,153,163,173,183,193,203,213,223,233,243,253"/>
       <set ch="401" values="200,100,50,10,20,30,0,0,0,63,0,0,64,0,0,255,255,255,128,128,128,17,34,51,1,1,1,90,0,200,0,63,0,0,0,64,31,31,31,63,172,166,29,45,180,90,11,22,33,44,55,66,77,88,99,111,122,133,144,155,166,177,188,199,210,221,232,243,254,5"/>
       <set ch="601" values="200,100,50,10,20,30,0,0,0,63,0,0,64,0,0,255,255,255,128,128,128,17,34,51,1,1,1,90,0,200,0,63,0,0,0,64,31,31,31,63"/>
+      <set ch="713" values="14,51,88,125,162,199,236,22,59,96,133,170,207,244,30,67,104,141,178,215,252,38,75,112,149,186,223,9,46,83,120,157,194,231,17,54,91,128,165,202,239,25,62,99,136,173,210,247,33,70,107,144,181,218,4,41,78,115,152,189,226,12,49,86,123,160,197,234,20,57,94,131,168,205,242,28,65,102,139,176,213,250,36,73,110,147,184,221,7,44,81,118,155,192,229,15,52,89,126,163,200,237,23,60,97,134,171,208,245,31"/>
     </frame>
   </oracleFrames>
 </xrgb>

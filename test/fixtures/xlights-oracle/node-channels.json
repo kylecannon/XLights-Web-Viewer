@@ -1,7 +1,7 @@
 {
   "dumpSources": "4dc7373e5eaf",
   "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
-  "layoutSha256": "6152337714b2e272dcb38c71944ce98206dd134f18e839c89fae92c7d3465ffc",
+  "layoutSha256": "d9c6b9c58d301776b2c02a918ba0c11e8f06f280089ff67400bbeefd63a656c4",
   "networksSha256": "0c41389c1fcc5065879cf7cdbd175f9f0bdf81e01183c3780c2783e2edb4a8f7",
   "is3d": true,
   "models": [
@@ -78,6 +78,99 @@
      "lightFrames": [
       [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
       [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Odd Colour", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 739, "centre": [250, 20, 0], "program": "solid", "look": {"stringType": "Blue", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 739, "coords": [[249, 20, 0]]},
+      {"ch": 742, "coords": [[250, 20, 0]]},
+      {"ch": 745, "coords": [[251, 20, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 9, 255], [0, 0, 120, 255], [0, 0, 231, 255]]}]]},
+    {"name": "Odd End", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 814, "centre": [265, 90, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 814, "coords": [[250, 90, 0]]},
+      {"ch": 817, "coords": [[265, 90, 0]]},
+      {"ch": 820, "coords": [[280, 90, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[23, 60, 97, 255], [134, 171, 208, 255], [245, 31, 0, 255]]}]]},
+    {"name": "Odd Green First", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 727, "centre": [250, 10, 0], "program": "solid", "look": {"stringType": "GRB", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 727, "coords": [[248.5, 10, 0]]},
+      {"ch": 730, "coords": [[249.5, 10, 0]]},
+      {"ch": 733, "coords": [[250.5, 10, 0]]},
+      {"ch": 736, "coords": [[251.5, 10, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[104, 67, 141, 255], [215, 178, 252, 255], [75, 38, 112, 255], [186, 149, 223, 255]]}]]},
+    {"name": "Odd Letter", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 748, "centre": [250, 30, 0], "program": "solid", "look": {"stringType": "BRGX Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 748, "coords": [[249, 30, 0]]},
+      {"ch": 751, "coords": [[250, 30, 0]]},
+      {"ch": 754, "coords": [[251, 30, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[128, 165, 91, 255], [239, 25, 202, 255], [99, 136, 62, 255]]}]]},
+    {"name": "Odd Space", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 757, "centre": [250, 40, 0], "program": "solid", "look": {"stringType": " RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 757, "coords": [[249, 40, 0]]},
+      {"ch": 760, "coords": [[250, 40, 0]]},
+      {"ch": 763, "coords": [[251, 40, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[210, 247, 0, 255], [70, 107, 0, 255], [181, 218, 0, 255]]}]]},
+    {"name": "Odd Three Letters", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 712, "centre": [250, 0, 0], "program": "solid", "look": {"stringType": "RGB", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 712, "coords": [[248, 0, 0]]},
+      {"ch": 715, "coords": [[249, 0, 0]]},
+      {"ch": 718, "coords": [[250, 0, 0]]},
+      {"ch": 721, "coords": [[251, 0, 0]]},
+      {"ch": 724, "coords": [[252, 0, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[14, 51, 88, 255], [125, 162, 199, 255], [236, 22, 59, 255], [96, 133, 170, 255], [207, 244, 30, 255]]}]]},
+    {"name": "Odd Two Whites", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 799, "centre": [250, 80, 0], "program": "solid", "look": {"stringType": "RGBWW", "rgbwHandling": "R=G=B -> W", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 5}, "nodes": [
+      {"ch": 799, "coords": [[249, 80, 0]]},
+      {"ch": 804, "coords": [[250, 80, 0]]},
+      {"ch": 809, "coords": [[251, 80, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[81, 81, 81, 255], [15, 15, 15, 255], [200, 200, 200, 255]]}]]},
+    {"name": "Odd White", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 766, "centre": [250, 50, 0], "program": "solid", "look": {"stringType": "White", "rgbwHandling": "R=G=B -> W", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 766, "coords": [[249, 50, 0]]},
+      {"ch": 769, "coords": [[250, 50, 0]]},
+      {"ch": 772, "coords": [[251, 50, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Odd White Last", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 775, "centre": [250, 60, 0], "program": "solid", "look": {"stringType": "GBRW", "rgbwHandling": "R=G=B -> W", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 4}, "nodes": [
+      {"ch": 775, "coords": [[249, 60, 0]]},
+      {"ch": 779, "coords": [[250, 60, 0]]},
+      {"ch": 783, "coords": [[251, 60, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[197, 197, 197, 255], [94, 94, 94, 255], [242, 242, 242, 255]]}]]},
+    {"name": "Odd White Late", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 787, "centre": [250, 70, 0], "program": "solid", "look": {"stringType": "XRGBW Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 4}, "nodes": [
+      {"ch": 787, "coords": [[249, 70, 0]]},
+      {"ch": 791, "coords": [[250, 70, 0]]},
+      {"ch": 795, "coords": [[251, 70, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[102, 139, 0, 255], [250, 36, 0, 255], [147, 184, 0, 255]]}]]},
     {"name": "Port Empty", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 22, "centre": [315, 20, 0], "program": "solid", "look": {"stringType": "Superstring", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 0}, "nodes": [
       {"ch": 22, "coords": [[300, 20, 0], [302.307678, 20, 0], [304.615387, 20, 0], [306.923065, 20, 0], [309.230774, 20, 0], [311.538452, 20, 0], [313.846161, 20, 0]]},
       {"ch": 23, "coords": [[316.153839, 20, 0], [318.461548, 20, 0], [320.769226, 20, 0], [323.076935, 20, 0], [325.384613, 20, 0], [327.692322, 20, 0], [330, 20, 0]]}

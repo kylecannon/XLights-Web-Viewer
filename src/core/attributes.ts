@@ -41,11 +41,15 @@ export function strtod(s: string): number {
   return 0;
 }
 
+// v, with 0 for inf and nan, which only a damaged or edited file has.
+export function finite(v: number): number {
+  return Number.isFinite(v) ? v : 0;
+}
+
 // std::strtof(s, nullptr), but "nan" and "inf" read as 0: a light there would
 // be drawn nowhere and spoil the bounds the camera is set by.
 export function strtof(s: string): number {
-  const v = f32(strtod(s));
-  return Number.isFinite(v) ? v : 0;
+  return finite(f32(strtod(s)));
 }
 
 // pugi::xml_attribute::as_string(def): the value when the attribute exists
@@ -65,6 +69,36 @@ export function pugiInt(el: XmlElement, name: string, def: number): number {
 // otherwise strtod of the value, as float.
 export function pugiFloat(el: XmlElement, name: string, def: number): number {
   return Object.hasOwn(el.attrs, name) ? strtof(el.attrs[name]) : f32(def);
+}
+
+// port of src-core/utils/UtilFunctions.cpp:144 UnXmlSafe. pugixml has already
+// decoded one level of entities; xLights decodes a second in some values.
+export function unXmlSafe(res: string): string {
+  if (!res.includes('&')) return res;
+  let out = '';
+  for (let i = 0; i < res.length; ) {
+    if (res[i] === '&' && i + 2 < res.length && res[i + 1] === '#' && /[0-9]/.test(res[i + 2])) {
+      let j = i + 2;
+      let v = 0;
+      while (j < res.length && /[0-9]/.test(res[j]) && v < 1000) {
+        v = v * 10 + (res.charCodeAt(j) - 48);
+        j++;
+      }
+      if (v < 32) {
+        out += String.fromCharCode(v);
+        if (j < res.length && res[j] === ';') j++;
+        i = j;
+        continue;
+      }
+    }
+    out += res[i++];
+  }
+  return out
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&apos;', "'")
+    .replaceAll('&quot;', '"')
+    .replaceAll('&amp;', '&');
 }
 
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:86 ReadAttrWithParmFallback

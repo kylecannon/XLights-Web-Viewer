@@ -11,7 +11,7 @@
 // Times are integer milliseconds rounded to the sequence's frame period.
 
 import type { XmlElement } from './xml.ts';
-import { pugiStr, strtod, strtol } from './attributes.ts';
+import { finite, pugiStr, strtod, strtol, unXmlSafe } from './attributes.ts';
 
 export interface TimingMark {
   label: string;
@@ -60,31 +60,6 @@ function frequencyOf(sequenceTiming: string): number {
   return freqMs > 0 ? Math.trunc(1000 / freqMs) : 20;
 }
 
-// port of src-core/utils/UtilFunctions.cpp:144 UnXmlSafe. pugixml has already
-// decoded one level of entities; xLights decodes a second.
-export function unXmlSafe(res: string): string {
-  if (!res.includes('&')) return res;
-  let out = '';
-  for (let i = 0; i < res.length; ) {
-    if (res[i] === '&' && i + 2 < res.length && res[i + 1] === '#' && /[0-9]/.test(res[i + 2])) {
-      let j = i + 2;
-      let v = 0;
-      while (j < res.length && /[0-9]/.test(res[j]) && v < 1000) {
-        v = v * 10 + (res.charCodeAt(j) - 48);
-        j++;
-      }
-      if (v < 32) {
-        out += String.fromCharCode(v);
-        if (j < res.length && res[j] === ';') j++;
-        i = j;
-        continue;
-      }
-    }
-    out += res[i++];
-  }
-  return out.split('&lt;').join('<').split('&gt;').join('>').split('&apos;').join("'").split('&quot;').join('"').split('&amp;').join('&');
-}
-
 interface Header {
   frequency: number;
   durationMs: number;
@@ -103,11 +78,6 @@ function readHeader(root: XmlElement): Header {
     }
   }
   return { frequency: frequencyOf(timing), durationMs: finite(Math.round(strtod(duration) * 1000)) };
-}
-
-// A time strtod reads as inf or nan, which only a damaged file has, is 0.
-function finite(ms: number): number {
-  return Number.isFinite(ms) ? ms : 0;
 }
 
 // port of src-core/render/SequenceFile.cpp:129 NeedsTimesCorrected. xLights

@@ -15,8 +15,8 @@ import {
   prevSectionStart,
   roundToMultipleOfPeriod,
   sectionIndexAt,
-  unXmlSafe,
 } from '../src/core/timing.ts';
+import { unXmlSafe } from '../src/core/attributes.ts';
 import type { TimingMark, TimingTrack } from '../src/core/timing.ts';
 import { embeddedText } from '../src/core/show.ts';
 import { openFseq } from '../src/core/fseq.ts';

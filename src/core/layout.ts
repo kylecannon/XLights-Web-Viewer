@@ -36,7 +36,7 @@
 
 import type { XmlElement } from './xml.ts';
 import { child, children } from './xml.ts';
-import { pugiFloat, pugiInt, pugiStr, strtod, strtol } from './attributes.ts';
+import { pugiFloat, pugiInt, pugiStr, strtod, strtol, unXmlSafe } from './attributes.ts';
 import type { BuiltModel, ModelBuilder, BuildContext } from './geometry/types.ts';
 import { UnsupportedModelError, nodeChannel } from './geometry/types.ts';
 import { commonIndivStartChannelCount } from './geometry/singleline.ts';
@@ -191,35 +191,6 @@ function compareNames(a: string, b: string): number {
   if (i < a.length) return 1;
   if (j < b.length) return -1;
   return 0;
-}
-
-// port of src-core/utils/UtilFunctions.cpp:144 UnXmlSafe
-function unXmlSafe(res: string): string {
-  if (!res.includes('&')) return res;
-  let out = '';
-  for (let i = 0; i < res.length; ) {
-    if (res[i] === '&' && i + 2 < res.length && res[i + 1] === '#' && /[0-9]/.test(res[i + 2])) {
-      let j = i + 2;
-      let v = 0;
-      while (j < res.length && /[0-9]/.test(res[j]) && v < 1000) {
-        v = v * 10 + (res.charCodeAt(j) - 48);
-        ++j;
-      }
-      if (v < 32) {
-        out += String.fromCharCode(v);
-        if (j < res.length && res[j] === ';') ++j;
-        i = j;
-        continue;
-      }
-    }
-    out += res[i++];
-  }
-  return out
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&apos;', "'")
-    .replaceAll('&quot;', '"')
-    .replaceAll('&amp;', '&');
 }
 
 // port of src-core/utils/ip_utils.cpp:139 CleanupIP
@@ -1927,7 +1898,7 @@ function resolveLayout(rgbeffects: XmlElement, networks: XmlElement | undefined,
       rgbwHandling: pugiStr(el, 'RGBWHandling', ''),
       customColor: pugiStr(el, 'CustomColor', '#000000'),
       superStringColours,
-      channelsPerNode: nodeClassChannels(stringType, superStringColours.length),
+      channelsPerNode: nodeClassChannels(stringType, superStringColours.length, displayAs === 'Custom'),
       pixelSize: pugiInt(el, 'PixelSize', 2),
       pixelStyle,
       transparency: pugiInt(el, 'Transparency', 0),
