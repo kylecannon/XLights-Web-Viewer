@@ -278,6 +278,30 @@ so the test loads it with an empty `<Networks/>`. The viewer reads a missing
 networks file as controllers it does not know, and keeps the stored start
 channels of the models on No Controller.
 
+`props-plain`, `props-flat` and `props-ports` were made by a seeded random
+generator that is not kept: models of the other layouts with their string
+type, pixel style, transparency, place, turn, size and start channel drawn
+again, so that attributes the other layouts try one at a time meet each other.
+
+#### The demo show against xLights
+
+```sh
+node tools/xlights-oracle/demo.ts
+```
+
+sends the demo show's yard through the same image at 30 of the demo's own
+frames, runs `test/xlights-oracle.test.ts` on the dumps (`XLWV_ORACLE_DIR`
+points the test at another folder than the committed one) and throws the dumps
+away. When nothing differs it writes `test/fixtures/demo-oracle.json`, a hash
+per model and view object of what the viewer draws, rounded to a thousandth of
+a unit. It takes about 9 seconds and needs the image `run.sh` built, under the
+same `XLWV_ORACLE_IMAGE`. The two house meshes are not compared.
+
+`test/demo-oracle.test.ts` makes the hashes again without Docker and names the
+models that no longer match. Run the command after changing the demo's yard or
+its lights, after a change to how the viewer draws a model, and after moving
+the pin or changing the dump.
+
 A new model type gets its own `layouts/<type>.xml`, with one model per option
 that moves a light. Within a layout no two models may come out with the same
 lights, unless `SAME_ON_PURPOSE` in the test lists them: an attribute that
