@@ -107,6 +107,22 @@ test('names that the player found as the same file share its batch, and the GPU 
   assert.equal(count('deleteVertexArray'), 1, 'released once');
 });
 
+// A mesh whose picture failed is drawn in its plain colour until Try again
+// brings the whole one (src/web/late-meshes.ts).
+test('a mesh that takes another\'s place frees it, and leaves one still named alone', () => {
+  const { gl, calls } = stubGl(4096);
+  const dmx = new DmxGpu(gl);
+  const tri = (): MeshBatch => meshBatch(parseObj('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n'), mat4Identity(), 100);
+  const count = (name: string): number => calls.filter((c) => c === name).length;
+  const [plain, whole, eye] = [tri(), tri(), tri()];
+  dmx.setMeshes(gl, new Map([['Head.obj', plain], ['Eye.obj', eye]]));
+  const before = [count('createVertexArray'), count('createBuffer')];
+  dmx.addMeshes(gl, new Map([['Head.obj', whole], ['Eye.obj', eye]]));
+  const made = [count('createVertexArray') - before[0], count('createBuffer') - before[1]];
+  assert.equal(made[0], 1);
+  assert.deepEqual([count('deleteVertexArray'), count('deleteBuffer')], made, 'the plain one, and nothing else');
+});
+
 test('meshes that come after the others are uploaded once, and a model waiting for one draws none of its own while the rest of it shows', () => {
   let xml = rgbeffectsXml({ models: modelXml({ shape: dmxMovingHeadAdvShape([0, 60, 0], 8), name: 'Head', xlId: 'h', pixelSize: 2, startChannel: '1' }) });
   xml = xml.replace('<xrgb>', '<xrgb><settings><LayoutMode3D value="1"/></settings>');

@@ -18,7 +18,7 @@ import type { Mat4 } from '../../core/math.ts';
 import { mat4Multiply } from '../../core/math.ts';
 import { imageBrightness, imageChannelValue } from '../../core/image-model.ts';
 import type { Program } from './gl.ts';
-import { TEXTURED_A_POS, TEXTURED_A_UV, TEXTURED_ATLAS, TEXTURED_COLOUR, TEXTURED_PICTURE, TEXTURED_TINT, texturedProgram } from './textured.ts';
+import { TEXTURED_A_POS, TEXTURED_A_UV, TEXTURED_ALL, TEXTURED_ATLAS, TEXTURED_COLOUR, TEXTURED_PICTURE, TEXTURED_TINT, texturedProgram } from './textured.ts';
 
 export interface SurfaceImage {
   // The picture after ImageModel's processing (src/core/image-model.ts
@@ -156,8 +156,9 @@ export class SurfacePass {
   // colour buffer (RGBA per node). The caller has set the depth and blend
   // state of the pass (LEQUAL with writes, alpha blending). matrix, when
   // given, stands in for the item's own: where a model that follows a
-  // moving part is drawn on this frame.
-  draw(gl: WebGL2RenderingContext, i: number, view: Float64Array, proj: Float64Array, colours: Uint8Array, linear: boolean, matrix?: Mat4): void {
+  // moving part is drawn on this frame. part: which of its fragments
+  // (render/textured.ts u_part).
+  draw(gl: WebGL2RenderingContext, i: number, view: Float64Array, proj: Float64Array, colours: Uint8Array, linear: boolean, matrix?: Mat4, part = TEXTURED_ALL): void {
     const g = this.items[i];
     if (!g || !g.vao || g.count === 0) return;
     const it = g.item;
@@ -166,6 +167,7 @@ export class SurfacePass {
     this.mvp.set(mat4Multiply(mat4Multiply(proj, view), matrix ?? it.matrix));
     gl.uniformMatrix4fv(u.u_mvp, false, this.mvp);
     gl.uniform1i(u.u_linear, linear ? 1 : 0);
+    gl.uniform1i(u.u_part, part);
     gl.uniform1i(u.u_tex, 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(g.vao);

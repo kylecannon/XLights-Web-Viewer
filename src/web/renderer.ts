@@ -54,6 +54,7 @@ import type { DrawPart } from '../core/draw-order.ts';
 import type { CinematicShading } from './render/meshgpu.ts';
 import { readImagePixels, SurfacePass } from './render/surfaces.ts';
 import type { SurfaceItem } from './render/surfaces.ts';
+import { TEXTURED_ALL, TEXTURED_REST, TEXTURED_SOLID } from './render/textured.ts';
 import { ViewObjectsGpu } from './render/viewobjects.ts';
 import type { SceneSteps, SceneTextureStep } from './render/viewobjects.ts';
 import { DmxGpu } from './render/dmxgpu.ts';
@@ -1594,7 +1595,8 @@ export class Renderer implements LookRenderer {
   // behind them; in 2D, where they share the lights' plane, they do.
   // A mesh goes through the night look's lit mesh program, which sets its
   // own blending and depth state; the shapes' state is set again after it.
-  private drawDmxCinematic(view: Float64Array, proj: Float64Array, transparent: boolean, drawMesh: DmxMeshDraw, beams?: boolean): void {
+  // beams: false for all but the beams, which cinematicSurfaces then draws.
+  private drawDmxCinematic(view: Float64Array, proj: Float64Array, transparent: boolean, drawMesh: DmxMeshDraw, beams?: false): void {
     const gl = this.gl;
     const dmx = this.dmxGpu;
     if (!dmx || dmx.empty) return;
@@ -1963,14 +1965,19 @@ export class Renderer implements LookRenderer {
 
   // The Image and Label models in the cinematic look, in the preview's model
   // order as the xLights look draws them, with the view and projection of
-  // the frame being drawn.
+  // the frame being drawn; with the 'rest' of them, the DMX beams of a 3D
+  // layout in their models' turns (render/cinematic.ts surfaces).
   private readonly cinematicFrame = { view: new Float64Array(16), proj: new Float64Array(16) };
-  private readonly cinematicSurfaces = (gl: WebGL2RenderingContext): void => {
+  private readonly cinematicSurfaces = (gl: WebGL2RenderingContext, pixels?: 'solid' | 'rest'): void => {
     const f = this.cinematicFrame;
+    const which = pixels === undefined ? TEXTURED_ALL : pixels === 'solid' ? TEXTURED_SOLID : TEXTURED_REST;
+    const beams = pixels === 'rest' && this.dmxGpu && !this.dmxGpu.empty ? this.dmxGpu : null;
+    beams?.begin(f.view, f.proj, true, true);
     for (const slot of this.modelOrder) {
       for (let p = 0; p < 2; p++) {
         for (const part of this.slotParts[p][slot] ?? []) {
-          if (part.kind === PART_ITEM) this.surfacePass?.draw(gl, part.index, f.view, f.proj, this.colourBytes, true, this.surfaceMatrix(part.index));
+          if (part.kind === PART_ITEM) this.surfacePass?.draw(gl, part.index, f.view, f.proj, this.colourBytes, true, this.surfaceMatrix(part.index), which);
+          else if (part.kind === PART_SHAPES && p === 1) beams?.drawModel(gl, part.index, true, null, true);
         }
       }
     }
@@ -1986,7 +1993,7 @@ export class Renderer implements LookRenderer {
     if (this.faithfulMesh) this.faithfulMesh.draw(this.gl, meshes, this.dmxMeshView, this.dmxMeshProj, pass, this.faithfulSampler);
   };
 
-  private readonly cinematicShapes = (transparent: boolean, drawMesh: DmxMeshDraw, beams?: boolean): void => {
+  private readonly cinematicShapes = (transparent: boolean, drawMesh: DmxMeshDraw, beams?: false): void => {
     const f = this.cinematicFrame;
     this.drawDmxCinematic(f.view, f.proj, transparent, drawMesh, beams);
   };

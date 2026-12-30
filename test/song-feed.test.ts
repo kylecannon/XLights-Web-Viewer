@@ -126,18 +126,38 @@ test('a slow first stretch, shared with the rest of what the demo asks for, does
     await line.send(Math.round((200_000 / 8 / 5) * (clock.ms - begun <= 10_000 ? 0.25 : 1)));
   }
   const s = (clock.ms - begun) / 1000;
-  // Its 8 s take 14 s to come once it has the whole connection, less what came before.
-  assert.ok(s > 10 && s < 19, `${s} s`);
+  // 29 s when the rate is taken from the first piece on.
+  assert.ok(s > 10 && s < 21, `${s} s`);
   // A connection that has slowed down is judged by what it does now.
   const before = feed.needed;
-  for (let i = 0; i < 25; i++) {
+  for (let i = 0; i < 60; i++) {
     clock.ms += 200;
     await line.send(1500);
   }
   assert.ok(feed.needed > before * 1.5, `${feed.needed} after ${before}`);
-  clock.ms += 5000;
-  assert.equal(feed.needed, SONG_BYTES, 'nothing for 5 s: no rate to count on');
+  clock.ms += 13_000;
+  assert.equal(feed.needed, SONG_BYTES, 'nothing for 13 s: no rate to count on');
   feed.cancel();
+});
+
+test('a connection that comes in bursts is not judged by one of them', async () => {
+  // 1 Mbit/s for 1 s in 6, just over what the song plays at, of which the song
+  // gets a quarter for its first 10 s.
+  const { line, feed, clock } = song();
+  line.reply();
+  await settle();
+  const begun = clock.ms;
+  let startMs = Number.NaN;
+  let least = Infinity; // seconds of song ahead of the time that plays
+  while (feed.got < SONG_BYTES) {
+    clock.ms += 200;
+    const s = (clock.ms - begun) / 1000;
+    if (s % 6 < 1) await line.send(Math.min(SONG_BYTES - feed.got, Math.round((1e6 / 8 / 5) * (s <= 10 ? 0.25 : 1))));
+    if (Number.isNaN(startMs) && feed.enough) startMs = clock.ms;
+    if (!Number.isNaN(startMs)) least = Math.min(least, feed.got / PER_SECOND - (clock.ms - startMs) / 1000);
+  }
+  assert.ok(least > EARLY_S, `${least} s ahead at the least, started after ${(startMs - begun) / 1000} s`);
+  await line.end();
 });
 
 test('all of it at once, as on a fast connection, is the whole song and no rate to guess from', async () => {

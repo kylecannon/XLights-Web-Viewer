@@ -223,12 +223,14 @@ for (const mode of ['3D', '2D']) {
 // Over each lamp of a show of e2e/drawing.ts BEAMS, lit and dark, in the
 // Cinematic look: how many pixels of the beam's middle are green light, and the
 // mean red of the beam's middle, of the wall before it and of where the nearer
-// picture is.
+// pictures are; and that of the sign between the lamps.
 interface OverLamp {
   green: number;
   beam: number;
   wall: number;
   front: number;
+  glass: number;
+  sign: number;
 }
 async function overLamps(page: Page, name: string): Promise<{ lit: OverLamp; dark: OverLamp; which: string }[]> {
   const dir = path.join(DRAWING_DIR, sceneSlug(name));
@@ -243,7 +245,7 @@ async function overLamps(page: Page, name: string): Promise<{ lit: OverLamp; dar
     });
     await expect.poll(() => page.evaluate(() => (window as unknown as { __xlwv: { live(): { frame: number } } }).__xlwv.live().frame)).toBe(20);
     return page.evaluate(
-      ([at, wall, front]) => {
+      ([at, wall, front, glass, sign]) => {
         interface Handle {
           player: {
             matrices(): { view: Float64Array; proj: Float64Array };
@@ -272,10 +274,10 @@ async function overLamps(page: Page, name: string): Promise<{ lit: OverLamp; dar
           const beam = pixels(place(x - 25, 220, 0), place(x + 25, 330, 0));
           let green = 0;
           for (let i = 0; i < beam.length; i += 4) if (beam[i + 1] > 120) green++;
-          return { green, beam: mean(beam), wall: across(x, wall), front: across(x, front) };
+          return { green, beam: mean(beam), wall: across(x, wall), front: across(x, front), glass: across(x, glass), sign: across(sign.x, sign) };
         });
       },
-      [BEAMS.at, BEAMS.wall, BEAMS.front] as const,
+      [BEAMS.at, BEAMS.wall, BEAMS.front, BEAMS.glass, BEAMS.sign] as const,
     );
   };
   const lit = await seen(dir);
@@ -295,11 +297,14 @@ test('a beam hides no light behind it in the Cinematic look, and a wall hides th
   }
 });
 
-test('a beam shines over a picture behind it in the Cinematic look, and a picture in front hides it', async ({ page, browserName }) => {
+test('a beam shines over a picture behind it in the Cinematic look, a picture in front hides it, and a half clear one lets some through', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'one browser is enough to measure in');
   for (const { lit, dark, which } of await overLamps(page, BEAMS.names[1])) {
     expect(lit.beam, which).toBeGreaterThan(dark.beam + 30);
     expect(Math.abs(lit.front - dark.front), which).toBeLessThan(1);
+    expect(lit.glass, which).toBeGreaterThan(dark.glass + 20);
+    // The second head stands behind the sign, and its beam is before it.
+    expect(lit.sign, which).toBeGreaterThan(dark.sign + 30);
   }
 });
 

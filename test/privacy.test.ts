@@ -5,6 +5,7 @@
 // checks the production build the same way.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
@@ -89,6 +90,12 @@ test('show terms: names, file names and camera values, without type words, one-w
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+// A name LICENSE holds is not looked for, so nothing of anyone's may be written into it.
+test('LICENSE is the GNU licence word for word, with nothing added', () => {
+  const sha256 = createHash('sha256').update(fs.readFileSync(path.join(PROJECT_ROOT, 'LICENSE'))).digest('hex');
+  assert.equal(sha256, '800feca4c833ea883e05404d6993e6b08a77e01fa685a6020e59ad164cb6d7b8');
 });
 
 test('no name, path or camera value from the show folder is in a file git would commit (XLWV_SHOW)', (t) => {

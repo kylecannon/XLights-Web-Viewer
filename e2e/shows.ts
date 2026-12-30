@@ -355,12 +355,12 @@ if (import.meta.main) {
     for (const [i, name] of BEAMS.names.entries()) {
       const pictures = i > 0;
       const lamps = BEAMS.models(pictures).map((m, k) => ({ ...m, xlId: `e2e-beams-${k + 1}` }));
-      const sky = encodePng(1, 1, 4, Uint8Array.of(0, 60, 130, 255));
+      const colours = pictures ? Object.entries(BEAMS.pictures).map(([f, rgba]) => [f, encodePng(1, 1, 4, Uint8Array.from(rgba))]) : [];
       for (const lit of [true, false]) {
         const dir = `${path.join(DRAWING_DIR, sceneSlug(name))}${lit ? '' : '-dark'}`;
         writeShow(name, lamps, dir, GALLERY_CAMERA_XML, BEAMS.viewObjects, {
           frame: BEAMS.frame(pictures, lit),
-          files: () => ({ ...Object.fromEntries(Object.entries(BEAMS.files).map(([f, text]) => [f, Buffer.from(text)])), ...(pictures ? { [BEAMS.picture]: sky } : {}) }),
+          files: () => Object.fromEntries([...Object.entries(BEAMS.files).map(([f, text]) => [f, Buffer.from(text)]), ...colours]),
         });
         console.log(`${dir}: ${name}, ${lamps.length} models`);
       }

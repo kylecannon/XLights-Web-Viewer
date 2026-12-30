@@ -30,8 +30,9 @@
 // they have, and the bloom spreads what is bright. They light nothing. In a
 // 3D layout a beam or a flood's cone writes no depth (begin's seeThrough):
 // the look draws every bulb after them, and depth from a beam would hide the
-// bulbs behind it. The Image and Label models come just before them there
-// (drawModel's beams), so a beam shines over the ones behind it.
+// bulbs behind it. There they are drawn among the Image and Label models
+// (drawModel's beams; render/cinematic.ts), so a beam shines over the ones
+// behind it.
 
 import type { DmxGeometry, DmxModelDraw, MeshColor } from '../../core/dmx/draw.ts';
 import { DMX_LINES, DMX_MESH, DMX_TEXTURE, DMX_TRIANGLES } from '../../core/dmx/draw.ts';
@@ -176,9 +177,18 @@ export class DmxGpu {
   }
 
   // batches: the meshes there were and more, which came after the show opened
-  // (src/web/late-meshes.ts). Uploads only the new ones.
+  // (src/web/late-meshes.ts). Uploads only the new ones, and releases one that
+  // another stands in for now: a mesh drawn without its picture until then.
   addMeshes(gl: WebGL2RenderingContext, batches: ReadonlyMap<string, MeshBatch>): void {
     this.meshBatches = batches;
+    const named = new Set(batches.values());
+    for (const uploaded of [this.meshGpu, this.wireGpu]) {
+      for (const [batch, m] of uploaded) {
+        if (named.has(batch)) continue;
+        releaseMesh(gl, m);
+        uploaded.delete(batch);
+      }
+    }
     for (const file of batches.keys()) this.meshFor(gl, file, false);
   }
 
