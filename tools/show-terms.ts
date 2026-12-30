@@ -52,6 +52,7 @@ export interface Terms {
 export function showTerms(show: string): Terms {
   const words = new Set<string>();
   const numbers = new Set<string>();
+  const licence = fs.readFileSync(path.join(import.meta.dirname, '..', 'LICENSE'), 'utf8');
   const add = (s: string | undefined): void => {
     const t = (s ?? '').trim();
     if (t === '') return;
@@ -59,6 +60,8 @@ export function showTerms(show: string): Terms {
     // A single plain word ("All", "Roof", a one-word song title) is ordinary
     // English and too common in code to identify anything.
     if (/^[A-Za-z]+$/.test(t)) return;
+    // So is a phrase of the GNU licence, which nobody here wrote.
+    if (nameRe(t).test(licence)) return;
     words.add(t);
   };
   const rgb = parseXml(fs.readFileSync(path.join(show, 'xlights_rgbeffects.xml'), 'utf8'));
@@ -102,15 +105,23 @@ function escape(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// A name in a text. Its words may be joined by spaces, hyphens or underscores,
+// or not at all: a folder named after a song is caught as well as the song's
+// title.
+function nameRe(name: string): RegExp {
+  const joined = name.trim().split(/\s+/).map(escape).join('[\\s_-]*');
+  return new RegExp(`(?<![A-Za-z0-9])${joined}(?![A-Za-z0-9])`, 'i');
+}
+
 // A file as text to search. A mesh pack (src/web/meshpacks) is compressed, so
 // what it unpacks to; one that does not unpack is searched as it is.
 export function fileText(file: string): string {
   if (!file.endsWith('.mesh')) return fs.readFileSync(file, 'utf8');
   const bytes = fs.readFileSync(file);
   try {
-    return inflateSync(bytes).toString('latin1');
+    return inflateSync(bytes).toString('utf8');
   } catch {
-    return bytes.toString('latin1');
+    return bytes.toString('utf8');
   }
 }
 
@@ -119,12 +130,7 @@ export function fileText(file: string): string {
 // them equal to a camera value says nothing.
 export function findLeaks(terms: Terms, files: string[], root: string): string[] {
   const patterns: { term: string; re: RegExp; number?: boolean }[] = [];
-  // The words of a name may be joined by spaces, hyphens or underscores, or not
-  // at all: a folder named after a song is caught as well as the song's title.
-  for (const w of terms.words) {
-    const joined = w.trim().split(/\s+/).map(escape).join('[\\s_-]*');
-    patterns.push({ term: w, re: new RegExp(`(?<![A-Za-z0-9])${joined}(?![A-Za-z0-9])`, 'i') });
-  }
+  for (const w of terms.words) patterns.push({ term: w, re: nameRe(w) });
   // A number matches with or without its sign: -12.5 in the file is found as 12.5 too.
   for (const n of terms.numbers) patterns.push({ term: n, re: new RegExp(`(?<![0-9.])${escape(n.replace(/^-/, ''))}(?![0-9])`), number: true });
   const hits: string[] = [];

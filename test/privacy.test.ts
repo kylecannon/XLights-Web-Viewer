@@ -46,16 +46,21 @@ test('the leak check matches whole terms in any case, joined by spaces, hyphens,
       'porch rail left.json (file name) "Porch Rail Left"',
       'Porch Rail Left.mp3 (file name) "Porch Rail Left"',
     ]);
-    // Inside a mesh pack: the name, and not the number, which is a vertex.
+    // Inside a mesh pack: the names, accents and curly quotes too, and not the
+    // number, which is a vertex.
     const m = path.join(tmp, 'Hat.mesh');
-    fs.writeFileSync(m, deflateSync('# made for porch rail left\nv 77.125 0 0\n'));
-    assert.deepEqual(findLeaks({ words: new Set(['Porch Rail Left']), numbers: new Set(['-77.125']) }, [m], tmp), ['Hat.mesh:1 "Porch Rail Left"']);
+    fs.writeFileSync(m, deflateSync('# made for porch rail left\nv 77.125 0 0\n# Théâtre Étoile\n# Neighbour’s Gate\n'));
+    assert.deepEqual(findLeaks({ words: new Set(['Porch Rail Left', 'Théâtre Étoile', 'Neighbour’s Gate']), numbers: new Set(['-77.125']) }, [m], tmp), [
+      'Hat.mesh:1 "Porch Rail Left"',
+      'Hat.mesh:3 "Théâtre Étoile"',
+      'Hat.mesh:4 "Neighbour’s Gate"',
+    ]);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
-test('show terms: names, file names and camera values, without type words, one-word names or short integers', () => {
+test('show terms: names, file names and camera values, without type words, one-word names, phrases of the licence or short integers', () => {
   const tmp = tempDir();
   try {
     fs.writeFileSync(
@@ -63,6 +68,7 @@ test('show terms: names, file names and camera values, without type words, one-w
       `<xrgb><models>
         <model name="Arches" DisplayAs="Arches"/>
         <model name="Roof" DisplayAs="Single Line"/>
+        <model name="Free Software" DisplayAs="Single Line"/>
         <model name="Porch Rail Left" DisplayAs="Single Line"/>
       </models>
       <modelGroups><modelGroup name="Yard Group 2" models="Porch Rail Left"/></modelGroups>
