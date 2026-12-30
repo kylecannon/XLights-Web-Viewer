@@ -1141,10 +1141,17 @@ export class Renderer implements LookRenderer {
       this.dmxSlots = slots;
       this.rebuildParts();
     }
+    this.placeDmx();
+    if (!this.lost && !this.gl.isContextLost() && this.dmxGpu) this.dmxGpu.upload(this.gl, g);
+  }
+
+  // Where the DMX shapes and meshes of the frame shown are (drawnBoxes).
+  private placeDmx(): void {
+    const g = this.dmxGeometry;
     this.dmxAt.clear();
+    if (!g) return;
     this.dmxAt.addPoints(g.pos, 0, g.count);
     for (const m of g.models) for (const c of m.solid) if (c.kind === DMX_MESH && c.matrix) this.addDmxMesh(c.image, c.matrix);
-    if (!this.lost && !this.gl.isContextLost() && this.dmxGpu) this.dmxGpu.upload(this.gl, g);
   }
 
   private addDmxMesh(file: string, matrix: Mat4): void {
@@ -1273,9 +1280,11 @@ export class Renderer implements LookRenderer {
 
   // More of the show's DMX meshes, which came after setDmxMeshes: its reach
   // already took them in, and a DMX mesh casts no shadow, so nothing but the
-  // meshes themselves is drawn anew.
+  // meshes themselves is drawn anew. The near plane keeps in front of them
+  // from now on, also on a frame that was set before they came.
   addDmxMeshes(meshes: ReadonlyMap<string, MeshBatch>): void {
     this.dmxMeshes = new Map([...this.dmxMeshes, ...meshes]);
+    this.placeDmx();
     if (!this.lost && !this.gl.isContextLost() && this.dmxGpu) this.dmxGpu.addMeshes(this.gl, this.dmxMeshes);
   }
 
@@ -1585,7 +1594,7 @@ export class Renderer implements LookRenderer {
   // behind them; in 2D, where they share the lights' plane, they do.
   // A mesh goes through the night look's lit mesh program, which sets its
   // own blending and depth state; the shapes' state is set again after it.
-  private drawDmxCinematic(view: Float64Array, proj: Float64Array, transparent: boolean, drawMesh: DmxMeshDraw): void {
+  private drawDmxCinematic(view: Float64Array, proj: Float64Array, transparent: boolean, drawMesh: DmxMeshDraw, beams?: boolean): void {
     const gl = this.gl;
     const dmx = this.dmxGpu;
     if (!dmx || dmx.empty) return;
@@ -1604,7 +1613,7 @@ export class Renderer implements LookRenderer {
     dmx.begin(view, proj, true, !this.flat);
     for (const slot of this.modelOrder) {
       for (const part of this.slotParts[transparent ? 1 : 0][slot] ?? []) {
-        if (part.kind === PART_SHAPES) dmx.drawModel(gl, part.index, transparent, mesh);
+        if (part.kind === PART_SHAPES) dmx.drawModel(gl, part.index, transparent, mesh, beams);
       }
     }
   }
@@ -1977,9 +1986,9 @@ export class Renderer implements LookRenderer {
     if (this.faithfulMesh) this.faithfulMesh.draw(this.gl, meshes, this.dmxMeshView, this.dmxMeshProj, pass, this.faithfulSampler);
   };
 
-  private readonly cinematicShapes = (transparent: boolean, drawMesh: DmxMeshDraw): void => {
+  private readonly cinematicShapes = (transparent: boolean, drawMesh: DmxMeshDraw, beams?: boolean): void => {
     const f = this.cinematicFrame;
-    this.drawDmxCinematic(f.view, f.proj, transparent, drawMesh);
+    this.drawDmxCinematic(f.view, f.proj, transparent, drawMesh, beams);
   };
 
   private renderCinematic(view: Float64Array, proj: Float64Array, asXlights: Float64Array): void {
@@ -2019,6 +2028,7 @@ export class Renderer implements LookRenderer {
         floods: this.floodsForScene(),
         surfaces: this.surfaceItems.length > 0 ? this.cinematicSurfaces : undefined,
         shapes: this.dmxSlots.length > 0 ? this.cinematicShapes : undefined,
+        flat: this.flat,
       },
       this.drawnOptions,
     );

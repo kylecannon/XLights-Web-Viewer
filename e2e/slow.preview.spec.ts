@@ -105,8 +105,7 @@ test('a Skull show plays before its meshes are here, and they land without a stu
   await expect(record).toHaveAttribute('aria-disabled', 'true');
   expect(await record.getAttribute('title')).toMatch(/^Wait for the skull to load \(\d+%\), then record\.$/);
   await page.locator('body').press('r');
-  await expect(page.locator('.toast.is-notice')).toHaveText(/^Wait for the skull to load \(\d+%\), then record\./);
-  await page.locator('.toast.is-notice').getByRole('button', { name: 'Dismiss' }).click();
+  await expect(page.locator('.toast.is-notice')).toHaveText(/^Wait for the skull to load, then record\./);
   // The eyes come first and are not shown on their own.
   const empty = await view(page);
   await expect.poll(() => seen.done.includes('Eyeball'), { timeout: 10_000 }).toBe(true);
@@ -114,6 +113,7 @@ test('a Skull show plays before its meshes are here, and they land without a stu
 
   await expect(line(page)).toHaveCount(0, { timeout: 30_000 });
   const landedMs = Date.now() - from;
+  await expect(page.locator('.toast.is-notice'), 'nothing to wait for any more').toHaveCount(0);
   const percents = (await said()).map((text) => Number(/(\d+)%/.exec(text)?.[1]));
   expect(new Set(percents).size).toBeGreaterThan(5);
   expect([...percents].sort((a, b) => a - b)).toEqual(percents);
@@ -153,7 +153,8 @@ test('a Skull that cannot be downloaded leaves a note, and Try again brings it',
   await chooseFiles(page, filesOf('DMX Skull rest'));
   await ready(page);
   const note = page.locator('.settings-note');
-  await expect(note).toContainText('The skull could not be downloaded (HTTP 503). Everything else plays on.', { timeout: 10_000 });
+  // Its jaw and eyes did come, and are drawn.
+  await expect(note).toContainText('Part of the skull could not be downloaded (HTTP 503). Everything else plays on.', { timeout: 10_000 });
   await expect(line(page)).toHaveCount(0);
   // The rest plays, and can be recorded.
   await expect(page.getByRole('button', { name: 'Record', exact: true })).toHaveAttribute('aria-disabled', 'false');
@@ -162,13 +163,12 @@ test('a Skull that cannot be downloaded leaves a note, and Try again brings it',
   // Status keeps it, with the same button.
   await page.getByRole('button', { name: /^Status/ }).click();
   const status = page.getByRole('complementary', { name: 'Status' });
-  await expect(status).toContainText('The skull could not be downloaded (HTTP 503).');
-  const empty = await view(page);
+  await expect(status).toContainText('Part of the skull could not be downloaded (HTTP 503).');
+  const headless = await view(page);
   down = false;
   await status.getByRole('button', { name: 'Try again' }).click();
-  await expect(status).not.toContainText('The skull', { timeout: 10_000 });
-  await expect(status).not.toContainText('Loading the skull');
-  await expect.poll(async () => (await view(page)).equals(empty)).toBe(false);
+  await expect(status).not.toContainText('the skull', { timeout: 10_000 });
+  await expect.poll(async () => (await view(page)).equals(headless)).toBe(false);
   // The browser's own word for each 503.
   expect(problems.console.every((m) => /503/.test(m))).toBe(true);
   problems.console.length = 0;

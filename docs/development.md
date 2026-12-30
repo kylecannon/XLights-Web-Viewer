@@ -346,12 +346,15 @@ song and every mesh; its demo had no Skull and no moving heads):
 
 | connection | demo ready, before | demo ready | whole song here | demo's Skull here | Skull show ready, before | Skull show ready | Skull here |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| no limit | 3.7 s | 3.3 s | 0.3 s | 3.4 s | 0.5 s | 0.1 s | 0.2 s |
-| 9 Mbit/s, 30 ms | 3.9 s | 3.5 s | 2.1 s | 3.9 s | 10.9 s | 0.1 s | 0.7 s |
+| no limit | 3.0 s | 3.3 s | 0.3 s | 3.4 s | 0.5 s | 0.1 s | 0.2 s |
+| 9 Mbit/s, 30 ms | 3.2 s | 3.5 s | 2.1 s | 3.9 s | 10.9 s | 0.1 s | 0.7 s |
 | 1.6 Mbit/s, 150 ms | 11.4 s | 4.4 s | 11.5 s | 14.5 s | 58.8 s | 0.3 s | 3.3 s |
 | 0.4 Mbit/s, 400 ms | 43.7 s | 8.0 s | 45.4 s | 56.8 s | 232 s | 0.8 s | 12.1 s |
 
-The demo's times are the median of three runs. The Skull show is the
+The demo's times are the median of three runs or more; both `demo ready`
+columns of the first two rows come from runs of the two builds in turn. With
+the song no longer what it waits for, the demo opens 0.3 s later than the
+smaller one before it: there is more of it to make. The Skull show is the
 gallery's, one Skull and no song. `vite preview` sends scripts and styles with
 gzip. Cloudflare sends them with brotli: the same measurements with brotli came
 out within 0.1 s of these, as what the click downloads is nearly all song and

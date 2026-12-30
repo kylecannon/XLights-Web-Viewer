@@ -77,6 +77,34 @@ test('the demo opens with its controls on screen, and they hide 3 s later', asyn
   expect(Date.now() - from).toBeGreaterThan(2000);
 });
 
+// Firefox holds the audio clock still for a whole task, so a song started in
+// the task that put the show on screen starts as late as that task had run by
+// then: 0.1 s, which a song still downloading skips when more of it takes over
+// (src/web/app.tsx openDemo).
+test('the demo starts its song in a task after the one that loads the show', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    const w = window as unknown as { __xlwv: { player: { subscribe(fn: (s: { status: string }) => void): void } }; __sameTask: boolean[] };
+    w.__sameTask = [];
+    let loading = false;
+    let loaded = false;
+    w.__xlwv.player.subscribe((s) => {
+      if (loaded || s.status !== 'ready') return;
+      loaded = loading = true;
+      setTimeout(() => (loading = false));
+    });
+    const { start } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      w.__sameTask.push(loading);
+      start.apply(this, args);
+    };
+  });
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await waitFirstFrame(page, 45_000);
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  expect((await page.evaluate(() => (window as unknown as { __sameTask: boolean[] }).__sameTask))[0]).toBe(false);
+});
+
 test('on a phone every item of the Camera and Speed menus is inside the window, and the frame-rate chip moves no button', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');

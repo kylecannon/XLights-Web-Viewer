@@ -13,7 +13,7 @@
 //                  aspect (cameras.ts), for the page to fit again when the
 //                  window changes shape. Nothing here keeps them: once another
 //                  show opens, the page lets go of them and their memory (about
-//                  33 MB: 30 MB of compressed fseq, the 2 MB song, the meshes
+//                  36 MB: 32 MB of compressed fseq, the 2 MB song, the meshes
 //                  and the pictures) can be freed.
 //   demoProgress() how far the making has got, in words and as a fraction
 //   SONG_CREDIT    the song's credit, which the page shows while the demo is
@@ -34,6 +34,7 @@
 
 import { memoryFolder } from '../sources/folder.ts';
 import type { ShowFolder } from '../sources/folder.ts';
+import { siteParts } from '../site-code.ts';
 import { camerasFor } from './cameras.ts';
 import type { CameraFields } from './cameras.ts';
 import { DEMO_TITLE, FSEQ_PLAN, fseqHeader, YARD_ASSETS } from './plan.ts';
@@ -179,7 +180,7 @@ function makeInWorkers(aspect: number, count: number, signal: AbortSignal, onBlo
 // for while the workers build and not when the show opens, which on a slow
 // connection is seconds later. One that fails is asked for again then.
 function prefetchYard(): void {
-  import('../site-parts.ts').then(
+  siteParts().then(
     (parts) => {
       parts.prefetchBuiltins(YARD_ASSETS.meshes);
       parts.prefetchLabelFonts(YARD_ASSETS.labelSizes);

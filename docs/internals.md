@@ -67,9 +67,13 @@ The song is decoded once and the buffer is kept (`src/web/audio.ts`).
 ## What comes after the first frame
 
 A show goes on screen once everything its first frame needs is here. The
-visitor's own files are on their computer; xLights' meshes and the Label fonts
-come from the site, and `Player.fetchEarly` asks for all of those at once. The
-large ones, the Skull's (0.5 MB), wait until the show plays:
+visitor's own files are on their computer, and the main script reads them
+(`src/web/dmx-meshes.ts`); xLights' meshes and the Label fonts come from the
+site, and `Player.fetchEarly` asks for all of those at once. The script that
+fetches them is a separate one (`src/web/site-code.ts`), which the page asks
+for a second after it has loaded, so a tab left open while the site changes
+has it already. The large meshes, the Skull's (0.5 MB), wait until the show
+plays:
 
 - `planDmxMeshes` (`src/web/builtin-meshes.ts`) calls a built-in late when its
   pack is over 64 KB, or when only models waiting for one of those draw it,
@@ -82,8 +86,10 @@ large ones, the Skull's (0.5 MB), wait until the show plays:
   browser's cache, which may hold the failure
   ([deploying.md](deploying.md#response-headers)).
 - The player gives the renderer one mesh an animation frame, so no upload
-  adds to another. A model shows none of its meshes until all are here
-  (`DmxGpu.setHidden`): the eyes alone are no Skull.
+  adds to another. A model shows none of its meshes until all are here or the
+  rest have failed (`DmxGpu.setHidden`): the eyes alone are no Skull. After
+  that second failure a mesh that lacks only its picture is drawn in its
+  material's plain colour, and **Try again** asks for what is missing.
 - Everything placed by a mesh's size (the opening camera, the ground, flood
   aims, the box a click lands in) is final at the first frame, because the
   sizes ship in the script (`src/web/meshpacks/index.ts`).
@@ -92,7 +98,7 @@ large ones, the Skull's (0.5 MB), wait until the show plays:
 
 The demo show uses all of this. The page's own part of it is 5 KB of script
 (`src/web/demo/plan.ts`: the sequence's size, its blocks and the files the
-first frame draws). The code that makes the yard, 78 KB, goes only to the web
+first frame draws). The code that makes the yard, 75 KB, goes only to the web
 workers, and the song is the only download beside it. Once the first worker
 answers, the page asks for the meshes and fonts. The Skull that sings comes
 after the song, and the show is laid out to do without him until then: at

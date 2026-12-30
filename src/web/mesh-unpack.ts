@@ -1,8 +1,8 @@
 // A mesh pack (src/web/meshpacks, made by tools/mesh-packs.ts) read back to
 // what parseObj makes of the .obj it was packed from. Both kinds are zlib
-// streams, inflated by the browser. Loaded by mesh-worker.ts, and by the page
-// itself only where that worker cannot start; builtin-meshes.ts reads the
-// small packs of kind 'text' with parseObj directly.
+// streams, inflated by the browser. Runs in mesh-worker.ts for the large ones,
+// and in the page for the small ones (builtin-meshes.ts) and where that worker
+// cannot start (late-meshes.ts).
 
 import { parseObj } from './mesh.ts';
 import type { ParsedObj } from './mesh.ts';

@@ -30,10 +30,11 @@
 // they have, and the bloom spreads what is bright. They light nothing. In a
 // 3D layout a beam or a flood's cone writes no depth (begin's seeThrough):
 // the look draws every bulb after them, and depth from a beam would hide the
-// bulbs behind it.
+// bulbs behind it. The Image and Label models come just before them there
+// (drawModel's beams), so a beam shines over the ones behind it.
 
 import type { DmxGeometry, DmxModelDraw, MeshColor } from '../../core/dmx/draw.ts';
-import { DMX_LINES, DMX_MESH, DMX_TEXTURE } from '../../core/dmx/draw.ts';
+import { DMX_LINES, DMX_MESH, DMX_TEXTURE, DMX_TRIANGLES } from '../../core/dmx/draw.ts';
 import { GLSL_SRGB, program } from './gl.ts';
 import type { Program } from './gl.ts';
 import { mulInto, releaseMesh, uploadMesh, uploadTexture } from './meshgpu.ts';
@@ -275,10 +276,11 @@ export class DmxGpu {
 
   // Draws one model's calls of the solid or the transparent program, with
   // the camera begin set; its meshes through drawMesh (none without one).
-  // The caller sets the depth test, blending and the target. Leaves the VAO
-  // unbound, a program of its own or drawMesh's bound and, after a picture,
-  // texture unit 0 holding it.
-  drawModel(gl: WebGL2RenderingContext, model: number, transparent: boolean, drawMesh: DmxMeshDraw | null = null): void {
+  // beams: true for its beams alone, false for all but them. The caller sets
+  // the depth test, blending and the target. Leaves the VAO unbound, a program
+  // of its own or drawMesh's bound and, after a picture, texture unit 0 holding
+  // it.
+  drawModel(gl: WebGL2RenderingContext, model: number, transparent: boolean, drawMesh: DmxMeshDraw | null = null, beams?: boolean): void {
     const m = this.byModel.get(model);
     if (m === undefined) return;
     const calls = transparent ? m.transparent : m.solid;
@@ -298,6 +300,10 @@ export class DmxGpu {
     };
     const hidden = this.hidden.has(model);
     for (const call of calls) {
+      // The one thing drawn as triangles in the transparent program: a beam or
+      // a flood's cone, light in the air.
+      const beam = transparent && call.kind === DMX_TRIANGLES;
+      if (beams !== undefined && beams !== beam) continue;
       if (call.kind === DMX_MESH) {
         if (hidden) continue;
         const mesh = drawMesh === null || call.matrix === undefined ? null : this.meshFor(gl, call.image, call.wire === true);
@@ -338,8 +344,7 @@ export class DmxGpu {
         gl.uniform4f(p.u.u_color, b, b, b, call.alpha / 255);
         gl.drawArrays(gl.TRIANGLES, call.first, call.count);
       } else {
-        // A beam or a flood's cone: light in the air, which hides nothing.
-        const air = this.seeThrough && transparent && call.kind !== DMX_LINES;
+        const air = this.seeThrough && beam; // hides nothing
         if (air) gl.depthMask(false);
         gl.drawArrays(call.kind === DMX_LINES ? gl.LINES : gl.TRIANGLES, call.first, call.count);
         if (air) gl.depthMask(true);

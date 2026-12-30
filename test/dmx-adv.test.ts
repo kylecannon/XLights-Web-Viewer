@@ -19,7 +19,8 @@ import { advMinChannels, wrap360 } from '../src/core/dmx/movinghead.ts';
 import { advRenderSize } from '../src/core/dmx/movinghead-adv-draw.ts';
 import { BUILTIN_MESH_FILES, builtinMeshByName, builtinMeshByPath, meshPlaces } from '../src/core/dmx/mesh-files.ts';
 import { fixed4 } from '../src/core/geometry/dmx.ts';
-import { fetchBuiltinMesh, findDmxMesh, readDmxMeshes } from '../src/web/builtin-meshes.ts';
+import { fetchBuiltinMesh, siteMeshes } from '../src/web/builtin-meshes.ts';
+import { findDmxMesh, readDmxMeshes } from '../src/web/dmx-meshes.ts';
 import { parseObj } from '../src/web/mesh.ts';
 import { modelInfo } from '../src/web/player.ts';
 import { transformPoint } from '../src/core/math.ts';
@@ -92,7 +93,7 @@ test('the viewer ships each built-in mesh the core names, and each is fetched, u
     'controller/controller.obj': 0,
   };
   const objs = BUILTIN_MESH_FILES.filter((f) => f.endsWith('.obj'));
-  const read = await readDmxMeshes(objs.map((rel) => `/meshobjects/${rel}`), async () => undefined, fetcher);
+  const read = await readDmxMeshes(objs.map((rel) => `/meshobjects/${rel}`), async () => undefined, async () => siteMeshes(undefined, fetcher));
   objs.forEach((rel, i) => {
     const r = read[i];
     assert.ok('read' in r && r.read !== null, `${rel}: ${'err' in r ? String(r.err) : 'not found'}`);
@@ -173,7 +174,7 @@ test('the player reads a built-in named by three paths once: one fetch of each f
   }) as unknown as typeof fetch;
   // Saved on a Mac, on Linux, and by name only (a Windows path: not in the show folder).
   const files = ['/Applications/xLights.app/Contents/Resources/meshobjects/Skull/Eyeball.obj', '/opt/xLights/resources/meshobjects/Skull/Eyeball.obj', 'C:\\Program Files\\xLights\\Eyeball.obj', 'missing.obj'];
-  const read = await readDmxMeshes(files, async () => undefined, fetcher);
+  const read = await readDmxMeshes(files, async () => undefined, async () => siteMeshes(undefined, fetcher));
   assert.deepEqual(fetched, ['Eyeball.mesh'], 'its .mtl is in the script');
   const batches = read.slice(0, 3).map((r) => ('read' in r && r.read !== null ? r.read.batch : null));
   assert.ok(batches[0] !== null && batches.every((b) => b === batches[0]));
@@ -182,9 +183,19 @@ test('the player reads a built-in named by three paths once: one fetch of each f
   const broken = (async () => {
     throw new Error('offline');
   }) as unknown as typeof fetch;
-  const failed = await readDmxMeshes(['/meshobjects/Skull/Eyeball.obj', 'missing.obj'], async () => undefined, broken);
+  const failed = await readDmxMeshes(['/meshobjects/Skull/Eyeball.obj', 'missing.obj'], async () => undefined, async () => siteMeshes(undefined, broken));
   assert.ok('err' in failed[0] && /offline/.test(String(failed[0].err)));
   assert.deepEqual(failed[1], { read: null });
+});
+
+test('the show folder\'s own files are read when nothing of the site\'s can be, and only xLights\' own fail', async () => {
+  const own = 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
+  const read = await readDmxMeshes(
+    ['C:\\Show\\Bracket.obj', '/meshobjects/Skull/Eyeball.obj', 'C:\\Show\\MovingHead.obj'],
+    async (p) => (p.startsWith('C:') ? new Blob([own]) : undefined),
+    async () => Promise.reject(new Error('no script')),
+  );
+  assert.deepEqual(read.map((r) => ('err' in r ? String(r.err) : r.read?.batch.positions.length)), [9, 'Error: no script', 9]);
 });
 
 test('a mesh file with nothing to draw, or a size that is not finite, is read with a note saying so', async () => {
@@ -196,7 +207,7 @@ test('a mesh file with nothing to draw, or a size that is not finite, is read wi
     ['no normals.obj', 'v 0 0 0\nv 1e39 0 0\nv 0 1 0\nf 1 2 3\n', ['3 vertex(es) had no normal; flat face normals used', 'a vertex is past the range of a float, so the view is not framed by this mesh']],
     ['line.obj', 'v 0 0 0\nv 1 0 0\nl 1 2\n', []],
   ];
-  const read = await readDmxMeshes(files.map(([f]) => f), async (p) => new Blob([files.find(([f]) => f === p)![1]]));
+  const read = await readDmxMeshes(files.map(([f]) => f), async (p) => new Blob([files.find(([f]) => f === p)![1]]), async () => assert.fail('the site is asked for nothing'));
   assert.deepEqual(read.map((r) => ('read' in r ? r.read?.warnings : r.err)), files.map(([, , notes]) => notes));
 });
 

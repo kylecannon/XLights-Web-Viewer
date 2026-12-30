@@ -44,6 +44,8 @@ export function downloadError(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+// A retry is of the whole file: the live site answers a request for the rest of
+// one with all of it (a 200 to a Range header, asked on 2026-12-25).
 export async function readSite(url: URL, o: SiteRead = {}): Promise<Uint8Array> {
   const { signal, bytes } = o;
   const fetcher = o.fetcher ?? fetch;

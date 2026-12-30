@@ -24,7 +24,7 @@ beams over the house, two bells swing on the lawn, a snowman waves, and the
 snow, the living room and Santa's shadow upstairs are pictures. It ends on a
 quiet frame, dim warm white with a star on the screen, which stays up.
 
-The workers write a zlib-compressed `.fseq` of about 30 MB in 25 ms frames
+The workers write a zlib-compressed `.fseq` of about 32 MB in 25 ms frames
 while the page fetches the song, a 2 MB MP3 the site serves and asks for only
 on that click. The open screen says how far both have got, and
 the same button (now **Stop building the demo**) stops them. On a slow

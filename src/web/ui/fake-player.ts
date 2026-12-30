@@ -475,7 +475,7 @@ export class FakePlayer implements PlayerLike {
   startRecording(): void {
     this.calls.push('startRecording');
     if (this.recording || this.snapshot.frameCount === 0 || this.snapshot.status === 'loading') return;
-    const wait = recordWait(this.snapshot.arriving);
+    const wait = recordWait(this.snapshot.arriving, false);
     if (wait !== undefined) {
       this.update({ recording: { ...IDLE_RECORDING, notice: { text: wait } } });
       return;

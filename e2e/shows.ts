@@ -352,15 +352,18 @@ if (import.meta.main) {
       });
       console.log(`${dir}: ${BROKEN_MESHES.name}, ${parts.length} models`);
     }
-    const beams = path.join(DRAWING_DIR, sceneSlug(BEAMS.name));
-    const lamps = BEAMS.models().map((m, i) => ({ ...m, xlId: `e2e-beams-${i + 1}` }));
-    for (const lit of [true, false]) {
-      const dir = lit ? beams : `${beams}-dark`;
-      writeShow(BEAMS.name, lamps, dir, GALLERY_CAMERA_XML, BEAMS.viewObjects, {
-        frame: BEAMS.frame(lit),
-        files: () => Object.fromEntries(Object.entries(BEAMS.files).map(([f, text]) => [f, Buffer.from(text)])),
-      });
-      console.log(`${dir}: ${BEAMS.name}, ${lamps.length} models`);
+    for (const [i, name] of BEAMS.names.entries()) {
+      const pictures = i > 0;
+      const lamps = BEAMS.models(pictures).map((m, k) => ({ ...m, xlId: `e2e-beams-${k + 1}` }));
+      const sky = encodePng(1, 1, 4, Uint8Array.of(0, 60, 130, 255));
+      for (const lit of [true, false]) {
+        const dir = `${path.join(DRAWING_DIR, sceneSlug(name))}${lit ? '' : '-dark'}`;
+        writeShow(name, lamps, dir, GALLERY_CAMERA_XML, BEAMS.viewObjects, {
+          frame: BEAMS.frame(pictures, lit),
+          files: () => ({ ...Object.fromEntries(Object.entries(BEAMS.files).map(([f, text]) => [f, Buffer.from(text)])), ...(pictures ? { [BEAMS.picture]: sky } : {}) }),
+        });
+        console.log(`${dir}: ${name}, ${lamps.length} models`);
+      }
     }
   } catch (err) {
     console.error(`e2e/shows.ts failed: ${err instanceof Error ? err.message : String(err)}`);

@@ -9,12 +9,15 @@ import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { forgetDownloads } from '../src/web/download.ts';
-import { lateBounds, planDmxMeshes, readDmxMeshes } from '../src/web/builtin-meshes.ts';
+import { lateBounds, planDmxMeshes, siteMeshes } from '../src/web/builtin-meshes.ts';
+import type { DmxMeshPlan } from '../src/web/builtin-meshes.ts';
+import { builtinsAmong, readDmxMeshes } from '../src/web/dmx-meshes.ts';
 import { LateMeshes } from '../src/web/late-meshes.ts';
-import type { LateOptions, UnpackJob, UnpackReply } from '../src/web/late-meshes.ts';
+import type { LateMesh, LateOptions, UnpackJob, UnpackReply } from '../src/web/late-meshes.ts';
 import { unpackMesh } from '../src/web/mesh-unpack.ts';
 import { MESH_PACKS, MESH_TEXTURES } from '../src/web/meshpacks/index.ts';
 import { parseObj } from '../src/web/mesh.ts';
+import type { FileResolver } from '../src/web/types.ts';
 
 // What planDmxMeshes asks for early goes nowhere here.
 globalThis.fetch = (async () => new Response('', { status: 404 })) as unknown as typeof fetch;
@@ -85,9 +88,10 @@ function bring(rels: string[], o: Partial<LateOptions> & { fetcher: typeof fetch
 
 test('which meshes come late: a Skull\'s, and only where nothing drawn at once needs them', async () => {
   const none = async () => undefined;
+  const plan = async (models: string[][], inShow: FileResolver): Promise<DmxMeshPlan> => planDmxMeshes(models, await builtinsAmong(models.flat(), inShow));
   const skull = SKULL.map((r) => `/meshobjects/${r}`);
   const head = ['MovingHeadBase', 'MovingHeadYoke', 'MovingHead'].map((n) => `/meshobjects/SimpleMovingHead/${n}.obj`);
-  const both = await planDmxMeshes([skull, head], none);
+  const both = await plan([skull, head], none);
   assert.deepEqual(both.now, head);
   assert.deepEqual([...both.late], SKULL.map((r) => [r, [`/meshobjects/${r}`]]));
   // The bounds are what parseObj reads from each .obj.
@@ -97,19 +101,22 @@ test('which meshes come late: a Skull\'s, and only where nothing drawn at once n
   assert.deepEqual(bounds.get(`/meshobjects/${JAW}`), jaw);
 
   // A Servo 3D that draws the eyeball on its own needs it at once.
-  assert.deepEqual((await planDmxMeshes([skull, [`/meshobjects/${EYE}`]], none)).now, [`/meshobjects/${EYE}`]);
+  assert.deepEqual((await plan([skull, [`/meshobjects/${EYE}`]], none)).now, [`/meshobjects/${EYE}`]);
   // The show folder's own SkullHead.obj is read as any of its files is; the
   // built-in jaw still comes late, and the eyes with it.
-  const own = await planDmxMeshes([['C:\\Show\\SkullHead.obj', 'D:\\x\\SkullJaw.obj', `/meshobjects/${EYE}`]], async (p) => (p.startsWith('C:') ? new Blob(['v 0 0 0']) : undefined));
+  const own = await plan([['C:\\Show\\SkullHead.obj', 'D:\\x\\SkullJaw.obj', `/meshobjects/${EYE}`]], async (p) => (p.startsWith('C:') ? new Blob(['v 0 0 0']) : undefined));
   assert.deepEqual(own.now, ['C:\\Show\\SkullHead.obj']);
   assert.deepEqual([...own.late], [[JAW, ['D:\\x\\SkullJaw.obj']], [EYE, [`/meshobjects/${EYE}`]]]);
   // One it has and cannot open is read now, which says so.
-  const shut = await planDmxMeshes([['SkullHead.obj']], async () => Promise.reject(new Error('gone')));
+  const shut = await plan([['SkullHead.obj']], async () => Promise.reject(new Error('gone')));
   assert.deepEqual([shut.now, shut.late.size], [['SkullHead.obj'], 0]);
   // Two names for one file are one download.
-  const twice = await planDmxMeshes([[`/a/meshobjects/${HEAD}`], [`/b/meshobjects/${HEAD}`]], none);
+  const twice = await plan([[`/a/meshobjects/${HEAD}`], [`/b/meshobjects/${HEAD}`]], none);
   assert.deepEqual([...twice.late], [[HEAD, [`/a/meshobjects/${HEAD}`, `/b/meshobjects/${HEAD}`]]]);
-  assert.deepEqual(await planDmxMeshes([], none), { now: [], late: new Map(), kept: new Map() });
+  // A built-in that is no .obj has nothing to draw, so nothing waits for it.
+  const mtl = await plan([[`/meshobjects/${HEAD}`, 'C:\\Show\\SkullJaw.mtl', '/meshobjects/Skull/SkullJaw/Stone_Brushed_Khaki.jpg']], none);
+  assert.deepEqual([mtl.now, [...mtl.late.keys()]], [['C:\\Show\\SkullJaw.mtl', '/meshobjects/Skull/SkullJaw/Stone_Brushed_Khaki.jpg'], [HEAD]]);
+  assert.deepEqual(await plan([], none), { now: [], late: new Map(), kept: new Map() });
 });
 
 test('a Skull\'s meshes arrive with their progress and are handed over one at a time, as readDmxMeshes reads them', async () => {
@@ -139,8 +146,8 @@ test('a Skull\'s meshes arrive with their progress and are handed over one at a 
   // The same meshes the first frame would have waited for, and what it keeps
   // draws them again with nothing fetched.
   const names = SKULL.map((r) => `/meshobjects/${r}`);
-  const read = await readDmxMeshes(names, async () => undefined, site().fetcher, decode);
-  const again = await readDmxMeshes(names, async () => undefined, (() => assert.fail('fetched')) as unknown as typeof fetch, decode, late.kept);
+  const read = await readDmxMeshes(names, async () => undefined, async () => siteMeshes(undefined, site().fetcher), decode);
+  const again = await readDmxMeshes(names, async () => undefined, async () => siteMeshes(late.kept, (() => assert.fail('fetched')) as unknown as typeof fetch), decode);
   names.forEach((name, i) => {
     const [a, b] = [read[i], again[i]].map((r) => ('read' in r && r.read ? r.read : assert.fail(name)));
     assert.deepEqual(b.warnings, []);
@@ -175,6 +182,28 @@ test('a failure is tried once more by itself, asking the server and only for wha
   assert.equal(s.asked.filter((n) => n === 'SkullJaw.mesh').length, 1);
   assert.equal(s.reloaded.filter((n) => n === 'SkullHead.mesh').length, 2);
   for (let i = 1; i < seen.length; i++) assert.ok(seen[i].got >= seen[i - 1].got, 'progress never goes back');
+});
+
+test('a mesh whose picture alone does not come is handed over plain after the last try, once, and again whole when Try again brings it', async () => {
+  let up = false;
+  const s = site((name) => (name.endsWith('.jpg') && !up ? new Response('', { status: 404 }) : undefined));
+  const { late, until } = bring([JAW], s);
+  const textured = (m: LateMesh | undefined): (boolean | undefined)[] => [m?.batch.materials?.some((x) => x.texture !== null)];
+  late.start();
+  await until(() => late.state === 'failed');
+  assert.deepEqual([late.error, late.label], ['HTTP 404', 'part of the skull']);
+  assert.deepEqual([textured(late.take()), late.take(), late.kept.size, late.state], [[false], undefined, 0, 'failed']);
+  // Not once more for every Try again that fails.
+  late.retry();
+  assert.equal(late.label, 'the skull');
+  await until(() => late.state === 'failed');
+  assert.equal(late.take(), undefined);
+  up = true;
+  late.retry();
+  let whole: LateMesh | undefined;
+  await until(() => (whole = late.take()) !== undefined);
+  assert.deepEqual([textured(whole), late.state, [...late.kept.keys()]], [[true], 'done', [JAW]]);
+  assert.equal(s.asked.filter((n) => n === 'SkullJaw.mesh').length, 1, 'the mesh is asked for once');
 });
 
 test('a connection lost half way, and one where nothing comes, both fail and say why', async () => {

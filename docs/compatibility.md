@@ -129,9 +129,14 @@ by the radius the bulb has on screen, which is more than that half unit for
 all but the smallest bulbs seen close up.
 
 In a 3D layout the Cinematic look draws a beam, or a flood's cone, as light
-in the air: the lights and beams behind it show through it, and what stands
-in front of it hides it. A picture or a Label behind a beam covers it, as the
-look draws them after the beams.
+in the air: the lights and beams behind it show through it, it shines over a
+picture or a Label behind it, and what stands in front of it hides it.
+
+xLights keeps its near plane 1 unit from the eye at every distance. Once
+something drawn is 4,096 units away the viewer moves it out, so a panel does
+not flicker through the wall behind it. Lights that lie almost on top of one
+another can then come out in another order than in xLights
+([internals.md](internals.md) says where the plane goes).
 
 How each type draws:
 

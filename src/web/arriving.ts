@@ -49,10 +49,11 @@ export function arrivingLine(list: readonly Arriving[], speed = 1): ArrivingLine
 }
 
 // Why Record waits, undefined when it need not: a video of a show with parts
-// missing is of no use to anyone.
-export function recordWait(list: readonly Arriving[]): string | undefined {
+// missing is of no use to anyone. percent false: for a notice, which stays as
+// it was said.
+export function recordWait(list: readonly Arriving[], percent = true): string | undefined {
   const a = loadingNow(list);
-  return a && `Wait for ${a.label} to ${a.what === 'song' ? 'download' : 'load'} (${arrivedPercent(a)}%), then record.`;
+  return a && `Wait for ${a.label} to ${a.what === 'song' ? 'download' : 'load'}${percent ? ` (${arrivedPercent(a)}%)` : ''}, then record.`;
 }
 
 export interface ArrivingNote {

@@ -70,7 +70,7 @@ export function builtinMeshByPath(path: string): string | null {
 // FixFileImpl looks (src-core/utils/FileUtils.cpp:308): a path with
 // "/meshobjects/" in it is that built-in and nothing else; any other is the
 // show folder's file first and then, for an .obj or .mtl, the built-in of its
-// name. The player (src/web/builtin-meshes.ts findDmxMesh) and the oracle
+// name. The player (src/web/dmx-meshes.ts findDmxMesh) and the oracle
 // test both look in this order.
 export type MeshPlace = { builtin: string } | { show: string };
 export function meshPlaces(path: string): MeshPlace[] {

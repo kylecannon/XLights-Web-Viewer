@@ -58,7 +58,11 @@ import type { SurfaceItem } from './render/surfaces.ts';
 import { DmxGeometry } from '../core/dmx/draw.ts';
 import type { DmxMeshBounds, DmxMeshLookup } from '../core/dmx/draw.ts';
 import { dmxImageFiles, dmxMeshFiles } from '../core/dmx/model.ts';
-// Types only: the modules load for a show that needs them (siteParts).
+import { builtinsAmong, readDmxMeshes } from './dmx-meshes.ts';
+import type { SiteMeshes } from './dmx-meshes.ts';
+import { siteParts } from './site-code.ts';
+import type { SiteParts } from './site-code.ts';
+// Types only: the modules load for a show that needs them (site-code.ts).
 import type { DmxMeshPlan, KeptMesh, LateMeshes } from './builtin-meshes.ts';
 import type { LateOptions } from './late-meshes.ts';
 import { recordWait, sameArriving, settledNow } from './arriving.ts';
@@ -273,11 +277,6 @@ interface LatePlan {
   bring(o: LateOptions): LateMeshes;
 }
 
-// The module that fetches the site's own meshes and fonts, a chunk of its own:
-// only a show that draws a DMX mesh, a Label or a Controller view object loads
-// it.
-type SiteParts = typeof import('./site-parts.ts');
-const siteParts = (): Promise<SiteParts> => import('./site-parts.ts');
 interface MeshPlan {
   parts: SiteParts;
   plan: DmxMeshPlan;
@@ -324,7 +323,7 @@ const IDENTITY: Mat4 = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 
 // from its resources folder only, so a show folder's file of the same name
 // does not replace it)
 async function controllerMesh(notes: string[]): Promise<MeshBatch | null> {
-  const [res] = await readMeshes([`/meshobjects/${CONTROLLER_MESH}`], async () => undefined);
+  const [res] = await readDmxMeshes([`/meshobjects/${CONTROLLER_MESH}`], async () => undefined, async () => (await siteParts()).siteMeshes());
   if ('err' in res || res.read === null) {
     notes.push(`The controller enclosure mesh could not be loaded${'err' in res ? ` (${errorText(res.err)})` : ''}.`);
     return null;
@@ -332,14 +331,6 @@ async function controllerMesh(notes: string[]): Promise<MeshBatch | null> {
   for (const w of res.read.warnings) notes.push(`The controller enclosure mesh: ${w}`);
   return res.read.batch;
 }
-
-// readDmxMeshes (src/web/builtin-meshes.ts). A chunk that cannot be fetched is
-// every file's error, as a mesh that cannot be is.
-const readMeshes: SiteParts['readDmxMeshes'] = (files, ...rest) =>
-  siteParts().then(
-    (m) => m.readDmxMeshes(files, ...rest),
-    (err: unknown) => files.map(() => ({ err })),
-  );
 
 // The font a controller object's label is drawn in, with its atlas as a
 // white picture at the atlas's alpha; null when it could not be loaded.
@@ -868,18 +859,20 @@ export class Player {
   // Asks at once for everything of the site's own the first frame needs (the
   // Label fonts, the small meshes), so they come side by side and not one
   // after another as the load gets to each; and says which meshes come after
-  // it. Null when the show draws none, or the module cannot be fetched: the
-  // reads that follow try again and say so.
+  // it. Null when the show draws none (its own mesh files need nothing of the
+  // site's), or the module cannot be fetched: the reads that follow try again
+  // and say so.
   private async fetchEarly(s: Show, files: ShowPictures): Promise<MeshPlan | null> {
     const fonts = [...labelSizes(s), ...(controllerLabelWanted(s.layout) ? [CONTROLLER_LABEL_FONT] : [])];
     const enclosure = controllerMeshWanted(s.layout);
-    if (fonts.length === 0 && s.dmxMeshes.length === 0 && !enclosure) return null;
+    const builtins = await builtinsAmong(s.dmxMeshes, (p) => files.file(p));
+    if (fonts.length === 0 && builtins.size === 0 && !enclosure) return null;
     try {
       const parts = await siteParts();
       parts.prefetchLabelFonts(fonts);
       if (enclosure) parts.prefetchBuiltins([CONTROLLER_MESH]);
       const kept = new Map([...(this.keptMeshes ?? []), ...(this.late?.kept ?? [])]);
-      return { parts, plan: await parts.planDmxMeshes(meshUsers(s).map((m) => m.files), (p) => files.file(p), kept) };
+      return { parts, plan: parts.planDmxMeshes(meshUsers(s).map((m) => m.files), builtins, kept) };
     } catch {
       return null;
     }
@@ -1040,7 +1033,8 @@ export class Player {
       };
     }
     const now = planned?.plan.now ?? s.dmxMeshes;
-    const results = await readMeshes(now, (p) => files.file(p), undefined, (b) => files.bitmap(b), kept);
+    const site = async (): Promise<SiteMeshes> => (planned?.parts ?? (await siteParts())).siteMeshes(kept);
+    const results = await readDmxMeshes(now, (p) => files.file(p), site, (b) => files.bitmap(b));
     now.forEach((file, i) => {
       const who = (users.get(file) ?? []).map((n) => `"${n}"`).join(', ');
       const res = results[i];
@@ -1246,7 +1240,7 @@ export class Player {
       skipped: s.layout.skipped.map((m) => ({ name: m.name, reason: `${m.displayAs}: ${m.reason}` })),
       notStored: s.notStored.map((m) => m.name),
       hasAudio: song !== null,
-      arriving: this.arrivingNow(),
+      ...this.arrivingChanges(this.arrivingNow()),
       report: report(f, s, scene, notes),
     });
     this.playbackChanged(true);
@@ -1303,8 +1297,9 @@ export class Player {
 
   // Gives the clock more of the song than it has, once enough more has come:
   // each decode is of the whole start again, so half as much again each time,
-  // or what there is when the clock is about to run out. The song's end is the
-  // last time.
+  // or what there is when the clock is about to run out (asked every frame, as
+  // a connection that stalls tells nobody) or no more is coming. The song's end
+  // is the last time.
   private growSong(): void {
     const { feed, clock } = this;
     const song = this.songClock;
@@ -1312,7 +1307,7 @@ export class Player {
     const bytes = feed.got;
     const whole = feed.state === 'done';
     if (!whole && bytes <= this.grownFrom) return; // tried already
-    if (!whole && bytes < this.grownFrom * GROW_BY) {
+    if (feed.state === 'loading' && bytes < this.grownFrom * GROW_BY) {
       const here = (bytes / feed.total) * feed.seconds;
       const time = clock.time;
       if (song.duration - time > GROW_AHEAD_S || here < song.duration + 1 || here < time + 1) return;
@@ -1348,14 +1343,18 @@ export class Player {
   }
 
   // One mesh that has arrived goes to the renderer, and the models it was the
-  // last for show theirs. One an animation frame, so their uploads never add
-  // up to a stutter.
+  // last for show theirs. So does every model when the rest has failed: it is
+  // drawn without, as xLights draws one with a mesh it does not find. One an
+  // animation frame, so their uploads never add up to a stutter.
   private landMesh(): void {
     const next = this.late?.take();
-    if (next === undefined) return;
-    this.rendererImpl.addDmxMeshes(new Map((this.lateNames.get(next.rel) ?? []).map((name) => [name, next.batch])));
-    for (const m of this.lateModels) m.missing.delete(next.rel);
-    const waiting = this.lateModels.filter((m) => m.missing.size > 0);
+    const failed = this.late?.state === 'failed';
+    if (next) {
+      this.rendererImpl.addDmxMeshes(new Map((this.lateNames.get(next.rel) ?? []).map((name) => [name, next.batch])));
+      for (const m of this.lateModels) m.missing.delete(next.rel);
+      this.dirty = true;
+    } else if (!failed || this.lateModels.length === 0) return;
+    const waiting = this.lateModels.filter((m) => !failed && m.missing.size > 0);
     if (waiting.length === this.lateModels.length) return;
     this.lateModels = waiting;
     this.rendererImpl.setDmxHidden(new Set(waiting.map((m) => m.model)));
@@ -1377,7 +1376,16 @@ export class Player {
   // Told to subscribers only when what the page says of it changes.
   private syncArriving(): void {
     const now = this.arrivingNow();
-    if (!sameArriving(now, this.snapshot.arriving)) this.update({ arriving: now });
+    if (!sameArriving(now, this.snapshot.arriving)) this.update(this.arrivingChanges(now));
+  }
+
+  // What is on its way now, as a change of state. The notice that Record waits
+  // for something (startRecording) goes when that has come, or failed.
+  private arrivingChanges(arriving: Arriving[]): Partial<PlayerState> {
+    const { recording } = this.snapshot;
+    const was = recordWait(this.snapshot.arriving, false);
+    const over = was !== undefined && recording.notice?.text === was && recordWait(arriving, false) !== was;
+    return over ? { arriving, recording: { ...recording, notice: undefined } } : { arriving };
   }
 
   // Downloads again what failed, or for the first time what was held back
@@ -1529,7 +1537,7 @@ export class Player {
     const clock = this.clock;
     const r = this.snapshot.recording;
     if (!clock || this.rec || r.unavailable !== undefined || this.snapshot.status === 'loading') return;
-    const wait = recordWait(this.snapshot.arriving);
+    const wait = recordWait(this.snapshot.arriving, false);
     if (wait !== undefined) {
       this.update({ recording: { ...idleRecording(undefined), notice: { text: wait } } });
       return;
@@ -2063,6 +2071,7 @@ export class Player {
         this.lastMeterRead = now;
         this.readMeter(now, clock.playing);
       }
+      this.growSong();
       if (this.songSilent() !== this.silent) {
         this.silent = !this.silent;
         this.syncArriving();

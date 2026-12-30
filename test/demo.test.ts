@@ -39,6 +39,7 @@ import { dmxMeshFiles } from '../src/core/dmx/model.ts';
 import { CONTROLLER_MESH, meshPlaces } from '../src/core/dmx/mesh-files.ts';
 import { CONTROLLER_LABEL_FONT, controllerLabelWanted, controllerMeshWanted } from '../src/core/view-objects.ts';
 import { planDmxMeshes } from '../src/web/builtin-meshes.ts';
+import { builtinsAmong } from '../src/web/dmx-meshes.ts';
 import { labelSizes } from '../src/web/image-label.ts';
 import { DEMO_SONG, SONG_NOTICE } from '../tools/check-dist.ts';
 
@@ -136,10 +137,8 @@ test('demo layout: about 56,000 lights, every model built by a builder the viewe
 test('demo assets: YARD_ASSETS is what the yard\'s first frame asks the site for, no more and no less', async () => {
   const { layout, ...show } = buildShow(loadShowLayout(await text('xlights_rgbeffects.xml'), await text('xlights_networks.xml')), { storedOffset: () => 0 });
   const drawn = layout.models.filter((m) => show.dmxModels.includes(m.name));
-  const plan = await planDmxMeshes(
-    drawn.map((m) => dmxMeshFiles(m.built.dmx!)),
-    async (p) => (await files()).get(p),
-  );
+  const named = drawn.map((m) => dmxMeshFiles(m.built.dmx!));
+  const plan = planDmxMeshes(named, await builtinsAmong(named.flat(), async (p) => (await files()).get(p)));
   const meshes = [...plan.now.flatMap((f) => meshPlaces(f).flatMap((place) => ('builtin' in place ? [place.builtin] : []))), ...(controllerMeshWanted(layout) ? [CONTROLLER_MESH] : [])];
   assert.deepEqual([...YARD_ASSETS.meshes].sort(), [...new Set(meshes)].sort());
   const sizes = [...labelSizes(show), ...(controllerLabelWanted(layout) ? [CONTROLLER_LABEL_FONT] : [])];
@@ -571,6 +570,10 @@ test('demo cameras: every light and the house in the Yard\'s view, and what the 
     [640, 800],
     [390, 844],
     [360, 740],
+    // A folded phone's cover screen, and a narrow pane beside another app.
+    [344, 882],
+    [320, 1024],
+    [320, 1290],
   ]) {
     // An upright window's controls take up to its lower half: the yard
     // stays above that. In a wide one they may come over the foreground.

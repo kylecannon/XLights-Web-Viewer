@@ -115,6 +115,31 @@ test('the show starts on 8 s of the song when it comes faster than it plays, and
   }
 });
 
+test('a slow first stretch, shared with the rest of what the demo asks for, does not hold the start back', async () => {
+  // 0.2 Mbit/s, of which the song gets a quarter for its first 10 s.
+  const { line, feed, clock } = song();
+  line.reply();
+  await settle();
+  const begun = clock.ms;
+  while (!feed.enough) {
+    clock.ms += 200;
+    await line.send(Math.round((200_000 / 8 / 5) * (clock.ms - begun <= 10_000 ? 0.25 : 1)));
+  }
+  const s = (clock.ms - begun) / 1000;
+  // Its 8 s take 14 s to come once it has the whole connection, less what came before.
+  assert.ok(s > 10 && s < 19, `${s} s`);
+  // A connection that has slowed down is judged by what it does now.
+  const before = feed.needed;
+  for (let i = 0; i < 25; i++) {
+    clock.ms += 200;
+    await line.send(1500);
+  }
+  assert.ok(feed.needed > before * 1.5, `${feed.needed} after ${before}`);
+  clock.ms += 5000;
+  assert.equal(feed.needed, SONG_BYTES, 'nothing for 5 s: no rate to count on');
+  feed.cancel();
+});
+
 test('all of it at once, as on a fast connection, is the whole song and no rate to guess from', async () => {
   const { line, feed } = song();
   let ready = false;

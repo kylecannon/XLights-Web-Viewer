@@ -22,8 +22,11 @@ export const EARLY_S = 8;
 // How much faster than it plays the song must have come, for the start to
 // count on it: a connection slows down as well as up.
 export const RATE_MARGIN = 1.25;
-// The rate is not known before this much time with bytes coming.
+// The rate is not known before this much time with bytes coming, and is that of
+// the last few seconds: the song's first ones share a slow connection with the
+// workers' code, the meshes and the fonts.
 const RATE_AFTER_MS = 250;
+const RATE_OVER_MS = 4000;
 
 export interface SongOptions {
   bytes: number; // the file's length
@@ -47,10 +50,9 @@ export class SongDownload implements SongFeed {
   private readonly now: () => number;
   private data: Uint8Array<ArrayBuffer> | null;
   private all: Blob | null = null; // once it is all here, in place of data
-  // This try: when its first piece came, how long that was, and how much has
-  // come since.
+  // This try: when its first piece came, and each one since, with its length.
   private firstAt = Number.NaN;
-  private since = 0;
+  private pieces: { at: number; bytes: number }[] = [];
   private turn = new AbortController();
   private readonly listeners = new Set<() => void>();
 
@@ -74,10 +76,12 @@ export class SongDownload implements SongFeed {
   // as it plays, and at least EARLY_S of it. All of it while the rate is not
   // known, or when it comes slower than it plays by more than waiting can mend.
   get needed(): number {
-    const ms = this.now() - this.firstAt;
-    if (!(ms >= RATE_AFTER_MS)) return this.total;
+    const now = this.now();
+    const from = Math.max(this.firstAt, now - RATE_OVER_MS);
+    if (!(now - from >= RATE_AFTER_MS)) return this.total;
+    const came = this.pieces.reduce((n, p) => (p.at >= from ? n + p.bytes : n), 0);
     const perSecond = this.total / this.seconds;
-    const pace = (this.since / ms) * 1000 / perSecond; // seconds of song a second
+    const pace = (came / (now - from)) * 1000 / perSecond; // seconds of song a second
     const wait = Math.max(EARLY_S, this.seconds * (1 - pace / RATE_MARGIN));
     return Math.min(this.total, Math.ceil(wait * perSecond));
   }
@@ -172,7 +176,7 @@ export class SongDownload implements SongFeed {
   private async read(signal: AbortSignal): Promise<void> {
     const patience = new Patience(signal, this.o.stallMs);
     this.firstAt = Number.NaN;
-    this.since = 0;
+    this.pieces = [];
     try {
       await readSite(this.url, {
         bytes: this.total,
@@ -183,7 +187,7 @@ export class SongDownload implements SongFeed {
           // The first piece came with the answer: the time it took says
           // nothing of the rate.
           if (Number.isNaN(this.firstAt)) this.firstAt = this.now();
-          else this.since += piece.length;
+          else this.pieces.push({ at: this.now(), bytes: piece.length });
           this.data?.set(piece, at);
           this.got = Math.max(this.got, at + piece.length);
           this.tell();

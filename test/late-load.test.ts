@@ -39,7 +39,7 @@ function frame(): void {
 let gate: Promise<void> | null = null;
 let open_ = (): void => undefined;
 const shut = (): void => void (gate = new Promise((r) => (open_ = () => ((gate = null), r()))));
-let down = false; // the large packs answer 503
+let down: RegExp | null = null; // files that answer 503
 let asked: string[] = [];
 let aborted = 0;
 const large = (url: URL): boolean => /Skull(Head|Jaw)\.mesh$/.test(url.pathname);
@@ -59,10 +59,8 @@ Object.assign(globalThis, {
   fetch: async (url: URL, init?: RequestInit) => {
     asked.push(url.pathname.split('/').pop()!);
     init?.signal?.addEventListener('abort', () => aborted++);
-    if (large(url)) {
-      if (gate) await gate;
-      if (down) return new Response('', { status: 503 });
-    }
+    if (large(url) && gate) await gate;
+    if (down?.test(url.pathname)) return new Response('', { status: 503 });
     return new Response(readFileSync(url));
   },
 });
@@ -70,7 +68,7 @@ Object.assign(globalThis, {
 beforeEach(() => {
   forgetDownloads();
   gate = null;
-  down = false;
+  down = null;
   asked = [];
   aborted = 0;
 });
@@ -81,6 +79,9 @@ const PROPS: Record<string, Shape> = {
   Path: singleLineShape(20, [-300, 0, 0], [300, 0, 0]),
   Singer: dmxSkullShape([0, 200, 0], 400),
   Beam: dmxMovingHeadAdvShape([400, 60, 0], 8),
+  // The wrong file picked for a mesh: one of xLights' own that is no .obj.
+  'Material Jaw': { ...dmxSkullShape([0, 200, 0], 400), children: ['<JawMesh ObjFile="C:\\Show\\SkullJaw.mtl"/>'] },
+  'Picture Jaw': { ...dmxSkullShape([0, 200, 0], 400), children: ['<JawMesh ObjFile="/x/meshobjects/Skull/SkullHead/Stone_Brushed_Khaki.jpg"/>'] },
 };
 
 function layout(names: string[]): Blob {
@@ -167,6 +168,12 @@ function placed(p: Player): object {
   };
 }
 
+// The boxes the near plane is put in front of (renderer.ts drawnBoxes).
+function drawnBoxes(p: Player): object[] {
+  const { renderer } = p as unknown as { renderer: { drawnBoxes(): Iterable<{ min: ArrayLike<number>; max: ArrayLike<number> }> } };
+  return [...renderer.drawnBoxes()].map((b) => ({ min: [...Array.from(b.min)], max: [...Array.from(b.max)] }));
+}
+
 const SKULL_FILES = ['SkullHead', 'SkullJaw', 'Eyeball'].map((f) => `/meshobjects/Skull/${f}.obj`);
 
 // ------------------------------------------------------------------ tests
@@ -208,6 +215,10 @@ test('a Skull show is on screen before its meshes are here, everything placed as
   Object.assign(waited.p, { keptMeshes: (o.p as unknown as { late: { kept: unknown } }).late.kept });
   await load(waited, ['Path', 'Singer', 'Beam']);
   assert.deepEqual([waited.p.getState().arriving, placed(waited.p)], [[], before]);
+  // Paused on the frame it had when they came: the near plane is in front of
+  // them all the same.
+  assert.equal(o.p.debug().frame, 0);
+  assert.deepEqual(drawnBoxes(o.p), drawnBoxes(waited.p));
   waited.p.dispose();
   // Told as whole percents, never back.
   const percents = o.states.flatMap((a) => a.map(arrivedPercent));
@@ -281,7 +292,7 @@ test('the same show opened again, or reloaded, has its Skull at its first frame'
 });
 
 test('a download that fails leaves the show playing, says why, and Try again brings it', { timeout: 20_000 }, async () => {
-  down = true;
+  down = /\.(mesh|jpg)$/;
   const o = player();
   await load(o, ['Singer']);
   await framesUntil(() => o.p.getState().arriving[0]?.state === 'failed', 'failed, after one more try 2 s later');
@@ -289,13 +300,58 @@ test('a download that fails leaves the show playing, says why, and Try again bri
   assert.deepEqual(arrivingNote(a), { text: 'The skull could not be downloaded (HTTP 503). Everything else plays on.', action: 'Try again' });
   assert.equal(o.p.getState().status, 'ready');
   await o.p.settled(); // nothing is on its way
-  assert.equal(o.hidden.length, 1, 'still hidden');
-  down = false;
+  assert.equal(o.added.length, 0);
+  down = null;
   o.p.fetchAgain('meshes');
   assert.equal(o.p.getState().arriving[0].state, 'loading');
   await framesUntil(() => o.p.getState().arriving.length === 0, 'here');
-  assert.deepEqual(o.hidden.at(-1), []);
+  assert.deepEqual([o.hidden.at(-1), o.added.length], [[], 3]);
   o.p.dispose();
+});
+
+// As xLights draws a model without a mesh it does not find, and a mesh without
+// a picture it does not find.
+test('what did come of a Skull is drawn once the rest has failed: without its jaw, or in plain colour without its picture', { timeout: 20_000 }, async () => {
+  const [head, jaw, eyes] = SKULL_FILES;
+  for (const [broken, drawn, pictures] of [
+    [/SkullJaw\.mesh$/, [eyes, head], [head]],
+    [/Khaki\.jpg$/, [eyes, head, jaw], []],
+  ] as const) {
+    down = broken;
+    const o = player();
+    // What is drawn now, and which of it with a picture.
+    const seen = (): string[][] => {
+      const { dmxMeshes } = o.p.renderer as unknown as { dmxMeshes: Map<string, MeshBatch> };
+      const files = [...dmxMeshes.keys()].sort();
+      return [files, files.filter((f) => dmxMeshes.get(f)!.materials?.some((m) => m.texture))];
+    };
+    await load(o, ['Singer']);
+    await framesUntil(() => o.p.getState().arriving[0]?.state === 'failed', 'failed');
+    await framesUntil(() => o.hidden.at(-1)!.length === 0 && seen()[0].length === drawn.length, 'the rest is shown');
+    assert.deepEqual(seen(), [[...drawn], [...pictures]]);
+    assert.equal(arrivingNote(o.p.getState().arriving[0])?.text, 'Part of the skull could not be downloaded (HTTP 503). Everything else plays on.');
+    // Try again brings what is missing and hides nothing meanwhile.
+    down = null;
+    asked = [];
+    const n = o.hidden.length;
+    o.p.fetchAgain('meshes');
+    assert.equal(o.p.getState().arriving[0].label, 'the skull');
+    await framesUntil(() => o.p.getState().arriving.length === 0, 'whole');
+    assert.deepEqual([seen(), o.hidden.length], [[[eyes, head, jaw], [head, jaw]], n]);
+    assert.ok(!asked.includes('SkullHead.mesh'), 'only what was missing');
+    o.p.dispose();
+  }
+});
+
+test('one of xLights\' own .mtl files or pictures named as a mesh draws nothing, says so, and stops nothing', async () => {
+  for (const [name, file] of [['Material Jaw', 'SkullJaw.mtl'], ['Picture Jaw', 'Stone_Brushed_Khaki.jpg']]) {
+    const o = player();
+    await load(o, ['Path', name]);
+    assert.deepEqual(o.p.getState().report?.notes, [`DMX model "${name}", ${file}: it has no faces or lines, so nothing of it is drawn`]);
+    await framesUntil(() => o.p.getState().arriving.length === 0, 'the head and the eyes');
+    assert.deepEqual(o.hidden.at(-1), []);
+    o.p.dispose();
+  }
 });
 
 test('Data Saver: the meshes are not asked for until the person does', async (t) => {
@@ -322,11 +378,29 @@ test('a recording waits until all of the show is here, and says so', async () =>
   o.p.startRecording();
   const r = o.p.getState().recording;
   assert.equal(r.active, false);
-  assert.match(r.notice!.text, /^Wait for the skull to load \(\d+%\), then record\.$/);
+  assert.equal(r.notice!.text, 'Wait for the skull to load, then record.', 'no percent, as it stays while the percent grows');
   assert.equal(o.p.getState().playing, false, 'nothing started');
+  await framesUntil(() => o.added.length === 1, 'the eyes');
+  assert.equal(o.p.getState().recording.notice, r.notice, 'the same notice, so one dismissed stays so');
   open_();
   await framesUntil(() => o.p.getState().arriving.length === 0, 'here');
-  assert.equal(recordWait(o.p.getState().arriving), undefined);
+  assert.deepEqual([recordWait(o.p.getState().arriving), o.p.getState().recording.notice], [undefined, undefined], 'nothing to wait for any more');
+
+  // Another show in its place ends the wait too; any other notice stays.
+  shut();
+  await load(o, ['Path'], 'B');
+  await load(o, ['Singer'], 'C');
+  s.snapshot = { ...s.snapshot, recording: { ...s.snapshot.recording, unavailable: undefined } };
+  o.p.startRecording();
+  assert.ok(o.p.getState().recording.notice);
+  await load(o, ['Path'], 'B');
+  assert.equal(o.p.getState().recording.notice, undefined);
+  await load(o, ['Singer'], 'C');
+  const other = { text: 'Recording stopped: the show ended.' };
+  s.snapshot = { ...s.snapshot, recording: { ...s.snapshot.recording, notice: other } };
+  await load(o, ['Path'], 'B');
+  assert.equal(o.p.getState().recording.notice, other);
+  open_();
   o.p.dispose();
 });
 

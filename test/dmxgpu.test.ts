@@ -165,6 +165,31 @@ test('a beam writes no depth when it is see-through, and its head and every othe
   assert.deepEqual(drawn(false, true), [['drawArrays']], 'the beam in the xLights look');
 });
 
+// The Cinematic look draws the pictures and text of a 3D layout between a
+// model's other shapes and its beams (e2e/drawing.spec.ts "a beam shines over a
+// picture" draws it).
+test('a model\'s beams can be drawn apart from the rest of it, each once', () => {
+  let xml = rgbeffectsXml({ models: modelXml({ shape: dmxMovingHeadAdvShape([0, 60, 0], 8), name: 'Head', xlId: 'h', pixelSize: 2, startChannel: '1' }) });
+  xml = xml.replace('<xrgb>', '<xrgb><settings><LayoutMode3D value="1"/></settings>');
+  const show = buildShow(loadShowLayout(xml, undefined), { storedOffset: (c) => c });
+  const glass: MeshBatch = { ...meshBatch(parseObj('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n'), mat4Identity(), 100), groups: [{ first: 0, count: 3, material: 0 }], materials: [{ name: 'Glass', color: [255, 255, 255, 128], texture: null }] };
+  const g = new DmxGeometry();
+  show.fillDmx(Uint8Array.of(0, 0, 0, 0, 255, 255, 255, 255, 255, 255), g, () => true, 0, () => ({ min: [-1, -1, -1], max: [1, 1, 1] }));
+  const { gl, calls } = stubGl(4096);
+  const dmx = new DmxGpu(gl);
+  dmx.setMeshes(gl, new Map([[show.dmxMeshes[0], glass]]));
+  dmx.upload(gl, g);
+  dmx.begin(mat4Identity(), mat4Identity(), true, true);
+  const drawn = (transparent: boolean, beams?: boolean): { meshes: number; shapes: number } => {
+    const before = calls.filter((c) => c === 'drawArrays').length;
+    let meshes = 0;
+    dmx.drawModel(gl, 0, transparent, (m) => (meshes += m.length), beams);
+    return { meshes, shapes: calls.filter((c) => c === 'drawArrays').length - before };
+  };
+  assert.deepEqual([drawn(true), drawn(true, false), drawn(true, true)], [{ meshes: 1, shapes: 1 }, { meshes: 1, shapes: 0 }, { meshes: 0, shapes: 1 }]);
+  assert.deepEqual(drawn(false, false), drawn(false), 'the solid program has none');
+});
+
 // A GPU mesh of one triangle in one material with a texture.
 const TEX = { texture: 'the texture' } as unknown as WebGLTexture;
 function texturedMesh(alpha: number, forceColor: boolean): MeshGpu {

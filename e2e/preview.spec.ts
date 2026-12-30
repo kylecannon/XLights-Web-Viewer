@@ -188,3 +188,34 @@ test('a show with a Label fetches its font under the production policy @smoke', 
   await expect(status).not.toContainText('Label fonts could not be loaded');
   expect(seen.sort()).toEqual(['40', 'metrics']);
 });
+
+// A deploy takes the scripts before it away; the meshes and the fonts keep
+// their names. The page asks for the script that fetches them a second after
+// it opens (src/web/site-code.ts), and does the work of the worker's itself
+// when that one is gone.
+test('a tab still open when the site\'s scripts change draws a Skull, a moving head and a Label all the same @smoke', async ({ page, problems }) => {
+  const early = page.waitForResponse(/\/assets\/site-parts-[\w-]{8}\.js$/);
+  await page.goto('/');
+  await (await early).finished();
+  const gone: string[] = [];
+  await page.route(/\/assets\/[\w-]+\.js$/, (route) => {
+    gone.push(/\/([\w-]+)-[\w-]{8}\.js$/.exec(route.request().url())![1]);
+    return route.fulfill({ status: 404, body: 'gone' });
+  });
+  for (const type of ['DMX Skull rest', 'DMX Moving Head Adv amber', 'Label']) {
+    if (type !== 'DMX Skull rest') await page.getByRole('button', { name: 'Sequences' }).click();
+    const dir = path.join(GALLERY_DIR, gallerySlug(type));
+    await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('.arriving')).toHaveCount(0, { timeout: 15_000 });
+    await page.getByRole('button', { name: /^Status/ }).click();
+    const status = page.getByRole('complementary', { name: 'Status' });
+    await expect(status).toContainText('None: every model is drawn.');
+    await expect(status, type).not.toContainText('could not be');
+    await page.keyboard.press('Escape');
+  }
+  expect(gone).toEqual(['mesh-worker']);
+  // The browser's own word for the 404.
+  expect(problems.console.every((m) => /404/.test(m)), problems.console.join('\n')).toBe(true);
+  problems.console.length = 0;
+});

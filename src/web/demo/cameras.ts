@@ -28,8 +28,7 @@ const VIEWS: readonly View[] = [
   { name: 'Singer', angleX: 3, angleY: -8, x: 590, z: -120, box: [330, 850, 300, 790, -200, -30] },
   { name: 'Bells', angleX: 6, angleY: 12, x: -840, z: 640, box: [-1080, -600, 0, 330, 560, 700] },
   { name: 'Garden', angleX: 8, angleY: 12, x: 1400, z: 520, box: [1060, 1770, 0, 490, 250, 900] },
-  // Looking up at the beams; any steeper and an upright window, which stands
-  // farther back, would look from under the ground.
+  // Looking up at the beams, as far as the window lets it (aboveGround).
   { name: 'Rooftop', angleX: -4, angleY: 10, x: -420, z: 90, box: [-960, 140, 600, 1000, 60, 160] },
   // The box that drives it all, the meter under it and the end of the matrix it
   // feeds, from the left and above, over the stars along the drive.
@@ -100,10 +99,28 @@ function fitted(view: View, aspect: number, pts: readonly (readonly number[])[])
   return centred(Math.floor(far) - 10);
 }
 
+// The least the eye may be over the ground. Under it the snow hides the show.
+const EYE_MIN = 20;
+
+// How high the eye is: back from what it looks at, up by its angle (viewMatrix).
+function eyeHeight(cam: CameraFields): number {
+  const tilt = (cam.angleX * Math.PI) / 180;
+  return -cam.panY - Math.cos(tilt) - cam.distance * Math.sin(tilt);
+}
+
+// The view fitted, looking down a degree more at a time until its eye is over
+// the ground: the narrower the window, the farther back it stands, and one that
+// looks up goes down as it goes back.
+function aboveGround(view: View, aspect: number, pts: readonly (readonly number[])[]): CameraFields {
+  let cam = fitted(view, aspect, pts);
+  for (let angleX = view.angleX + 1; eyeHeight(cam) <= EYE_MIN && angleX < 45; angleX++) cam = fitted({ ...view, angleX }, aspect, pts);
+  return cam;
+}
+
 // Every saved camera for a window of this aspect (width / height), by name in
 // the menu's order, or null for none known (the player then frames "All
 // models"). yard: yardExtents(), or the copy a worker sent.
 export function camerasFor(aspect: number, yard: readonly (readonly number[])[]): Map<string, CameraFields> | null {
   if (!(aspect > 0) || !Number.isFinite(aspect)) return null;
-  return new Map(VIEWS.map((v) => [v.name, fitted(v, aspect, v.box ? corners(v.box) : yard)]));
+  return new Map(VIEWS.map((v) => [v.name, aboveGround(v, aspect, v.box ? corners(v.box) : yard)]));
 }

@@ -220,22 +220,30 @@ for (const mode of ['3D', '2D']) {
   });
 }
 
-// A beam is light in the air (e2e/drawing.ts BEAMS). The Cinematic look draws
-// the bulbs after it: those behind it show through it, and what stands in front
-// of it hides it.
-test('a beam hides no light behind it in the Cinematic look, and a wall hides the beam', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'one browser is enough to measure in');
-  const dir = path.join(DRAWING_DIR, sceneSlug(BEAMS.name));
-  // Over each lamp: how many pixels of the beam's middle are green light, and
-  // the mean red of the beam's middle and of the wall before it.
-  type Seen = { green: number; beam: number; wall: number };
-  const seen = async (from: string): Promise<Seen[]> => {
+// Over each lamp of a show of e2e/drawing.ts BEAMS, lit and dark, in the
+// Cinematic look: how many pixels of the beam's middle are green light, and the
+// mean red of the beam's middle, of the wall before it and of where the nearer
+// picture is.
+interface OverLamp {
+  green: number;
+  beam: number;
+  wall: number;
+  front: number;
+}
+async function overLamps(page: Page, name: string): Promise<{ lit: OverLamp; dark: OverLamp; which: string }[]> {
+  const dir = path.join(DRAWING_DIR, sceneSlug(name));
+  const seen = async (from: string): Promise<OverLamp[]> => {
     await openIn(page, from, 'cinematic');
     // A moving head turns to its channels on the frame after the first.
-    await page.evaluate(() => (window as unknown as { __xlwv: { player: { seek(s: number): void } } }).__xlwv.player.seek(0.5));
+    // No glow round the beams, which would reach what hides them.
+    await page.evaluate(() => {
+      const { player } = (window as unknown as { __xlwv: { player: { seek(s: number): void; setScene(s: object): void } } }).__xlwv;
+      player.setScene({ bloomStrength: 0 });
+      player.seek(0.5);
+    });
     await expect.poll(() => page.evaluate(() => (window as unknown as { __xlwv: { live(): { frame: number } } }).__xlwv.live().frame)).toBe(20);
     return page.evaluate(
-      ([at, wallY, wallZ]) => {
+      ([at, wall, front]) => {
         interface Handle {
           player: {
             matrices(): { view: Float64Array; proj: Float64Array };
@@ -258,27 +266,41 @@ test('a beam hides no light behind it in the Cinematic look, and a wall hides th
           return px;
         };
         const mean = (px: Uint8Array): number => px.reduce((s, v, i) => (i % 4 === 0 ? s + v : s), 0) / (px.length / 4);
+        // The mean red of a strip across lamp x, less its edges.
+        const across = (x: number, { y, z }: { y: number[]; z: number }): number => mean(pixels(place(x - 25, y[0] + 15, z), place(x + 25, y[1] - 15, z)));
         return at.map((x) => {
           const beam = pixels(place(x - 25, 220, 0), place(x + 25, 330, 0));
           let green = 0;
           for (let i = 0; i < beam.length; i += 4) if (beam[i + 1] > 120) green++;
-          return { green, beam: mean(beam), wall: mean(pixels(place(x - 25, wallY[0] + 20, wallZ), place(x + 25, wallY[1] - 20, wallZ))) };
+          return { green, beam: mean(beam), wall: across(x, wall), front: across(x, front) };
         });
       },
-      [BEAMS.at, BEAMS.wall.y, BEAMS.wall.z] as const,
+      [BEAMS.at, BEAMS.wall, BEAMS.front] as const,
     );
   };
   const lit = await seen(dir);
   const dark = await seen(`${dir}-dark`);
-  lit.forEach((l, i) => {
-    const d = dark[i];
-    const which = `lamp ${i + 1}: ${JSON.stringify({ lit: l, dark: d })}`;
-    expect(d.green, which).toBeGreaterThan(100);
-    expect(l.beam, which).toBeGreaterThan(d.beam + 40);
-    expect(l.green, which).toBeGreaterThanOrEqual(d.green * 0.9);
-    // Nothing of the beam on the wall but the glow round it.
-    expect(l.wall - d.wall, which).toBeLessThan((l.beam - d.beam) / 10);
-  });
+  return lit.map((l, i) => ({ lit: l, dark: dark[i], which: `lamp ${i + 1}: ${JSON.stringify({ lit: l, dark: dark[i] })}` }));
+}
+
+// A beam is light in the air. The Cinematic look draws the bulbs after it:
+// those behind it show through it, and what stands in front of it hides it.
+test('a beam hides no light behind it in the Cinematic look, and a wall hides the beam', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'one browser is enough to measure in');
+  for (const { lit, dark, which } of await overLamps(page, BEAMS.names[0])) {
+    expect(dark.green, which).toBeGreaterThan(100);
+    expect(lit.beam, which).toBeGreaterThan(dark.beam + 30);
+    expect(lit.green, which).toBeGreaterThanOrEqual(dark.green * 0.9);
+    expect(Math.abs(lit.wall - dark.wall), which).toBeLessThan(1);
+  }
+});
+
+test('a beam shines over a picture behind it in the Cinematic look, and a picture in front hides it', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'one browser is enough to measure in');
+  for (const { lit, dark, which } of await overLamps(page, BEAMS.names[1])) {
+    expect(lit.beam, which).toBeGreaterThan(dark.beam + 30);
+    expect(Math.abs(lit.front - dark.front), which).toBeLessThan(1);
+  }
 });
 
 for (const scene of SCENES) {

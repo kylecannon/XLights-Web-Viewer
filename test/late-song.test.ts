@@ -273,6 +273,35 @@ test('near the end of what is here it takes what there is, and past it the light
   p.dispose();
 });
 
+test('a connection that stalls, or is lost for good, still has all that came of the song played', async () => {
+  for (const ends of ['stalled', 'lost'] as const) {
+    sources = [];
+    decodes = [];
+    const feed = new Feed(10_000);
+    const p = player();
+    await load(p, feed);
+    p.play();
+    feed.to(14_300); // not half as much again, and the last piece to come
+    if (ends === 'lost') feed.to(14_300, 'failed', 'the connection failed');
+    await some();
+    // Lost, there is nothing to wait for; stalled, the clock is given the rest
+    // as it nears the end of what it has, with no word from the download.
+    assert.equal(decodes.length, ends === 'lost' ? 2 : 1, ends);
+    p.seek(9.6);
+    await until(() => decodes.length === 2, `${ends}: the rest`);
+    await until(() => p.timeNow() > 10.1, 'past the first part');
+    assert.ok(heard().n === 1 && Math.abs(p.timeNow() - heard().at) < 0.03, `${ends}: heard at ${p.timeNow()}`);
+    p.seek(13);
+    await some();
+    assert.deepEqual([heard().n, song(p)?.silent], [1, undefined], ends);
+    p.seek(14.9);
+    await until(() => song(p)?.silent === true, `${ends}: over`);
+    await some();
+    assert.equal(decodes.length, 2, `${ends}: not decoded over and over`);
+    p.dispose();
+  }
+});
+
 test('another speed waits for the song, and the line says so', async () => {
   const feed = new Feed(20_000);
   const p = player();

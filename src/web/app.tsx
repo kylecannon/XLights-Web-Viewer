@@ -21,7 +21,6 @@
 //               get(xlId), set(xlId, settings), ids(), status(), flush(),
 //               owner (the SettingsOwner)
 
-import { startInputLog } from './dev/input-log.ts';
 import { sharedAudioContext } from './audio.ts';
 import { Player } from './player.ts';
 import type { SongFeed } from './types.ts';
@@ -52,6 +51,7 @@ import type { FilePoll, ShowFilesMessage, Stamp } from './sources/index.ts';
 import { HotReload, loadReloadSwitch, RELOAD_STORAGE_KEY, saveReloadSwitch, watchedFiles } from './hot-reload.ts';
 import type { HeldBy } from './hot-reload.ts';
 import { LastOpen } from './retry.ts';
+import { siteParts } from './site-code.ts';
 import { Opens } from './opens.ts';
 import type { Turn } from './opens.ts';
 import type { CreditPart, DemoShow } from './demo/index.ts'; // the module itself loads on the click
@@ -82,9 +82,10 @@ try {
 const player = created;
 
 // ?debug=input: a readout of raw wheel and gesture events and the zoom each
-// one made, for tuning trackpad input on the person's own device.
+// one made, for tuning trackpad input on the person's own device. A script of
+// its own, as no visitor needs it.
 if (new URLSearchParams(location.search).get('debug') === 'input') {
-  startInputLog(() => player.camera.current().zoom);
+  void import('./dev/input-log.ts').then((m) => m.startInputLog(() => player.camera.current().zoom));
 }
 
 // The Scene panel's settings, its Controls and the volume last from visit to
@@ -699,6 +700,10 @@ function openDemo(tour: boolean): void {
     const newest = await openFolder(folder);
     // A show that never got on screen has no player to stop its song.
     if (shownFolder !== folder) song?.cancel();
+    // In a task after the load's: Firefox holds the audio clock still for a whole
+    // task, so a song started in this one starts that much late, and skips when
+    // more of it takes over (audio.ts grow).
+    await new Promise((r) => setTimeout(r));
     // Only when this open is the one on screen, and nothing newer began.
     const onScreen = newest && catalogue?.folder === folder && shownEntry !== null && catalogue.sequences.includes(shownEntry);
     if (!onScreen || player.getState().status !== 'ready') return;
@@ -971,6 +976,10 @@ if (SERVER_SHOW) {
     })
     .catch(() => undefined);
 }
+
+// A second in, when the page has long drawn itself: the script a show with
+// xLights' own meshes or fonts needs (site-code.ts).
+setTimeout(() => void siteParts().catch(() => undefined), 1000);
 
 // The browser checks' handle, with the server's show: the deployed page leaves it out.
 if (SERVER_SHOW) (window as unknown as { __xlwv: unknown }).__xlwv = {
