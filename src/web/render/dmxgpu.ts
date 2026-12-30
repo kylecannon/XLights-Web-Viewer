@@ -27,10 +27,15 @@
 //
 // Cinematic look: the same shapes in the scene's HDR pass, their colours
 // taken to linear light and unlit by the scene: they show at the brightness
-// they have, and the bloom spreads what is bright. They light nothing.
+// they have, and the bloom spreads what is bright. They light nothing. In a
+// 3D layout a beam or a flood's cone writes no depth (begin's seeThrough):
+// the look draws every bulb after them, and depth from a beam would hide the
+// bulbs behind it. There they are drawn among the Image and Label models
+// (drawModel's beams; render/cinematic.ts), so a beam shines over the ones
+// behind it.
 
 import type { DmxGeometry, DmxModelDraw, MeshColor } from '../../core/dmx/draw.ts';
-import { DMX_LINES, DMX_MESH, DMX_TEXTURE } from '../../core/dmx/draw.ts';
+import { DMX_LINES, DMX_MESH, DMX_TEXTURE, DMX_TRIANGLES } from '../../core/dmx/draw.ts';
 import { GLSL_SRGB, program } from './gl.ts';
 import type { Program } from './gl.ts';
 import { mulInto, releaseMesh, uploadMesh, uploadTexture } from './meshgpu.ts';
@@ -83,6 +88,7 @@ export class DmxGpu {
   private meshBatches: ReadonlyMap<string, MeshBatch> = new Map();
   private meshGpu = new Map<MeshBatch, MeshGpu>();
   private wireGpu = new Map<MeshBatch, MeshGpu>();
+  private hidden: ReadonlySet<number> = new Set();
   // From the last setImages: a picture too large for the GPU; and from the
   // meshes' uploads: a material texture too large for it.
   readonly warnings: string[] = [];
@@ -100,6 +106,7 @@ export class DmxGpu {
   // materials, and the materials it has been drawn with, by the colours.
   private readonly meshColours = new WeakMap<MeshGpu, { base: MaterialSet; forced: Map<string, MaterialSet> }>();
   private linear = false;
+  private seeThrough = false;
 
   constructor(gl: WebGL2RenderingContext) {
     this.colour = program(gl, COLOUR_VS, COLOUR_FS, ['u_view', 'u_proj', 'u_linear']);
@@ -166,8 +173,30 @@ export class DmxGpu {
   // frame; a MeshOnly wireframe, which has no texture, is uploaded when first drawn.
   setMeshes(gl: WebGL2RenderingContext, batches: ReadonlyMap<string, MeshBatch>): void {
     this.releaseMeshes(gl);
+    this.addMeshes(gl, batches);
+  }
+
+  // batches: the meshes there were and more, which came after the show opened
+  // (src/web/late-meshes.ts). Uploads only the new ones, and releases one that
+  // another stands in for now: a mesh drawn without its picture until then.
+  addMeshes(gl: WebGL2RenderingContext, batches: ReadonlyMap<string, MeshBatch>): void {
     this.meshBatches = batches;
+    const named = new Set(batches.values());
+    for (const uploaded of [this.meshGpu, this.wireGpu]) {
+      for (const [batch, m] of uploaded) {
+        if (named.has(batch)) continue;
+        releaseMesh(gl, m);
+        uploaded.delete(batch);
+      }
+    }
     for (const file of batches.keys()) this.meshFor(gl, file, false);
+  }
+
+  // The models, by their index in Show.models, whose meshes are not drawn:
+  // some of theirs are still being downloaded, and a Skull's eyes alone are
+  // no Skull.
+  setHidden(models: ReadonlySet<number>): void {
+    this.hidden = models;
   }
 
   private releaseMeshes(gl: WebGL2RenderingContext): void {
@@ -245,20 +274,23 @@ export class DmxGpu {
   }
 
   // The camera and target for the drawModel calls that follow: linear for
-  // the cinematic look's linear HDR target.
-  begin(view: Float64Array, proj: Float64Array, linear: boolean): void {
+  // the cinematic look's linear HDR target; seeThrough for beams that write no
+  // depth, so what is drawn after them shows behind them.
+  begin(view: Float64Array, proj: Float64Array, linear: boolean, seeThrough = false): void {
     this.f1.set(view);
     this.f2.set(proj);
     this.mvp.set(mulInto(this.pv, proj, view));
     this.linear = linear;
+    this.seeThrough = seeThrough;
   }
 
   // Draws one model's calls of the solid or the transparent program, with
   // the camera begin set; its meshes through drawMesh (none without one).
-  // The caller sets the depth test, blending and the target. Leaves the VAO
-  // unbound, a program of its own or drawMesh's bound and, after a picture,
-  // texture unit 0 holding it.
-  drawModel(gl: WebGL2RenderingContext, model: number, transparent: boolean, drawMesh: DmxMeshDraw | null = null): void {
+  // beams: true for its beams alone, false for all but them. The caller sets
+  // the depth test, blending and the target. Leaves the VAO unbound, a program
+  // of its own or drawMesh's bound and, after a picture, texture unit 0 holding
+  // it.
+  drawModel(gl: WebGL2RenderingContext, model: number, transparent: boolean, drawMesh: DmxMeshDraw | null = null, beams?: boolean): void {
     const m = this.byModel.get(model);
     if (m === undefined) return;
     const calls = transparent ? m.transparent : m.solid;
@@ -276,8 +308,14 @@ export class DmxGpu {
       current = null;
       gl.bindVertexArray(this.vao);
     };
+    const hidden = this.hidden.has(model);
     for (const call of calls) {
+      // The one thing drawn as triangles in the transparent program: a beam or
+      // a flood's cone, light in the air.
+      const beam = transparent && call.kind === DMX_TRIANGLES;
+      if (beams !== undefined && beams !== beam) continue;
       if (call.kind === DMX_MESH) {
+        if (hidden) continue;
         const mesh = drawMesh === null || call.matrix === undefined ? null : this.meshFor(gl, call.image, call.wire === true);
         if (mesh === null || drawMesh === null || call.matrix === undefined) continue;
         // A file drawn twice in a run is one MeshGpu: its first matrix is drawn first.
@@ -316,7 +354,10 @@ export class DmxGpu {
         gl.uniform4f(p.u.u_color, b, b, b, call.alpha / 255);
         gl.drawArrays(gl.TRIANGLES, call.first, call.count);
       } else {
+        const air = this.seeThrough && beam; // hides nothing
+        if (air) gl.depthMask(false);
         gl.drawArrays(call.kind === DMX_LINES ? gl.LINES : gl.TRIANGLES, call.first, call.count);
+        if (air) gl.depthMask(true);
       }
     }
     flush();

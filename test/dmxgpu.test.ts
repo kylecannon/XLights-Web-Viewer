@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildShow, loadShowLayout } from '../src/core/show.ts';
-import { dmxMovingHeadAdvShape, modelXml, rgbeffectsXml } from '../src/core/show-writer.ts';
+import { dmxMovingHeadAdvShape, dmxMovingHeadShape, modelXml, rgbeffectsXml } from '../src/core/show-writer.ts';
 import { DmxGeometry } from '../src/core/dmx/draw.ts';
 import { builtinMeshByPath } from '../src/core/dmx/mesh-files.ts';
 import { loadObjMaterials, meshBatch, parseObj } from '../src/web/mesh.ts';
@@ -105,6 +105,105 @@ test('names that the player found as the same file share its batch, and the GPU 
   assert.equal(count('createVertexArray') - before, 1);
   dmx.setMeshes(gl, new Map());
   assert.equal(count('deleteVertexArray'), 1, 'released once');
+});
+
+// A mesh whose picture failed is drawn in its plain colour until Try again
+// brings the whole one (src/web/late-meshes.ts).
+test('a mesh that takes another\'s place frees it, and leaves one still named alone', () => {
+  const { gl, calls } = stubGl(4096);
+  const dmx = new DmxGpu(gl);
+  const tri = (): MeshBatch => meshBatch(parseObj('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n'), mat4Identity(), 100);
+  const count = (name: string): number => calls.filter((c) => c === name).length;
+  const [plain, whole, eye] = [tri(), tri(), tri()];
+  dmx.setMeshes(gl, new Map([['Head.obj', plain], ['Eye.obj', eye]]));
+  const before = [count('createVertexArray'), count('createBuffer')];
+  dmx.addMeshes(gl, new Map([['Head.obj', whole], ['Eye.obj', eye]]));
+  const made = [count('createVertexArray') - before[0], count('createBuffer') - before[1]];
+  assert.equal(made[0], 1);
+  assert.deepEqual([count('deleteVertexArray'), count('deleteBuffer')], made, 'the plain one, and nothing else');
+});
+
+test('meshes that come after the others are uploaded once, and a model waiting for one draws none of its own while the rest of it shows', () => {
+  let xml = rgbeffectsXml({ models: modelXml({ shape: dmxMovingHeadAdvShape([0, 60, 0], 8), name: 'Head', xlId: 'h', pixelSize: 2, startChannel: '1' }) });
+  xml = xml.replace('<xrgb>', '<xrgb><settings><LayoutMode3D value="1"/></settings>');
+  const show = buildShow(loadShowLayout(xml, undefined), { storedOffset: (c) => c });
+  const tri = (): MeshBatch => meshBatch(parseObj('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n'), mat4Identity(), 100);
+  const all = show.dmxMeshes.map((file) => [file, tri()] as const);
+  const g = new DmxGeometry();
+  // Lit, so it has a beam too, which is not a mesh; its sizes are known before its meshes are here.
+  show.fillDmx(Uint8Array.of(0, 0, 0, 0, 255, 255, 255, 255, 255, 255), g, () => true, 0, () => ({ min: [-1, -1, -1], max: [1, 1, 1] }));
+
+  const { gl, calls } = stubGl(4096);
+  const dmx = new DmxGpu(gl);
+  const uploads = (): number => calls.filter((c) => c === 'createVertexArray').length - 1; // less the shapes' own
+  const drawn = (): { meshes: number; shapes: number } => {
+    const before = calls.filter((c) => c === 'drawArrays').length;
+    let meshes = 0;
+    for (const transparent of [false, true]) dmx.drawModel(gl, 0, transparent, (m, pass) => (meshes += pass === 'solid' ? m.length : 0));
+    return { meshes, shapes: calls.filter((c) => c === 'drawArrays').length - before };
+  };
+  dmx.setMeshes(gl, new Map(all.slice(0, 1)));
+  dmx.setHidden(new Set([0]));
+  dmx.upload(gl, g);
+  dmx.begin(mat4Identity(), mat4Identity(), false);
+  const waiting = drawn();
+  assert.deepEqual([uploads(), waiting.meshes, waiting.shapes > 0], [1, 0, true], 'the beam shows, the base alone does not');
+  dmx.addMeshes(gl, new Map(all.slice(0, 2)));
+  dmx.addMeshes(gl, new Map(all));
+  assert.equal(uploads(), 3, 'each once');
+  assert.equal(calls.filter((c) => c === 'deleteVertexArray').length, 0);
+  assert.equal(drawn().meshes, 0);
+  dmx.setHidden(new Set());
+  assert.deepEqual(drawn(), { meshes: 3, shapes: waiting.shapes });
+});
+
+// The Cinematic look's beams (begin's seeThrough) write no depth, so the bulbs
+// drawn after them show behind them (e2e/drawing.spec.ts "a beam hides no
+// light" draws it). The depth test stays the caller's, and with seeThrough off,
+// as the xLights look has it, the depth writes are the caller's too.
+test('a beam writes no depth when it is see-through, and its head and every other draw still do', () => {
+  let xml = rgbeffectsXml({ models: modelXml({ shape: dmxMovingHeadShape('Moving Head 3D', [0, 60, 0], [90, 90, 90]), name: 'Head', xlId: 'h', pixelSize: 2, startChannel: '1' }) });
+  xml = xml.replace('<xrgb>', '<xrgb><settings><LayoutMode3D value="1"/></settings>');
+  const show = buildShow(loadShowLayout(xml, undefined), { storedOffset: (c) => c });
+  const g = new DmxGeometry();
+  show.fillDmx(Uint8Array.of(0, 0, 128, 0, 255, 255, 255, 0, 0, 0), g, () => true, 0, () => null);
+  const drawn = (seeThrough: boolean, transparent: boolean): unknown[][] => {
+    const { gl, args } = stubGl(4096);
+    const dmx = new DmxGpu(gl);
+    dmx.upload(gl, g);
+    dmx.begin(mat4Identity(), mat4Identity(), true, seeThrough);
+    const from = args.length;
+    dmx.drawModel(gl, 0, transparent);
+    return args.slice(from).flatMap((a) => (['depthMask', 'depthFunc', 'enable', 'disable'].includes(a[0] as string) ? [a] : a[0] === 'drawArrays' ? [['drawArrays']] : []));
+  };
+  assert.deepEqual(drawn(true, true), [['depthMask', false], ['drawArrays'], ['depthMask', true]], 'the beam');
+  assert.deepEqual(drawn(true, false), [['drawArrays']], 'the head');
+  assert.deepEqual(drawn(false, true), [['drawArrays']], 'the beam in the xLights look');
+});
+
+// The Cinematic look draws the pictures and text of a 3D layout between a
+// model's other shapes and its beams (e2e/drawing.spec.ts "a beam shines over a
+// picture" draws it).
+test('a model\'s beams can be drawn apart from the rest of it, each once', () => {
+  let xml = rgbeffectsXml({ models: modelXml({ shape: dmxMovingHeadAdvShape([0, 60, 0], 8), name: 'Head', xlId: 'h', pixelSize: 2, startChannel: '1' }) });
+  xml = xml.replace('<xrgb>', '<xrgb><settings><LayoutMode3D value="1"/></settings>');
+  const show = buildShow(loadShowLayout(xml, undefined), { storedOffset: (c) => c });
+  const glass: MeshBatch = { ...meshBatch(parseObj('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n'), mat4Identity(), 100), groups: [{ first: 0, count: 3, material: 0 }], materials: [{ name: 'Glass', color: [255, 255, 255, 128], texture: null }] };
+  const g = new DmxGeometry();
+  show.fillDmx(Uint8Array.of(0, 0, 0, 0, 255, 255, 255, 255, 255, 255), g, () => true, 0, () => ({ min: [-1, -1, -1], max: [1, 1, 1] }));
+  const { gl, calls } = stubGl(4096);
+  const dmx = new DmxGpu(gl);
+  dmx.setMeshes(gl, new Map([[show.dmxMeshes[0], glass]]));
+  dmx.upload(gl, g);
+  dmx.begin(mat4Identity(), mat4Identity(), true, true);
+  const drawn = (transparent: boolean, beams?: boolean): { meshes: number; shapes: number } => {
+    const before = calls.filter((c) => c === 'drawArrays').length;
+    let meshes = 0;
+    dmx.drawModel(gl, 0, transparent, (m) => (meshes += m.length), beams);
+    return { meshes, shapes: calls.filter((c) => c === 'drawArrays').length - before };
+  };
+  assert.deepEqual([drawn(true), drawn(true, false), drawn(true, true)], [{ meshes: 1, shapes: 1 }, { meshes: 1, shapes: 0 }, { meshes: 0, shapes: 1 }]);
+  assert.deepEqual(drawn(false, false), drawn(false), 'the solid program has none');
 });
 
 // A GPU mesh of one triangle in one material with a texture.

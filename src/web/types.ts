@@ -26,6 +26,22 @@ export interface LoadOptions {
   key?: string;
 }
 
+// A song still being downloaded while the show plays from what has come of it
+// (the demo's, src/web/demo/song-feed.ts).
+export interface SongFeed {
+  readonly total: number; // the file's bytes
+  readonly got: number; // the bytes here, from its start
+  readonly seconds: number; // the whole song's length
+  readonly state: 'loading' | 'failed' | 'done';
+  readonly error: string; // why it failed
+  blob(): Blob; // what is here
+  // fn at every piece that comes and every change of state, until the returned
+  // function is called.
+  subscribe(fn: () => void): () => void;
+  retry(): void; // downloads again after a failure
+  cancel(): void;
+}
+
 // What one load needs. Only the sequence is required: the layout and networks
 // fall back to the copies embedded in the .fseq, the house mesh and the song are
 // looked up through resolve when it is given.
@@ -38,6 +54,10 @@ export interface ShowInputs {
   networks?: Blob; // xlights_networks.xml
   xsq?: Blob; // the sequence's .xsq (timing tracks); else the copy embedded in the .fseq
   audio?: Blob;
+  // In place of audio, a song that may still be coming. The show starts on
+  // what is here, and the player has it from then on: it plays the rest as it
+  // comes, and cancels it when another show takes its place.
+  songFeed?: SongFeed;
   resolve?: FileResolver;
   label: string; // what the page calls this show (a sequence name)
   // Load notes from the source layer (song or mesh not found). When given, the
@@ -63,6 +83,21 @@ export interface ShowReport {
   partlyStored: ModelNote[]; // drawn models some of whose channels are not stored
   inactive: string[]; // Active="0" models (lights not drawn; a Custom one's background image is; an Image or Label is drawn and not listed)
   notes: string[]; // load notes and builder / dimming-curve warnings
+}
+
+// A part of the show on screen that it opened without, on its way or not
+// (src/web/arriving.ts says each in words).
+export interface Arriving {
+  what: 'song' | 'meshes'; // for Player.fetchAgain
+  label: string; // "the skull"
+  // The song only: the time is past what has come of it, so the lights run in
+  // silence.
+  silent?: boolean;
+  got: number; // bytes
+  total: number;
+  // held: not asked for, as the browser asks sites to save data.
+  state: 'loading' | 'failed' | 'held';
+  error?: string; // why it failed
 }
 
 export interface PlayerState {
@@ -94,6 +129,9 @@ export interface PlayerState {
   notStored: string[]; // names of drawn models with no stored channels
   hasAudio: boolean;
   report?: ShowReport; // set when status is 'ready'
+  // Empty once the show is all there. Never told through report, a new one of
+  // which means another load to the page.
+  arriving: readonly Arriving[];
   recording: RecordingState;
   aiming?: AimingState; // set while a flood prop is being aimed by clicking the house
   // Set while playing when the screen draws too few of the sequence's frames

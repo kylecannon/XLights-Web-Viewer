@@ -97,6 +97,45 @@ export function sectionAt(t: number): Section {
   return SECTIONS[SECTIONS.length - 1];
 }
 
+// The parts the lights change at: the sections, but for the final chorus,
+// which is the Chorus's look for four bars, the Chorus 2's for two, and then a
+// fill to the last chord.
+export type Part = Exclude<Look, 'finale'> | 'fill';
+
+export interface Span {
+  part: Part;
+  start: number; // s
+  end: number; // s
+}
+
+export const SPANS: readonly Span[] = SECTIONS.flatMap(({ look, start, end }): Span[] => {
+  if (look !== 'finale') return [{ part: look, start, end }];
+  const second = start + 4 * BAR_S;
+  const fill = start + 6 * BAR_S;
+  return [
+    { part: 'chorus', start, end: second },
+    { part: 'chorus2', start: second, end: fill },
+    { part: 'fill', start: fill, end },
+  ];
+});
+
+// The index in SPANS of the one t is in.
+export function spanAt(t: number): number {
+  const i = SPANS.findIndex((s) => t < s.end);
+  return i < 0 ? SPANS.length - 1 : i;
+}
+
+// Where the tune's syllables fall in a verse and in a chorus, in eighths of a
+// bar (0.25 s) from the section's start: "Jingle bells, jingle bells, jingle
+// all the way" is 0 1 2, 4 5 6, 8 9 10 11.5 12. From the audio, as above. The
+// singer's mouth follows them (machines.ts).
+export const VERSE_SYLLABLES: readonly number[] = [
+  0, 1, 2, 3, 4, 7, 7.5, 8, 9, 10, 11, 12, 16, 17, 18, 19, 20, 24, 25, 26, 27, 28, 32, 33, 34, 35, 36, 40, 41, 42, 43, 44, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62,
+];
+export const CHORUS_SYLLABLES: readonly number[] = [
+  0, 1, 2, 4, 5, 6, 8, 9, 10, 11.5, 12, 16, 17, 18, 19.5, 20, 21, 22, 23, 23.5, 24, 25, 26, 27, 28, 30, 32, 33, 34, 36, 37, 38, 40, 41, 42, 43.5, 44, 48, 49, 50, 51.5, 52, 53, 54, 55, 55.5, 56, 57, 58, 59, 60,
+];
+
 // Beats since the first, fractional; negative before it.
 export const beatAt = (t: number): number => (t - FIRST_BEAT_S) / BEAT_S;
 

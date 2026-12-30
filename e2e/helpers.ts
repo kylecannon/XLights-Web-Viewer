@@ -68,6 +68,7 @@ interface Xlwv {
     time: number;
   };
   live(): { time: number; frame: number; renders: number };
+  settled(): Promise<void>;
 }
 
 export async function playerState(page: Page): Promise<ReturnType<Xlwv['state']>> {
@@ -79,7 +80,7 @@ export async function liveTime(page: Page): Promise<number> {
 }
 
 // Waits until the player has a sequence loaded and has drawn a frame of it.
-export async function waitReady(page: Page, timeout = 30_000): Promise<void> {
+export async function waitFirstFrame(page: Page, timeout = 30_000): Promise<void> {
   await page.waitForFunction(
     () => {
       const x = (window as unknown as { __xlwv?: Xlwv }).__xlwv;
@@ -88,6 +89,17 @@ export async function waitReady(page: Page, timeout = 30_000): Promise<void> {
     undefined,
     { timeout },
   );
+}
+
+// The same, and until every part of the show is here and drawn: a Skull's
+// meshes come after its first frame.
+export async function waitReady(page: Page, timeout = 30_000): Promise<void> {
+  await waitFirstFrame(page, timeout);
+  await page.evaluate(async () => {
+    await (window as unknown as { __xlwv: Xlwv }).__xlwv.settled();
+    // The frame that shows the last of them.
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
 }
 
 // Picks files through the open screen's Choose files button.

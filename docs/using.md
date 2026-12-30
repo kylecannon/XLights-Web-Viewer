@@ -16,22 +16,37 @@ the page lists every key, mouse, trackpad and touch control, generated from
 ## Demo show and tour
 
 **Try the demo show** builds a 102-second show in web workers: a two-storey
-house with about 60,000 lights in 100 props, played to Kevin MacLeod's
-"Jingle Bells". The workers write a zlib-compressed `.fseq` of about 33 MB in
-25 ms frames while the page fetches the song, a 2 MB MP3 the site serves and
-asks for only on that click. The open screen counts the percent, and the same
-button (now **Stop building the demo**) stops the build. The lights follow a
+house and its yard, about 56,000 lights in 157 props, played to Kevin
+MacLeod's "Jingle Bells". It has one of everything the viewer draws: every
+model type, every kind of DMX model and every view object. A skull in a Santa
+hat sings the tune from a wreath on the garage roof, moving heads cross their
+beams over the house, two bells swing on the lawn, a snowman waves, and the
+snow, the living room and Santa's shadow upstairs are pictures. It ends on a
+quiet frame, dim warm white with a star on the screen, which stays up.
+
+The workers write a zlib-compressed `.fseq` of about 32 MB in 25 ms frames
+while the page fetches the song, a 2 MB MP3 the site serves and asks for only
+on that click. The open screen says how far both have got, and
+the same button (now **Stop building the demo**) stops them. On a slow
+connection the show starts on the first seconds of the song, 8 or as many as
+it takes for the rest to stay ahead, and a line at the bottom left counts the
+rest in ("Downloading the song 40%"), then the skull. Until he is here his hat
+hangs in the wreath. Play or seek past what is here of the song and the
+lights go on in silence until it is that far. Other speeds start when the song
+is whole, and Record when the skull is here too. The lights follow a
 timing map measured from the song (`src/web/demo/song.ts`): 120 bpm with its
 first beat at 10 ms, and the sections Intro, Verse, Chorus, Verse 2,
-Chorus 2, Verse 3, Final chorus and Ending, which the timeline shows. Its
-camera fits the whole yard to the window and refits when the window changes
-shape. Per-prop settings last only while the demo is open.
+Chorus 2, Verse 3, Final chorus and Ending, which the timeline shows. Its six
+saved cameras (Yard, Singer, Bells, Garden, Rooftop, Controller) fit what
+they look at to the window, and fit again when the window changes shape.
+Per-prop settings last only while the demo is open.
 
-**Take the tour** opens the demo and walks through 6 steps: Play and jump
-around, Move around the house, Two looks, Every prop by name, Every key and
-gesture, Now your own show. Its text follows the device (touch or keyboard)
-and the layout (2D or 3D). The tour is also on the `?` sheet; it never opens
-by itself and stores nothing.
+**Take the tour** opens the demo and walks through 7 steps: Play and jump
+around, Move around the house, Saved views, Two looks, Every prop by name,
+Every key and gesture, Now your own show. Its text follows the device (touch
+or keyboard) and the layout (2D or 3D), and Saved views names two of the
+show's own cameras; a show with one or none skips that step. The tour is also
+on the `?` sheet; it never opens by itself and stores nothing.
 
 ## Opening a show
 
@@ -66,24 +81,50 @@ What cannot be found is named in a notice over the player, and the sequence
 plays without it. The `.fseq` may be uncompressed, zstd or zlib; frames are
 read on demand, so opening a large sequence does not read all of it.
 
+### What a show downloads
+
+Your own files are never sent or downloaded. The site sends the parts of
+xLights that a show draws with, only when it has a model that needs them, and
+the browser keeps them for the next visit:
+
+| the show has | downloads |
+| --- | --- |
+| a Label, or a labelled Controller object | 1 to 24 KB for each font size it uses, and 20 KB of font measurements |
+| a Moving Head Adv or Servo 3D with xLights' own meshes | 15 to 42 KB |
+| a Controller object, in a 3D layout | 2 KB |
+| a Skull | 0.5 MB, after the show is on screen |
+
+The demo show downloads about 2.7 MB in all: its song (2 MB, the one download
+that is not a part of xLights), about 0.1 MB of meshes and fonts while it is
+being built, and its Skull, which waits for the song.
+
+The show plays while a Skull comes in: a line at the bottom left says
+"Loading the skull 40%", and the Skull shows, whole, when it is here. Record
+waits for it, and its button says so. If the download fails, a note says why
+with a **Try again** button; everything else plays on, and the Status drawer
+keeps the button after the note is dismissed. With the browser's Data Saver on
+(Chrome), the Skull is not downloaded until you press **Download it**.
+
 ## The control bar
 
 The left group, from the left: back to the start, previous section, one
 frame back, play/pause, one frame forward, next section, the time and
 Record. The two section buttons show only when the sequence has sections.
 
-The right group: the frame-rate chips (only while one warns, see
-[Send to lights](send-to-lights.md#while-sending)), volume, speed, the look
-toggle, the Camera menu, Models, Scene, Lights (dev server only), Status,
-Sequences (folders only) and the keyboard button for the shortcut sheet.
+The right group: volume, speed, the look toggle, the Camera menu, Models,
+Scene, Lights (dev server only), Status, Sequences (folders only) and the
+keyboard button for the shortcut sheet. A frame-rate chip shows above its
+right end while one warns (see
+[Send to lights](send-to-lights.md#while-sending)).
 
 The timeline is its own row under both.
 
 - **Time.** Paused, it shows milliseconds and "frame N of M".
 - **Timeline.** Sections are labelled coloured bands, beats are ticks. Hover
   for the time and section; click or drag to seek.
-- **Auto-hide.** While playing, the bar hides after 3 s with no pointer, key,
-  wheel, focus or touch input. Any pointer move brings it back.
+- **Auto-hide.** While playing, the bar hides 3 s after playback starts or
+  the last pointer, key, wheel, focus or touch input. Any pointer move brings
+  it back.
 - **Camera menu.** Your saved 3D cameras, then **Free (drag to move)**. A
   sequence opens on the layout's first saved 3D camera, or on a camera
   framing every drawn model when there is none.
@@ -211,7 +252,8 @@ in the Cinematic look.
 
 Sequence details, skipped models with the reason (an unsupported type, for
 example), models whose channels the sequence does not store (drawn dark),
-inactive models, notes (2D layout, flood limits, controller brightness counts)
+inactive models, notes (2D layout, flood limits, controller brightness counts),
+a download on its way or failed ([What a show downloads](#what-a-show-downloads))
 and, while sending to lights, the frame rate reached. While the demo show is
 on screen, it shows the song's credit under Music, with both links opening a
 new tab. The Status button shows
@@ -220,7 +262,8 @@ a count when models are skipped or dark.
 ## Recording
 
 `R` or the Record button records the canvas and the song in real time and
-downloads the file when it stops. Playback starts if it was paused.
+downloads the file when it stops. Playback starts if it was paused. While a
+part of the show is still being downloaded, Record waits for it.
 
 - MP4 (H.264 and AAC) where the browser can write it, else WebM (VP9 or VP8
   with Opus). A browser with neither says so on the button.

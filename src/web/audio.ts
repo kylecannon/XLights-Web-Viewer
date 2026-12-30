@@ -77,6 +77,18 @@
 //
 // TailClock runs a sequence that is longer than its song: the song's clock up to
 // the song's end, then a timer to the end of the sequence.
+//
+// A song still being downloaded (the demo's, demo/song-feed.ts) plays from
+// what has come of it: load() takes the start of the file, and grow() a longer
+// start, or all of it, while it plays. The first part of an MP3 decodes to the
+// first part of the song, sample for sample but for its last few, which are
+// left off (PARTIAL_CUT_S). So the new buffer takes over from the old at a
+// whole sample just past the render head, at the position the line gives
+// there, and the line itself is never touched: sound and picture stay as they
+// were. Past what has come the song is over as far as AudioClock knows, and
+// TailClock's timer runs the lights on in silence; songGrew() puts them back
+// on the song once it reaches that far. No speed but 1x is heard before the
+// whole song is here, as the element needs all of it.
 
 import { WavBuilder } from './wav.ts';
 import { FrameSound } from './frame-sound.ts';
@@ -675,6 +687,10 @@ export const SWAP_AHEAD_S = 0.02;
 // No hand-over to the element this close (song seconds) to the song's end:
 // the buffer plays it out at 1x.
 export const HANDOVER_END_S = 1;
+// How much of the end of a part of a song is not played: a decoder has not the
+// next frame to finish the last one with. Chromium leaves 12 samples wrong and
+// macOS's own decoder about 530, 12 ms at 44.1 kHz.
+export const PARTIAL_CUT_S = 0.05;
 // What AudioClock takes from outside besides the shared context; tests pass
 // stand-ins.
 export interface AudioClockOptions {
@@ -702,6 +718,9 @@ export class AudioClock implements Clock {
   private readonly sliceFrames: number;
   private buffer: AudioBuffer | null = null; // the decoded song, held until the next load
   private bufferSource: AudioBufferSourceNode | null = null; // the 1x path's source, while it plays
+  private bufferAt = 0; // the context time it starts at
+  private leaving: AudioBufferSourceNode | null = null; // the one before it, until a grown buffer takes over
+  private partial = false; // the buffer is only the start of the song (load, grow)
   private el: HTMLAudioElement | null = null; // made the first time a speed other than 1x is chosen
   private builder: WavBuilder | null = null; // the element's WAV, while it is being built
   private buildTimer: ReturnType<typeof setTimeout> | undefined;
@@ -814,7 +833,8 @@ export class AudioClock implements Clock {
     return sharedAudioContext();
   }
 
-  async load(file: Blob): Promise<void> {
+  // whole false: file is only the start of the song, and grow() brings more.
+  async load(file: Blob, whole = true): Promise<void> {
     this.release();
     this.isPlaying = false;
     this.awake?.playing(false);
@@ -829,12 +849,48 @@ export class AudioClock implements Clock {
     if (!this.disposed && !this.awake) this.awake = holdOutputAwake(ctx, this.presence);
     const decoded = await ctx.decodeAudioData(await file.arrayBuffer());
     if (this.disposed || token !== this.loads) return;
-    this.buffer = decoded;
-    this.length = decoded.duration;
     this.gain = ctx.createGain();
     this.gain.connect(songBus(ctx));
-    this.frameSound = new FrameSound(ctx, this.gain, decoded);
+    this.takeBuffer(decoded, whole, this.gain);
     if (this.speed !== 1) this.prepareElement();
+  }
+
+  private takeBuffer(decoded: AudioBuffer, whole: boolean, gain: GainNode): void {
+    this.buffer = decoded;
+    this.partial = !whole;
+    this.length = whole ? decoded.duration : Math.max(0, decoded.duration - PARTIAL_CUT_S);
+    this.frameSound?.close();
+    this.frameSound = new FrameSound(this.context(), gain, decoded);
+  }
+
+  // Whether all of the song is here.
+  get whole(): boolean {
+    return !this.partial;
+  }
+
+  // file: a longer start of the song load() took part of, or all of it. It
+  // plays on through the change. Resolves whether the clock took it: not after
+  // another load or dispose, nor when it holds no more than there was. Rejects
+  // when it does not decode, and the song is as it was.
+  async grow(file: Blob, whole: boolean): Promise<boolean> {
+    const token = this.loads;
+    const decoded = await this.context().decodeAudioData(await file.arrayBuffer());
+    const gain = this.gain;
+    if (this.disposed || token !== this.loads || !this.partial || !gain) return false;
+    if (!whole && decoded.duration - PARTIAL_CUT_S <= this.length) return false;
+    this.takeBuffer(decoded, whole, gain);
+    if (this.isPlaying) {
+      // On a whole sample, where the old buffer stops and the new one starts.
+      // One that had run out since the time was last read plays again from
+      // where the line has got to.
+      const ctx = this.context();
+      const swap = Math.ceil((ctx.currentTime + SWAP_AHEAD_S) * ctx.sampleRate) / ctx.sampleRate;
+      if (!Number.isNaN(this.endedAt)) this.awake?.playing(true);
+      this.endedAt = Number.NaN;
+      this.playBuffer(clamp(this.line.position(swap), 0, this.length), swap, swap);
+    }
+    if (this.speed !== 1) this.prepareElement();
+    return true;
   }
 
   // Which source is heard now, or would be on play: the buffer at 1x, the
@@ -853,10 +909,10 @@ export class AudioClock implements Clock {
   // Starts building the element's WAV, once per load: one slice now and one
   // per task after, so a short song is ready at once. When it is ready the
   // element is made and, if the buffer is playing at a speed other than 1x,
-  // takes over.
+  // takes over. Not before the whole song is here (grow calls this then).
   private prepareElement(): void {
     const buffer = this.buffer;
-    if (this.el || this.builder || !buffer || !this.gain || this.disposed) return;
+    if (this.el || this.builder || !buffer || this.partial || !this.gain || this.disposed) return;
     const builder = new WavBuilder(buffer, this.sliceFrames);
     this.builder = builder;
     const work = (): void => {
@@ -1144,11 +1200,12 @@ export class AudioClock implements Clock {
   }
 
   // Replaces the buffer source with one playing from song position pos at
-  // context time at.
-  private playBuffer(pos: number, at: number): void {
+  // context time at. The one before stops now, or at context time until.
+  private playBuffer(pos: number, at: number, until?: number): void {
     const buffer = this.buffer;
     const gain = this.gain;
-    this.stopBuffer();
+    if (until === undefined) this.stopBuffer();
+    else this.leaveBuffer(until);
     if (!buffer || !gain) return;
     const src = this.context().createBufferSource();
     src.buffer = buffer;
@@ -1158,13 +1215,42 @@ export class AudioClock implements Clock {
       this.endedAt = this.audibleTime(this.context());
       this.songOver();
     };
-    src.start(at, pos);
+    // A part of the song ends where it is known to be right (PARTIAL_CUT_S).
+    if (this.partial) src.start(at, pos, Math.max(0, this.length - pos));
+    else src.start(at, pos);
     this.bufferSource = src;
+    this.bufferAt = at;
+  }
+
+  // The source sounds on until context time at, where another takes over. One
+  // that has yet to start never will: the one it was to take over from sounds
+  // on instead.
+  private leaveBuffer(at: number): void {
+    const src = this.bufferSource;
+    this.bufferSource = null;
+    if (this.leaving && this.bufferAt > this.context().currentTime) {
+      this.silence(src);
+      this.leaving.stop(at);
+      return;
+    }
+    this.silence(this.leaving);
+    this.leaving = src;
+    if (!src) return;
+    src.onended = (): void => {
+      src.disconnect();
+      if (this.leaving === src) this.leaving = null;
+    };
+    src.stop(at);
   }
 
   private stopBuffer(): void {
-    const src = this.bufferSource;
+    this.silence(this.leaving);
+    this.silence(this.bufferSource);
+    this.leaving = null;
     this.bufferSource = null;
+  }
+
+  private silence(src: AudioBufferSourceNode | null): void {
     if (!src) return;
     src.onended = null;
     try {
@@ -1305,6 +1391,7 @@ export class AudioClock implements Clock {
     this.quietAt = Number.NaN;
     this.stopBuffer();
     this.buffer = null;
+    this.partial = false;
     this.builder = null;
     if (this.buildTimer !== undefined) clearTimeout(this.buildTimer);
     this.buildTimer = undefined;
@@ -1522,6 +1609,15 @@ export class TailClock implements Clock {
     }
     this.speed = r;
     this.song.setRate(r);
+  }
+
+  // The song has more to play than it had (AudioClock.grow). A position past
+  // its old end, which the timer kept, goes back to the song once it reaches
+  // that far, playing or paused.
+  songGrew(): void {
+    if (!this.inTail) return;
+    const t = this.time; // may end the run
+    if (t < this.song.duration) this.moveTo(t);
   }
 
   private enterTail(at: number): void {

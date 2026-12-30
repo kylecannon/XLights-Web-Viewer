@@ -61,8 +61,9 @@ export function useLiveTime(s: PlayerState, onFrame: (t: number) => void): void 
 }
 
 // True after `ms` without pointer movement, keys or focus changes. Any of
-// those makes it false at once.
-export function useIdle(ms: number): boolean {
+// those makes it false at once, and so does a change of `since`: the wait
+// starts again from there.
+export function useIdle(ms: number, since?: unknown): boolean {
   const [idle, setIdle] = useState(false);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -78,7 +79,7 @@ export function useIdle(ms: number): boolean {
       for (const e of events) window.removeEventListener(e, wake, { capture: true });
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [ms]);
+  }, [ms, since]);
   return idle;
 }
 

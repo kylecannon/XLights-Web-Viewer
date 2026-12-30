@@ -17,6 +17,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Look, ModelInfo } from '../types.ts';
+import { arrivingNote } from '../arriving.ts';
 import type { Lamp } from '../prop-settings.ts';
 import { stepSpeed } from '../speed.ts';
 import { toggleMute } from '../volume.ts';
@@ -31,7 +32,7 @@ import type { KeyId } from './shortcuts.ts';
 import { withAutoAim, withLamp } from './lamps.ts';
 import type { PropSettingsView } from './lamps.ts';
 import { Tour } from './Tour.tsx';
-import { TOUR_CLEAR_ATTR, tourStarts } from './tour.ts';
+import { otherViews, TOUR_CLEAR_ATTR, tourStarts } from './tour.ts';
 
 export interface AppDeps {
   player: PlayerLike;
@@ -56,6 +57,9 @@ export interface AppDeps {
   // The page's own work before the player has the show: reading a folder,
   // opening a sequence. Shown like the player's loading and error states.
   sourceBusy?: string;
+  // How far that has got, 0 to 1, or null while it is not known: the demo
+  // show's, on the open screen. Absent, no bar.
+  sourceProgress?: number | null;
   sourceError?: string;
   // Repeats the last open (app.tsx remembers it), for the Try again button
   // beside every error. Absent when there is nothing to repeat: no button.
@@ -136,7 +140,9 @@ export function App(deps: AppDeps) {
   const [noticesDismissed, setNoticesDismissed] = useState<string[] | undefined>(undefined);
   const [recordNoticeDismissed, setRecordNoticeDismissed] = useState<{ text: string } | undefined>(undefined);
   const [notesGone, setNotesGone] = useState<ReadonlySet<SettingsNote>>(new Set());
-  const idle = useIdle(IDLE_MS);
+  // Counted anew from when a show starts to play: the demo takes longer than
+  // IDLE_MS to make, and would open with nothing to press on screen.
+  const idle = useIdle(IDLE_MS, s.playing);
   // The tour's step, or null when it is not running (tour.ts: it starts only
   // from a new tourRequest or the shortcut sheet's link, never by itself).
   const [tour, setTour] = useState<number | null>(null);
@@ -164,8 +170,20 @@ export function App(deps: AppDeps) {
   const freeCamera = free || s.cameraMoved;
   const rootRef = useRef<HTMLDivElement>(null);
 
+  // A part of the show that could not be downloaded, or is held back: made
+  // anew only when what it says changes, so one dismissed stays so while
+  // another part comes in.
+  const missingNotes = useMemo(
+    () =>
+      s.arriving.flatMap((a): SettingsNote[] => {
+        const note = arrivingNote(a);
+        return note ? [{ key: `arriving-${a.what}`, kind: a.state === 'failed' ? 'problem' : 'offer', text: note.text, action: { label: note.action, run: () => player.fetchAgain(a.what) } }] : [];
+      }),
+    [s.arriving.map((a) => arrivingNote(a)?.text ?? '').join('\n'), player],
+  );
+
   // "Saved" goes by itself. Only the notes shown now are remembered as gone.
-  const notes = useMemo(() => [...(deps.reloadNote ? [deps.reloadNote] : []), ...(deps.settingsNotes ?? [])], [deps.reloadNote, deps.settingsNotes]);
+  const notes = useMemo(() => [...missingNotes, ...(deps.reloadNote ? [deps.reloadNote] : []), ...(deps.settingsNotes ?? [])], [missingNotes, deps.reloadNote, deps.settingsNotes]);
   const hideNote = useCallback((n: SettingsNote) => setNotesGone((gone) => new Set([...gone].filter((g) => notes.includes(g)).concat(n))), [notes]);
   useEffect(() => {
     const saved = notes.filter((n) => n.kind === 'saved');
@@ -480,6 +498,7 @@ export function App(deps: AppDeps) {
           dragging={dragging}
           devShowAvailable={deps.devShowAvailable}
           busy={busyText}
+          progress={deps.sourceProgress}
           error={errorText}
           onRetry={deps.onRetry}
           onPickFolder={deps.onPickFolder}
@@ -541,6 +560,7 @@ export function App(deps: AppDeps) {
           lights={deps.lights}
           onStartTour={startTour}
           credit={deps.credit}
+          onFetch={(what) => player.fetchAgain(what)}
         />
       )}
       {screen === 'player' && panel === 'sequences' && (
@@ -623,6 +643,7 @@ export function App(deps: AppDeps) {
           step={tour}
           sections={timing.sections.length > 0}
           flat={s.layout2d}
+          views={otherViews(s.cameras)}
           hidden={panel === 'help'}
           covered={panel !== 'none'}
           escBlocked={escBlocked}

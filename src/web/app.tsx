@@ -8,6 +8,8 @@
 //   player      the Player
 //   state()     player.getState()
 //   live()      player.debug(): clock time, frame on screen, frame wanted, draws
+//   settled()   resolves once nothing of the show is still being downloaded
+//               (Player.settled), as a Skull's meshes are after its first frame
 //   opened()    how the last sequence was opened: where its layout, networks
 //               and .xsq came from, its song, its meshes and its problems
 //   catalogue() the open folder's sequence count and song matches
@@ -19,9 +21,9 @@
 //               get(xlId), set(xlId, settings), ids(), status(), flush(),
 //               owner (the SettingsOwner)
 
-import { startInputLog } from './dev/input-log.ts';
 import { sharedAudioContext } from './audio.ts';
 import { Player } from './player.ts';
+import type { SongFeed } from './types.ts';
 import { loadScene, saveScene, SCENE_STORAGE_KEY } from './scene.ts';
 import { CONTROLS_STORAGE_KEY, loadControls, saveControls } from './controls.ts';
 import { loadVolume, saveVolume, VOLUME_STORAGE_KEY } from './volume.ts';
@@ -49,9 +51,10 @@ import type { FilePoll, ShowFilesMessage, Stamp } from './sources/index.ts';
 import { HotReload, loadReloadSwitch, RELOAD_STORAGE_KEY, saveReloadSwitch, watchedFiles } from './hot-reload.ts';
 import type { HeldBy } from './hot-reload.ts';
 import { LastOpen } from './retry.ts';
+import { siteParts } from './site-code.ts';
 import { Opens } from './opens.ts';
 import type { Turn } from './opens.ts';
-import type { CreditPart, DemoCamera, DemoShow } from './demo/index.ts'; // the module itself loads on the click
+import type { CreditPart, DemoShow } from './demo/index.ts'; // the module itself loads on the click
 import { PropSettingsStore, SETTINGS_FILE, SettingsOwner, SettingsSaver } from './prop-settings.ts';
 import type { PropSettings, SaveState } from './prop-settings.ts';
 import { LiveLink } from './live.ts';
@@ -79,9 +82,10 @@ try {
 const player = created;
 
 // ?debug=input: a readout of raw wheel and gesture events and the zoom each
-// one made, for tuning trackpad input on the person's own device.
+// one made, for tuning trackpad input on the person's own device. A script of
+// its own, as no visitor needs it.
 if (new URLSearchParams(location.search).get('debug') === 'input') {
-  startInputLog(() => player.camera.current().zoom);
+  void import('./dev/input-log.ts').then((m) => m.startInputLog(() => player.camera.current().zoom));
 }
 
 // The Scene panel's settings, its Controls and the volume last from visit to
@@ -192,6 +196,7 @@ const lastOpen = new LastOpen(() => syncRetry());
 let shownRetry: (() => Promise<unknown>) | null = null;
 // The catalogue entry of the sequence on screen.
 let shownEntry: SequenceEntry | null = null;
+let shownFolder: ShowFolder | null = null; // and the folder it came from
 function retryShown(): void {
   // A failed load of something else is the last open's to repeat.
   if (shownRetry && (player.canResume || !lastOpen.available)) void shownRetry();
@@ -616,18 +621,21 @@ let tourRequests = 0;
 // The demo show being made, while it is: its turn, and whether to start the
 // tour once it plays.
 let demoBuild: { turn: Turn; tour: boolean } | null = null;
-// The demo's folder and the fit of its saved camera, while that folder is
+// The demo's folder and the fit of its saved cameras, while that folder is
 // the one open: every load of it on screen (the first, and choosing it again
-// from Sequences) hands the fit to the player, which refits the camera
+// from Sequences) hands the fit to the player, which refits the cameras
 // whenever the window changes shape until another show loads, and puts the
 // song's credit in the Status drawer until then. Forgotten when another
 // folder opens. fit holds only the yard's corner points.
-let demoFit: { folder: ShowFolder; name: string; fit: (aspect: number) => DemoCamera | null; credit: readonly CreditPart[] } | null = null;
+// song brings the rest of the demo's song: every load of the folder is given
+// it, and the player that has the show on screen cancels it.
+let demoFit: { folder: ShowFolder; fit: DemoShow['cameras']; credit: readonly CreditPart[]; song?: SongFeed } | null = null;
 
 // Makes the demo show (src/web/demo, loaded only now) in web workers, saying
-// how far it has got in tenths (the busy text is a live region, read out at
-// each change), then opens it like any folder and plays it; with tour, then
-// starts the tour over it. Nothing else ever starts the tour from here.
+// how far it has got in words (demoProgress) and with a bar, then opens it
+// like any folder and plays it, its song still coming on a slow connection;
+// with tour, then starts the tour over it. Nothing else ever starts the tour
+// from here.
 // While it is being made, the demo button reads Stop and a second click on
 // it stops the workers and goes back to the open screen as it was; Take the
 // tour then only asks for the tour at the end. Any other open begun
@@ -642,7 +650,7 @@ function openDemo(tour: boolean): void {
     }
     opens.begin(); // aborts the build's turn
     demoBuild = null;
-    ui.update({ sourceBusy: undefined, demoBuilding: false });
+    ui.update({ sourceBusy: undefined, sourceProgress: undefined, demoBuilding: false });
     return;
   }
   lastOpen.remember(() => openDemo(tour));
@@ -650,27 +658,28 @@ function openDemo(tour: boolean): void {
   void sharedAudioContext()
     .resume()
     .catch(() => undefined);
-  ui.update({ sourceBusy: 'Building the demo show… 0%', sourceError: undefined, demoBuilding: true });
+  ui.update({ sourceBusy: 'Building the demo show… 0%', sourceProgress: null, sourceError: undefined, demoBuilding: true });
   const turn = opens.begin();
   const build = { turn, tour };
   demoBuild = build;
   void (async () => {
     let show: DemoShow;
-    let cameraName: string;
     let credit: readonly CreditPart[];
-    let shown = 0;
+    let said = '';
+    let filled = 0; // how full the bar is, 0 to 1
     try {
       const demo = await import('./demo/index.ts');
-      cameraName = demo.DEMO_CAMERA;
       credit = demo.SONG_CREDIT;
       show = await demo.demoShow({
         aspect: window.innerWidth / Math.max(1, window.innerHeight),
         signal: turn.signal,
-        onProgress: (fraction) => {
-          const tenth = Math.floor(fraction * 10) * 10;
-          if (tenth === shown || !turn.latest) return;
-          shown = tenth;
-          ui.update({ sourceBusy: `Building the demo show… ${tenth}%` });
+        onProgress: (p) => {
+          if (!turn.latest) return;
+          const { text, fraction } = demo.demoProgress(p, filled);
+          if (text === said && Math.floor(fraction * 100) === Math.floor(filled * 100)) return;
+          said = text;
+          filled = fraction;
+          ui.update({ sourceBusy: text, sourceProgress: fraction });
         },
       });
     } catch (err) {
@@ -679,13 +688,22 @@ function openDemo(tour: boolean): void {
     } finally {
       if (demoBuild === build) {
         demoBuild = null;
-        ui.update({ demoBuilding: false });
+        ui.update({ demoBuilding: false, sourceProgress: undefined });
       }
     }
-    if (!turn.latest) return;
-    const { folder } = show;
-    demoFit = { folder, name: cameraName, fit: show.camera, credit };
+    const { folder, song } = show;
+    if (!turn.latest) {
+      song?.cancel();
+      return;
+    }
+    demoFit = { folder, fit: show.cameras, credit, song };
     const newest = await openFolder(folder);
+    // A show that never got on screen has no player to stop its song.
+    if (shownFolder !== folder) song?.cancel();
+    // In a task after the load's: Firefox holds the audio clock still for a whole
+    // task, so a song started in this one starts that much late, and skips when
+    // more of it takes over (audio.ts grow).
+    await new Promise((r) => setTimeout(r));
     // Only when this open is the one on screen, and nothing newer began.
     const onScreen = newest && catalogue?.folder === folder && shownEntry !== null && catalogue.sequences.includes(shownEntry);
     if (!onScreen || player.getState().status !== 'ready') return;
@@ -761,8 +779,11 @@ async function openEntry(
     // Try again, the watched files, the settings it writes to) follows the
     // load, newest open or not (Turn.load).
     const shown = cat;
+    const songFeed = demoFit !== null && cat.folder === demoFit.folder ? demoFit.song : undefined;
+    // Stopped or failed before, and now wanted again.
+    if (songFeed?.state === 'failed') songFeed.retry();
     await turn.load(
-      () => player.load(opened.inputs, { resume: retry, reload: again !== undefined, key: entry.path }),
+      () => player.load({ ...opened.inputs, songFeed }, { resume: retry, reload: again !== undefined, key: entry.path }),
       () => {
         if (again === 'changed') shownOpen();
         if (stillCurrent()) {
@@ -773,8 +794,9 @@ async function openEntry(
           ui.update({ currentId: entry.path });
         }
         shownEntry = entry;
+        shownFolder = shown.folder;
         const demoOnScreen = demoFit !== null && shown.folder === demoFit.folder ? demoFit : null;
-        if (demoOnScreen) player.fitCamera(demoOnScreen.name, demoOnScreen.fit);
+        if (demoOnScreen) player.fitCameras(demoOnScreen.fit);
         ui.update({ credit: demoOnScreen?.credit });
         // Only the dev server's own show can be read by the server to send it.
         live?.setSequence(shown.folder.kind === 'http' ? entry.path : null);
@@ -955,11 +977,16 @@ if (SERVER_SHOW) {
     .catch(() => undefined);
 }
 
+// A second in, when the page has long drawn itself: the script a show with
+// xLights' own meshes or fonts needs (site-code.ts).
+setTimeout(() => void siteParts().catch(() => undefined), 1000);
+
 // The browser checks' handle, with the server's show: the deployed page leaves it out.
 if (SERVER_SHOW) (window as unknown as { __xlwv: unknown }).__xlwv = {
   player,
   state: () => player.getState(),
   live: () => player.debug(),
+  settled: (): Promise<void> => player.settled(),
   opened: () =>
     lastOpened && {
       size: lastOpened.entry.size,

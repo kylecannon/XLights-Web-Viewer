@@ -1,10 +1,13 @@
 // The Label fonts (src/web/label-fonts/, made by tools/label-fonts.ts from
 // xLights' include/fonts): each atlas is a file of its own in the build,
-// fetched only when a show has a Label, and only the sizes its Labels use.
-// The home page and the demo never ask for one (e2e/preview.spec.ts checks).
+// fetched only when a show has a Label or a Controller view object's label,
+// and only the sizes they use (e2e/preview.spec.ts checks). A file is asked
+// for once in the page's life (download.ts readKept).
 
 import type { LabelFont } from '../core/label-text.ts';
 import { decodeGreyPng } from '../core/grey-png.ts';
+import { downloadError, readKept, readSite } from './download.ts';
+import { inflate } from './inflate.ts';
 
 // Written out one by one so the build emits each atlas as its own asset.
 const ATLAS_URLS: Readonly<Record<number, URL>> = {
@@ -31,20 +34,24 @@ export interface LoadedLabelFont {
   atlas: { width: number; height: number; alpha: Uint8Array };
 }
 
-async function inflate(z: Uint8Array): Promise<Uint8Array> {
-  const stream = new Blob([z.slice()]).stream().pipeThrough(new DecompressionStream('deflate'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+async function fetchBytes(url: URL, fetcher?: typeof fetch): Promise<Uint8Array> {
+  try {
+    return await (fetcher ? readSite(url, { fetcher }) : readKept(url));
+  } catch (err) {
+    throw new Error(`${url.pathname.split('/').pop()}: ${downloadError(err)}`);
+  }
 }
 
-async function fetchBytes(url: URL, fetcher: typeof fetch): Promise<Uint8Array> {
-  const r = await fetcher(url);
-  if (!r.ok) throw new Error(`${url.pathname.split('/').pop()}: HTTP ${r.status}`);
-  return new Uint8Array(await r.arrayBuffer());
+// Starts fetching the fonts of these sizes, for a loadLabelFonts to come. One
+// that fails is asked for again by that call, which says what went wrong.
+export function prefetchLabelFonts(sizes: Iterable<number>): void {
+  const urls = [...sizes].flatMap((size) => ATLAS_URLS[size] ?? []);
+  for (const url of urls.length > 0 ? [METRICS_URL, ...urls] : []) readKept(url).catch(() => undefined);
 }
 
 // The fonts of the given sizes (each a size labelFontSize returns), with their
 // atlases decoded.
-export async function loadLabelFonts(sizes: Iterable<number>, fetcher: typeof fetch = fetch): Promise<Map<number, LoadedLabelFont>> {
+export async function loadLabelFonts(sizes: Iterable<number>, fetcher?: typeof fetch): Promise<Map<number, LoadedLabelFont>> {
   const want = [...new Set(sizes)];
   const out = new Map<number, LoadedLabelFont>();
   if (want.length === 0) return out;

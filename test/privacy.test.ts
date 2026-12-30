@@ -5,8 +5,10 @@
 // checks the production build the same way.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { deflateSync } from 'node:zlib';
 import { findLeaks, showTerms, walkFiles } from '../tools/show-terms.ts';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
@@ -45,12 +47,21 @@ test('the leak check matches whole terms in any case, joined by spaces, hyphens,
       'porch rail left.json (file name) "Porch Rail Left"',
       'Porch Rail Left.mp3 (file name) "Porch Rail Left"',
     ]);
+    // Inside a mesh pack: the names, accents and curly quotes too, and not the
+    // number, which is a vertex.
+    const m = path.join(tmp, 'Hat.mesh');
+    fs.writeFileSync(m, deflateSync('# made for porch rail left\nv 77.125 0 0\n# Théâtre Étoile\n# Neighbour’s Gate\n'));
+    assert.deepEqual(findLeaks({ words: new Set(['Porch Rail Left', 'Théâtre Étoile', 'Neighbour’s Gate']), numbers: new Set(['-77.125']) }, [m], tmp), [
+      'Hat.mesh:1 "Porch Rail Left"',
+      'Hat.mesh:3 "Théâtre Étoile"',
+      'Hat.mesh:4 "Neighbour’s Gate"',
+    ]);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
-test('show terms: names, file names and camera values, without type words, one-word names or short integers', () => {
+test('show terms: names, file names and camera values, without type words, one-word names, phrases of the licence or short integers', () => {
   const tmp = tempDir();
   try {
     fs.writeFileSync(
@@ -58,6 +69,7 @@ test('show terms: names, file names and camera values, without type words, one-w
       `<xrgb><models>
         <model name="Arches" DisplayAs="Arches"/>
         <model name="Roof" DisplayAs="Single Line"/>
+        <model name="Free Software" DisplayAs="Single Line"/>
         <model name="Porch Rail Left" DisplayAs="Single Line"/>
       </models>
       <modelGroups><modelGroup name="Yard Group 2" models="Porch Rail Left"/></modelGroups>
@@ -78,6 +90,12 @@ test('show terms: names, file names and camera values, without type words, one-w
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+// A name LICENSE holds is not looked for, so nothing of anyone's may be written into it.
+test('LICENSE is the GNU licence word for word, with nothing added', () => {
+  const sha256 = createHash('sha256').update(fs.readFileSync(path.join(PROJECT_ROOT, 'LICENSE'))).digest('hex');
+  assert.equal(sha256, '800feca4c833ea883e05404d6993e6b08a77e01fa685a6020e59ad164cb6d7b8');
 });
 
 test('no name, path or camera value from the show folder is in a file git would commit (XLWV_SHOW)', (t) => {

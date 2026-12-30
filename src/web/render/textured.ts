@@ -26,6 +26,12 @@ export const TEXTURED_TINT = 1; // u_color's rgb, the texture's alpha times u_co
 export const TEXTURED_ATLAS = 2; // the same with a one-channel atlas, whose red is the alpha
 export const TEXTURED_COLOUR = 3; // u_color alone (colorFragmentShader; a missing picture's red cross)
 
+// u_part: which of its fragments are drawn. The cinematic look draws the solid
+// ones before a beam and the rest after it (render/cinematic.ts).
+export const TEXTURED_ALL = 0;
+export const TEXTURED_SOLID = 1; // those that hide what is behind them
+export const TEXTURED_REST = 2; // those it shows through
+
 // port of src-apple-core/Shaders/MetalShaders.metal:82 textureVertexShader
 const TEXTURED_VS = `#version 300 es
 precision highp float;
@@ -50,6 +56,7 @@ uniform sampler2D u_tex;
 uniform int u_mode;
 uniform vec4 u_color;
 uniform bool u_linear;
+uniform int u_part;
 out vec4 o_color;
 ${GLSL_SRGB}
 void main() {
@@ -64,12 +71,13 @@ void main() {
     o = u_color;
   }
   if (u_mode != 3 && o.a == 0.0) discard;
+  if (u_part != 0 && (u_part == 1) != (o.a > 0.999)) discard;
   if (u_linear) o.rgb = srgbToLinear(o.rgb);
   o_color = o;
 }`;
 
 // Uniforms: u_mvp (model-view-projection), u_tex (0), u_mode, u_color
-// (0..1), u_linear.
+// (0..1), u_linear, u_part (all of it unless set).
 export function texturedProgram(gl: WebGL2RenderingContext): Program {
-  return program(gl, TEXTURED_VS, TEXTURED_FS, ['u_mvp', 'u_tex', 'u_mode', 'u_color', 'u_linear']);
+  return program(gl, TEXTURED_VS, TEXTURED_FS, ['u_mvp', 'u_tex', 'u_mode', 'u_color', 'u_linear', 'u_part']);
 }

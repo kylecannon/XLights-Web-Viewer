@@ -254,6 +254,37 @@ html.xlwv-idle * {
   color: var(--filament);
 }
 
+/* How far the demo show has got. Before the first of it comes, a short bar
+   slides along, or lies still for those who ask for less motion. */
+.open-progress {
+  display: block;
+  width: min(280px, 100%);
+  height: 3px;
+  margin-top: 10px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.open-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--filament);
+  transition: width 0.2s linear;
+}
+
+.open-progress.is-unknown > span {
+  width: 25%;
+  animation: open-progress 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes open-progress {
+  to {
+    transform: translateX(300%);
+  }
+}
+
 .open-error,
 .seqs-error {
   margin-top: 20px;
@@ -785,18 +816,70 @@ html.xlwv-idle * {
   white-space: nowrap;
 }
 
-/* While the bar is hidden: the chips alone, where the bar's right end was. */
+/* Just above the bar's controls, at their right end (PlayerChrome measures
+   --bar-controls), and where the bar was while it hides. */
 .rate-float {
   position: absolute;
   right: 28px;
-  bottom: 24px;
+  bottom: calc(var(--bar-controls, 160px) + 10px);
   display: flex;
   gap: 8px;
+}
+
+.rate-float.is-low {
+  bottom: 24px;
   pointer-events: none;
 }
 
 .rate-float .rate-chip {
   background: rgba(40, 28, 6, 0.85);
+}
+
+/* A part of the show still being downloaded, in one quiet line: just above the
+   bar's controls (PlayerChrome measures --bar-controls), and where the bar was
+   while it hides. */
+.arriving {
+  position: absolute;
+  left: 28px;
+  bottom: calc(var(--bar-controls, 160px) + 10px);
+  display: grid;
+  gap: 5px;
+  max-width: calc(100% - 56px);
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 6px var(--night), 0 1px 2px var(--night);
+  pointer-events: none;
+}
+
+.arriving.is-low {
+  bottom: 24px;
+}
+
+.arriving-bar {
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.arriving-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--filament);
+  transition: width 0.3s linear;
+}
+
+.status-list .status-download {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.status-download .btn {
+  flex: none;
 }
 
 .lights-ip {
@@ -1951,6 +2034,13 @@ html.xlwv-idle * {
   .title-bar {
     padding: 14px 16px 28px;
   }
+  .arriving {
+    left: 16px;
+    max-width: calc(100% - 32px);
+  }
+  .rate-float {
+    right: 16px;
+  }
   .selection-bar {
     top: 50px;
     left: 16px;
@@ -2042,6 +2132,7 @@ html.xlwv-idle * {
     transition: none !important;
   }
   .record-dot,
+  .open-progress.is-unknown > span,
   .settings-note.is-saved,
   .tour-ring {
     animation: none;

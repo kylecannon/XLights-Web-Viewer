@@ -128,6 +128,16 @@ cross, a Moving Head or a General included. It draws each bulb nearer the eye
 by the radius the bulb has on screen, which is more than that half unit for
 all but the smallest bulbs seen close up.
 
+In a 3D layout the Cinematic look draws a beam, or a flood's cone, as light
+in the air: the lights and beams behind it show through it, it shines over a
+picture or a Label behind it, and what stands in front of it hides it.
+
+xLights keeps its near plane 1 unit from the eye at every distance. Once
+something drawn is 4,096 units away the viewer moves it out, so a panel does
+not flicker through the wall behind it. Lights that lie almost on top of one
+another can then come out in another order than in xLights
+([internals.md](internals.md) says where the plane goes).
+
 How each type draws:
 
 - In 3D a Floodlight's or Flood Area's beam is `DmxBeamLength` times the
@@ -196,8 +206,9 @@ How each type draws:
   too. A Servo 3D is clicked by the box of the last mesh that sets its
   size, as an Adv is.
 - A Skull with no mesh settings draws xLights' own Skull meshes (head, jaw
-  and two eyeballs, about 11.5 MB with the head's texture), which the viewer
-  ships and fetches only for a show with a Skull. Mesh settings it does
+  and two eyeballs, 0.5 MB with the head's texture as the viewer packs
+  them), fetched only for a show with a Skull and after its first frame, so
+  the Skull appears a moment into the show. Mesh settings it does
   have are found as an Adv's are, and keep their brightness, scale and
   rotation as written, as xLights keeps them. Once the head has loaded,
   every mesh is scaled so the head is one unit wide and the eyes sit at

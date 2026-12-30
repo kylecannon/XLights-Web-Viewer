@@ -3,7 +3,7 @@
 // made-up stream of animation frames.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CLEAR_AFTER_MS, fpsText, Latch, lightsBehind, ScreenMeter, screenBehind } from '../src/web/frame-rate.ts';
+import { CLEAR_AFTER_MS, fpsText, Latch, lightsBehind, ScreenMeter, screenBehind, SETTLE_MS } from '../src/web/frame-rate.ts';
 import { lightsChipText } from '../src/web/live.ts';
 
 test('lights: behind below 98% of the target over the window, or with any skipped slot', () => {
@@ -97,6 +97,25 @@ test('screen: 2x on a 62.5 fps sequence wants 125 a second; a 60 Hz screen is th
   assert.equal(screenBehind(r), true);
   assert.equal(r.capped, true);
   assert.equal(r.refreshHz, 60);
+});
+
+test('screen: a show just loaded is not judged by its first 3 s of playing, however slow, nor by a pause among them', () => {
+  const m = new ScreenMeter();
+  m.loaded();
+  // A slow start: 5 draws a second for a second, then a pause, then the rest of it.
+  let end = feed(m, 0, 1000, 200, 25);
+  for (; end < 9000; end += 100) m.tick(end, false, 40, false, 20);
+  end = feed(m, end, end + 1900, 200, 25);
+  assert.equal(m.readout(end), undefined);
+  // From then on it keeps up, and what came before is not counted.
+  end = feed(m, end, end + SETTLE_MS - 2700 + 2100, 1000 / 60, 25);
+  const r = m.readout(end);
+  assert.ok(r, 'judged once the window after them is full');
+  assert.equal(screenBehind(r), false, JSON.stringify(r));
+  // The next show starts the same way again.
+  m.loaded();
+  assert.equal(m.readout(end), undefined);
+  assert.equal(m.readout(feed(m, end, end + SETTLE_MS + 1000, 1000 / 60, 25)), undefined);
 });
 
 test('screen: nothing until 2 s have played; a pause or a seek starts the window again', () => {

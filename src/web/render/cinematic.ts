@@ -8,8 +8,10 @@
 // flood lamp's when it or the meshes moved (shadow.ts) -> sky -> ground,
 // house and the other view objects' pictures and lines (ambient, the sun by day in and out of the house's shadows, the
 // show's own light, and the flood lamps' washes in and out of theirs) ->
-// translucent house materials -> lamp heads -> haze -> Image and Label
-// models (their xLights colours as linear light) -> bulbs -> glow halos ->
+// translucent house materials -> lamp heads -> the solid parts of Image and
+// Label models (their xLights colours as linear light) -> haze -> DMX beams and
+// the rest of those models, back to front; in a 2D layout beams, haze and then
+// those models whole -> bulbs -> glow halos ->
 // MSAA resolve -> bloom -> ACES tonemap, vignette, sRGB.
 
 import type { Vec3 } from '../../core/math.ts';
@@ -102,13 +104,17 @@ export interface CinematicScene {
   sunShadow: { version: number; frame: ShadowFrame } | null;
   floods: CinematicFloods;
   // Draws the Image and Label models into the HDR target, in linear light,
-  // after the house and before the bulbs (render/surfaces.ts).
-  surfaces?: (gl: WebGL2RenderingContext) => void;
+  // after the house and before the bulbs (render/surfaces.ts). pixels: 'solid'
+  // for what of them hides what is behind it, 'rest' for what does not and the
+  // DMX beams, each in its model's turn, back to front.
+  surfaces?: (gl: WebGL2RenderingContext, pixels?: 'solid' | 'rest') => void;
   // Draws the DMX models' shapes of the solid or the transparent program
   // into the HDR target, colours linear (render/dmxgpu.ts); their meshes
   // through drawMesh, lit as the house is (they cast no shadow of their own).
   // drawMesh leaves the blending and depth writes as its pass wants them.
-  shapes?: (transparent: boolean, drawMesh: (meshes: MeshGpu[], pass: 'solid' | 'transparent') => void) => void;
+  // beams: false for all but the beams.
+  shapes?: (transparent: boolean, drawMesh: (meshes: MeshGpu[], pass: 'solid' | 'transparent') => void, beams?: false) => void;
+  flat: boolean; // a 2D layout, whose shapes and pictures share one plane
 }
 
 // The flood lamps (floods.ts). shading.floods holds the uniforms of the ones
@@ -445,20 +451,27 @@ export class Cinematic {
     };
     s.shapes?.(false, dmxMesh);
     if (drawn.some((m) => m.hasTransparent)) this.mesh.draw(gl, drawn, view, proj, 'transparent', this.sampler, s.shading, sun, this.floodBinding);
-    s.shapes?.(true, dmxMesh);
-    // Their beams in the haze
-    if (eye) this.haze.draw(gl, fl.lamps, s.shading.floods, mulInto(this.viewProj, proj, view), eye, o.haze);
-
-    // Pictures and text
-    if (s.surfaces) {
+    // Pictures and text. In 3D the DMX beams and the haze come after their
+    // solid parts, whose depth hides a beam behind them: a beam's model may
+    // stand behind a picture and the beam lean out before it. What shows
+    // through of them is drawn among the beams, by the models' order. The rest
+    // of the DMX shapes, a servo's pictures among them, stay under them.
+    const drawSurfaces = (pixels?: 'solid' | 'rest'): void => {
+      if (!s.surfaces) return;
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.depthMask(true);
       gl.disable(gl.CULL_FACE);
       gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      s.surfaces(gl);
-    }
+      s.surfaces(gl, pixels);
+    };
+    const among = s.surfaces !== undefined && !s.flat;
+    s.shapes?.(true, dmxMesh, among ? false : undefined);
+    if (among) drawSurfaces('solid');
+    // The flood lamps' beams in the haze
+    if (eye) this.haze.draw(gl, fl.lamps, s.shading.floods, mulInto(this.viewProj, proj, view), eye, o.haze);
+    drawSurfaces(among ? 'rest' : undefined);
 
     // Lights
     if (s.colourTex && s.ranges.length) this.glow.draw(gl, s.ranges, s.colourTex, s.texWidth, s.outputTex, view, proj, w, h, o);

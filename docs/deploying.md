@@ -22,10 +22,10 @@ Production is public; the page links its source
 
 | file | what it is |
 | --- | --- |
-| `index.html`, `assets/*.js`, `assets/*.css` | the viewer, minified, with content-hashed names (the demo and its worker are separate chunks) |
-| `assets/jingle-bells-*.mp3` | the demo show's song, byte for byte `src/web/demo/jingle-bells.mp3`, fetched only when the demo is opened |
-| `assets/label-font-*.png`, `assets/label-font-metrics-*.json` | the Label models' bitmap fonts, byte for byte `src/web/label-fonts/`, fetched only for a show with a Label, and only the sizes it uses |
-| `assets/MovingHead*`, `assets/SkullHead*`, `assets/SkullJaw*`, `assets/Eyeball*`, `assets/Stone_Brushed_Khaki-*.jpg`, `assets/controller-*` | xLights' own meshes, byte for byte `src/web/meshobjects/` (the head's and the jaw's identical texture shipped once), fetched only for a show whose Moving Head Adv, Servo 3D or Skull draws them, or a 3D show that draws a Controller view object: 245,759 bytes of moving head meshes, 11,531,287 bytes for the Skull and 10,270 for the controller enclosure, uncompressed, as the build compresses no asset |
+| `index.html`, `assets/*.js`, `assets/*.css` | the viewer, minified, with content-hashed names. The page loads `index-*.js` and `index-*.css`; the demo and its worker and the worker that unpacks meshes (`mesh-worker-*.js`) are separate, loaded when needed, and the code that fetches meshes and fonts (`site-parts-*.js`) a second after the page |
+| `assets/jingle-bells-*.mp3` | the demo show's song, byte for byte `src/web/demo/jingle-bells.mp3`, 2,041,469 bytes, fetched only when the demo is opened, which starts on the first seconds of it |
+| `assets/label-font-*.png`, `assets/label-font-metrics-*.json` | the Label models' bitmap fonts, byte for byte `src/web/label-fonts/`, fetched only for a show with a Label or a labelled controller, and only the sizes it uses (the demo's are 20 and 40: 34,450 bytes, and the metrics' 20,478) |
+| `assets/*.mesh`, `assets/Stone_Brushed_Khaki-*.jpg` | xLights' own meshes, packed ([below](#the-mesh-packs)), and the Skull's texture, byte for byte `src/web/meshpacks/` and `src/web/meshobjects/`, fetched only for a show whose Moving Head Adv, Servo 3D or Skull draws them, or a 3D show that draws a Controller view object: 41,515 bytes for the default moving head, 29,338 for the older MovingHead3D set, 533,485 for the Skull with its texture, after the show is on screen, and 2,036 for the controller enclosure. The demo show draws all but the older set |
 | `_headers` | the response headers, from `src/web/public/_headers`; read by Cloudflare, never served |
 | `404.html` | the answer, with status 404, for any path that is not a file (from `src/web/public/`) |
 | `LICENSE.txt` | this project's GPL-3.0, copied from `LICENSE` |
@@ -37,6 +37,24 @@ out in `vite.config.ts`. It writes no source maps;
 `XLWV_SOURCEMAP=1 pnpm build` adds them for a local build. Asset URLs are
 relative (`base: './'`), so `dist/` works at a site's root or in a folder.
 
+### The mesh packs
+
+Cloudflare compresses scripts, styles, HTML and JSON as it sends them, and
+sends a `.obj` (`model/obj`) as it is: the Skull's head and jaw are 11,455,061
+bytes that way. So the build ships each of xLights' `.obj` files as a pack
+that carries its own zlib compression, 593,993 bytes for all ten.
+`node tools/mesh-packs.ts` makes them from `src/web/meshobjects/` into
+`src/web/meshpacks/`, which is committed with its generated `index.ts`:
+
+- a small `.obj` is packed as its own text;
+- the Skull's head and jaw (500,774 bytes together) keep each number as its
+  distance from a guess, `src/web/mesh-pack-faces.ts`. The page gets back the
+  same arrays, bit for bit, that it would read from the `.obj`, in about a
+  quarter of the time.
+
+Run the tool again after changing `src/web/meshobjects/`. The build fails
+while a pack does not give back its `.obj`'s mesh.
+
 ## What every build checks
 
 Every build, `pnpm build` too, runs `tools/check-dist.ts` on what it wrote and
@@ -44,7 +62,10 @@ fails if:
 
 - a test page, a dev-server request or a private path is in it, or a file
   from the table above is wrong or missing (the song must be one MP3, the
-  source file byte for byte);
+  source file byte for byte, and each mesh pack must unpack to its `.obj`'s
+  mesh);
+- the first load (the page, its script and its style) is over 274,000 bytes
+  gzipped, or the mesh packs are over 700,000 bytes together;
 - a notice is missing for code that `src/` names as ported;
 - it ships source: an archive (by name or by its first bytes), a source map or
   `sourceMappingURL`, a `.ts` or `.tsx` file, a link to an archive, a file
@@ -66,10 +87,11 @@ every path:
 
 - a Content-Security-Policy that allows the page's own script and stylesheet,
   the `data:` favicon, the song as a `blob:` URL and fetching from its own
-  origin (`connect-src 'self'`, which only the demo show uses, for its song),
-  and nothing else: no other origin, no inline code, no framing;
+  origin (`connect-src 'self'`, for the demo's song and for the meshes and
+  fonts in the table above), and nothing else: no other origin, no inline
+  code, no framing;
 - COOP `same-origin` and COEP `require-corp`, as the dev server sends (the
-  demo's workers inherit the page's COEP);
+  demo's workers and the one that unpacks meshes inherit the page's COEP);
 - `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
   `X-Frame-Options: DENY`, and a Permissions-Policy that turns off camera,
   microphone, location, motion sensors, payment and USB.
@@ -84,7 +106,9 @@ answer, so a missing file under `/assets/` gets the year-long rule. That
 matters only when a browser with the new page asks a location still serving
 the old version for a new asset during the seconds a deploy takes to spread;
 that browser keeps the 404 until it evicts it. Only a Worker script could set
-headers by status, so the site accepts this.
+headers by status, so the site accepts this for its scripts. For the meshes,
+fonts and song, which the page fetches itself, a try after a failure asks the
+server and not the cache (`src/web/download.ts`).
 
 ## Cloudflare Workers, Git integration
 

@@ -88,10 +88,11 @@ Served by `pnpm dev` only, at `/dev/<name>.html`:
 | `look` | Cinematic and xLights looks side by side; `?mode=synthetic`, `show` or `perf`, `&lights=N`. `window.__look` measures ms per frame per look. |
 | `pixels` | synthetic lights in each pixel style around a cube mesh |
 | `sync` | a click track through the audio clock, measuring clock against audible time; `?rates=` |
-| `ui` | the whole interface on a stand-in player (400 s song, 24 sections), no show needed. Query: `screen=player\|list\|open`, `dev=1`, `play=0`, `t=`, `sections=`, `duration=`, `wheel=`, `tour=1`..`6` |
+| `ui` | the whole interface on a stand-in player (400 s song, 24 sections), no show needed. Query: `screen=player\|list\|open`, `dev=1`, `play=0`, `t=`, `sections=`, `duration=`, `wheel=`, `tour=1`..`7`, `arriving=loading\|failed\|held` |
 
 On the dev server, `window.__xlwv` exposes the player, its state, the clock
-time and frame on screen (`live()`), how the last sequence was opened
+time and frame on screen (`live()`), a promise that everything of the show is
+downloaded (`settled()`), how the last sequence was opened
 (`opened()`), the catalogue counts, `reload()` (the watch state) and
 `settings` (`get`, `set`, `ids`, `status`, `flush` for per-prop settings). The
 build has none of it.
@@ -213,7 +214,9 @@ The dump also holds `meshFiles`, the sha256 of every mesh, material and
 texture file under xLights' `resources/meshobjects` that a model or view
 object loaded. The test compares them with the files in `src/web/meshobjects`
 and fails if the viewer ships a file no fixture loads, so it needs no xLights
-checkout.
+checkout. The page fetches packed copies of the `.obj` files
+([deploying.md](deploying.md#the-mesh-packs)); `test/mesh-pack.test.ts`
+checks that each gives back exactly the mesh of its `.obj`.
 
 The test fails when a dump is missing, when a layout or networks file
 changed since its dump, or when a dump is from another commit than the pin. It
@@ -302,14 +305,15 @@ different ports, for example `E2E_PORT=5372 pnpm e2e`.
 
 | project | runs | what it checks |
 | --- | --- | --- |
-| `chromium` | `e2e/dev.spec.ts` | the render gate reads `PASS exact 756/756`; the demo show plays, its clock moves, its sections show, the volume slider and `M` work and Status carries the song's credit; the server's show opens from Choose files and from its button, with every model listed and none skipped; `Space`, `L`, `M` and the arrows |
+| `chromium` | `e2e/dev.spec.ts` | the render gate reads `PASS exact 756/756`; the demo show plays, its clock moves, its sections show, the volume slider and `M` work and Status carries the song's credit; it opens with its controls up; on a phone the menus lie inside the window, the frame-rate chip moves no button and, held upright, the sign hides its posts; the server's show opens from Choose files and from its button, with every model listed and none skipped; `Space`, `L`, `M` and the arrows; the start of the demo's song decodes to the whole song's samples, and a song that grows while it plays is heard sample for sample |
 | `chromium` | `e2e/gallery.spec.ts` | one screenshot per drawn model type, the view objects in both looks, and the Controller view objects in 3D and 2D, below |
 | `chromium` | `e2e/drawing.spec.ts` | one screenshot per drawing scene, below |
-| `chromium-preview` | `e2e/preview.spec.ts` | the open screen's buttons, the Source code and licence links, the demo show under the production policy at 1x and at 2x (the song as a `blob:` URL), and a show opened from Choose files |
+| `chromium-preview` | `e2e/preview.spec.ts` | the open screen's buttons, the Source code and licence links, the demo show under the production policy at 1x and at 2x (the song as a `blob:` URL), a show opened from Choose files, and which meshes and Label fonts each show asks for: none on the open screen, each of its own once for the demo |
+| `chromium-preview` | `e2e/slow.preview.spec.ts` | the built page on a throttled connection: a Skull show on screen before its meshes, which land with no task over 100 ms; the download stopped by another show; the note and Try again after a failure; Record waiting; Data Saver; the demo show at 1.6 and 0.4 Mbit/s, on the start of its song, then all of it, then with its Skull, and when the connection is lost (below) |
 | `firefox`, `webkit` | the `@smoke` tests of `e2e/dev.spec.ts` | the same, in that browser |
 
 A test tagged `@smoke` needs no GPU: all of them also pass with Chrome drawing
-WebGL in software. GitHub runs the four in `e2e/dev.spec.ts`
+WebGL in software. GitHub runs the five in `e2e/dev.spec.ts`
 (`pnpm e2e --project chromium --grep @smoke`). The seven in
 `e2e/preview.spec.ts`, which open the production page, do not run there until
 that command in `.github/workflows/ci.yml` also names
@@ -332,11 +336,42 @@ Results, the HTML report (`local/e2e/report`), the shows and the preview's
 build go under `local/e2e/`. The one output kept in git is the gallery's
 and the drawing scenes' baselines.
 
+#### Slow connections
+
+`e2e/slow.preview.spec.ts` throttles the built page with Chromium's own
+network emulation (CDP `Network.emulateNetworkConditions`) from just before
+the click, and prints what it measured. Run alone, on an M1 Max with Chrome
+159, from the click (`before` is main at 8520d47, which waited for all of the
+song and every mesh; its demo had no Skull and no moving heads):
+
+| connection | demo ready, before | demo ready | whole song here | demo's Skull here | Skull show ready, before | Skull show ready | Skull here |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| no limit | 3.0 s | 3.3 s | 0.3 s | 3.4 s | 0.5 s | 0.1 s | 0.2 s |
+| 9 Mbit/s, 30 ms | 3.2 s | 3.5 s | 2.1 s | 3.9 s | 10.9 s | 0.1 s | 0.7 s |
+| 1.6 Mbit/s, 150 ms | 11.4 s | 4.4 s | 11.5 s | 14.5 s | 58.8 s | 0.3 s | 3.3 s |
+| 0.4 Mbit/s, 400 ms | 43.7 s | 8.0 s | 45.4 s | 56.8 s | 232 s | 0.8 s | 12.1 s |
+
+The demo's times are the median of three runs or more; both `demo ready`
+columns of the first two rows come from runs of the two builds in turn. With
+the song no longer what it waits for, the demo opens 0.3 s later than the
+smaller one before it: there is more of it to make. The Skull show is the
+gallery's, one Skull and no song. `vite preview` sends scripts and styles with
+gzip. Cloudflare sends them with brotli: the same measurements with brotli came
+out within 0.1 s of these, as what the click downloads is nearly all song and
+meshes, which neither compresses. The tests' limits are over twice these times, since other tests
+share the machine.
+
+The test for a lost connection puts a small server of its own between the page
+and the preview server, because the emulation lets an answer already begun
+finish.
+
 #### The model-type gallery
 
 `e2e/gallery.ts` lists one entry per model type the viewer draws, and
 `test/e2e-gallery.test.ts` fails while a builder in
-`src/core/geometry/index.ts` has none. Each entry becomes a show holding that
+`src/core/geometry/index.ts` has none. A new type goes into the demo show's
+yard too (`src/web/demo/yard.ts`): `test/demo-yard.test.ts` fails while a
+builder, a DMX type or a kind of view object is missing there. Each entry becomes a show holding that
 one model (an entry may add more, and a picture file for an Image), with each
 node in its own colour in every frame (golden-ratio hue
 steps, so neighbours along a string differ strongly) and a saved camera. The

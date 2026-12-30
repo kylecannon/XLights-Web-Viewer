@@ -14,6 +14,10 @@ export const SCREEN_BEHIND_RATIO = 0.95;
 export const CLEAR_AFTER_MS = 3000;
 // The window both are judged over.
 export const RATE_WINDOW_MS = 2000;
+// How much of a show just loaded plays before the screen is judged: a slower
+// computer draws its first seconds late, as the scene goes to the GPU, and
+// then keeps up.
+export const SETTLE_MS = 3000;
 
 // What the server says about the last 2 s of sending (src/core/live-clock.ts SendWindow).
 export interface LightsWindow {
@@ -86,6 +90,8 @@ export class ScreenMeter {
   private since = -1; // when the current stretch of playing began
   private lastWant = -1;
   private lastAt = 0; // when lastWant was seen
+  private settling = 0; // ms of playing still not judged (loaded)
+  private settledAt = -1; // the last tick that played while settling, -1 when it did not
   // Draws in the last second, for the refresh rate.
   private draws: number[] = [];
   private bestHz = 0;
@@ -102,6 +108,11 @@ export class ScreenMeter {
     }
     if (!playing) {
       this.reset();
+      return;
+    }
+    if (this.settling > 0) {
+      if (this.settledAt >= 0) this.settling -= now - this.settledAt;
+      this.settledAt = now;
       return;
     }
     if (this.lastWant < 0) {
@@ -140,6 +151,13 @@ export class ScreenMeter {
     this.buckets = [];
     this.since = -1;
     this.lastWant = -1;
+    this.settledAt = -1;
+  }
+
+  // A show was put on screen: the first SETTLE_MS it plays are not counted.
+  loaded(): void {
+    this.reset();
+    this.settling = SETTLE_MS;
   }
 
   // The rate over the last 2 s of playing; undefined until 2 s have played.

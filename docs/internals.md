@@ -37,6 +37,23 @@ The song is decoded once and the buffer is kept (`src/web/audio.ts`).
   of stereo at 48 kHz). The WAV is built the first time another speed is
   chosen, about 5 ms of work at a time between frames, adds about half that
   again, and is kept until the next song loads.
+- **A song still downloading** (the demo's). `AudioClock.load` takes the start
+  of the file and `grow` a longer start, or all of it, while it plays. An MP3
+  cut off anywhere decodes to the same samples as the whole file, but for its
+  last few (12 in Chrome, about 530 in macOS's own decoder), so the last 50 ms
+  of a part are not played. The new buffer takes over from the old on a whole
+  sample 20 ms ahead, at the position the clock's line gives there, and the
+  line is not touched. Past the end of what is here `TailClock`'s timer runs
+  the lights on, and `songGrew` puts them back on the song. The player decodes
+  again at each half as much more, or when under 4 s are left: seven decodes
+  in all at 0.4 Mbit/s, four at 1.6. `e2e/dev.spec.ts` checks both facts in the browser: the cut
+  decodes the same, and the sound of a song that grows twice is the song,
+  sample for sample. Firefox and Safari are not checked; one that decodes a
+  cut differently would be heard to blip as the song grows.
+- **How much of it to wait for** (`src/web/demo/song-feed.ts`): 8 s, or what
+  leaves the rest, coming 1.25 times slower than it has been, ahead of the
+  time that plays. At 0.4 Mbit/s that is 8 s, and at 0.1 Mbit/s about half
+  the song.
 - **Volume** is a gain between the song bus and the speakers
   (`setSongVolume`), gliding over about 20 ms. A recording taps the bus
   before it.
@@ -46,6 +63,53 @@ The song is decoded once and the buffer is kept (`src/web/audio.ts`).
 - **Frame step sound** (`src/web/frame-sound.ts`) copies the frame's samples
   out of the decoded song and plays them through the song's gain node, so no
   second copy of the song is kept.
+
+## What comes after the first frame
+
+A show goes on screen once everything its first frame needs is here. The
+visitor's own files are on their computer, and the main script reads them
+(`src/web/dmx-meshes.ts`); xLights' meshes and the Label fonts come from the
+site, and `Player.fetchEarly` asks for all of those at once. The script that
+fetches them is a separate one (`src/web/site-code.ts`), which the page asks
+for a second after it has loaded, so a tab left open while the site changes
+has it already. The large meshes, the Skull's (0.5 MB), wait until the show
+plays:
+
+- `planDmxMeshes` (`src/web/builtin-meshes.ts`) calls a built-in late when its
+  pack is over 64 KB, or when only models waiting for one of those draw it,
+  as the Skull's eyes. A mesh in the show folder is never late.
+- They wait for a song still downloading, which is needed sooner.
+- `LateMeshes` (`src/web/late-meshes.ts`) downloads them together, counting
+  bytes, and unpacks them in one web worker (`mesh-worker.ts`), since the head
+  and jaw take about 80 ms. A failed download is tried again once after 2 s;
+  20 s with no data is a failure. A retry asks the server and not the
+  browser's cache, which may hold the failure
+  ([deploying.md](deploying.md#response-headers)).
+- The player gives the renderer one mesh an animation frame, so no upload
+  adds to another. A model shows none of its meshes until all are here or the
+  rest have failed (`DmxGpu.setHidden`): the eyes alone are no Skull. After
+  that second failure a mesh that lacks only its picture is drawn in its
+  material's plain colour, and **Try again** asks for what is missing.
+- Everything placed by a mesh's size (the opening camera, the ground, flood
+  aims, the box a click lands in) is final at the first frame, because the
+  sizes ship in the script (`src/web/meshpacks/index.ts`).
+- Opening the same show again, or reloading it, draws the meshes it has at its
+  first frame.
+
+The demo show uses all of this. The page's own part of it is 5 KB of script
+(`src/web/demo/plan.ts`: the sequence's size, its blocks and the files the
+first frame draws). The code that makes the yard, 75 KB, goes only to the web
+workers, and the song is the only download beside it. Once the first worker
+answers, the page asks for the meshes and fonts. The Skull that sings comes
+after the song, and the show is laid out to do without him until then: at
+0.4 Mbit/s he arrives 49 s into it.
+
+`PlayerState.arriving` lists what is on its way, has failed or is held back,
+and is empty once the show is all there; `src/web/arriving.ts` has every
+sentence the page says about it. It never goes through `state.report`: a new
+report means another load to the page. `Player.settled()` resolves when
+nothing is on its way, and the browser tests wait for it
+(`waitReady` in `e2e/helpers.ts`).
 
 ## Controller brightness and gamma
 
@@ -137,6 +201,14 @@ controller drives it (`src/core/controller-output.ts`):
   near or behind the face, the eye under the ground) the eye moves halfway
   along its line of sight instead. The ground for a glide is a plane just
   under the lowest light or mesh, out to 14 times the scene's radius.
+- xLights' near plane is 1 unit from the eye, and with it a 24-bit depth
+  buffer cannot tell a panel from the wall 3 units behind it from much over
+  7,000 units away: an upright phone sees the demo's yard from 10,900. Once
+  anything drawn is 4,096 away, where the buffer steps by a unit, the near
+  plane moves half way out to the nearest thing drawn
+  (`fittedDepthProjection`; `Renderer` keeps the boxes). Nearer than that
+  xLights' own planes stay, so what touches is drawn as before, and the models
+  are always put in order with them.
 - A Mesh Only (wireframe) mesh is not a surface: clicks go through it. A
   prop's padded pick box behind the house, or around the eye, is passed over.
 - A Ctrl-click never counts toward a double-click, and clicks while aiming a

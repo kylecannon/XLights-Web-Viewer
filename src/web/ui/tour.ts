@@ -1,13 +1,16 @@
-// The tour: six short steps over the player's real controls, each pointing
-// at the control it names (a data-tour attribute in the bar), and where its
-// card goes. Tour.tsx draws it; App.tsx says when it runs.
+// The tour: seven short steps over the player's real controls (six over a show
+// with one saved camera), each pointing at the control it names (a data-tour
+// attribute in the bar), and where its card goes. Tour.tsx draws it; App.tsx
+// says when it runs.
 //
 // It never starts by itself. It starts only from "Take the tour" on the open
 // screen (app.tsx opens the demo show, then sends a new tourRequest) and from
 // the shortcut sheet's "Take the tour". Nothing is stored about it: no
 // first-visit check, no reminder after it ends.
 
-export type TourAnchor = 'timeline' | 'look' | 'models' | 'help' | 'sequences';
+import { ALL_MODELS_CAMERA } from '../camera.ts';
+
+export type TourAnchor = 'timeline' | 'camera' | 'look' | 'models' | 'help' | 'sequences';
 
 // The attribute the anchors carry, and the play button's, where focus goes
 // when the tour ends and the element focused before it has gone.
@@ -18,13 +21,25 @@ export interface TourContext {
   coarse: boolean; // touch first: matchMedia('(pointer: coarse)')
   sections: boolean; // the show has song sections on its timeline
   flat?: boolean; // a 2D show: a drag pans, nothing turns the view
+  views?: readonly string[]; // the saved cameras past the first (otherViews)
 }
 
 export interface TourStep {
   anchor?: TourAnchor; // none: the card sits in the top third, no ring
   title: string;
+  when?(c: TourContext): boolean; // absent: always
   text(c: TourContext): string;
 }
+
+// The saved cameras a show has besides the first, of the Camera menu's list
+// (PlayerState.cameras), which ends with xLights' default and has "All models"
+// for a show that saved none.
+export function otherViews(cameras: readonly string[]): string[] {
+  return cameras.slice(1, -1).filter((n) => n !== ALL_MODELS_CAMERA);
+}
+
+// A caption has room for a name this long.
+const VIEW_NAME_MAX = 24;
 
 // Touch first, a step names the buttons and gestures, never a key.
 export const TOUR_STEPS: readonly TourStep[] = [
@@ -45,6 +60,15 @@ export const TOUR_STEPS: readonly TourStep[] = [
       return c.coarse
         ? 'Drag to turn the view, pinch to zoom, two fingers to pan. Double-tap the house to glide closer, the sky to fly back.'
         : 'Drag to turn the view, scroll to zoom, right-drag to pan. Double-click the house to glide closer, the sky to fly back.';
+    },
+  },
+  {
+    anchor: 'camera',
+    title: 'Saved views',
+    when: (c) => (c.views ?? []).length > 0,
+    text: (c) => {
+      const names = (c.views ?? []).filter((n) => n.length <= VIEW_NAME_MAX).slice(0, 2);
+      return `Camera holds this show's saved views.${names.length > 0 ? ` Try ${names.join(' or ')}.` : ''}`;
     },
   },
   {
@@ -70,10 +94,15 @@ export const TOUR_STEPS: readonly TourStep[] = [
   },
 ];
 
-// "Step 3 of 6. Two looks. <text>", what a screen reader hears at each step.
+// The steps over this show.
+export function tourSteps(c: TourContext): TourStep[] {
+  return TOUR_STEPS.filter((s) => s.when?.(c) !== false);
+}
+
+// "Step 4 of 7. Two looks. <text>", what a screen reader hears at each step.
 export function stepAnnouncement(i: number, c: TourContext): string {
-  const s = TOUR_STEPS[i];
-  return `Step ${i + 1} of ${TOUR_STEPS.length}. ${s.title}. ${s.text(c)}`;
+  const steps = tourSteps(c);
+  return `Step ${i + 1} of ${steps.length}. ${steps[i].title}. ${steps[i].text(c)}`;
 }
 
 // ------------------------------------------------------------------ starting

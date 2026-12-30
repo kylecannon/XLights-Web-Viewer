@@ -13,6 +13,7 @@ import {
   HANDOVER_LEAD_S,
   KEEP_AWAKE_IDLE_MS,
   KEEP_AWAKE_LEVEL,
+  PARTIAL_CUT_S,
   SEGMENT_KEEP_S,
   SWAP_AHEAD_S,
   SongLine,
@@ -377,6 +378,7 @@ class FakeBufferSource {
   connected = 0;
   startedAt = Number.NaN;
   from = Number.NaN;
+  for = Infinity; // start's duration, given for a part of a song only
   stopAt = Infinity;
   onended: (() => void) | null = null;
   private readonly ctx: FakeContext;
@@ -389,9 +391,10 @@ class FakeBufferSource {
   disconnect(): void {
     this.connected = 0;
   }
-  start(at: number, offset: number): void {
+  start(at: number, offset: number, duration = Infinity): void {
     this.startedAt = at;
     this.from = offset;
+    this.for = duration;
   }
   // A later stop replaces one not reached yet; once stopped it stays stopped.
   stop(at?: number): void {
@@ -404,7 +407,7 @@ class FakeBufferSource {
   }
   // Renders at context time t.
   soundsAt(t: number): boolean {
-    return t >= this.startedAt && t < this.stopAt && this.connected > 0;
+    return t >= this.startedAt && t < this.stopAt && t < this.startedAt + this.for && this.connected > 0;
   }
   // The song position heard at context time t (what is heard at audible time
   // t was rendered at t).
@@ -419,8 +422,10 @@ type Decoded = PcmSource & { duration: number };
 // performance clock is perfMs.
 class FakeContext {
   state = 'running';
+  sampleRate = 44100;
   currentTime = 50;
   perfMs = 100000;
+  seconds = 30; // what the next file decodes to
   lag = 0.03;
   outputLatency = 0.03;
   baseLatency = 0;
@@ -465,10 +470,13 @@ class FakeContext {
     assert.ok(g, 'the element has a gain');
     return g.gain;
   }
-  // 30 s of a mono ramp at 100 Hz: enough for the WAV the element is given.
+  // A mono ramp at 100 Hz, 30 s of it unless seconds says otherwise: enough
+  // for the WAV the element is given.
   decodeAudioData(): Promise<Decoded> {
-    const data = Float32Array.from({ length: 3000 }, (_, i) => i / 3000);
-    const d = { duration: 30, numberOfChannels: 1, sampleRate: 100, length: 3000, getChannelData: (): Float32Array => data };
+    if (this.seconds <= 0) return Promise.reject(new Error('Unable to decode audio data'));
+    const length = Math.round(this.seconds * 100);
+    const data = Float32Array.from({ length }, (_, i) => i / 3000);
+    const d = { duration: this.seconds, numberOfChannels: 1, sampleRate: 100, length, getChannelData: (): Float32Array => data };
     this.decoded.push(d);
     return Promise.resolve(d);
   }
@@ -1728,4 +1736,232 @@ test('AudioClock: a session at 1x holds the song once: no element and no WAV unt
   } finally {
     URL.createObjectURL = create;
   }
+});
+
+// ------------------------------------------------------------------ a song still arriving
+
+// A clock given the first `seconds` of the song (as decoded: PARTIAL_CUT_S of
+// it is not played), and grow to give it more.
+async function partRig(seconds: number, rate = 1): Promise<Rig & { grow(to: number, whole?: boolean): Promise<boolean> }> {
+  const h = await rig(rate);
+  const { clock, ctx } = h;
+  const file = new Blob([new Uint8Array(16)]);
+  ctx.seconds = seconds;
+  await clock.load(file, false);
+  ctx.bufferSources = [];
+  const grow = async (to: number, whole = to === 30): Promise<boolean> => {
+    ctx.seconds = to;
+    try {
+      return await clock.grow(file, whole);
+    } finally {
+      ctx.seconds = 30;
+    }
+  };
+  ctx.seconds = 30;
+  return { ...h, grow };
+}
+
+test('AudioClock: part of a song plays as far as it is known to be right, and grows while it plays without a gap, a jump or a second source', async () => {
+  const h = await partRig(8);
+  const { clock, ctx } = h;
+  close(clock.duration, 8 - PARTIAL_CUT_S);
+  assert.equal(clock.whole, false);
+  clock.play();
+  const before = frames(h, 3);
+  for (const [to, whole] of [[12, false], [30, true]] as const) {
+    const old = ctx.playingBuffers()[0];
+    close(old.from + old.for, clock.duration, 1e-9);
+    const head = ctx.currentTime;
+    assert.equal(await h.grow(to), true);
+    assert.deepEqual([clock.duration, clock.whole], [whole ? 30 : to - PARTIAL_CUT_S, whole]);
+    const next = ctx.bufferSources.at(-1)!;
+    assert.notEqual(next, old);
+    assert.equal(next.buffer, ctx.decoded.at(-1));
+    // Where one stops the other starts, at the same place in the song, on a
+    // whole sample far enough ahead for the audio thread.
+    const swap = old.stopAt;
+    assert.equal(next.startedAt, swap);
+    close(next.from, old.heardAt(swap), 1e-9);
+    assert.ok(swap >= head + SWAP_AHEAD_S && swap < head + SWAP_AHEAD_S + 2 / ctx.sampleRate, `${swap - head}`);
+    close(swap * ctx.sampleRate, Math.round(swap * ctx.sampleRate), 1e-6);
+    assert.equal(next.for, whole ? Infinity : clock.duration - next.from);
+    const after = frames(h, 3);
+    assert.ok(after.heard.every((n) => n === 1), `${after.heard}`);
+    smooth([...before.times.slice(-2), ...after.times], 1, `to ${to} s`);
+    before.times.push(...after.times);
+    close(clock.time, heardBuffer(ctx), 1e-9);
+  }
+  assert.equal(await h.grow(30), false, 'there is no more');
+  clock.dispose();
+});
+
+test('AudioClock: a song that grows again before the last change-over plays on without a gap', async () => {
+  const h = await partRig(8);
+  const { clock, ctx } = h;
+  clock.play();
+  const before = frames(h, 1);
+  const first = ctx.playingBuffers()[0];
+  await h.grow(12);
+  ctx.currentTime += SWAP_AHEAD_S / 2; // the 12 s part has not begun
+  ctx.perfMs += (SWAP_AHEAD_S / 2) * 1000;
+  await h.grow(30);
+  const last = ctx.bufferSources.at(-1)!;
+  assert.equal(first.stopAt, last.startedAt);
+  close(last.from, first.heardAt(last.startedAt), 1e-9);
+  assert.equal(ctx.playingBuffers().length, 2, 'the first until then, and the last from then');
+  const after = frames(h, 1);
+  assert.ok(after.heard.every((n) => n === 1), `${after.heard}`);
+  smooth([before.times.at(-1)! + SWAP_AHEAD_S / 2, ...after.times], 1, 'twice');
+  clock.dispose();
+});
+
+test('AudioClock: a song that grows while paused starts nothing, and play goes on from where it was in the new part', async () => {
+  const h = await partRig(8);
+  const { clock, ctx, run } = h;
+  clock.play();
+  run(2);
+  clock.pause();
+  const at = clock.time;
+  const n = ctx.bufferSources.length;
+  assert.equal(await h.grow(6), false, 'less than there is');
+  assert.equal(await h.grow(30), true);
+  assert.equal(ctx.bufferSources.length, n);
+  assert.equal(clock.time, at);
+  clock.seek(20); // past what there was
+  assert.equal(clock.time, 20);
+  clock.play();
+  assert.equal(ctx.playingBuffers()[0].buffer, ctx.decoded.at(-1));
+  run(1);
+  close(clock.time, heardBuffer(ctx), 1e-9);
+  clock.dispose();
+});
+
+test('AudioClock under TailClock: past what has come the lights run on in silence, and the song joins them once it is that far', async () => {
+  const h = await partRig(8);
+  const { clock, ctx } = h;
+  const tail = new TailClock(clock, 30, () => ctx.perfMs);
+  const watch = (sec: number): { times: number[]; heard: number[] } => {
+    const out = { times: [] as number[], heard: [] as number[] };
+    for (let k = Math.round(sec / FRAME); k > 0; k--) {
+      ctx.currentTime += FRAME;
+      ctx.perfMs += FRAME * 1000;
+      out.times.push(tail.time);
+      out.heard.push(sounding(ctx, h.el));
+    }
+    return out;
+  };
+  assert.equal(tail.duration, 30, 'the sequence, whatever has come of the song');
+  tail.seek(7);
+  tail.play();
+  const over = watch(3);
+  assert.equal(over.heard[0], 1);
+  assert.equal(over.heard.at(-1), 0);
+  assert.equal(tail.playing, true);
+  smooth(over.times.slice(3), 1, 'into the silence');
+  // More, but not as far as the lights have got.
+  await h.grow(9);
+  tail.songGrew();
+  assert.ok(watch(1).heard.every((n) => n === 0));
+  // As far, and further.
+  const was = tail.time;
+  await h.grow(20);
+  tail.songGrew();
+  const joined = watch(1);
+  assert.ok(joined.heard.every((n) => n === 1), `${joined.heard}`);
+  // It holds for the output lag, as after any play, and never goes back.
+  assert.ok(joined.times[0] >= was - 1e-9 && joined.times.every((t, i) => i === 0 || t >= joined.times[i - 1]));
+  close(tail.time, heardBuffer(ctx), 1e-9);
+  assert.ok(tail.time > was + 0.9);
+
+  // The same paused, and for a seek past the end of what is here.
+  tail.seek(25);
+  assert.equal(watch(0.5).heard.at(-1), 0);
+  tail.pause();
+  const paused = tail.time;
+  assert.ok(paused > 25.4);
+  await h.grow(30);
+  tail.songGrew();
+  assert.equal(tail.time, paused);
+  assert.ok(watch(0.2).heard.every((n) => n === 0));
+  tail.play();
+  assert.equal(watch(0.5).heard.at(-1), 1);
+  assert.ok(Math.abs(tail.time - paused - 0.5) < 0.05);
+  clock.dispose();
+});
+
+test('AudioClock: a speed chosen before the whole song is here plays at 1x until it is, then hands over', async () => {
+  const h = await partRig(8);
+  const { clock, ctx, made } = h;
+  clock.play();
+  frames(h, 1);
+  clock.setRate(2);
+  assert.equal(clock.rate, 2);
+  const waiting = frames(h, 1);
+  await h.grow(12);
+  const still = frames(h, 1);
+  assert.deepEqual([made(), clock.path], [0, 'buffer']);
+  smooth([...waiting.times, ...still.times], 1, 'at 1x');
+  await h.grow(30);
+  assert.equal(made(), 1);
+  const after = frames(h, 2);
+  assert.equal(clock.path, 'element');
+  assert.ok(after.heard.every((n) => n === 1), `${after.heard}`);
+  smooth([...still.times.slice(-2), ...after.times], 2, 'to 2x');
+  close(after.times.at(-1)! - after.times.at(-2)!, FRAME * 2, 1e-6);
+  clock.dispose();
+});
+
+test('AudioClock: a pause or a seek just after the song grew leaves nothing of the old part sounding', async () => {
+  for (const act of ['pause', 'seek', 'dispose'] as const) {
+    const h = await partRig(8);
+    const { clock, ctx } = h;
+    clock.play();
+    frames(h, 1);
+    await h.grow(30); // the swap is SWAP_AHEAD_S from now
+    if (act === 'pause') clock.pause();
+    else if (act === 'seek') clock.seek(20);
+    else clock.dispose();
+    assert.equal(ctx.playingBuffers().length, act === 'seek' ? 1 : 0, act);
+    clock.dispose();
+  }
+});
+
+test('AudioClock: a part that does not decode leaves the song as it was; one that comes after dispose or another load is dropped', async () => {
+  const h = await partRig(8);
+  const { clock, ctx, run } = h;
+  clock.play();
+  run(1);
+  await assert.rejects(h.grow(0), /Unable to decode/);
+  assert.equal(ctx.playingBuffers().length, 1);
+  run(1);
+  close(clock.time, heardBuffer(ctx), 1e-9);
+  const late = h.grow(12);
+  await clock.load(new Blob([new Uint8Array(16)]));
+  assert.equal(await late, false);
+  assert.equal(clock.whole, true, 'the song loaded after it');
+  const again = await partRig(8);
+  const gone = again.grow(30);
+  again.clock.dispose();
+  assert.equal(await gone, false);
+  assert.equal(ctx.playingBuffers().length, 0);
+  clock.dispose();
+});
+
+test('AudioClock: a song that ran out in a hidden page, where nothing read the time, goes on from where the lights are', async () => {
+  const h = await partRig(8);
+  const { clock, ctx } = h;
+  clock.seek(6);
+  clock.play();
+  const src = ctx.playingBuffers()[0];
+  ctx.currentTime += 5; // no frame is drawn, so the time is not read
+  ctx.perfMs += 5000;
+  src.onended?.();
+  await h.grow(30);
+  const next = ctx.bufferSources.at(-1)!;
+  close(next.from, 6 + (next.startedAt - src.startedAt), 1e-9);
+  assert.ok(Math.abs(clock.time - 10.97) < 0.01, `${clock.time}`);
+  frames(h, 1);
+  close(clock.time, next.heardAt(ctx.currentTime - ctx.lag), 1e-9);
+  assert.equal(clock.playing, true);
+  clock.dispose();
 });

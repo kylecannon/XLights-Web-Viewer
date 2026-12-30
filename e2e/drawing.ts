@@ -328,6 +328,50 @@ export const BROKEN_MESHES = {
   ],
 } as const;
 
+// Two beams between the camera and a grid of green lights, a moving head's and
+// a Floodlight's, both red and straight up, with a wall across the foot of
+// both, nearer the camera. frame(false) is the same show with both lamps
+// dark: what the lights and the wall look like without them. The second show
+// has an Image model in place of the lights and two more across both beams,
+// nearer the camera: a solid one across the top, and one half clear. Between
+// the two lamps a second head stands behind a sign, and its beam leans out
+// over it.
+export const BEAMS = {
+  names: ['Beams Before Lights', 'Beams Among Pictures'],
+  // Both blue, with no red in them; glass is half clear.
+  pictures: { 'sky.png': [0, 60, 130, 255], 'glass.png': [0, 60, 130, 128] },
+  at: [-150, 150], // the head's x and the Floodlight's
+  wall: { file: 'wall.obj', y: [60, 160], z: 150 },
+  front: { y: [340, 390], z: 210 }, // the nearer pictures, before the beams' whole width
+  glass: { y: [165, 215], z: 180 },
+  sign: { x: 0, y: [260, 310], z: -50 },
+  models: (pictures: boolean): SceneModel[] => [
+    pictures
+      ? { name: 'A Picture', shape: imageShape('sky.png', [0, 240, -120], 700, 420), pixelSize: 8 }
+      : { name: 'A Lights', shape: matrixShape(24, 20, true, 24, [0, 240, -120]), pixelSize: 8, pixelStyle: 1 },
+    { name: 'B Head', shape: dmxMovingHeadShape('Moving Head 3D', [-150, 0, 0], [80, 80, 80], 12), pixelSize: 8 },
+    { name: 'C Flood', shape: dmxFloodShape('DmxFloodlight', 3, [150, 0, 0], [110, 110, 1], 5, -90), pixelSize: 8 },
+    ...(pictures
+      ? [
+          { name: 'D Picture', shape: imageShape('sky.png', [0, 365, BEAMS.front.z], 600, 50), pixelSize: 8 },
+          { name: 'E Glass', shape: imageShape('glass.png', [0, 190, BEAMS.glass.z], 600, 50), pixelSize: 8 },
+          { name: 'F Head', shape: dmxMovingHeadShape('Moving Head 3D', [0, 215, -60], [60, 60, 60], 12), pixelSize: 8 },
+          { name: 'G Sign', shape: imageShape('sky.png', [0, 285, BEAMS.sign.z], 70, 50), pixelSize: 8 },
+        ]
+      : []),
+  ],
+  // The heads' shutters open: the first at tilt 90 of 180, straight up, the
+  // second turned to the camera and leaning toward it.
+  frame: (pictures: boolean, lit: boolean): number[] => {
+    const v = lit ? 255 : 0;
+    const lamps = [0, 0, 128, 0, v, 255, 255, 0, 0, 0, v, 0, 0];
+    return pictures ? [255, ...lamps, 255, 255, ...BEAMS.lean, v, 255, 255, 0, 0, 0, 255] : [...Array.from({ length: 24 * 20 }, () => [0, 255, 0]).flat(), ...lamps];
+  },
+  lean: [43, 0, 90, 0], // pan 91 of 540 and tilt 63 of 180
+  files: { 'wall.obj': 'v -300 60 150\nv 300 60 150\nv 300 160 150\nv -300 160 150\nvn 0 0 1\nf 1//1 2//1 3//1 4//1\n' },
+  viewObjects: ['<view_object DisplayAs="Mesh" name="Wall" ObjFile="wall.obj" Brightness="100" MeshOnly="0"/>'],
+};
+
 // The folder name for a scene: lowercase, words joined by dashes.
 export function sceneSlug(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-');

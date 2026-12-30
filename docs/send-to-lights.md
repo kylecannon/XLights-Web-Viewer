@@ -48,12 +48,13 @@ hosted site included, has no Lights button.
 - When the `.fseq` is saved again, the lights hold their last frame while it
   is written, then play the new render.
 - The Status drawer shows the frame rate reached and late and skipped frames.
-  Two chips at the start of the bar's right group warn while playing:
+  Two chips above the bar's right end warn while playing:
   - **Lights N of M fps**: under 98% of the frames due went out over the last
     2 s, or one was skipped. It clears after 3 s of good output.
   - **Screen N of M fps**: the page drew under 95% of the frames due over the
     last 2 s. When the screen's refresh rate is the limit (125 fps due at 2x
-    on a 60 Hz screen) its tooltip says so.
+    on a 60 Hz screen) its tooltip says so. The first 3 s a show plays are not
+    judged: a slower computer draws them late while the scene goes to the GPU.
 
 ## Blackout
 

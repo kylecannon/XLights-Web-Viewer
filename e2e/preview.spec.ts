@@ -17,6 +17,7 @@ import type { Page } from '@playwright/test';
 import { chooseFiles, expect, test } from './helpers.ts';
 import { gallerySlug } from './gallery.ts';
 import { GALLERY_DIR } from './paths.ts';
+import { YARD_ASSETS } from '../src/web/demo/plan.ts';
 
 test('the open screen offers its buttons and the source link @smoke', async ({ page }) => {
   const res = await page.goto('/');
@@ -92,8 +93,8 @@ test('a show opens from Choose files under the production policy @smoke', async 
 });
 
 // The Label fonts are assets of their own (src/web/label-fonts.ts): the open
-// screen and the demo show never ask for them, and a show with a Label asks
-// for its one size and the metrics, under the production policy.
+// screen never asks for them, and a show with a Label asks for its one size
+// and the metrics, under the production policy.
 const LABEL_FONT = /\/assets\/label-font-(\d+|metrics)-[A-Za-z0-9_-]{8}\.(png|json)$/;
 
 function fontRequests(page: Page): string[] {
@@ -105,10 +106,10 @@ function fontRequests(page: Page): string[] {
   return seen;
 }
 
-// xLights' moving head and Skull meshes are assets of their own too
-// (src/web/builtin-meshes.ts): fetched only for a show whose Moving Head
-// Adv, Servo 3D or Skull draws them.
-const MESH_FILE = /\/assets\/([A-Za-z0-9_]+)-[A-Za-z0-9_-]{8}\.(obj|mtl|jpg)$/;
+// xLights' moving head, Skull and controller meshes are assets of their own
+// too, packed (src/web/builtin-meshes.ts): fetched only for a show that draws
+// them.
+const MESH_FILE = /\/assets\/([A-Za-z0-9_]+)-[A-Za-z0-9_-]{8}\.(mesh|obj|mtl|jpg)$/;
 
 function meshRequests(page: Page): string[] {
   const seen: string[] = [];
@@ -119,19 +120,28 @@ function meshRequests(page: Page): string[] {
   return seen;
 }
 
-test('the open screen and the demo show fetch no Label font and no moving head or Skull mesh @smoke', async ({ page }) => {
+// What the demo's yard draws with beyond the viewer's own script: its first
+// frame's meshes and fonts (src/web/demo/plan.ts YARD_ASSETS), then the
+// singer's, a Skull's, which come after it: each file once, and nothing else.
+test('the open screen fetches no Label font and no mesh, and the demo show exactly the ones its yard draws @smoke', async ({ page }) => {
   const seen = fontRequests(page);
   const meshes = meshRequests(page);
   await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Try the demo show' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect([seen, meshes]).toEqual([[], []]);
   await page.getByRole('button', { name: 'Try the demo show' }).click();
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
+  await expect(page.locator('.arriving')).toHaveCount(0, { timeout: 15_000 });
   // Paused, the bar stays up (it hides while playing).
   await page.locator('body').press('Space');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await page.getByRole('button', { name: /^Status/ }).click();
   await expect(page.getByRole('complementary', { name: 'Status' })).toBeVisible();
-  expect(seen).toEqual([]);
-  expect(meshes).toEqual([]);
+  const sizes = YARD_ASSETS.labelSizes.map(String);
+  const skull = ['Eyeball.mesh', 'SkullHead.mesh', 'SkullJaw.mesh', 'Stone_Brushed_Khaki.jpg'];
+  expect(seen.sort()).toEqual([...sizes, 'metrics'].sort());
+  expect(meshes.sort()).toEqual([...YARD_ASSETS.meshes.map((m) => path.basename(m).replace(/\.obj$/, '.mesh')), ...skull].sort());
 });
 
 test('a show with a Moving Head Adv fetches the meshes it draws under the production policy @smoke', async ({ page }) => {
@@ -142,7 +152,7 @@ test('a show with a Moving Head Adv fetches the meshes it draws under the produc
   await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 1', { timeout: 30_000 });
   await page.getByRole('button', { name: /^Status/ }).click();
   await expect(page.getByRole('complementary', { name: 'Status' })).toContainText('None: every model is drawn.');
-  expect(meshes.sort()).toEqual(['MovingHead.mtl', 'MovingHead.obj', 'MovingHeadBase.mtl', 'MovingHeadBase.obj', 'MovingHeadYoke.mtl', 'MovingHeadYoke.obj']);
+  expect(meshes.sort()).toEqual(['MovingHead.mesh', 'MovingHeadBase.mesh', 'MovingHeadYoke.mesh']);
 });
 
 test('a show with a Skull fetches xLights\' Skull meshes and their texture under the production policy, and decodes it @smoke', async ({ page }) => {
@@ -151,15 +161,19 @@ test('a show with a Skull fetches xLights\' Skull meshes and their texture under
   const dir = path.join(GALLERY_DIR, gallerySlug('DMX Skull rest'));
   await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
   await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 1', { timeout: 30_000 });
+  // They come after the first frame (e2e/slow.preview.spec.ts), unpacked in a
+  // worker that the policy must allow; a failure would stay in Status.
+  await expect(page.locator('.arriving')).toHaveCount(0, { timeout: 15_000 });
   await page.getByRole('button', { name: /^Status/ }).click();
   const status = page.getByRole('complementary', { name: 'Status' });
   await expect(status).toContainText('None: every model is drawn.');
   await expect(status).not.toContainText('could not be read');
+  await expect(status).not.toContainText('could not be downloaded');
   await expect(status).not.toContainText('mesh is not drawn');
   // The head's and the jaw's texture are one file: one asset, fetched once or twice.
-  expect([...new Set(meshes)].sort()).toEqual(['Eyeball.mtl', 'Eyeball.obj', 'SkullHead.mtl', 'SkullHead.obj', 'SkullJaw.mtl', 'SkullJaw.obj', 'Stone_Brushed_Khaki.jpg']);
-  // Every other file once, the two eyes' Eyeball.obj included.
-  expect(meshes.filter((m) => !m.endsWith('.jpg')).sort()).toEqual(['Eyeball.mtl', 'Eyeball.obj', 'SkullHead.mtl', 'SkullHead.obj', 'SkullJaw.mtl', 'SkullJaw.obj']);
+  expect([...new Set(meshes)].sort()).toEqual(['Eyeball.mesh', 'SkullHead.mesh', 'SkullJaw.mesh', 'Stone_Brushed_Khaki.jpg']);
+  // Every other file once, the two eyes' Eyeball included.
+  expect(meshes.filter((m) => !m.endsWith('.jpg')).sort()).toEqual(['Eyeball.mesh', 'SkullHead.mesh', 'SkullJaw.mesh']);
 });
 
 test('a show with a Label fetches its font under the production policy @smoke', async ({ page }) => {
@@ -173,4 +187,35 @@ test('a show with a Label fetches its font under the production policy @smoke', 
   await expect(status).toContainText('None: every model is drawn.');
   await expect(status).not.toContainText('Label fonts could not be loaded');
   expect(seen.sort()).toEqual(['40', 'metrics']);
+});
+
+// A deploy takes the scripts before it away; the meshes and the fonts keep
+// their names. The page asks for the script that fetches them a second after
+// it opens (src/web/site-code.ts), and does the work of the worker's itself
+// when that one is gone.
+test('a tab still open when the site\'s scripts change draws a Skull, a moving head and a Label all the same @smoke', async ({ page, problems }) => {
+  const early = page.waitForResponse(/\/assets\/site-parts-[\w-]{8}\.js$/);
+  await page.goto('/');
+  await (await early).finished();
+  const gone: string[] = [];
+  await page.route(/\/assets\/[\w-]+\.js$/, (route) => {
+    gone.push(/\/([\w-]+)-[\w-]{8}\.js$/.exec(route.request().url())![1]);
+    return route.fulfill({ status: 404, body: 'gone' });
+  });
+  for (const type of ['DMX Skull rest', 'DMX Moving Head Adv amber', 'Label']) {
+    if (type !== 'DMX Skull rest') await page.getByRole('button', { name: 'Sequences' }).click();
+    const dir = path.join(GALLERY_DIR, gallerySlug(type));
+    await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('.arriving')).toHaveCount(0, { timeout: 15_000 });
+    await page.getByRole('button', { name: /^Status/ }).click();
+    const status = page.getByRole('complementary', { name: 'Status' });
+    await expect(status).toContainText('None: every model is drawn.');
+    await expect(status, type).not.toContainText('could not be');
+    await page.keyboard.press('Escape');
+  }
+  expect(gone).toEqual(['mesh-worker']);
+  // The browser's own word for the 404.
+  expect(problems.console.every((m) => /404/.test(m)), problems.console.join('\n')).toBe(true);
+  problems.console.length = 0;
 });

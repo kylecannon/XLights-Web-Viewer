@@ -3,11 +3,13 @@
 // scene and status drawers. The scene drawer also holds the gesture speeds
 // (Controls).
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentType, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
 import type { TimingMark } from '../../core/timing.ts';
 import { msOf, sectionIndexAt } from '../../core/timing.ts';
-import type { AimingState, FloodCount, Look, ModelInfo, PlayerState } from '../types.ts';
+import type { AimingState, Arriving, FloodCount, Look, ModelInfo, PlayerState } from '../types.ts';
+import { arrivingLine, arrivingNote, recordWait } from '../arriving.ts';
+import type { ArrivingLine } from '../arriving.ts';
 import type { Lamp } from '../prop-settings.ts';
 import { aimingText, LAMP_OPTIONS, lampNote, lampOf, lampRow, NO_FLOODS } from './lamps.ts';
 import type { PropSettingsView } from './lamps.ts';
@@ -20,6 +22,7 @@ import { SPEEDS, speedLabel } from '../speed.ts';
 import { isSilent, setLevel, toggleMute, volumeText } from '../volume.ts';
 import type { VolumeSettings } from '../volume.ts';
 import { clock, clockReadout } from './format.ts';
+import { menuShift } from './menu-place.ts';
 import { frameStepBlocked } from '../frame-step.ts';
 import { filterModels, groupModels, isGroupOpen, loadModelListPrefs, revealGroup, saveModelListPrefs } from './model-list.ts';
 import type { ModelListPrefs, ModelSort } from './model-list.ts';
@@ -71,7 +74,7 @@ const KEYBOARD =
 // The dot pulses while recording and holds still while paused with playback.
 function RecordControl({ state, onRecord }: { state: PlayerState; onRecord(): void }) {
   const r = state.recording;
-  const blocked = r.unavailable ?? (state.status === 'loading' && !r.active ? 'Wait for the sequence to open.' : undefined);
+  const blocked = r.unavailable ?? (r.active ? undefined : state.status === 'loading' ? 'Wait for the sequence to open.' : recordWait(state.arriving));
   return (
     <div className="record">
       {/* aria-disabled, not disabled: the title saying why stays readable on hover. */}
@@ -154,7 +157,7 @@ function ClockLine({ now, total, reserve }: { now: string; total: string; reserv
 // it; the highlight starts on the checked item (index `checked`, or the first)
 // and moves with ArrowUp/Down, Home and End; Escape closes it back to the chip,
 // Tab closes it and moves on. The menu's items are its [role=menuitemradio]
-// elements, `count` of them.
+// elements, `count` of them. It stays inside the window (menuShift).
 function useChipMenu(open: boolean, onOpen: (open: boolean) => void, count: number, checked: number) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -170,6 +173,20 @@ function useChipMenu(open: boolean, onOpen: (open: boolean) => void, count: numb
     window.addEventListener('pointerdown', onDown, true);
     return () => window.removeEventListener('pointerdown', onDown, true);
     // Runs when the menu opens; the highlight starts on the checked item.
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = (): void => {
+      const menu = menuRef.current;
+      if (!menu) return;
+      menu.style.translate = 'none';
+      const r = menu.getBoundingClientRect();
+      menu.style.translate = `${menuShift(r.left, r.width, innerWidth)}px`;
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
   }, [open]);
 
   useEffect(() => {
@@ -230,6 +247,7 @@ function CameraMenu({ cameras, current, free, open, onOpen, onChoose }: CameraMe
         ref={buttonRef}
         type="button"
         className={open ? 'btn chip is-open' : 'btn chip'}
+        data-tour="camera"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Camera: ${shown}`}
@@ -1269,11 +1287,13 @@ function lightsChipTitle(v: LiveView): string {
   return `The lights got ${fpsText(w.achievedFps)} frames a second over ${Math.round(w.windowMs / 1000)} s, of ${fpsText(w.targetFps)}: ${w.late} late, ${w.skipped} skipped. The computer was too busy to send every frame on time. This clears after 3 s of full rate.`;
 }
 
-// The amber chips, only while playing and falling behind.
-function RateChips({ lights, screen }: { lights?: LiveView; screen?: ScreenRate }) {
+// The amber chips, only while playing and falling behind. They float over the
+// right end of the bar, or where it was while it hides, and never among its
+// buttons, which would move under the hand reaching for them.
+function RateChips({ lights, screen, hidden }: { lights?: LiveView; screen?: ScreenRate; hidden: boolean }) {
   if (!lights?.behind && !screen) return null;
   return (
-    <>
+    <div className={hidden ? 'rate-float is-low' : 'rate-float'}>
       {lights?.behind && (
         <span className="rate-chip" role="status" title={lightsChipTitle(lights)}>
           {lightsChipText(lights.behind)}
@@ -1284,7 +1304,7 @@ function RateChips({ lights, screen }: { lights?: LiveView; screen?: ScreenRate 
           {screenChipText(screen)}
         </span>
       )}
-    </>
+    </div>
   );
 }
 
@@ -1512,11 +1532,78 @@ function CreditText({ credit }: { credit: Credit }) {
   );
 }
 
-function StatusDrawer({ state, lights, credit, onClose }: { state: PlayerState; lights?: LiveView; credit?: Credit; onClose(): void }) {
+// ------------------------------------------------------------------ what is still on its way
+
+// "Loading the skull 40%", bottom left, above the bar or, while it hides, where
+// it was: the show plays on, so this is all it says of it.
+function ArrivingLineView({ line, hidden }: { line: ArrivingLine; hidden: boolean }) {
+  return (
+    <div className={hidden ? 'arriving is-low' : 'arriving'}>
+      {/* The percent is the bar's value, so a screen reader is not told of each one. */}
+      <span aria-hidden="true">{line.text}</span>
+      <span className="arriving-bar" role="progressbar" aria-label={line.begun} aria-valuemin={0} aria-valuemax={100} aria-valuenow={line.percent}>
+        <span style={{ width: `${line.percent}%` }} />
+      </span>
+    </div>
+  );
+}
+
+// Says when a part of the show starts to load and when it is here, in a live
+// region that is there before either. One that failed has a note of its own.
+function ArrivingAnnouncer({ arriving }: { arriving: readonly Arriving[] }) {
+  const line = arrivingLine(arriving);
+  const stopped = arriving.some((a) => a.state !== 'loading');
+  const [said, setSaid] = useState('');
+  const last = useRef<string | undefined>(undefined);
+  const begun = line?.begun;
+  const over = useRef('');
+  if (line) over.current = line.over;
+  useEffect(() => {
+    if (begun !== undefined) setSaid(begun);
+    else if (last.current !== undefined) setSaid(stopped ? '' : over.current);
+    last.current = begun;
+  }, [begun, stopped]);
+  return (
+    <p className="sr-only" role="status" aria-live="polite">
+      {said}
+    </p>
+  );
+}
+
+// What failed to download, or is held back, with the button that downloads it:
+// the note over the scene can be dismissed, and this stays.
+function ArrivingStatus({ arriving, onFetch }: { arriving: readonly Arriving[]; onFetch(what: Arriving['what']): void }) {
+  if (arriving.length === 0) return null;
+  const line = arrivingLine(arriving);
+  return (
+    <section className="status-group">
+      <h3 className="status-title">Downloads</h3>
+      <ul className="status-list">
+        {line && <li>{line.text}</li>}
+        {arriving.map((a) => {
+          const note = arrivingNote(a);
+          return (
+            note && (
+              <li key={a.what} className="status-download">
+                <span>{note.text}</span>
+                <button type="button" className="btn" onClick={() => onFetch(a.what)}>
+                  {note.action}
+                </button>
+              </li>
+            )
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function StatusDrawer({ state, lights, credit, onFetch, onClose }: { state: PlayerState; lights?: LiveView; credit?: Credit; onFetch(what: Arriving['what']): void; onClose(): void }) {
   const r = state.report;
   const notStored = r ? [...r.notStored, ...r.partlyStored].map((m) => ({ text: m.name, reason: m.reason })) : state.notStored.map((n) => ({ text: n }));
   return (
     <Drawer title="Status" onClose={onClose}>
+      <ArrivingStatus arriving={state.arriving} onFetch={onFetch} />
       {lights?.on && <LightsNumbers view={lights} title="Sending to lights" />}
       {credit && (
         <section className="status-group">
@@ -1585,6 +1672,8 @@ export interface PlayerChromeProps {
   onStartTour?(): void;
   // A credit for the show on screen, in the Status drawer; absent, none.
   credit?: Credit;
+  // Downloads a part of the show that failed to come, or was held back.
+  onFetch(what: Arriving['what']): void;
 }
 
 export interface ReloadSwitch {
@@ -1680,6 +1769,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
   // Where focus goes when Clear takes the selection bar away under it.
   const modelsButton = useRef<HTMLButtonElement>(null);
   const readout = clockReadout(s);
+  const arriving = arrivingLine(s.arriving, s.speed);
   // How far the bar's controls reach up from the bottom (its height less the
   // faded top padding), as --bar-controls on the element holding the bar and
   // the drawers, so a drawer ends just above the controls however many rows
@@ -1798,7 +1888,6 @@ export function PlayerChrome(p: PlayerChromeProps) {
           </div>
 
           <div className="view-controls">
-            <RateChips lights={p.lights?.view} screen={s.screenRate} />
             <VolumeControl volume={s.volume} onVolume={p.onVolume} />
             <SpeedMenu speed={s.speed} open={p.panel === 'speed'} onOpen={(o) => p.onPanel(o ? 'speed' : 'none')} onChoose={p.onSpeed} />
             <LookToggle look={s.look} onLook={p.onLook} />
@@ -1864,12 +1953,11 @@ export function PlayerChrome(p: PlayerChromeProps) {
 
       {/* The bar hides while playing; the recording indicator stays. Stop comes back with the bar on any pointer move, and R works throughout. */}
       {p.hidden && s.recording.active && <RecordStatus state={s} extra="record-float" />}
-      {/* The chips stay up while the bar hides, where its right end was. */}
-      {p.hidden && (p.lights?.view.behind || s.screenRate) && (
-        <div className="rate-float">
-          <RateChips lights={p.lights?.view} screen={s.screenRate} />
-        </div>
-      )}
+      {/* Not over an open menu, which on a phone reaches the chips' place. */}
+      {p.panel !== 'camera' && p.panel !== 'speed' && <RateChips lights={p.lights?.view} screen={s.screenRate} hidden={p.hidden} />}
+
+      {arriving && <ArrivingLineView line={arriving} hidden={p.hidden} />}
+      <ArrivingAnnouncer arriving={s.arriving} />
 
       {p.lamps && <AimingAnnouncer aiming={s.aiming} />}
       {s.aiming && p.lamps && (
@@ -1908,7 +1996,7 @@ export function PlayerChrome(p: PlayerChromeProps) {
           onClose={() => p.onPanel('none')}
         />
       )}
-      {p.panel === 'status' && <StatusDrawer state={s} lights={p.lights?.view} credit={p.credit} onClose={() => p.onPanel('none')} />}
+      {p.panel === 'status' && <StatusDrawer state={s} lights={p.lights?.view} credit={p.credit} onFetch={p.onFetch} onClose={() => p.onPanel('none')} />}
       {p.panel === 'lights' && p.lights && <LightsDrawer lights={p.lights} onClose={() => p.onPanel('none')} />}
       {p.panel === 'help' && (
         <ShortcutHelp

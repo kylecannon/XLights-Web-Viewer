@@ -8,7 +8,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { chooseFiles, expect, playerState, test, waitReady } from './helpers.ts';
 import { GALLERY_CAMERA } from './gallery.ts';
-import { BROKEN_MESHES, COPLANAR, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
+import { BEAMS, BROKEN_MESHES, COPLANAR, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
 import type { Coplanar } from './drawing.ts';
 import { DRAWING_DIR } from './paths.ts';
 
@@ -219,6 +219,94 @@ for (const mode of ['3D', '2D']) {
     expect(got.sky).toBeUndefined();
   });
 }
+
+// Over each lamp of a show of e2e/drawing.ts BEAMS, lit and dark, in the
+// Cinematic look: how many pixels of the beam's middle are green light, and the
+// mean red of the beam's middle, of the wall before it and of where the nearer
+// pictures are; and that of the sign between the lamps.
+interface OverLamp {
+  green: number;
+  beam: number;
+  wall: number;
+  front: number;
+  glass: number;
+  sign: number;
+}
+async function overLamps(page: Page, name: string): Promise<{ lit: OverLamp; dark: OverLamp; which: string }[]> {
+  const dir = path.join(DRAWING_DIR, sceneSlug(name));
+  const seen = async (from: string): Promise<OverLamp[]> => {
+    await openIn(page, from, 'cinematic');
+    // A moving head turns to its channels on the frame after the first.
+    // No glow round the beams, which would reach what hides them.
+    await page.evaluate(() => {
+      const { player } = (window as unknown as { __xlwv: { player: { seek(s: number): void; setScene(s: object): void } } }).__xlwv;
+      player.setScene({ bloomStrength: 0 });
+      player.seek(0.5);
+    });
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __xlwv: { live(): { frame: number } } }).__xlwv.live().frame)).toBe(20);
+    return page.evaluate(
+      ([at, wall, front, glass, sign]) => {
+        interface Handle {
+          player: {
+            matrices(): { view: Float64Array; proj: Float64Array };
+            renderer: { render(view: Float64Array, proj: Float64Array): void; gl: WebGL2RenderingContext };
+          };
+        }
+        const { player } = (window as unknown as { __xlwv: Handle }).__xlwv;
+        const { gl } = player.renderer;
+        const { view, proj } = player.matrices();
+        player.renderer.render(view, proj);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        const times = (m: Float64Array, v: number[]): number[] => [0, 1, 2, 3].map((r) => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] * v[3]);
+        const place = (x: number, y: number, z: number): [number, number] => {
+          const c = times(proj, times(view, [x, y, z, 1]));
+          return [Math.round((c[0] / c[3] / 2 + 0.5) * gl.drawingBufferWidth), Math.round((c[1] / c[3] / 2 + 0.5) * gl.drawingBufferHeight)];
+        };
+        const pixels = (a: [number, number], b: [number, number]): Uint8Array => {
+          const px = new Uint8Array((b[0] - a[0]) * (b[1] - a[1]) * 4);
+          gl.readPixels(a[0], a[1], b[0] - a[0], b[1] - a[1], gl.RGBA, gl.UNSIGNED_BYTE, px);
+          return px;
+        };
+        const mean = (px: Uint8Array): number => px.reduce((s, v, i) => (i % 4 === 0 ? s + v : s), 0) / (px.length / 4);
+        // The mean red of a strip across lamp x, less its edges.
+        const across = (x: number, { y, z }: { y: number[]; z: number }): number => mean(pixels(place(x - 25, y[0] + 15, z), place(x + 25, y[1] - 15, z)));
+        return at.map((x) => {
+          const beam = pixels(place(x - 25, 220, 0), place(x + 25, 330, 0));
+          let green = 0;
+          for (let i = 0; i < beam.length; i += 4) if (beam[i + 1] > 120) green++;
+          return { green, beam: mean(beam), wall: across(x, wall), front: across(x, front), glass: across(x, glass), sign: across(sign.x, sign) };
+        });
+      },
+      [BEAMS.at, BEAMS.wall, BEAMS.front, BEAMS.glass, BEAMS.sign] as const,
+    );
+  };
+  const lit = await seen(dir);
+  const dark = await seen(`${dir}-dark`);
+  return lit.map((l, i) => ({ lit: l, dark: dark[i], which: `lamp ${i + 1}: ${JSON.stringify({ lit: l, dark: dark[i] })}` }));
+}
+
+// A beam is light in the air. The Cinematic look draws the bulbs after it:
+// those behind it show through it, and what stands in front of it hides it.
+test('a beam hides no light behind it in the Cinematic look, and a wall hides the beam', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'one browser is enough to measure in');
+  for (const { lit, dark, which } of await overLamps(page, BEAMS.names[0])) {
+    expect(dark.green, which).toBeGreaterThan(100);
+    expect(lit.beam, which).toBeGreaterThan(dark.beam + 30);
+    expect(lit.green, which).toBeGreaterThanOrEqual(dark.green * 0.9);
+    expect(Math.abs(lit.wall - dark.wall), which).toBeLessThan(1);
+  }
+});
+
+test('a beam shines over a picture behind it in the Cinematic look, a picture in front hides it, and a half clear one lets some through', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'one browser is enough to measure in');
+  for (const { lit, dark, which } of await overLamps(page, BEAMS.names[1])) {
+    expect(lit.beam, which).toBeGreaterThan(dark.beam + 30);
+    expect(Math.abs(lit.front - dark.front), which).toBeLessThan(1);
+    expect(lit.glass, which).toBeGreaterThan(dark.glass + 20);
+    // The second head stands behind the sign, and its beam is before it.
+    expect(lit.sign, which).toBeGreaterThan(dark.sign + 30);
+  }
+});
 
 for (const scene of SCENES) {
   test(`drawing ${scene.name}`, async ({ page, browserName }) => {

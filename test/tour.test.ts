@@ -6,15 +6,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { SHORTCUTS } from '../src/web/ui/shortcuts.ts';
-import { anchorShown, CARD_MAX_WIDTH, EDGE, GAP, isNarrow, placeCard, RING_PAD, stepAnnouncement, TOUR_FOCUS_FALLBACK, TOUR_STEPS, tourStarts } from '../src/web/ui/tour.ts';
+import { anchorShown, CARD_MAX_WIDTH, EDGE, GAP, isNarrow, otherViews, placeCard, RING_PAD, stepAnnouncement, TOUR_FOCUS_FALLBACK, TOUR_STEPS, tourStarts, tourSteps } from '../src/web/ui/tour.ts';
+import { CAMERA_NAMES } from '../src/web/demo/cameras.ts';
 import type { TourContext } from '../src/web/ui/tour.ts';
 
 const UI = path.resolve(import.meta.dirname, '../src/web/ui');
+const VIEWS = otherViews([...CAMERA_NAMES, 'Default']); // the demo's
 const CONTEXTS: TourContext[] = [
-  { coarse: false, sections: true },
-  { coarse: false, sections: false },
-  { coarse: true, sections: true },
-  { coarse: true, sections: false },
+  { coarse: false, sections: true, views: VIEWS },
+  { coarse: false, sections: false, views: VIEWS },
+  { coarse: true, sections: true, views: VIEWS },
+  { coarse: true, sections: false, views: VIEWS },
 ];
 
 function uiSources(): string {
@@ -28,13 +30,12 @@ function uiSources(): string {
 test('tour: every anchor, and the focus fallback, is a data-tour attribute in the interface', () => {
   const src = uiSources();
   const anchors = [...new Set(TOUR_STEPS.map((s) => s.anchor).filter((a) => a !== undefined)), TOUR_FOCUS_FALLBACK];
-  assert.deepEqual(anchors, ['timeline', 'look', 'models', 'help', 'sequences', 'play']);
+  assert.deepEqual(anchors, ['timeline', 'camera', 'look', 'models', 'help', 'sequences', 'play']);
   for (const a of anchors) assert.ok(src.includes(`data-tour="${a}"`), `data-tour="${a}"`);
 });
 
 test('tour: seven steps or fewer, each caption 160 characters or fewer in every variant', () => {
-  assert.ok(TOUR_STEPS.length <= 7);
-  assert.equal(TOUR_STEPS.length, 6);
+  assert.equal(TOUR_STEPS.length, 7);
   for (const c of CONTEXTS) {
     for (const s of TOUR_STEPS) {
       const text = s.text(c);
@@ -46,13 +47,32 @@ test('tour: seven steps or fewer, each caption 160 characters or fewer in every 
   assert.doesNotMatch(TOUR_STEPS[0].text(CONTEXTS[1]), /section/);
   assert.match(TOUR_STEPS[1].text(CONTEXTS[0]), /scroll to zoom/);
   assert.match(TOUR_STEPS[1].text(CONTEXTS[2]), /pinch to zoom/);
-  assert.equal(stepAnnouncement(2, CONTEXTS[0]), `Step 3 of 6. Two looks. ${TOUR_STEPS[2].text(CONTEXTS[0])}`);
+  assert.equal(stepAnnouncement(3, CONTEXTS[0]), `Step 4 of 7. Two looks. ${TOUR_STEPS[3].text(CONTEXTS[0])}`);
   // Touch first: no keys, no clicks, no scrolling.
   for (const c of CONTEXTS.filter((x) => x.coarse)) {
     for (const s of TOUR_STEPS) {
       const text = s.text(c);
       assert.doesNotMatch(text, /\bSpace\b|(^|\s)[L/?](\s|\.|,|$)|\bclick|\bscroll/i, `${s.title}: ${text}`);
     }
+  }
+});
+
+test('tour: the Camera step names two of the show\'s saved cameras, and is left out of a show with one or none', () => {
+  const c = CONTEXTS[0];
+  assert.equal(stepAnnouncement(2, c), "Step 3 of 7. Saved views. Camera holds this show's saved views. Try Singer or Bells.");
+  // Of the Camera menu's list: past the first, without xLights' own at the end.
+  assert.deepEqual(otherViews(['Front', 'Default']), []);
+  assert.deepEqual(otherViews(['All models', 'Default']), []);
+  assert.deepEqual(otherViews(['All models']), [], 'a 2D show');
+  assert.deepEqual(otherViews(['Front', 'Roof', 'Street', 'Default']), ['Roof', 'Street']);
+  const text = (views: string[]): string | undefined => tourSteps({ ...c, views }).find((s) => s.anchor === 'camera')?.text({ ...c, views });
+  assert.equal(text(['Roof']), "Camera holds this show's saved views. Try Roof.");
+  assert.equal(text(['A saved camera with a very long name', 'Roof']), "Camera holds this show's saved views. Try Roof.");
+  assert.equal(text(['A saved camera with a very long name']), "Camera holds this show's saved views.");
+  for (const views of [[], undefined]) {
+    const steps = tourSteps({ ...c, views });
+    assert.deepEqual(steps, TOUR_STEPS.filter((s) => s.anchor !== 'camera'));
+    assert.match(stepAnnouncement(2, { ...c, views }), /^Step 3 of 6\. Two looks\./);
   }
 });
 

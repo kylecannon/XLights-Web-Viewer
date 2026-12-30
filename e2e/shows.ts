@@ -28,7 +28,8 @@
 //                         same way with the scene's models; for a coplanar
 //                         scene a 2D layout, and <s>-alone/ beside it with
 //                         only the model on top; for the broken meshes
-//                         <s>-2d/, the same in a 2D layout
+//                         <s>-2d/, the same in a 2D layout; for the beams
+//                         <s>-dark/, the same with its lamps dark
 //
 // Nothing comes from a real show. Each gallery layout goes through the
 // viewer's own loader first, and the run fails if its model is skipped,
@@ -46,7 +47,7 @@ import type { LabelFont } from '../src/core/label-text.ts';
 import { GALLERY, GALLERY_CAMERA_XML, GALLERY_STEP_MS, galleryCameraXml, gallerySlug } from './gallery.ts';
 import { SCENE_CAMERA_XML, SCENE_MESH, SCENE_MESH_MTL, SCENE_PICTURE, SCENE_PICTURE_SIZE, SCENE_SLUG, SCENE_VIEW_OBJECTS } from './gallery.ts';
 import { CONTROLLER_NAMES, CONTROLLER_OBJECTS, CONTROLLER_SLUG, CONTROLLER_SLUG_2D } from './gallery.ts';
-import { BROKEN_MESHES, COPLANAR, COPLANAR_PICTURE, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
+import { BEAMS, BROKEN_MESHES, COPLANAR, COPLANAR_PICTURE, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
 import type { Coplanar, SceneModel } from './drawing.ts';
 import { DRAWING_DIR, E2E_DIR, GALLERY_DIR, SERVER_SHOW } from './paths.ts';
 
@@ -350,6 +351,19 @@ if (import.meta.main) {
         files: () => Object.fromEntries(Object.entries(BROKEN_MESHES.files).map(([f, text]) => [f, Buffer.from(text)])),
       });
       console.log(`${dir}: ${BROKEN_MESHES.name}, ${parts.length} models`);
+    }
+    for (const [i, name] of BEAMS.names.entries()) {
+      const pictures = i > 0;
+      const lamps = BEAMS.models(pictures).map((m, k) => ({ ...m, xlId: `e2e-beams-${k + 1}` }));
+      const colours = pictures ? Object.entries(BEAMS.pictures).map(([f, rgba]) => [f, encodePng(1, 1, 4, Uint8Array.from(rgba))]) : [];
+      for (const lit of [true, false]) {
+        const dir = `${path.join(DRAWING_DIR, sceneSlug(name))}${lit ? '' : '-dark'}`;
+        writeShow(name, lamps, dir, GALLERY_CAMERA_XML, BEAMS.viewObjects, {
+          frame: BEAMS.frame(pictures, lit),
+          files: () => Object.fromEntries([...Object.entries(BEAMS.files).map(([f, text]) => [f, Buffer.from(text)]), ...colours]),
+        });
+        console.log(`${dir}: ${name}, ${lamps.length} models`);
+      }
     }
   } catch (err) {
     console.error(`e2e/shows.ts failed: ${err instanceof Error ? err.message : String(err)}`);

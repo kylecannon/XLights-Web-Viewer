@@ -58,12 +58,17 @@ async function findPicture(src: SurfaceSources, path: string): Promise<FoundPict
   }
 }
 
+// The sizes of the fonts the show's Labels use.
+export function labelSizes(s: Pick<Show, 'surfaces'>): number[] {
+  return [...new Set(s.surfaces.flatMap((x) => (x.surface.kind === 'label' ? [labelFontSize(x.surface.fontSize)] : [])))];
+}
+
 // The items in the show's draw order. stale() true stops the work (a newer
 // load began); the items so far are returned and should be dropped.
 export async function surfaceItems(s: Show, src: SurfaceSources, notes: string[], stale: () => boolean = () => false): Promise<SurfaceItem[]> {
   const out: SurfaceItem[] = [];
   if (s.surfaces.length === 0) return out;
-  const sizes = [...new Set(s.surfaces.flatMap((x) => (x.surface.kind === 'label' ? [labelFontSize(x.surface.fontSize)] : [])))];
+  const sizes = labelSizes(s);
   let fonts = new Map<number, LoadedLabelFont>();
   if (sizes.length > 0) {
     try {

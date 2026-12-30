@@ -11,6 +11,7 @@ import path from 'node:path';
 
 import { openFseq } from '../src/core/fseq.ts';
 import type { Vec3 } from '../src/core/math.ts';
+import { forgetDownloads } from '../src/web/download.ts';
 import { Player } from '../src/web/player.ts';
 import { zstdBlockDecoder } from '../src/web/zstd.ts';
 import { buildV2, memoryAccess } from './fixtures/make.ts';
@@ -35,7 +36,7 @@ Object.assign(globalThis, {
   document: { hidden: false, visibilityState: 'visible', addEventListener: () => undefined, removeEventListener: () => undefined },
   // The viewer's own meshes and fonts, from the files the build ships.
   fetch: async (url: URL) => {
-    if (!meshesServed && url.pathname.includes('/meshobjects/')) throw new Error('offline');
+    if (!meshesServed && url.pathname.includes('/meshpacks/')) throw new Error('offline');
     return new Response(readFileSync(url));
   },
   ImageData: class {
@@ -144,8 +145,11 @@ test('a Controller box moves neither the flood lamps\' aim, nor the ground and i
     for (const [what, at, more] of PLACES) {
       // The second time without the mesh: xLights' plain box in its place.
       for (meshesServed of [true, false]) {
+        forgetDownloads(); // fetched again, not kept from the show before
         const p = await open(layout(is3d, LAMPS + LIGHTS, house + box(at, more)), NETWORKS);
         assert.match(p.getState().report!.summary[1], /1 other view object/, 'the box is drawn');
+        const missing = p.getState().report!.notes.filter((n) => /enclosure mesh could not be loaded \(.*offline\)/.test(n));
+        assert.equal(missing.length, is3d && !meshesServed ? 1 : 0, 'the mesh, fetched only in 3D');
         const label = `${where}, the box ${what}${meshesServed ? '' : ', its mesh not loaded'}`;
         assert.deepEqual(look(p), want, label);
       }

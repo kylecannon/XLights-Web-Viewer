@@ -7,7 +7,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import type { Page } from '@playwright/test';
-import { chooseFiles, expect, liveTime, playerState, test, waitReady } from './helpers.ts';
+import { chooseFiles, expect, liveTime, playerState, test, waitFirstFrame, waitReady } from './helpers.ts';
 import { GALLERY_DIR, SERVER_SHOW } from './paths.ts';
 import { GALLERY_PICTURE, gallerySlug } from './gallery.ts';
 
@@ -22,10 +22,13 @@ test('the render gate passes exactly', async ({ page, browserName }) => {
 });
 
 test('the demo show plays with its sections, volume and credit @smoke', async ({ page }) => {
+  test.setTimeout(120_000); // about 50 s where it is drawn in software
   await page.goto('/');
   await page.getByRole('button', { name: 'Try the demo show' }).click();
-  await waitReady(page, 45_000);
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  // From the first frame, not once the Skull is here: GitHub's runners draw in
+  // software, a frame in several seconds, and the bar hides 3 s into the show.
+  await waitFirstFrame(page, 45_000);
+  expect((await playerState(page)).playing).toBe(true);
 
   // The clock moves.
   const t0 = await liveTime(page);
@@ -55,6 +58,252 @@ test('the demo show plays with its sections, volume and credit @smoke', async ({
   const status = page.getByRole('complementary', { name: 'Status' });
   await expect(status).toContainText('"Jingle Bells" Kevin MacLeod (incompetech.com)');
   await expect(status.getByRole('link', { name: 'https://creativecommons.org/licenses/by/4.0/' })).toBeVisible();
+});
+
+// One of everything the viewer draws (test/demo-yard.test.ts), and nothing to
+// say about any of it: no model skipped, no picture, mesh, font or lamp missing.
+test('the demo show draws all of its yard, the Skull too, with nothing to report', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await waitReady(page, 45_000);
+  expect((await playerState(page)).skipped).toEqual([]);
+  const report = await page.evaluate(() => (window as unknown as { __xlwv: { state(): { report?: { summary: string[]; notes: string[] } } } }).__xlwv.state().report);
+  expect(report?.summary[1]).toMatch(/^157 models drawn, .*, 2 meshes, 5 other view objects$/);
+  expect(report?.notes).toEqual([]);
+});
+
+// The demo takes longer to make than the bar waits before it hides, so the
+// wait starts with the show (src/web/ui/hooks.ts useIdle).
+test('the demo opens with its controls on screen, and they hide 3 s later', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await page.waitForFunction(() => document.querySelector('.bar') !== null, undefined, { timeout: 45_000 });
+  await page.waitForFunction(() => (window as unknown as { __xlwv: { state(): { playing: boolean } } }).__xlwv.state().playing);
+  const from = Date.now();
+  await expect(page.locator('.bar')).not.toHaveClass(/is-hidden/);
+  await expect(page.locator('.bar')).toHaveClass(/is-hidden/, { timeout: 10_000 });
+  expect(Date.now() - from).toBeGreaterThan(2000);
+});
+
+// Firefox holds the audio clock still for a whole task, so a song started in
+// the task that put the show on screen starts as late as that task had run by
+// then: 0.1 s, which a song still downloading skips when more of it takes over
+// (src/web/app.tsx openDemo).
+test('the demo starts its song in a task after the one that loads the show', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    const w = window as unknown as { __xlwv: { player: { subscribe(fn: (s: { status: string }) => void): void } }; __sameTask: boolean[] };
+    w.__sameTask = [];
+    let loading = false;
+    let loaded = false;
+    w.__xlwv.player.subscribe((s) => {
+      if (loaded || s.status !== 'ready') return;
+      loaded = loading = true;
+      setTimeout(() => (loading = false));
+    });
+    const { start } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      w.__sameTask.push(loading);
+      start.apply(this, args);
+    };
+  });
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await waitFirstFrame(page, 45_000);
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  expect((await page.evaluate(() => (window as unknown as { __sameTask: boolean[] }).__sameTask))[0]).toBe(false);
+});
+
+test('on a phone every item of the Camera and Speed menus is inside the window, and the frame-rate chip moves no button', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await waitFirstFrame(page, 45_000);
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await page.locator('body').press('Space'); // paused, the bar stays up
+  for (const [width, height] of [[430, 932], [390, 844], [360, 740], [320, 568], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    for (const [name, items] of [['Camera', 8], ['Speed', 9]] as const) {
+      await page.getByRole('button', { name: new RegExp(`^${name}:`) }).click();
+      const menu = page.getByRole('menu', { name });
+      await expect(menu.getByRole('menuitemradio')).toHaveCount(items);
+      for (const box of await menu.getByRole('menuitemradio').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))) {
+        expect(box.left, `${name} at ${width} px`).toBeGreaterThanOrEqual(12);
+        expect(box.right, `${name} at ${width} px`).toBeLessThanOrEqual(width - 12);
+      }
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+    }
+  }
+
+  // The chip as a slow computer brings it up, with the meter that would take
+  // it away again held.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const places = (): Promise<unknown> => page.locator('.bar button').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON() as DOMRect));
+  const before = await places();
+  await page.evaluate(() => {
+    const player = (window as unknown as { __xlwv: { player: { readMeter(): void; update(c: object): void } } }).__xlwv.player;
+    player.readMeter = () => {};
+    player.update({ screenRate: { shownFps: 27, dueFps: 40, refreshHz: 60, capped: false } });
+  });
+  const chip = page.getByText('Screen 27 of 40 fps');
+  await expect(chip).toBeVisible();
+  expect(await places()).toEqual(before);
+  const at = (await chip.boundingBox())!;
+  const bar = (await page.locator('.bar-row').boundingBox())!;
+  expect(at.x).toBeGreaterThanOrEqual(0);
+  expect(at.x + at.width).toBeLessThanOrEqual(390);
+  expect(at.y + at.height, 'over the controls').toBeLessThanOrEqual(bar.y);
+});
+
+// An upright window sees the yard from about 10,900 away, where a panel 3 units
+// in front of a wall needs the near plane moved out to be told from it
+// (src/web/camera.ts fittedDepthProjection): else the walls come out in
+// stripes and the sign's posts show through it.
+test('on a phone held upright the demo\'s sign hides its posts and its walls have no stripes', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await waitReady(page, 45_000);
+  await page.locator('body').press('Space');
+  await page.getByRole('button', { name: 'xLights', exact: true }).click();
+  await expect.poll(async () => (await playerState(page)).look).toBe('faithful');
+  const png = (await canvasShot(page)).toString('base64');
+  // Runs of points along things that are all one colour, by the yard's own
+  // coordinates (src/web/demo/places.ts, yard.ts): the board under its words,
+  // the dark metal over the upper left window, and the timber.
+  const colours = await page.evaluate(
+    async ([b64, runs]) => {
+      const { view, proj } = (window as unknown as { __xlwv: { player: { matrices(): { view: Float64Array; proj: Float64Array } } } }).__xlwv.player.matrices();
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]));
+      const c = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      c.drawImage(image, 0, 0);
+      const px = c.getImageData(0, 0, image.width, image.height).data;
+      const through = (m: Float64Array, p: number[]): number[] => [0, 1, 2, 3].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r] * p[3]);
+      return runs.map(([a, b]) =>
+        Array.from({ length: 200 }, (_, k) => {
+          const v = through(proj, through(view, [...a.map((q, i) => q + ((b[i] - q) * k) / 199), 1]));
+          const x = Math.floor(((v[0] / v[3] + 1) / 2) * image.width);
+          const y = Math.floor(((1 - v[1] / v[3]) / 2) * image.height);
+          return Array.from(px.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 3));
+        }),
+      );
+    },
+    [
+      png,
+      [
+        [[-645, 657, 118], [-175, 657, 118]],
+        [[-920, 589, 143], [-590, 589, 143]],
+        [[-230, 330, 146], [-230, 570, 146]],
+      ],
+    ] as [string, [number[], number[]][]],
+  );
+  await page.close();
+  const [board, metal, timber] = colours;
+  expect(board.filter(([r, g, b]) => !(r > 40 && r > 2 * Math.max(g, b))), 'the board is red all along').toEqual([]);
+  expect(metal.filter((c) => Math.max(...c) > 90), 'the metal is dark all along').toEqual([]);
+  expect(timber.filter(([r, , b]) => !(r > 1.3 * b)), 'the timber is brown all the way up').toEqual([]);
+});
+
+// On a slow connection the demo plays the start of its song while the rest
+// downloads (src/web/audio.ts grow): this browser must decode an MP3 cut off
+// anywhere to the same samples as the whole file, but for the last few, which
+// PARTIAL_CUT_S leaves out. A browser that fails this would be heard to blip
+// each time the song grows.
+const demoSong = `/@fs${path.resolve(import.meta.dirname, '../src/web/demo/jingle-bells.mp3')}`;
+const audioModule = `/@fs${path.resolve(import.meta.dirname, '../src/web/audio.ts')}`;
+
+test('the start of the demo\'s song decodes to the samples the whole song has there @smoke', async ({ page }) => {
+  await page.goto('/');
+  const found = await page.evaluate(
+    async ([song, module]) => {
+      const { PARTIAL_CUT_S } = (await import(module)) as typeof import('../src/web/audio.ts');
+      const file = await (await fetch(song)).arrayBuffer();
+      const out: { rate: number; cut: number; seconds: number; differ: number; from: number }[] = [];
+      for (const rate of [44100, 48000]) {
+        const ctx = new OfflineAudioContext(2, 1, rate);
+        const whole = await ctx.decodeAudioData(file.slice(0));
+        for (const cut of [160_055, 200_000, 733_333]) {
+          const part = await ctx.decodeAudioData(file.slice(0, cut));
+          const n = Math.floor((part.duration - PARTIAL_CUT_S) * rate);
+          let differ = 0;
+          let from = -1;
+          for (let c = 0; c < 2; c++) {
+            const a = whole.getChannelData(c);
+            const b = part.getChannelData(c);
+            for (let i = 0; i < n; i++) {
+              const d = Math.abs(a[i] - b[i]);
+              if (d > 1e-4 && from < 0) from = i;
+              if (d > differ) differ = d;
+            }
+          }
+          out.push({ rate, cut, seconds: n / rate, differ, from });
+        }
+      }
+      return out;
+    },
+    [demoSong, audioModule] as const,
+  );
+  for (const f of found) {
+    // 20,014 bytes a second.
+    expect(f.seconds, `${f.cut} bytes at ${f.rate} Hz`).toBeGreaterThan(f.cut / 20_014 - 0.2);
+    expect(f.differ, `${f.cut} bytes at ${f.rate} Hz, from sample ${f.from}`).toBeLessThan(1e-4);
+  }
+});
+
+// The real AudioClock on the real AudioContext, heard at the song bus sample by
+// sample while the song grows twice: what comes out is the song, with no
+// sample missing, repeated or out of place.
+test('the demo\'s song grows while it plays with every sample in its place', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'read through a ScriptProcessorNode, checked in Chromium');
+  await page.goto('/');
+  await page.mouse.click(5, 5); // sound needs a gesture
+  const got = await page.evaluate(
+    async ([song, module]) => {
+      const { AudioClock, sharedAudioContext, songBus } = (await import(module)) as typeof import('../src/web/audio.ts');
+      const file = new Uint8Array(await (await fetch(song)).arrayBuffer());
+      const ctx = sharedAudioContext();
+      await ctx.resume();
+      const whole = (await ctx.decodeAudioData(file.slice().buffer)).getChannelData(0);
+      const clock = new AudioClock();
+      await clock.load(new Blob([file.slice(0, 160_055)]), false);
+      const heard: Float32Array[] = [];
+      const ear = ctx.createScriptProcessor(4096, 2, 1);
+      ear.onaudioprocess = (e): void => void heard.push(e.inputBuffer.getChannelData(0).slice());
+      songBus(ctx).connect(ear);
+      ear.connect(ctx.destination);
+      const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+      clock.seek(3);
+      clock.play();
+      const drift: number[] = [];
+      for (const cut of [240_000, file.length]) {
+        await wait(700);
+        const before = clock.time;
+        const at = performance.now();
+        await clock.grow(new Blob([file.slice(0, cut)]), cut === file.length);
+        drift.push(clock.time - before - (performance.now() - at) / 1000);
+      }
+      await wait(700);
+      clock.dispose();
+      ear.disconnect();
+      // Where in the song the first loud stretch is from, then sample by sample.
+      const all = new Float32Array(heard.length * 4096);
+      heard.forEach((h, i) => all.set(h, i * 4096));
+      const first = all.findIndex((x) => Math.abs(x) > 1e-3) + 2000;
+      let from = -1;
+      for (let s = Math.floor(2.9 * ctx.sampleRate); s < 3.2 * ctx.sampleRate && from < 0; s++) {
+        let same = true;
+        for (let k = 0; same && k < 400; k++) same = Math.abs(whole[s + k] - all[first + k]) < 1e-5;
+        if (same) from = s;
+      }
+      let n = 0;
+      while (from >= 0 && first + n < all.length && Math.abs(whole[from + n] - all[first + n]) < 1e-5) n++;
+      return { from, seconds: n / ctx.sampleRate, drift };
+    },
+    [demoSong, audioModule] as const,
+  );
+  expect(got.from, 'the song found in what was heard').toBeGreaterThan(0);
+  expect(got.seconds, 'the same samples, past both changes').toBeGreaterThan(1.8);
+  for (const d of got.drift) expect(Math.abs(d)).toBeLessThan(0.02);
 });
 
 // What a loaded copy of the server's show must show: its name, every model

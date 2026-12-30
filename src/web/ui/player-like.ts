@@ -10,13 +10,16 @@
 // - models() is complete when status first turns 'ready' for a load.
 // - setSpeed() clamps to the speeds offered (speed.ts) and state.speed follows
 //   at once; the speed holds across loads.
+// - state.arriving lists the parts of the show still being downloaded, or not
+//   (arriving.ts words them); while one is loading, startRecording() only
+//   leaves a notice saying so.
 // - startRecording() runs from a user gesture and starts playback if paused;
 //   state.recording follows it (active, paused with playback, elapsed, the
 //   type written, a notice when it ends other than by stopRecording() or when
 //   nothing was saved).
 
 import type { TimingTrack } from '../../core/timing.ts';
-import type { FloodCount, LoadOptions, Look, ModelInfo, PlayerState, ShowInputs } from '../types.ts';
+import type { Arriving, FloodCount, LoadOptions, Look, ModelInfo, PlayerState, ShowInputs } from '../types.ts';
 import type { SceneSettings } from '../scene.ts';
 import type { ControlSettings } from '../controls.ts';
 import type { VolumeSettings } from '../volume.ts';
@@ -60,6 +63,9 @@ export interface PlayerLike {
   // Resolves true when this load put its show on screen; false when a later
   // load replaced it or it failed (Player.load).
   load(inputs: ShowInputs, options?: LoadOptions): Promise<boolean>;
+  // Downloads again a part of the show that failed to come, or for the first
+  // time one held back (state.arriving).
+  fetchAgain(what: Arriving['what']): void;
   startRecording(): void;
   stopRecording(): void;
   // Aiming a flood prop by clicking the house (Player.startAim): false when

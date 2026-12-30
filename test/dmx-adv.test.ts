@@ -19,8 +19,9 @@ import { advMinChannels, wrap360 } from '../src/core/dmx/movinghead.ts';
 import { advRenderSize } from '../src/core/dmx/movinghead-adv-draw.ts';
 import { BUILTIN_MESH_FILES, builtinMeshByName, builtinMeshByPath, meshPlaces } from '../src/core/dmx/mesh-files.ts';
 import { fixed4 } from '../src/core/geometry/dmx.ts';
-import { BUILTIN_MESH_URL_KEYS, fetchBuiltinMesh, findDmxMesh, readDmxMeshes } from '../src/web/builtin-meshes.ts';
-import { loadObjMaterials, parseObj } from '../src/web/mesh.ts';
+import { fetchBuiltinMesh, siteMeshes } from '../src/web/builtin-meshes.ts';
+import { findDmxMesh, readDmxMeshes } from '../src/web/dmx-meshes.ts';
+import { parseObj } from '../src/web/mesh.ts';
 import { modelInfo } from '../src/web/player.ts';
 import { transformPoint } from '../src/core/math.ts';
 
@@ -60,14 +61,14 @@ const builtinLookup: DmxMeshLookup = (file) => {
   return b;
 };
 
-test('the viewer ships each built-in mesh the core names, with a URL for each, and the files parse cleanly', async () => {
+test('the viewer ships each built-in mesh the core names, and each is fetched, unpacked and read cleanly', async () => {
   const shipped = (fs.readdirSync(MESHES, { recursive: true }) as string[])
     .filter((f) => fs.statSync(path.join(MESHES, f)).isFile())
     .map((f) => f.split(path.sep).join('/'))
     .sort();
   assert.deepEqual([...BUILTIN_MESH_FILES].sort(), shipped);
-  assert.deepEqual([...BUILTIN_MESH_URL_KEYS].sort(), shipped);
-  // Byte for byte as xLights ships them: test/xlights-oracle.test.ts compares
+  // Byte for byte as xLights ships them, which the packs the page fetches
+  // are made from (test/mesh-pack.test.ts): test/xlights-oracle.test.ts compares
   // each file's sha256 with the one the oracle dump took of xLights' copy at
   // the pinned commit, so no xLights checkout is needed for that. Whether
   // every mesh of the four folders is shipped needs one, when it is there.
@@ -91,21 +92,23 @@ test('the viewer ships each built-in mesh the core names, with a URL for each, a
     'Skull/Eyeball.obj': 0,
     'controller/controller.obj': 0,
   };
-  for (const rel of BUILTIN_MESH_FILES.filter((f) => f.endsWith('.obj'))) {
-    const obj = parseObj(new TextDecoder().decode(await fetchBuiltinMesh(rel, fetcher)));
-    assert.deepEqual(obj.warnings, [], rel);
-    assert.equal(obj.lines.length / 6, edges[rel], `${rel}: its lines`);
-    assert.ok(obj.positions.length > 0, rel);
-    const resolve = async (p: string) => (BUILTIN_MESH_FILES.includes(p) ? new Blob([(await fetchBuiltinMesh(p, fetcher)).slice()]) : undefined);
-    const m = await loadObjMaterials(obj, rel, resolve);
+  const objs = BUILTIN_MESH_FILES.filter((f) => f.endsWith('.obj'));
+  const read = await readDmxMeshes(objs.map((rel) => `/meshobjects/${rel}`), async () => undefined, async () => siteMeshes(undefined, fetcher));
+  objs.forEach((rel, i) => {
+    const r = read[i];
+    assert.ok('read' in r && r.read !== null, `${rel}: ${'err' in r ? String(r.err) : 'not found'}`);
+    const { batch, warnings } = r.read;
+    assert.equal((batch.lines?.length ?? 0) / 6, edges[rel], `${rel}: its lines`);
+    assert.ok(batch.positions.length > 0, rel);
+    assert.ok(batch.groups?.every((g) => g.material >= 0), `${rel}: a material for every part`);
     // A texture is found beside its .mtl; Node cannot decode it (the
     // browser does: e2e/preview.spec.ts), which is the only warning allowed.
     assert.deepEqual(
-      m.warnings.filter((w) => !/could not be read \(createImageBitmap is not defined\)/.test(w)),
+      warnings.filter((w) => !/could not be read \(createImageBitmap is not defined\)/.test(w)),
       [],
       `${rel}: its materials`,
     );
-  }
+  });
   await assert.rejects(fetchBuiltinMesh('SimpleMovingHead/Other.obj', fetcher), /not a mesh the viewer ships/);
 });
 
@@ -171,8 +174,8 @@ test('the player reads a built-in named by three paths once: one fetch of each f
   }) as unknown as typeof fetch;
   // Saved on a Mac, on Linux, and by name only (a Windows path: not in the show folder).
   const files = ['/Applications/xLights.app/Contents/Resources/meshobjects/Skull/Eyeball.obj', '/opt/xLights/resources/meshobjects/Skull/Eyeball.obj', 'C:\\Program Files\\xLights\\Eyeball.obj', 'missing.obj'];
-  const read = await readDmxMeshes(files, async () => undefined, fetcher);
-  assert.deepEqual(fetched.sort(), ['Eyeball.mtl', 'Eyeball.obj']);
+  const read = await readDmxMeshes(files, async () => undefined, async () => siteMeshes(undefined, fetcher));
+  assert.deepEqual(fetched, ['Eyeball.mesh'], 'its .mtl is in the script');
   const batches = read.slice(0, 3).map((r) => ('read' in r && r.read !== null ? r.read.batch : null));
   assert.ok(batches[0] !== null && batches.every((b) => b === batches[0]));
   assert.deepEqual(read[3], { read: null });
@@ -180,9 +183,19 @@ test('the player reads a built-in named by three paths once: one fetch of each f
   const broken = (async () => {
     throw new Error('offline');
   }) as unknown as typeof fetch;
-  const failed = await readDmxMeshes(['/meshobjects/Skull/Eyeball.obj', 'missing.obj'], async () => undefined, broken);
+  const failed = await readDmxMeshes(['/meshobjects/Skull/Eyeball.obj', 'missing.obj'], async () => undefined, async () => siteMeshes(undefined, broken));
   assert.ok('err' in failed[0] && /offline/.test(String(failed[0].err)));
   assert.deepEqual(failed[1], { read: null });
+});
+
+test('the show folder\'s own files are read when nothing of the site\'s can be, and only xLights\' own fail', async () => {
+  const own = 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
+  const read = await readDmxMeshes(
+    ['C:\\Show\\Bracket.obj', '/meshobjects/Skull/Eyeball.obj', 'C:\\Show\\MovingHead.obj'],
+    async (p) => (p.startsWith('C:') ? new Blob([own]) : undefined),
+    async () => Promise.reject(new Error('no script')),
+  );
+  assert.deepEqual(read.map((r) => ('err' in r ? String(r.err) : r.read?.batch.positions.length)), [9, 'Error: no script', 9]);
 });
 
 test('a mesh file with nothing to draw, or a size that is not finite, is read with a note saying so', async () => {
@@ -194,7 +207,7 @@ test('a mesh file with nothing to draw, or a size that is not finite, is read wi
     ['no normals.obj', 'v 0 0 0\nv 1e39 0 0\nv 0 1 0\nf 1 2 3\n', ['3 vertex(es) had no normal; flat face normals used', 'a vertex is past the range of a float, so the view is not framed by this mesh']],
     ['line.obj', 'v 0 0 0\nv 1 0 0\nl 1 2\n', []],
   ];
-  const read = await readDmxMeshes(files.map(([f]) => f), async (p) => new Blob([files.find(([f]) => f === p)![1]]));
+  const read = await readDmxMeshes(files.map(([f]) => f), async (p) => new Blob([files.find(([f]) => f === p)![1]]), async () => assert.fail('the site is asked for nothing'));
   assert.deepEqual(read.map((r) => ('read' in r ? r.read?.warnings : r.err)), files.map(([, , notes]) => notes));
 });
 
