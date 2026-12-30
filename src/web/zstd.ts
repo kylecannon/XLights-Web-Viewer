@@ -2,7 +2,7 @@
 // own files, so Node runs it in tests as it is.
 
 import { decompress, Decompress } from 'fzstd';
-import { browserDecoder } from '../core/fseq.ts';
+import { browserDecoder, fitToSize } from '../core/fseq.ts';
 import type { BlockDecoder } from '../core/fseq.ts';
 import { blockLimit, checkZstdFrames, EMBEDDED_LIMIT, tooLarge } from '../core/decode-limit.ts';
 
@@ -39,17 +39,6 @@ function decodeLimited(data: Uint8Array, limit: number, what: string, size?: num
     out.set(part, at);
     at += part.length;
   }
-  return out;
-}
-
-// xLights decodes a block into a buffer of exactly its raw size: anything the
-// block holds beyond it is dropped and anything missing stays zero.
-// A long one is copied rather than viewed: the block cache counts a block as
-// its raw size, and a view would keep the whole decode alive behind it.
-function fitToSize(decoded: Uint8Array, rawSize: number): Uint8Array {
-  if (decoded.length === rawSize) return decoded;
-  const out = new Uint8Array(rawSize);
-  out.set(decoded.subarray(0, rawSize));
   return out;
 }
 

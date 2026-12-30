@@ -40,12 +40,14 @@ export type KeepRead = () => boolean;
 
 // The rejection of a read abandoned before its decode: every reader waiting on
 // that block answered false to its KeepRead. It is not a read failure.
-export class ReadAbandoned extends Error {
-  constructor(frame: number) {
-    super(`read of frame ${frame} abandoned before decoding`);
-    this.name = 'ReadAbandoned';
-  }
-}
+export class ReadAbandoned extends Error {}
+
+// Where every file's blocks are decoded in place of its own decoder, once
+// there is such a place: the page's worker (src/web/block-queue.ts). It takes
+// blocks one at a time, so it asks wanted itself, once, when a block's turn
+// comes, and answers undefined for one that is not.
+export type FarDecoder = (compressed: Uint8Array, rawSize: number, kind: 'zstd' | 'zlib', wanted: KeepRead) => Promise<Uint8Array | undefined>;
+export const elsewhere: { decode?: FarDecoder } = {};
 
 export interface FseqFile {
   info: FseqInfo;
@@ -474,7 +476,7 @@ export async function openFseq(
     return frameOffsets[block + 1].offset - frameOffsets[block].offset;
   }
 
-  async function decodeBlock(block: number, rawSize: number, frame: number, wanted: KeepRead): Promise<Uint8Array> {
+  async function decodeBlock(block: number, rawSize: number, wanted: KeepRead): Promise<Uint8Array> {
     const len = blockLength(block);
     if (rawSize === 0) {
       return new Uint8Array(0);
@@ -483,10 +485,11 @@ export async function openFseq(
       return new Uint8Array(rawSize);
     }
     const compressed = await readFully(src, frameOffsets[block].offset, len);
-    if (!wanted()) {
-      throw new ReadAbandoned(frame);
+    const kind = compression as 'zstd' | 'zlib';
+    const decoded = await (elsewhere.decode ? elsewhere.decode(compressed, rawSize, kind, wanted) : wanted() ? decoder(compressed, rawSize, kind) : undefined);
+    if (!decoded) {
+      throw new ReadAbandoned();
     }
-    const decoded = await decoder(compressed, rawSize, compression as 'zstd' | 'zlib');
     return fitToSize(decoded, rawSize);
   }
 
@@ -507,7 +510,7 @@ export async function openFseq(
     }
     let data: Uint8Array;
     try {
-      data = await cache.get(block, (wanted) => decodeBlock(block, capacity, frame, wanted), keep);
+      data = await cache.get(block, (wanted) => decodeBlock(block, capacity, wanted), keep);
     } catch (err) {
       // A reader with no keep joined the block in the moment between its
       // abandon and the cache dropping it: read it again, as it asked.
@@ -587,15 +590,12 @@ function buildStoredIndex(ranges: SparseRange[], channelCount: number): (abs: nu
 
 // xLights decodes into a buffer of exactly the block's raw size: anything a
 // block holds beyond it is dropped and anything missing stays zero.
-function fitToSize(decoded: Uint8Array, rawSize: number): Uint8Array {
-  if (decoded.length === rawSize) {
-    return decoded;
-  }
-  if (decoded.length > rawSize) {
-    return decoded.subarray(0, rawSize);
-  }
+// A long one is copied rather than viewed: the block cache counts a block as
+// its raw size, and a view would keep the whole decode alive behind it.
+export function fitToSize(decoded: Uint8Array, rawSize: number): Uint8Array {
+  if (decoded.length === rawSize) return decoded;
   const out = new Uint8Array(rawSize);
-  out.set(decoded);
+  out.set(decoded.subarray(0, rawSize));
   return out;
 }
 

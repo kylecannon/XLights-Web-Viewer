@@ -978,8 +978,9 @@ if (SERVER_SHOW) {
 }
 
 // A second in, when the page has long drawn itself: the script a show with
-// xLights' own meshes or fonts needs (site-code.ts).
-setTimeout(() => void siteParts().catch(() => undefined), 1000);
+// xLights' own meshes or fonts needs (site-code.ts), which also has big
+// sequences decoded in a worker from then on (block-queue.ts).
+setTimeout(() => void siteParts().then((parts) => parts.decodeInWorker(), () => undefined), 1000);
 
 // The browser checks' handle, with the server's show: the deployed page leaves it out.
 if (SERVER_SHOW) (window as unknown as { __xlwv: unknown }).__xlwv = {

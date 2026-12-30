@@ -56,6 +56,55 @@ test('the demo show plays under the production policy @smoke', async ({ page }) 
   await expect.poll(() => clock.getAttribute('aria-label'), { timeout: 10_000 }).not.toBe(first);
 });
 
+// The page counts what its sequence worker answers (src/web/block-queue.ts):
+// the frames of its blocks, and never an error.
+async function countBlocks(page: Page): Promise<() => Promise<{ blocks: number; errors: number }>> {
+  await page.addInitScript(() => {
+    const seen = ((window as unknown as { __blocks: unknown }).__blocks = { blocks: 0, errors: 0 });
+    const Page = Worker;
+    window.Worker = class extends Page {
+      constructor(url: string | URL, o?: WorkerOptions) {
+        super(url, o);
+        if (o?.name !== 'sequence') return;
+        this.addEventListener('message', ({ data }) => {
+          if (data.bytes instanceof Uint8Array && data.bytes.length > 0) seen.blocks++;
+          else if (data !== 'ready') seen.errors++;
+        });
+      }
+    };
+  });
+  return () => page.evaluate(() => (window as unknown as { __blocks: { blocks: number; errors: number } }).__blocks);
+}
+
+test('the demo show\'s blocks are decoded in a worker under the production policy @smoke', async ({ page }) => {
+  const seen = await countBlocks(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
+  await expect.poll(async () => (await seen()).blocks, { timeout: 20_000 }).toBeGreaterThan(20);
+  expect((await seen()).errors).toBe(0);
+  expect(page.workers().map((w) => /\/([\w-]+)-[\w-]{8}\.js$/.exec(w.url())?.[1])).toEqual(['block-worker']);
+});
+
+test('with the worker\'s script gone the page decodes the demo show for itself @smoke', async ({ page, problems }) => {
+  const seen = await countBlocks(page);
+  let asked = 0;
+  await page.route(/\/assets\/block-worker-[\w-]+\.js$/, (route) => {
+    asked++;
+    return route.fulfill({ status: 404, body: 'gone' });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
+  const from = await clockSeconds(page);
+  await expect.poll(() => clockSeconds(page), { timeout: 20_000 }).toBeGreaterThan(from + 2);
+  expect([asked, await seen()]).toEqual([1, { blocks: 0, errors: 0 }]);
+  await expect(page.locator('.show-section')).not.toBeEmpty();
+  // The browser's own word for the 404.
+  expect(problems.console.every((m) => /404/.test(m)), problems.console.join('\n')).toBe(true);
+  problems.console.length = 0;
+});
+
 // Any speed but 1x plays the song through an <audio> element from a blob: URL
 // (src/web/audio.ts), which only the policy's media-src blob: allows. Until
 // that element takes over the song plays on at 1x, so the test waits for the

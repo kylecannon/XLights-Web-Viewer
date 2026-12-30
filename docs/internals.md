@@ -111,6 +111,26 @@ report means another load to the page. `Player.settled()` resolves when
 nothing is on its way, and the browser tests wait for it
 (`waitReady` in `e2e/helpers.ts`).
 
+## From the sequence to the lights
+
+- **Reading ahead.** `FrameCache` (`src/web/frames.ts`) keeps the next 24
+  frames read. xLights writes a sequence in compressed blocks of two frames
+  or more, more the longer the song, and a frame needs its whole block.
+- **Decoding** a block is done in a web worker (`src/web/block-worker.ts`),
+  which `src/web/block-queue.ts` gives one block at a time. The others wait
+  in the page, and one that a seek has left behind by its turn is dropped.
+  At 200,000 pixels a block takes about 7 ms with two frames in it and 122 ms
+  with 38 (M1 Max). The page decodes a block itself when it is under 256 KB
+  decoded, while the worker starts, or when no worker can run. The script for
+  this comes with the one above (`src/web/site-parts.ts`), and works on every
+  file the page opens through `elsewhere` in `src/core/fseq.ts`.
+- **Colours.** `Show.fillColours` (`src/core/show.ts`) gives every node its
+  colour. A node whose red, green and blue each follow one byte is read
+  through tables, which `makeNodeColourPipeline` (`src/core/color.ts`) makes
+  from the ported functions; RGBW, superstring and strobe nodes, and any whose
+  channels are not stored in one run, go through those functions themselves.
+  `test/colours.test.ts` checks that both give the same bytes.
+
 ## Controller brightness and gamma
 
 With **Use controller brightness** on, each prop is lit the way its

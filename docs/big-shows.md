@@ -67,11 +67,14 @@ tool; it replaces the folder's layout and sequence:
 node tools/fake-show.ts --pixels 250000 --out local/fake-shows/250k
 ```
 
-Measured in December 2026 on an M1 Max in Chrome: every frame plays at
-250,000 nodes, with some judder, and playback falls behind at 500,000, held
-back by zstd decoding and colour preparation on the main thread. At 200,000
-with `--all-features`, 1920x1080 on a 60 Hz screen, every frame plays in both
-looks and none stays on screen longer than 40 ms.
+Measured in December 2026 on an M1 Max in Chrome, 1920x1080 on a 60 Hz
+screen: at 200,000 with `--all-features` every frame plays in both looks and
+none stays on screen longer than 40 ms. For 95 frames in 100 the page's main
+thread works 5 ms or less and the GPU 10 ms or less (Cinematic), of the 25 ms
+a frame has. It plays the same with 38 frames in each zstd block, as a
+sequence with the old table of 255 blocks has. Larger shows have not been
+measured since decoding moved to a web worker
+([internals.md](internals.md#from-the-sequence-to-the-lights)).
 
 ## Preparing an uncompressed copy
 
