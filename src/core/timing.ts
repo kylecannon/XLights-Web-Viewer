@@ -102,7 +102,12 @@ function readHeader(root: XmlElement): Header {
       else if (h.name === 'sequenceDuration') duration = h.text;
     }
   }
-  return { frequency: frequencyOf(timing), durationMs: Math.round(strtod(duration) * 1000) };
+  return { frequency: frequencyOf(timing), durationMs: finite(Math.round(strtod(duration) * 1000)) };
+}
+
+// A time strtod reads as inf or nan, which only a damaged file has, is 0.
+function finite(ms: number): number {
+  return Number.isFinite(ms) ? ms : 0;
 }
 
 // port of src-core/render/SequenceFile.cpp:129 NeedsTimesCorrected. xLights
@@ -116,7 +121,7 @@ function timesInSeconds(root: XmlElement): boolean {
 
 function readTime(effect: XmlElement, name: string, seconds: boolean): number {
   const t = strtod(pugiStr(effect, name, '0'));
-  return seconds ? Math.trunc(t * 1000) : t;
+  return finite(seconds ? Math.trunc(t * 1000) : t);
 }
 
 // port of src-core/render/SequenceElements.cpp:951 LoadEffects (timing branch)
@@ -140,16 +145,22 @@ function loadLayer(layerNode: XmlElement, elemType: string, h: Header, seconds: 
   return marks;
 }
 
+// The most marks the fixed tracks of one file get between them, 7 hours of
+// one every 25 ms: 60 MB. A damaged file can state a duration whose marks
+// would run the page out of memory.
+export const MAX_FIXED_MARKS = 2 ** 20;
+
 // port of src-core/render/SequenceElements.cpp:1164-1182 (fixed timing): one
-// layer of unlabelled marks every interval ms from 0 to the rounded sequence end.
-function fixedLayer(interval: number, h: Header): TimingMark[] {
+// layer of unlabelled marks every interval ms from 0 to the rounded sequence
+// end, or as many as there is room for.
+function fixedLayer(interval: number, h: Header, room: number): TimingMark[] {
   let iv = interval;
   const rounded = roundToMultipleOfPeriod(iv, h.frequency);
   if (iv !== rounded) iv = rounded === 0 ? Math.trunc(1000 / h.frequency) : rounded;
   if (iv <= 0) return [];
   const marks: TimingMark[] = [];
   const end = roundToMultipleOfPeriod(h.durationMs, h.frequency);
-  for (let t = 0; t < end; t += iv) marks.push({ label: '', startMs: t, endMs: t + iv });
+  for (let t = 0; t < end && marks.length < room; t += iv) marks.push({ label: '', startMs: t, endMs: t + iv });
   return marks;
 }
 
@@ -161,6 +172,7 @@ export function parseTimingTracks(xsq: XmlElement): TimingTrack[] {
   const seconds = timesInSeconds(root);
   const tracks: TimingTrack[] = [];
   const byName = new Map<string, TimingTrack | null>(); // null: a model element of that name
+  let room = MAX_FIXED_MARKS;
 
   for (const e of root.children) {
     if (e.name === 'DisplayElements') {
@@ -191,7 +203,9 @@ export function parseTimingTracks(xsq: XmlElement): TimingTrack[] {
         const elemType = pugiStr(el, 'type', '');
         const interval = elemType === 'timing' ? strtol(pugiStr(el, 'fixed', '0')) : 0;
         if (interval > 0) {
-          track.layers.push(fixedLayer(interval, h));
+          const marks = fixedLayer(interval, h, room);
+          room -= marks.length;
+          track.layers.push(marks);
           continue;
         }
         for (const layerNode of el.children) {
