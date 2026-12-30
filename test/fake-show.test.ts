@@ -2,9 +2,11 @@
 // repo's own reader, frame for frame, with both block decoders (node:zlib and
 // the browser's fzstd); the layout it writes loads against that .fseq with
 // nothing skipped, unstored or warned about; and a second run writes the same
-// bytes.
+// bytes. With --all-features it has one of everything the demo show's yard has,
+// each changing on every frame; without it, the bytes it always wrote.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,11 +14,13 @@ import { openFseq } from '../src/core/fseq.ts';
 import type { BlockDecoder } from '../src/core/fseq.ts';
 import { buildShow, loadShowLayout, showControllers } from '../src/core/show.ts';
 import { networkControllers } from '../src/core/layout.ts';
-import type { ControllerInfo } from '../src/core/layout.ts';
+import type { ControllerInfo, Layout } from '../src/core/layout.ts';
 import { nodeChannel } from '../src/core/geometry/types.ts';
 import { parseXml } from '../src/core/xml.ts';
 import { nodeDecoder } from '../src/node/decoder.ts';
 import { openFileAccess } from '../src/node/file.ts';
+import { yardLayoutText } from '../src/web/demo/yard.ts';
+import { MAX_FLOODS } from '../src/web/render/floods.ts';
 import { zstdBlockDecoder } from '../src/web/zstd.ts';
 import { fseqBlockLayout, generateShow, planShow, STEP_MS, writeFseq } from '../tools/fake-show.ts';
 
@@ -203,6 +207,103 @@ test('writeFseq past 255 blocks: the block count high bits and 2-frame blocks re
     }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// What the tool wrote before it had --all-features, so shows measured then can
+// be made again. The compressed file is left out: its bytes are the zstd
+// library's.
+test('fake show without --all-features: the layout, the tracks and every frame are the bytes they always were', () => {
+  for (const [pixels, seconds, seed, sha] of [
+    [2003, 3, 3, '92cfc68a2472ef2e943efefc4cf883dd29cb4385dd4552f9441310b876a0e03f'],
+    [31007, 1, 2, '49146e67d73a10110dbac9f76301da0c0a44534f41fe4bf0c3dc25e5bd47f10a'],
+  ] as const) {
+    const plan = planShow({ pixels, seconds, seed });
+    const h = crypto.createHash('sha256');
+    for (const text of [plan.rgbeffects, plan.networks, plan.xsq]) h.update(text);
+    const frame = new Uint8Array(plan.channelCount);
+    for (let f = 0; f < plan.frameCount; f++) {
+      plan.render(f, frame);
+      h.update(frame);
+    }
+    assert.equal(h.digest('hex'), sha, `${pixels} nodes`);
+    assert.equal(plan.files.size, 0);
+  }
+});
+
+test('fake show with --all-features: everything the demo yard has, all of it changing on every frame, to the pixel asked for', () => {
+  const pixels = 61_003;
+  // 4.1 s: a few frames of every section, the dark one too.
+  const plan = planShow({ pixels, seconds: 4.1, seed: 5, allFeatures: true });
+  const layout = loadShowLayout(plan.rgbeffects, plan.networks);
+  assert.deepEqual([layout.skipped, layout.notes], [[], []]);
+  const show = buildShow(layout, { storedOffset: (c) => (c < plan.channelCount ? c : -1) });
+  assert.deepEqual([show.warnings, show.notStored, show.partlyStored], [[], [], []]);
+
+  // One of everything the demo yard has (test/demo-yard.test.ts: everything
+  // the viewer draws).
+  const demo = loadShowLayout(yardLayoutText());
+  const kinds = (of: readonly { displayAs: string }[]): string[] => [...new Set(of.map((x) => x.displayAs))].sort();
+  const missing = kinds(demo.models).filter((k) => !kinds(layout.models).includes(k));
+  assert.deepEqual(missing, []);
+  assert.deepEqual(kinds(layout.viewObjects), kinds(demo.viewObjects));
+  const followers = (l: Layout): number => l.models.filter((m) => m.motionParent !== '').length;
+  assert.equal(followers(layout), followers(demo));
+  assert.equal(show.motion?.models.length, followers(demo));
+  // As a big show has them: a few machines among many matrices, trees and stars.
+  const machines = layout.models.filter((m) => m.displayAs.startsWith('Dmx'));
+  assert.ok(machines.length >= 10 && machines.length <= 30, `${machines.length} DMX fixtures`);
+  for (const m of [...layout.models, ...layout.viewObjects.map((v) => ({ name: v.element.attrs.name }))]) assert.match(m.name, /^(Controller: )?FS /);
+
+  // --pixels is the lights; a machine's, a picture's or a text's channels come on top.
+  const added = layout.models.filter((m) => m.name.startsWith('FS Yard '));
+  assert.equal(added.length, demo.models.length);
+  const extra = added.filter((m) => m.channelsPerNode === 1).reduce((s, m) => s + m.built.nodes.length, 0);
+  assert.equal(plan.nodeCount, pixels + extra);
+
+  // Every added model changes on every frame.
+  const spans = added.map((m) => {
+    const chans = m.built.nodes.map((n) => nodeChannel(m.startChannel, n));
+    return { name: `${m.name} (${m.displayAs})`, first: Math.min(...chans), end: Math.max(...chans) + m.channelsPerNode };
+  });
+  let last = new Uint8Array(plan.channelCount);
+  let frame = new Uint8Array(plan.channelCount);
+  plan.render(0, last);
+  for (let f = 1; f < plan.frameCount; f++) {
+    plan.render(f, frame);
+    const still = spans.filter((s) => Buffer.compare(frame.subarray(s.first, s.end), last.subarray(s.first, s.end)) === 0);
+    assert.deepEqual(still.map((s) => s.name), [], `frame ${f}`);
+    [last, frame] = [frame, last];
+  }
+
+  assert.throws(() => planShow({ pixels: 50_003, seconds: 1, allFeatures: true }), /--all-features needs --pixels of at least/);
+});
+
+test('fake show with --all-features: its folder has the pictures, meshes and flood lamps the layout names, and the same bytes each time', () => {
+  const dirs = [tempDir(), tempDir()];
+  try {
+    const opts = { pixels: 57_001, seconds: 0.1, seed: 2, allFeatures: true };
+    const [r] = dirs.map((dir) => generateShow(opts, dir));
+    const [a, b] = dirs.map(filesOf);
+    assert.deepEqual([...a.keys()].sort(), [...b.keys()].sort());
+    for (const [k, v] of a) assert.ok(v.equals(b.get(k)!), `${k} differs between runs`);
+
+    const { layout } = r.plan;
+    const show = buildShow(layout, { storedOffset: (c) => c });
+    const named = [...layout.models.map((m) => m.element), ...layout.viewObjects.map((v) => v.element)].flatMap((e) => ['Image', 'CustomBkgImage', 'ObjFile'].flatMap((k) => (e.attrs[k] ? [e.attrs[k]] : [])));
+    for (const file of new Set([...named, ...show.dmxImages, ...show.dmxMeshes.filter((f) => f.startsWith('demo-'))])) assert.ok(a.has(file), `${file} is in the folder`);
+
+    const settings = JSON.parse(a.get('xlights-web-viewer.json')!.toString('utf8')) as { version: number; props: Record<string, { name: string; lamp: string; aim: number[][] }> };
+    assert.equal(settings.version, 1);
+    const lamps = Object.entries(settings.props);
+    assert.equal(lamps.reduce((s, [, p]) => s + p.aim.length, 0), MAX_FLOODS);
+    for (const [id, p] of lamps) {
+      const m = layout.models.find((x) => x.name === p.name);
+      assert.equal(m?.xlId, id);
+      assert.equal(m?.built.nodes.length, p.aim.length);
+    }
+  } finally {
+    for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

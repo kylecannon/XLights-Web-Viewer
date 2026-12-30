@@ -3,7 +3,7 @@
 // layout, controllers and sequence are made up from a seed, so the same
 // arguments give the same files byte for byte.
 //
-//   node tools/fake-show.ts --pixels 100000 --seconds 60 --out <folder> [--seed 1] [--name "Fake Show"]
+//   node tools/fake-show.ts --pixels 100000 --seconds 60 --out <folder> [--seed 1] [--name "Fake Show"] [--all-features]
 //
 // <folder> must be new, empty, or a fake show this tool wrote earlier (its
 // xlights_networks.xml carries computer="fake-show"); anything else is refused,
@@ -37,6 +37,14 @@
 // another, or the node count is off. Every channel offset and light position the
 // effects use comes from that load, so the effects land on the nodes the
 // viewer draws.
+//
+// With --all-features the demo show's yard, one of everything the viewer
+// draws, stands behind the made-up one, every prop of it changing on every
+// frame (tools/fake-features.ts). --pixels counts its lights too, about 56,000
+// of them; the channels of its DMX models, pictures and texts come on top. The
+// folder then also holds the pictures and meshes they draw and the flood
+// lamps' settings (xlights-web-viewer.json). Without it the bytes written are
+// what they were before the option came (test/fake-show.test.ts).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -79,6 +87,7 @@ import {
   FSEQ_V2_FIXED_HEADER,
 } from '../src/core/show-writer.ts';
 import type { FseqLayout, Shape } from '../src/core/show-writer.ts';
+import { FEATURE_LIGHTS, featureFiles, featureProps, featureViewObjects, machineFrame, movingKind } from './fake-features.ts';
 
 export { makeRng };
 
@@ -107,12 +116,20 @@ export type Role =
   | 'perimeter'
   | 'rgbw'
   | 'mono'
-  | 'filler';
+  | 'filler'
+  | 'yard' // --all-features: the demo yard's lights
+  | 'machine'; // and its DMX models, pictures, texts and Channel Block
 
 interface Prop extends Shape {
   name: string;
   role: Role;
+  pixelSize?: number; // 3 for a matrix and 2 for the rest when absent
+  transparency?: number;
+  blackTransparency?: number;
 }
+
+// The props a channel of the DMX controller each drives, not a pixel port.
+const onDmx = (p: Prop): boolean => p.role === 'mono' || p.role === 'machine';
 
 interface Yard {
   W: number; // frontage, x from -W/2 to W/2
@@ -175,6 +192,15 @@ class Composer {
     p.name = this.codedName(p.name);
     this.props.push(p);
     this.used += p.nodes;
+  }
+
+  // --all-features: the demo yard's props, which have their coded names.
+  addYard(): void {
+    for (const { shape, machine, ...p } of featureProps()) {
+      if (this.names.has(p.name)) throw new Error(`duplicate model name ${p.name}`);
+      this.names.add(p.name);
+      this.props.push({ ...shape, ...p, role: machine ? 'machine' : 'yard' });
+    }
   }
 
   // ---------------------------------------------------------------- shapes
@@ -580,7 +606,7 @@ function wire(props: Prop[], rng: () => number): { controllers: Controller[]; mo
     controllers.push(c);
     return c;
   };
-  const pixel = props.filter((p) => p.role !== 'mono');
+  const pixel = props.filter((p) => !onDmx(p));
   let cur = newController();
   let port = 1;
   let portUsed = 0;
@@ -642,9 +668,9 @@ function wire(props: Prop[], rng: () => number): { controllers: Controller[]; mo
     firstUniverse: universe,
     props: [],
   };
-  // The single-colour strings share DMX port 1, each at its own DMX channel
-  // (the channel attribute ReworkStartChannel places it by).
-  for (const p of props.filter((q) => q.role === 'mono')) {
+  // The single-colour strings and the machines share DMX port 1, each at its
+  // own DMX channel (the channel attribute ReworkStartChannel places it by).
+  for (const p of props.filter(onDmx)) {
     mono.props.push({ prop: p, port: 1, start: mono.channels + 1, chained: false });
     mono.channels += p.channels;
   }
@@ -708,7 +734,7 @@ function networksXml(controllers: Controller[], mono: Controller): string {
 // controller, a pixel prop after another on its port names that one in
 // ModelChain, and a single-colour string gives its DMX channel on the port.
 // Laid out again on opening, every model stays where it was planned.
-function rgbeffectsXml(props: Prop[], controllers: Controller[], mono: Controller, rng: () => number): string {
+function rgbeffectsXml(props: Prop[], controllers: Controller[], mono: Controller, rng: () => number, viewObjects: string[]): string {
   const wiring = new Map<Prop, { c: Controller; e: Controller['props'][number]; prev?: Prop }>();
   for (const c of [...controllers, mono]) {
     let prev: Prop | undefined;
@@ -724,7 +750,7 @@ function rgbeffectsXml(props: Prop[], controllers: Controller[], mono: Controlle
     const w = wiring.get(p);
     if (!w) throw new Error(`prop ${p.name} is on no controller`);
     const cc =
-      p.role === 'mono'
+      onDmx(p)
         ? `<ControllerConnection Port="1" Protocol="DMX" channel="${w.e.start}"/>`
         : `<ControllerConnection Port="${w.e.port}" Protocol="ws2811"${w.e.brightness !== undefined ? ` Brightness="${w.e.brightness}" gamma="${num(w.e.gamma ?? 1)}"` : ''}/>`;
     out.push(
@@ -732,7 +758,9 @@ function rgbeffectsXml(props: Prop[], controllers: Controller[], mono: Controlle
         shape: p,
         name: p.name,
         xlId: uuid(rng),
-        pixelSize: p.role === 'matrix' ? 3 : 2,
+        pixelSize: p.pixelSize ?? (p.role === 'matrix' ? 3 : 2),
+        transparency: p.transparency,
+        blackTransparency: p.blackTransparency,
         startChannel: `!${w.c.name}:${w.e.start}`,
         controller: w.c.name,
         ...(w.prev ? { modelChain: `>${w.prev.name}` } : {}),
@@ -741,7 +769,8 @@ function rgbeffectsXml(props: Prop[], controllers: Controller[], mono: Controlle
       }),
     );
   }
-  out.push('  </models>', '  <view_objects/>', '  <effects version="0007"/>', '  <palettes/>', '  <modelGroups>');
+  const views = viewObjects.length > 0 ? ['  <view_objects>', ...viewObjects.map((v) => `    ${v}`), '  </view_objects>'] : ['  <view_objects/>'];
+  out.push('  </models>', ...views, '  <effects version="0007"/>', '  <palettes/>', '  <modelGroups>');
   const byRole = new Map<Role, string[]>();
   for (const p of props) {
     const list = byRole.get(p.role) ?? [];
@@ -927,6 +956,7 @@ export interface FakeShowOptions {
   seconds: number;
   seed?: number;
   name?: string;
+  allFeatures?: boolean; // the demo yard's props too (tools/fake-features.ts)
 }
 
 interface ModelRun {
@@ -942,6 +972,7 @@ export interface FakeShowPlan {
   rgbeffects: string;
   networks: string;
   xsq: string;
+  files: ReadonlyMap<string, string | Uint8Array>; // what else goes in the folder, by name: --all-features only
   channelCount: number; // channels stored per frame (all controllers, rounded up to 4)
   frameCount: number;
   stepMs: number;
@@ -967,12 +998,16 @@ export function planShow(opts: FakeShowOptions): FakeShowPlan {
   if (!(Number.isSafeInteger(seed) && seed >= 0)) throw new Error(`--seed must be a whole number of 0 or more, not ${opts.seed}`);
   if (opts.name !== undefined && !/^[A-Za-z0-9 _.()-]+$/.test(opts.name)) throw new Error(`--name may hold letters, digits, spaces and _ . ( ) - only, not ${JSON.stringify(opts.name)}`);
   if (opts.name !== undefined && (opts.name.trim() === '' || opts.name.includes('..') || opts.name.startsWith('.'))) throw new Error(`--name ${JSON.stringify(opts.name)} is not a file name`);
+  const yardLights = opts.allFeatures === true ? FEATURE_LIGHTS : 0;
+  // What is left has to make a yard of its own: at 100 lights it still does.
+  if (opts.pixels - yardLights < 100) throw new Error(`--all-features needs --pixels of at least ${yardLights + 100}: the props it adds have ${yardLights} lights`);
   const rng = makeRng(hash32(seed * 7919 + opts.pixels));
-  const composer = compose(opts.pixels, rng);
+  const composer = compose(opts.pixels - yardLights, rng);
+  if (opts.allFeatures === true) composer.addYard();
   const props = composer.props;
   const { controllers, mono } = wire(props, rng);
   const networks = networksXml(controllers, mono);
-  const rgbeffects = rgbeffectsXml(props, controllers, mono, rng);
+  const rgbeffects = rgbeffectsXml(props, controllers, mono, rng, opts.allFeatures === true ? featureViewObjects(controllers[0].name) : []);
   // The controllers' channels follow one another in file order; each prop
   // starts at its controller's first channel plus its place on it.
   let totalChannels = 0;
@@ -1003,7 +1038,9 @@ export function planShow(opts: FakeShowOptions): FakeShowPlan {
   const show = buildShow(layout, { storedOffset: (abs) => (abs < channelCount ? abs : -1) });
   if (show.warnings.length > 0) throw new Error(`the viewer warns: ${show.warnings.slice(0, 5).join('; ')}`);
   if (show.notStored.length > 0 || show.partlyStored.length > 0) throw new Error('some model channels fall outside the sequence');
-  if (show.nodeCount !== opts.pixels) throw new Error(`the layout has ${show.nodeCount} nodes, not ${opts.pixels}`);
+  const machineNodes = props.reduce((s, p) => s + (p.role === 'machine' ? p.nodes : 0), 0);
+  if (show.nodeCount !== opts.pixels + machineNodes) throw new Error(`the layout has ${show.nodeCount} nodes, not ${opts.pixels + machineNodes}`);
+  const files = opts.allFeatures === true ? featureFiles(new Map(layout.models.map((m) => [m.name, m.xlId]))) : new Map<string, string | Uint8Array>();
 
   const frameCount = Math.max(1, Math.round((opts.seconds * 1000) / STEP_MS));
   const secs = sections(frameCount);
@@ -1030,8 +1067,17 @@ export function planShow(opts: FakeShowOptions): FakeShowPlan {
     runs.push({ name: span.name, role, first: span.first, end: span.end, rank });
   }
 
-  // The effect each model plays in each section, decided once.
-  const specs: Spec[][] = secs.map((s) => runs.map((r) => chooseSpec(s.mood, r.role, r.rank, rng)));
+  // The effect each model plays in each section, decided once. The demo yard's
+  // lights take turns at the patterns that never hold still, in the dark
+  // section too.
+  const specs: Spec[][] = secs.map((s, si) =>
+    runs.map((r) => {
+      const spec = chooseSpec(s.mood, r.role, r.rank, rng);
+      return r.role === 'yard' ? { ...spec, kind: movingKind(r.end - r.first, r.rank + si), density: 0.05, reps: 3, level: 1 } : spec;
+    }),
+  );
+  const typeOf = new Map(props.map((p) => [p.name, p.displayAs]));
+  const machines = runs.flatMap((r) => (r.role === 'machine' ? [{ displayAs: typeOf.get(r.name) ?? '', rank: r.rank, at: chan[r.first], channels: r.end - r.first }] : []));
 
   const beats = [];
   for (let t = 0; t + BEAT_MS <= frameCount * STEP_MS; t += BEAT_MS) beats.push({ label: '', start: t, end: t + BEAT_MS });
@@ -1068,9 +1114,11 @@ export function planShow(opts: FakeShowOptions): FakeShowPlan {
     const rand = makeRng(hash32(sparkleSeed + f * 2246822519));
     for (let r = 0; r < runs.length; r++) {
       const run = runs[r];
+      if (run.role === 'machine') continue;
       const s = specs[si][r];
       renderRun(s, run, t, local, beatPhase, beat, rand, out);
     }
+    for (const m of machines) machineFrame(m.displayAs, m.rank, f, t, out, m.at, m.channels);
   };
 
   const renderRun = (s: Spec, run: ModelRun, t: number, local: number, beatPhase: number, beat: number, rand: () => number, out: Uint8Array): void => {
@@ -1233,6 +1281,7 @@ export function planShow(opts: FakeShowOptions): FakeShowPlan {
     rgbeffects,
     networks,
     xsq,
+    files,
     channelCount,
     frameCount,
     stepMs: STEP_MS,
@@ -1351,11 +1400,14 @@ export function generateShow(opts: FakeShowOptions, outDir: string): GenerateRes
     fs.rmSync(partial, { force: true });
     throw err;
   }
-  const write = (rel: string, text: string): number => {
-    fs.writeFileSync(path.join(outDir, rel), text);
-    return Buffer.byteLength(text);
+  const write = (rel: string, data: string | Uint8Array): number => {
+    fs.writeFileSync(path.join(outDir, rel), data);
+    return typeof data === 'string' ? Buffer.byteLength(data) : data.length;
   };
-  let bytes = write('xlights_rgbeffects.xml', plan.rgbeffects);
+  // The pictures and meshes before the layout that names them.
+  let bytes = 0;
+  for (const [name, data] of plan.files) bytes += write(name, data);
+  bytes += write('xlights_rgbeffects.xml', plan.rgbeffects);
   bytes += write('xlights_networks.xml', plan.networks);
   bytes += write(path.join('Sequences', `${plan.name}.xsq`), plan.xsq);
   fs.renameSync(partial, fseqPath);
@@ -1372,11 +1424,12 @@ function parseArgs(argv: string[]): FakeShowOptions & { out: string } {
   const seconds = Number(get('--seconds') ?? '60');
   const out = get('--out');
   if (!out || !Number.isFinite(pixels)) {
-    throw new Error('usage: node tools/fake-show.ts --pixels <nodes> [--seconds 60] --out <folder> [--seed 1] [--name <title>]');
+    throw new Error('usage: node tools/fake-show.ts --pixels <nodes> [--seconds 60] --out <folder> [--seed 1] [--name <title>] [--all-features]');
   }
   const seed = Number(get('--seed') ?? '1'); // planShow rejects NaN and fractions
   const name = get('--name');
-  return name === undefined ? { pixels, seconds, seed, out } : { pixels, seconds, seed, name, out };
+  const allFeatures = argv.includes('--all-features');
+  return name === undefined ? { pixels, seconds, seed, allFeatures, out } : { pixels, seconds, seed, name, allFeatures, out };
 }
 
 if (import.meta.main) {
