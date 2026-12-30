@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- How many channels a light takes, with networks/node-channels.xml as the
+     networks file. xLights counts them twice: Model::GetNodeChannelCount, by
+     the string type's name, gives the steps between the nodes of a model, and
+     the class Model::SetNodeCount makes a node of (GetChanCount) gives where
+     the model ends, so where the next one starts, and the steps between a
+     Custom model's nodes. The two differ for a plain Single Color and one
+     named after any other colour (1 and 3), a Superstring with no colours (1
+     and 0) and a name of 3 to 5 characters (3 and 4). A name of fewer than 3
+     characters is RGB Nodes.
+     The "Type" models hang one after the other (>name:1), one string type
+     each, so a wrong count moves every one after it. The "Shape" models hang
+     the same way, one of each model type with lights, all Single Color
+     Yellow. "Hung Half" starts after a submodel. On "Porch Box" the models of
+     each port are laid end to end by xLights when it opens the show
+     (ModelManager::ReworkStartChannel), and "Loose Rope" is on No Controller. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Type Plain" DisplayAs="Single Line" LayoutGroup="Default" StringType="Single Color" StartChannel="31" NumStrings="2" NodesPerString="3" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Type Yellow" DisplayAs="Single Line" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="&gt;Type Plain:1" NumStrings="2" NodesPerString="4" WorldPosX="0" WorldPosY="10" WorldPosZ="0" X2="30" Y2="0" Z2="0"><subModel name="Half" layout="horizontal" type="ranges" line0="1"/></model>
+    <model name="Hung Half" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Type Yellow/Half:1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="15" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Type Super Empty" DisplayAs="Single Line" LayoutGroup="Default" StringType="Superstring" StartChannel="&gt;Type Yellow:1" NumStrings="2" NodesPerString="5" WorldPosX="0" WorldPosY="20" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Type Super Pair" DisplayAs="Single Line" LayoutGroup="Default" StringType="Superstring" StartChannel="&gt;Type Super Empty:1" NumStrings="2" NodesPerString="2" SuperStringColour0="#ffa000" SuperStringColour1="#10c0e0" WorldPosX="0" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Type Blank" DisplayAs="Single Line" LayoutGroup="Default" StringType="" StartChannel="&gt;Type Super Pair:1" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="40" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Type Two Letters" DisplayAs="Single Line" LayoutGroup="Default" StringType="AB" StartChannel="&gt;Type Blank:1" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="50" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Type Three Letters" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB" StartChannel="&gt;Type Two Letters:1" NumStrings="1" NodesPerString="7" WorldPosX="0" WorldPosY="60" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Type Dumb RGB" DisplayAs="Single Line" LayoutGroup="Default" StringType="3 Channel RGB" StartChannel="&gt;Type Three Letters:1" NumStrings="3" NodesPerString="3" WorldPosX="0" WorldPosY="70" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Type Dumb RGBW" DisplayAs="Single Line" LayoutGroup="Default" StringType="4 Channel RGBW" StartChannel="&gt;Type Dumb RGB:1" NumStrings="3" NodesPerString="4" WorldPosX="0" WorldPosY="80" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Type Blue" DisplayAs="Single Line" LayoutGroup="Default" StringType="Single Color Blue" StartChannel="&gt;Type Dumb RGBW:1" NumStrings="2" NodesPerString="6" WorldPosX="0" WorldPosY="90" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Type Intensity" DisplayAs="Single Line" LayoutGroup="Default" StringType="Single Color Intensity" CustomColor="#3070c0" StartChannel="&gt;Type Blue:1" NumStrings="2" NodesPerString="7" WorldPosX="0" WorldPosY="100" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Type Strobes" DisplayAs="Single Line" LayoutGroup="Default" StringType="Strobes" StartChannel="&gt;Type Intensity:1" NumStrings="2" NodesPerString="8" WorldPosX="0" WorldPosY="110" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Type Node Single" DisplayAs="Single Line" LayoutGroup="Default" StringType="Node Single Color" CustomColor="#ffffff" StartChannel="&gt;Type Strobes:1" NumStrings="1" NodesPerString="8" WorldPosX="0" WorldPosY="120" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Type Five" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGBWW Nodes" StartChannel="&gt;Type Node Single:1" NumStrings="1" NodesPerString="9" WorldPosX="0" WorldPosY="130" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Type White First" DisplayAs="Single Line" LayoutGroup="Default" StringType="WRGB Nodes" StartChannel="&gt;Type Five:1" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="140" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Type End" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Type White First:1" NumStrings="1" NodesPerString="2" WorldPosX="0" WorldPosY="150" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Shape Arches" DisplayAs="Arches" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="401" NumArches="2" NodesPerArch="4" WorldPosX="100" WorldPosY="0" WorldPosZ="0" X2="40" Y2="0" Z2="0" Height="1"/>
+    <model name="Shape Canes" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="&gt;Shape Arches:1" NumCanes="2" NodesPerCane="5" WorldPosX="100" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0" Height="1"/>
+    <model name="Shape Circle" DisplayAs="Circle" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="&gt;Shape Canes:1" NumStrings="2" NodesPerString="4" WorldPosX="100" WorldPosY="60" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Shape Cube" DisplayAs="Cube" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="&gt;Shape Circle:1" CubeWidth="2" CubeHeight="2" CubeDepth="2" CubeStrings="2" Start="Front Bottom Left" Style="Vertical Front/Back" WorldPosX="100" WorldPosY="90" WorldPosZ="0"/>
+    <model name="Shape Custom" DisplayAs="Custom" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="&gt;Shape Cube:1" CustomWidth="3" CustomHeight="2" CustomModel="1,2,3;4,,2" WorldPosX="100" WorldPosY="120" WorldPosZ="0"/>
+    <model name="Shape Icicles" DisplayAs="Icicles" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="&gt;Shape Custom:1" NumStrings="2" NodesPerString="6" WorldPosX="100" WorldPosY="150" WorldPosZ="0" X2="40" Y2="0" Z2="0"/>
+    <model name="Shape Points" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="&gt;Shape Icicles:1" NumPoints="3" PointData="0,0,0,20,15,0,45,10,5" WorldPosX="100" WorldPosY="180" WorldPosZ="0"/>
+    <model name="Shape Poly" DisplayAs="Poly Line" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="&gt;Shape Points:1" NodesPerString="6" NumPoints="3" PointData="0,0,0,30,0,0,30,20,0" WorldPosX="100" WorldPosY="210" WorldPosZ="0"/>
+    <model name="Shape Sphere" DisplayAs="Sphere" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="&gt;Shape Poly:1" versionNumber="8" NumStrings="4" NodesPerString="3" StrandsPerString="1" WorldPosX="100" WorldPosY="240" WorldPosZ="0" ScaleX="5" ScaleY="5" ScaleZ="5"/>
+    <model name="Shape Spinner" DisplayAs="Spinner" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="&gt;Shape Sphere:1" NumStrings="2" NodesPerArm="2" ArmsPerString="3" WorldPosX="100" WorldPosY="270" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Shape Star" DisplayAs="Star" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="&gt;Shape Spinner:1" NumStrings="1" NodesPerString="10" StarPoints="5" StarStartLocation="Bottom Ctr-CW" WorldPosX="100" WorldPosY="300" WorldPosZ="0"/>
+    <model name="Shape Tree" DisplayAs="Tree 360" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="&gt;Shape Star:1" NumStrings="4" NodesPerString="2" StrandsPerString="1" WorldPosX="100" WorldPosY="330" WorldPosZ="0"/>
+    <model name="Shape Matrix" DisplayAs="Vert Matrix" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="&gt;Shape Tree:1" NumStrings="3" NodesPerString="4" StrandsPerString="2" WorldPosX="100" WorldPosY="360" WorldPosZ="0"/>
+    <model name="Shape Window" DisplayAs="Window Frame" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="&gt;Shape Matrix:1" TopNodes="3" SideNodes="2" BottomNodes="3" WorldPosX="100" WorldPosY="390" WorldPosZ="0"/>
+    <model name="Shape Wreath" DisplayAs="Wreath" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="&gt;Shape Window:1" NumStrings="1" NodesPerString="8" WorldPosX="100" WorldPosY="420" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Shape Label" DisplayAs="Label" LayoutGroup="Default" StringType="Single Color Yellow" StartChannel="&gt;Shape Wreath:1" LabelText="Hi" LabelFontSize="14" LabelTextColor="#FFFFFF" WorldPosX="100" WorldPosY="450" WorldPosZ="0" ScaleX="20" ScaleY="20" ScaleZ="1"/>
+    <model name="Shape End" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Shape Label:1" NumStrings="1" NodesPerString="4" WorldPosX="100" WorldPosY="480" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Custom Plain" DisplayAs="Custom" LayoutGroup="Default" StringType="Single Color" StartChannel="601" CustomWidth="4" CustomHeight="1" CustomModel="1,2,3,4" WorldPosX="200" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Custom Empty" DisplayAs="Custom" LayoutGroup="Default" StringType="Superstring" StartChannel="&gt;Custom Plain:1" CustomWidth="3" CustomHeight="1" CustomModel="1,2,3" WorldPosX="200" WorldPosY="10" WorldPosZ="0"/>
+    <model name="Custom White First" DisplayAs="Custom" LayoutGroup="Default" StringType="WRGB Nodes" StartChannel="&gt;Custom Empty:1" CustomWidth="5" CustomHeight="1" CustomModel="1,2,3,4,5" WorldPosX="200" WorldPosY="20" WorldPosZ="0"/>
+    <model name="Custom End" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Custom White First:1" NumStrings="1" NodesPerString="5" WorldPosX="200" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Port Plain" DisplayAs="Single Line" LayoutGroup="Default" StringType="Single Color" Controller="Porch Box" StartChannel="7" NumStrings="2" NodesPerString="3" WorldPosX="300" WorldPosY="0" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Port Next" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Porch Box" StartChannel="7" ModelChain="&gt;Port Plain" NumStrings="1" NodesPerString="6" WorldPosX="300" WorldPosY="10" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Port Empty" DisplayAs="Single Line" LayoutGroup="Default" StringType="Superstring" Controller="Porch Box" StartChannel="7" NumStrings="2" NodesPerString="7" WorldPosX="300" WorldPosY="20" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="2" Protocol="ws2811"/></model>
+    <model name="Port Last" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Porch Box" StartChannel="7" ModelChain="&gt;Port Empty" NumStrings="1" NodesPerString="8" WorldPosX="300" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="2" Protocol="ws2811"/></model>
+    <model name="Loose Lamp" DisplayAs="Single Line" LayoutGroup="Default" StringType="Single Color Orange" Controller="No Controller" StartChannel="7" NumStrings="1" NodesPerString="9" WorldPosX="300" WorldPosY="40" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Loose Rope" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="No Controller" StartChannel="7" NumStrings="1" NodesPerString="10" WorldPosX="300" WorldPosY="50" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+  </models>
+  <oracleFrames>
+    <frame/>
+    <frame>
+      <set ch="31" values="200,100,50,10,20,30,0,0,0,63,0,0,64,0,0,255,255,255,128,128,128,17,34,51,1,1,1,90,0,200,0,63,0,0,0,64,31,31,31,63,172,166,29,45,180,90,11,22,33,44,55,66,77,88,99,111,122,133,144,155,166,177,188,199,210,221,232,243,254,5,15,25,35,45,55,65,75,85,95,105,115,125,135,145,155,165,175,185,195,205,215,225,235,245,3,13,23,33,43,53,63,73,83,93,103,113,123,133,143,153,163,173,183,193,203,213,223,233,243,253"/>
+      <set ch="401" values="200,100,50,10,20,30,0,0,0,63,0,0,64,0,0,255,255,255,128,128,128,17,34,51,1,1,1,90,0,200,0,63,0,0,0,64,31,31,31,63,172,166,29,45,180,90,11,22,33,44,55,66,77,88,99,111,122,133,144,155,166,177,188,199,210,221,232,243,254,5"/>
+      <set ch="601" values="200,100,50,10,20,30,0,0,0,63,0,0,64,0,0,255,255,255,128,128,128,17,34,51,1,1,1,90,0,200,0,63,0,0,0,64,31,31,31,63"/>
+    </frame>
+  </oracleFrames>
+</xrgb>

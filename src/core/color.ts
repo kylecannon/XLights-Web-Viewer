@@ -20,7 +20,8 @@
 // Builds without -ffast-math (Windows MSVC) can differ by one level in rare cases.
 
 import type { XmlElement } from './xml.ts';
-import { nodeChannelCount } from './strings.ts';
+import { strtod } from './attributes.ts';
+import { hasSingleNode, nodeChannelCount } from './strings.ts';
 import { NAMED_COLOURS, NAME_MAP } from './color-names.ts';
 
 const f32 = Math.fround;
@@ -122,35 +123,6 @@ function strtoulHex(s: string): number {
   if (v > (1n << 64n) - 1n) v = (1n << 64n) - 1n;
   if (m[1] === '-') v = BigInt.asUintN(64, -v);
   return Number(BigInt.asUintN(32, v));
-}
-
-// strtod(s, nullptr): decimal, hex float, inf/infinity, nan. No number -> 0.
-function strtod(s: string): number {
-  const t = s.replace(/^[ \t\n\v\f\r]+/, '');
-  let m = /^([+-]?)(inf(inity)?|nan(\([0-9A-Za-z_]*\))?)/i.exec(t);
-  if (m) {
-    const sign = m[1] === '-' ? -1 : 1;
-    return m[2].toLowerCase().startsWith('inf') ? sign * Infinity : NaN;
-  }
-  m = /^([+-]?)0[xX](([0-9a-fA-F]+)(\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)([pP][+-]?[0-9]+)?/.exec(t);
-  if (m) {
-    const body = m[2];
-    const dot = body.indexOf('.');
-    const intPart = dot < 0 ? body : body.slice(0, dot);
-    const fracPart = dot < 0 ? '' : body.slice(dot + 1);
-    let v = 0;
-    for (const ch of intPart) v = v * 16 + parseInt(ch, 16);
-    let scale = 1 / 16;
-    for (const ch of fracPart) {
-      v += parseInt(ch, 16) * scale;
-      scale /= 16;
-    }
-    if (m[5]) v *= Math.pow(2, parseInt(m[5].slice(1), 10));
-    return m[1] === '-' ? -v : v;
-  }
-  m = /^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?/.exec(t);
-  if (m) return parseFloat(m[0]);
-  return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -361,15 +333,6 @@ function chr(s: string, i: number): string {
   return s.charAt(i);
 }
 
-// port of src-core/models/Model.h:663 Model::HasSingleNode
-function hasSingleNode(strType: string): boolean {
-  if (strType === 'Node Single Color') return false;
-  if (strType === 'Superstring') return true;
-  const nodes = ' Nodes';
-  if (nodes.length > strType.length) return false;
-  return strType.indexOf(nodes) < 0;
-}
-
 // rgbOrder.find('R') etc., npos truncated to uint8_t = 255 (the "no channel" sentinel).
 function findOffset(rgbOrder: string, ch: string): number {
   const i = rgbOrder.indexOf(ch);
@@ -542,7 +505,7 @@ function readSpanOf(nc: NodeClass): number {
 // Differences from a plain "channelsPerNode bytes" reading, all from the C++:
 // - A single-node type xLights does not name in SetNodeCount (for example a
 //   bare "Single Color") becomes a 3-channel NodeBaseClass, so decode reads 3
-//   bytes while the layout gives the node 1 channel.
+//   bytes while most models step 1 channel from one node to the next.
 // - Bytes past the end of `bytes` read as 0.
 // xLights nodes keep their colour between frames; a component that
 // SetFromChannels never writes keeps its old value. For every string type in

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Values xLights' own dialogs never write but its reader takes, and shapes
+     with no lights. An Antialias it has no name for draws squares; an empty
+     PixelSize draws at 1; a number may be in hexadecimal. A Window Frame with
+     no lights keeps one node that draws nothing and stands at channel 1, and
+     a Poly Line with none puts its LightsPerNode at its origin: the model
+     hung on each shows where it ends.
+     No circle style here has a PixelSize below 1: the "circles" part of the
+     dump is drawn through a stand-in preview without the house preview's
+     least size of 1 (ModelPreview::calcPixelSize), so it gives those discs
+     smaller than xLights draws them. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Style Past End" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Antialias="4" PixelSize="6" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Style Below" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="21" Antialias="-1" PixelSize="6" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="10" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Style Blank" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="41" Antialias="" PixelSize="" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="20" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Style Hex" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="61" Antialias="0x2" PixelSize="0x12" NumStrings="1" NodesPerString="7" WorldPosX="0" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Line Hex Place" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" NumStrings="1" NodesPerString="4" WorldPosX="0x10" WorldPosY="-0x20" WorldPosZ="0x1.8p3" X2="0x1E" Y2="1e1" Z2="0"/>
+    <model name="Star Hex Scale" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="321" NumStrings="1" NodesPerString="15" StrandsPerString="5" WorldPosX="120" WorldPosY="0" WorldPosZ="0" ScaleX="0x3" ScaleY="0x4" ScaleZ="1"/>
+    <model name="Frame Empty" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="401" NumStrings="0" NodesPerString="0" StrandsPerString="0" WorldPosX="120" WorldPosY="60" WorldPosZ="0" ScaleX="2" ScaleY="2" ScaleZ="1"/>
+    <model name="After Frame Empty" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Frame Empty:1" NumStrings="1" NodesPerString="9" WorldPosX="120" WorldPosY="80" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Poly Empty" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="501" NodesPerString="0" LightsPerNode="3" NumPoints="3" PointData="5,0,0,40,30,10,80,0,30" WorldPosX="180" WorldPosY="10" WorldPosZ="5"/>
+    <model name="After Poly Empty" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Poly Empty:1" NumStrings="1" NodesPerString="10" WorldPosX="180" WorldPosY="40" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Poly Empty Single" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="521" NodesPerString="0" LightsPerNode="1" NumPoints="3" PointData="5,0,0,40,30,10,80,0,30" WorldPosX="180" WorldPosY="60" WorldPosZ="5"/>
+    <model name="After Poly Empty Single" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Poly Empty Single:7" NumStrings="1" NodesPerString="11" WorldPosX="180" WorldPosY="80" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+  </models>
+</xrgb>

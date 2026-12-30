@@ -78,9 +78,9 @@ reason, and with it any model whose start channel is chained to it.
 - Individual start channels (`Advanced="1"`). They are drawn only for a model
   with one string whose `String1` is written the same as its `StartChannel`,
   where they change nothing. Icicles, which places every string from
-  `String1`, draws any number of strings on that condition. Poly Line also
-  draws one string that starts elsewhere. Arches and Single Line skip any
-  model that has them.
+  `String1`, draws any number of strings on that condition. A Poly Line of
+  one string is drawn from its `String1` wherever that is, as in xLights.
+  Arches and Single Line skip any model that has them.
 - A Tree whose `exportFirstStrand` is above 1.
 - A start channel chained to a subbuffer submodel, to a model that is not in
   the layout, or in a circle.

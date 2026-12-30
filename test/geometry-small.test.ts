@@ -11,7 +11,7 @@ import { UnsupportedModelError } from '../src/core/geometry/types.ts';
 import { buildIcicles } from '../src/core/geometry/icicles.ts';
 import { buildCircle } from '../src/core/geometry/circle.ts';
 
-const CTX: BuildContext = { channelsPerNode: 3, is3d: true, xlightsVersion: '2026.21' };
+const CTX: BuildContext = { channelsPerNode: 3, nodeChannels: 3, is3d: true, xlightsVersion: '2026.21' };
 
 function model(attrs: Record<string, string>): XmlElement {
   return { name: 'model', attrs, children: [], text: '' };
@@ -36,7 +36,7 @@ const CIRCLE = { DisplayAs: 'Circle', StartChannel: '1' };
 test('circle: nodes no layer reaches keep channel 0 at the centre, and the warning names the cause', () => {
   const dumb = buildCircle(
     model({ ...CIRCLE, StringType: 'Single Color Red', NumStrings: '3', NodesPerString: '10' }),
-    { ...CTX, channelsPerNode: 1 },
+    { ...CTX, channelsPerNode: 1, nodeChannels: 1 },
   );
   assert.deepEqual(
     dumb.nodes.map((n) => [n.offset, n.absolute === true]),

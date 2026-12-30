@@ -262,8 +262,10 @@ export function showControllers(rgbeffectsXml: string, networksXml: string): Con
   return reworkedControllers(parseXml(rgbeffectsXml), parseXml(networksXml), BUILDERS);
 }
 
+// A style xLights has no name for draws as a square: Model::DisplayModelOnWindow
+// asks only whether it is one of the circles, then whether it is smooth.
 function clampStyle(s: number): number {
-  return s >= 0 && s <= 3 ? s | 0 : 1;
+  return s >= 0 && s <= 3 ? s | 0 : 0;
 }
 
 // Builds the light batch and the colour function for a layout against the

@@ -29,6 +29,7 @@
 
 import type { XmlElement } from '../xml.ts';
 import { attrStr, children } from '../xml.ts';
+import { stringTypeOr } from '../strings.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import { UnsupportedModelError } from './types.ts';
 import type { BoxedLocation, LocalNode } from './boxed.ts';
@@ -96,7 +97,7 @@ function dmxBox(loc: BoxedLocation, is3d: boolean): { min: Vec3; max: Vec3 } {
 // port of src-core/models/DMX/DmxModel.cpp:80 DmxModel::InitModel
 // with the location of src-core/models/BoxedScreenLocation.cpp:148 GetModelViewMatrix.
 function dmxModel(ctx: BuildContext, channels: number, spec: DmxSpec, warnings: string[]): BuiltModel {
-  const chanCnt = dmxNodeChannelCount(spec.stringType);
+  const nodeChannels = dmxNodeChannelCount(spec.stringType);
   const nodes: LocalNode[] = [];
   for (let x = 0; x < channels; x++) {
     const c = newCoord();
@@ -107,11 +108,12 @@ function dmxModel(ctx: BuildContext, channels: number, spec: DmxSpec, warnings: 
       c.x = 0.5;
       c.y = 0.5;
     }
-    nodes.push({ actChan: x, chanCnt, coords: [c] });
+    nodes.push({ actChan: x, coords: [c] });
   }
-  const built = finishBoxedModelAt(spec.loc, ctx, nodes, 0, warnings);
-  built.forcedString = { stringType: DMX_STRING_TYPE, nodeColours: [], channelsPerNode: chanCnt };
+  const built = finishBoxedModelAt(spec.loc, { ...ctx, nodeChannels }, nodes, 0, warnings);
+  built.forcedString = { stringType: DMX_STRING_TYPE, nodeColours: [], channelsPerNode: nodeChannels };
   built.dmx = spec;
+  built.numStrings = channels;
   built.box = dmxBox(spec.loc, ctx.is3d);
   return built;
 }
@@ -121,7 +123,7 @@ function dmxModel(ctx: BuildContext, channels: number, spec: DmxSpec, warnings: 
 // Single Color White.
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:1159 DeserializeDmxModel
 function fileStringType(el: XmlElement): string {
-  return attrStr(el, 'StringType') ?? DMX_STRING_TYPE;
+  return stringTypeOr(attrStr(el, 'StringType') ?? DMX_STRING_TYPE);
 }
 
 function start(el: XmlElement): { warnings: string[]; channels: number } {

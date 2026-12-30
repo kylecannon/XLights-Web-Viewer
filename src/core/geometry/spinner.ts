@@ -162,7 +162,7 @@ export function initSpinnerModel(cm: CommonModel, p: SpinnerParams, stringStartC
   for (let n = 0; n < nodeTotal; n++) {
     const coords = [];
     for (let c = 0; c < coordsPerNode; c++) coords.push(newCoord());
-    nodes.push({ actChan: 0, chanCnt: cm.ncc, coords });
+    nodes.push({ actChan: 0, coords });
   }
 
   // create output mapping

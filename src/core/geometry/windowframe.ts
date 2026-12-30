@@ -41,11 +41,11 @@ export function initFrame(p: WindowFrameParams): LocalNode[] {
   const total = topNodes + 2 * sideNodes + bottomNodes;
   const nodes: LocalNode[] = [];
   if (p.singleNode) {
-    const n: LocalNode = { actChan: 0, chanCnt: p.chanIncr, coords: [] };
+    const n: LocalNode = { actChan: 0, coords: [] };
     for (let i = 0; i < total; i++) n.coords.push(newCoord());
     nodes.push(n);
   } else {
-    for (let i = 0; i < total; i++) nodes.push({ actChan: 0, chanCnt: p.chanIncr, coords: [newCoord()] });
+    for (let i = 0; i < total; i++) nodes.push({ actChan: 0, coords: [newCoord()] });
   }
 
   const left = sideNodes;
@@ -54,7 +54,9 @@ export function initFrame(p: WindowFrameParams): LocalNode[] {
   const width = Math.max(top, bottom) + 2;
   const height = sideNodes;
 
-  if (left + top + bottom === 0) return nodes;
+  // SetNodeCount makes one node even for no lights, and InitFrame returns
+  // before it gives it a channel, so it keeps ActChan 0.
+  if (left + top + bottom === 0) return [{ actChan: 0, coords: [], absolute: true }];
 
   let chan = p.startChan;
   const ChanIncr = p.chanIncr;

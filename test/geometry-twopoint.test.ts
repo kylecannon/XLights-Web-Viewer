@@ -8,7 +8,7 @@ import path from 'node:path';
 import { parseXml, child, children, attrStr } from '../src/core/xml.ts';
 import type { XmlElement } from '../src/core/xml.ts';
 import type { Vec3 } from '../src/core/math.ts';
-import { nodeChannelCount } from '../src/core/strings.ts';
+import { nodeChannelCount, nodeClassChannels } from '../src/core/strings.ts';
 import type { BuildContext, BuiltModel } from '../src/core/geometry/types.ts';
 import { UnsupportedModelError, nodeChannel } from '../src/core/geometry/types.ts';
 import { buildSingleLine } from '../src/core/geometry/singleline.ts';
@@ -16,7 +16,7 @@ import { buildArches, parseLayerSizes } from '../src/core/geometry/arches.ts';
 import { prepareTwoPoint, readTwoPointLocation, translatePoint } from '../src/core/geometry/twopoint.ts';
 import { prepareThreePoint, readThreePointLocation } from '../src/core/geometry/threepoint.ts';
 
-const ctx: BuildContext = { channelsPerNode: 3, is3d: true, xlightsVersion: '2026.21' };
+const ctx: BuildContext = { channelsPerNode: 3, nodeChannels: 3, is3d: true, xlightsVersion: '2026.21' };
 
 function el(attrs: Record<string, string | number>): XmlElement {
   const s = Object.entries(attrs)
@@ -124,7 +124,7 @@ test('single node single light sits at the midpoint', () => {
 });
 
 test('single colour string: one node per string, nodes-per-string lights', () => {
-  const sc = { channelsPerNode: nodeChannelCount('Single Color White', 0), is3d: true, xlightsVersion: '2026.21' };
+  const sc = { channelsPerNode: 1, nodeChannels: 1, is3d: true, xlightsVersion: '2026.21' };
   const m = buildSingleLine(line({ StringType: 'Single Color White', NumStrings: 2, NodesPerString: 4, X2: 70 }), sc);
   assert.equal(m.nodes.length, 2);
   assert.equal(m.nodes[0].coords.length, 4);
@@ -322,7 +322,7 @@ test('owner show: Single Line and Arches models (XLWV_SHOW)', (t) => {
     const name = attrStr(m, 'name') ?? '';
     const kind = attrStr(m, 'DisplayAs');
     const stringType = attrStr(m, 'StringType') ?? 'RGB Nodes';
-    const c: BuildContext = { channelsPerNode: nodeChannelCount(stringType, 0), is3d: true, xlightsVersion: '2026.21' };
+    const c: BuildContext = { channelsPerNode: nodeChannelCount(stringType, 0), nodeChannels: nodeClassChannels(stringType, 0), is3d: true, xlightsVersion: '2026.21' };
     const built = kind === 'Arches' ? buildArches(m, c) : buildSingleLine(m, c);
 
     nodeCounts[kind ?? ''].push(built.nodes.length);

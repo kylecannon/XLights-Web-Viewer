@@ -287,7 +287,7 @@ export function initCubeModel(p: CubeParams, cm: CommonModel): LocalNode[] {
   // so every node has one light whatever the string type.
   const count = cm.singleNode || cm.singleChannel ? 1 : width * height * depth;
   const Nodes: LocalNode[] = [];
-  for (let n = 0; n < count; n++) Nodes.push({ actChan: 0, chanCnt: cm.ncc, coords: [newCoord()] });
+  for (let n = 0; n < count; n++) Nodes.push({ actChan: 0, coords: [newCoord()] });
 
   const chanPerNode = cm.ncc;
 

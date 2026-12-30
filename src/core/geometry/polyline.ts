@@ -7,6 +7,8 @@
 // main_matrix maps that space to world coordinates.
 
 import type { XmlElement } from '../xml.ts';
+import { pugiFloat, pugiInt, pugiStr, readAttrWithParmFallback, strtol } from '../attributes.ts';
+import { hasSingleNode, stringTypeOr } from '../strings.ts';
 import type { Mat4, Vec3 } from '../math.ts';
 import {
   mat4Identity,
@@ -20,16 +22,7 @@ import {
 import type { BuildContext, BuiltModel, BuiltNode, ModelBuilder } from './types.ts';
 import { UnsupportedModelError, matrixSpan } from './types.ts';
 import type { MinMax, PolyPointScreenLocation } from './polypoint.ts';
-import {
-  BezierCurveCubic3D,
-  prepareToDraw,
-  pugiFloat,
-  pugiInt,
-  pugiString,
-  readPolyPointScreenLocation,
-  strtol,
-  translatePoint,
-} from './polypoint.ts';
+import { BezierCurveCubic3D, prepareToDraw, readPolyPointScreenLocation, translatePoint } from './polypoint.ts';
 
 const f = Math.fround;
 
@@ -101,15 +94,6 @@ function resize<T>(a: T[], n: number, value: T): void {
   while (a.length < n) a.push(value);
 }
 
-// port of src-core/models/Model.h:663 Model::HasSingleNode
-function hasSingleNode(strType: string): boolean {
-  if (strType === 'Node Single Color') return false;
-  if (strType === 'Superstring') return true;
-  const nodes = ' Nodes';
-  if (nodes.length > strType.length) return false;
-  return strType.indexOf(nodes) === -1;
-}
-
 // port of src-core/models/PolyLineModel.cpp:913 PolyLineModel::ParseDropSizes
 function parseDropSizes(s: PolyLineState): void {
   s.dropSizes = [];
@@ -123,20 +107,14 @@ function parseDropSizes(s: PolyLineState): void {
   if (s.dropSizes.length === 0) s.dropSizes.push(5);
 }
 
-// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:86 ReadAttrWithParmFallback
-function readAttrWithParmFallback(el: XmlElement, newAttr: string, parmAttr: string, def: string): number {
-  if (Object.hasOwn(el.attrs, newAttr)) return strtol(el.attrs[newAttr]);
-  return strtol(pugiString(el, parmAttr, def));
-}
-
 // port of src-core/models/PolyLineModel.cpp:28 PolyLineModel::PolyLineModel
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:874 XmlDeserializingModelFactory::DeserializePolyLine
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:354 XmlDeserializingModelFactory::DeserializeCommonModelAttributes
 // Only the parts of DeserializeCommonModelAttributes that the geometry and
 // channel layout use (Dir, StringType, Advanced).
 function deserializePolyLine(model: XmlElement, ctx: BuildContext): PolyLineState {
-  const name = pugiString(model, 'name', '');
-  const stringType = pugiString(model, 'StringType', 'RGB Nodes');
+  const name = pugiStr(model, 'name', '');
+  const stringType = stringTypeOr(model.attrs.StringType);
   const ncc = ctx.channelsPerNode;
   const s: PolyLineState = {
     name,
@@ -145,7 +123,7 @@ function deserializePolyLine(model: XmlElement, ctx: BuildContext): PolyLineStat
     singleNode: hasSingleNode(stringType),
     singleChannel: ncc === 1 && stringType !== 'Node Single Color',
     ncc,
-    isLtoR: pugiString(model, 'Dir', 'L') !== 'R',
+    isLtoR: pugiStr(model, 'Dir', 'L') !== 'R',
     smartTs: 0,
     hasIndivChans: pugiInt(model, 'Advanced', 0) !== 0,
     hasIndivNodes: false,
@@ -184,18 +162,16 @@ function deserializePolyLine(model: XmlElement, ctx: BuildContext): PolyLineStat
   // SetNumStrings
   s.strings = Math.max(1, pugiInt(model, 'PolyStrings', 1));
   // SetDropPattern
-  s.dropPatternString = pugiString(model, 'DropPattern', '1');
+  s.dropPatternString = pugiStr(model, 'DropPattern', '1');
   parseDropSizes(s);
-  s.alternateNodes = pugiString(model, 'AlternateNodes', 'false') === 'true';
+  s.alternateNodes = pugiStr(model, 'AlternateNodes', 'false') === 'true';
   s.height = pugiFloat(model, 'ModelHeight', 1);
 
-  if (s.hasIndivChans) {
-    // Individual start channels are absolute channel strings ("!Controller:N",
-    // ">Model:N", ...) that need the network and model list to resolve.
-    if (s.strings > 1) {
-      throw new UnsupportedModelError(`Poly Line "${name}": Advanced="1" (individual start channels) with PolyStrings=${s.strings} is not supported`);
-    }
-    s.warnings.push(`Poly Line "${name}": Advanced="1" with one string; offsets are relative to String1, which xLights uses as the model start instead of StartChannel`);
+  // Individual start channels are absolute channel strings ("!Controller:N",
+  // ">Model:N", ...). With one string the whole line starts at String1, which
+  // the layout resolves (layout.ts updateChannels).
+  if (s.hasIndivChans && s.strings > 1) {
+    throw new UnsupportedModelError(`Poly Line "${name}": Advanced="1" (individual start channels) with PolyStrings=${s.strings} is not supported`);
   }
 
   // Individual Start Nodes
@@ -222,7 +198,7 @@ function deserializePolyLine(model: XmlElement, ctx: BuildContext): PolyLineStat
 
   // Corner Settings
   for (let x = 0; x <= numSegments; x++) {
-    const corner = pugiString(model, `Corner${x + 1}`, 'Neither');
+    const corner = pugiStr(model, `Corner${x + 1}`, 'Neither');
     const lead = corner === 'Leading Segment' ? 1.0 : corner === 'Trailing Segment' ? 0.0 : 0.5;
     const trail = corner === 'Leading Segment' ? 0.0 : corner === 'Trailing Segment' ? 1.0 : 0.5;
     if (x === 0) {
@@ -298,8 +274,7 @@ function calcChannelsPerString(s: PolyLineState): number {
 // port of src-core/models/PolyLineModel.cpp:133 PolyLineModel::SetStringStartChannels
 // port of src-core/models/Model.cpp:1375 Model::SetStringStartChannels
 // Individual start channels never reach here with more than one string (see
-// deserializePolyLine); with one string the model's own start stands in for
-// String1.
+// deserializePolyLine); with one string the model's own start is String1.
 function setStringStartChannels(s: PolyLineState, numberOfStrings: number, startChannel: number, channelsPerString: number): void {
   const n = s.strings === 1 ? numberOfStrings : s.strings;
   s.stringStartChan = [];
@@ -870,21 +845,20 @@ export const buildPolyLine: ModelBuilder = (model: XmlElement, ctx: BuildContext
   const warnings = s.warnings.filter((w, i, a) => a.indexOf(w) === i);
   const { mainMatrix, centre } = prepareToDraw(s.loc, ctx.is3d, s.renderHt);
   const placement = { matrix: mainMatrix, centre, span: matrixSpan(mainMatrix) };
-  if (s.nodes.length === 0) {
-    warnings.push(`Poly Line "${s.name}": no lights`);
-    return { nodes: [], channelCount: 0, warnings, placement };
-  }
-  if (s.totalLightCount === 0) {
-    // Model::SetNodeCount still makes a node, with no light, that keeps ActChan 0.
-    warnings.push(`Poly Line "${s.name}": no lights`);
-    return { nodes: [{ offset: 0, coords: [], absolute: true }], channelCount: s.ncc, warnings, placement };
-  }
+  // With no lights Model::SetNodeCount still makes a node, which keeps ActChan
+  // 0 and any LightsPerNode lights at the model's own origin.
+  const noLights = s.totalLightCount === 0;
+  if (noLights || s.nodes.length === 0) warnings.push(`Poly Line "${s.name}": no lights`);
 
   let channelCount = 0;
-  for (const n of s.nodes) channelCount = Math.max(channelCount, n.actChan + s.ncc);
-  const nodes: BuiltNode[] = s.nodes.map((n) => ({
-    offset: n.actChan,
-    coords: n.coords.map((c) => translatePoint(mainMatrix, [c.screenX, c.screenY, c.screenZ])),
-  }));
+  const nodes = s.nodes.map((n) => {
+    channelCount = Math.max(channelCount, n.actChan + ctx.nodeChannels);
+    const node: BuiltNode = {
+      offset: n.actChan,
+      coords: n.coords.map((c) => translatePoint(mainMatrix, [c.screenX, c.screenY, c.screenZ])),
+    };
+    if (noLights) node.absolute = true;
+    return node;
+  });
   return { nodes, channelCount, warnings, placement };
 };

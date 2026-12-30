@@ -15,22 +15,18 @@ import { parseXlColorRgba } from '../color.ts';
 // (LabelModel.cpp:56 LabelModel::InitModel is the same): one node at the
 // model's first channel whose coords are the corners -0.5 and +0.5 of the
 // model's unit box.
-function cornerNode(chanCnt: number): LocalNode {
-  return {
-    actChan: 0,
-    chanCnt,
-    coords: [
-      { bufX: 0, bufY: 0, x: -0.5, y: -0.5, z: -0.5 },
-      { bufX: 0, bufY: 0, x: 0.5, y: 0.5, z: 0.5 },
-    ],
-  };
-}
+const CORNER_NODE: LocalNode = {
+  actChan: 0,
+  coords: [
+    { bufX: 0, bufY: 0, x: -0.5, y: -0.5, z: -0.5 },
+    { bufX: 0, bufY: 0, x: 0.5, y: 0.5, z: 0.5 },
+  ],
+};
 
 function buildSurfaceModel(el: XmlElement, ctx: BuildContext, surface: (matrix: ModelSurface['matrix']) => ModelSurface): BuiltModel {
-  const cm = readCommonModel(el, ctx);
-  checkIndividualStartChannels(el, cm, 1);
+  checkIndividualStartChannels(el, readCommonModel(el, ctx), 1);
   const loc = readBoxedLocation(el);
-  const built = finishBoxedModelAt(loc, ctx, [cornerNode(cm.ncc)], 0, commonWarnings(el));
+  const built = finishBoxedModelAt(loc, ctx, [CORNER_NODE], 0, commonWarnings(el));
   built.surface = surface(boxedMatrix(loc, ctx.is3d, 0));
   return built;
 }

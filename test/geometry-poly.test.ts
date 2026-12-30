@@ -10,7 +10,7 @@ import { UnsupportedModelError } from '../src/core/geometry/types.ts';
 import { buildPolyLine } from '../src/core/geometry/polyline.ts';
 import { BezierCurveCubic3D, readPolyPointScreenLocation, prepareToDraw } from '../src/core/geometry/polypoint.ts';
 
-const ctx: BuildContext = { channelsPerNode: 3, is3d: true, xlightsVersion: '2026.21' };
+const ctx: BuildContext = { channelsPerNode: 3, nodeChannels: 3, is3d: true, xlightsVersion: '2026.21' };
 
 function polyLine(attrs: Record<string, string>): XmlElement {
   const base: Record<string, string> = {

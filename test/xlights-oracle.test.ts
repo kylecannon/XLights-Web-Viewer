@@ -234,6 +234,8 @@ const SAME_ON_PURPOSE = new Set([
   'cube: Cube BTL S LR = Cube FTR S LR',
   'cube: Cube FBL V FB = Cube Strings',
   'custom: Grid Base = Grid Compressed',
+  // Two shapes with no lights at all.
+  'odd-values: Frame Empty = Poly Empty Single',
   'poly-line: Poly String Starts = Poly Strings',
   'tree: Tree 270 Legacy = Tree Typed 270',
   'tree: Tree Flat Legacy = Tree Typed Flat',

@@ -18,7 +18,7 @@ import { buildStar } from '../src/core/geometry/star.ts';
 import { buildCube } from '../src/core/geometry/cube.ts';
 import { transformPoint } from '../src/core/math.ts';
 
-const CTX: BuildContext = { channelsPerNode: 3, is3d: true, xlightsVersion: '2026.21' };
+const CTX: BuildContext = { channelsPerNode: 3, nodeChannels: 3, is3d: true, xlightsVersion: '2026.21' };
 const EPS = 1e-4;
 
 function model(attrs: Record<string, string>, kids: XmlElement[] = []): XmlElement {
@@ -277,7 +277,7 @@ test('tree: a first export strand other than 1 throws', () => {
 test('star: single-node strings past the last layer keep channel 0 at the centre, with a warning', () => {
   const m = buildStar(
     model({ StringType: 'Single Color White', StartChannel: '7919', NumStrings: '3', NodesPerString: '10', LayerSizes: '8,6', WorldPosX: '40', WorldPosY: '70' }),
-    { ...CTX, channelsPerNode: 1 },
+    { ...CTX, channelsPerNode: 1, nodeChannels: 1 },
   );
   assert.deepEqual(
     m.nodes.map((n) => [nodeChannel(7918, n), n.coords.length]),

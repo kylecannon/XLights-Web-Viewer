@@ -11,6 +11,7 @@
 // Times are integer milliseconds rounded to the sequence's frame period.
 
 import type { XmlElement } from './xml.ts';
+import { pugiStr, strtod, strtol } from './attributes.ts';
 
 export interface TimingMark {
   label: string;
@@ -35,21 +36,6 @@ function pugiBool(el: XmlElement, name: string, def: boolean): boolean {
   return '1tTyY'.includes(v[0]);
 }
 
-function pugiAttr(el: XmlElement, name: string, def: string): string {
-  return Object.hasOwn(el.attrs, name) ? el.attrs[name] : def;
-}
-
-// C strtol / strtod on the leading number of a string; 0 when there is none.
-function cStrtol(s: string): number {
-  const m = /^[ \t\n\r\f\v]*([+-]?\d+)/.exec(s);
-  return m ? parseInt(m[1], 10) : 0;
-}
-
-function cStrtod(s: string): number {
-  const m = /^[ \t\n\r\f\v]*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/.exec(s);
-  return m ? parseFloat(m[1]) : 0;
-}
-
 // Leading and trailing spaces and tabs only, as xLights trims names.
 // port of src-core/render/SequenceElements.cpp:1083 (LoadSequencerFile name trim)
 function trimName(s: string): string {
@@ -70,7 +56,7 @@ export function roundToMultipleOfPeriod(number: number, period: number): number 
 // port of src-core/render/SequenceFile.cpp:170 SequenceFile::GetFrequency
 // (seq_timing is the <head><sequenceTiming> text, "25 ms").
 function frequencyOf(sequenceTiming: string): number {
-  const freqMs = cStrtol(sequenceTiming);
+  const freqMs = strtol(sequenceTiming);
   return freqMs > 0 ? Math.trunc(1000 / freqMs) : 20;
 }
 
@@ -116,7 +102,7 @@ function readHeader(root: XmlElement): Header {
       else if (h.name === 'sequenceDuration') duration = h.text;
     }
   }
-  return { frequency: frequencyOf(timing), durationMs: Math.round(cStrtod(duration) * 1000) };
+  return { frequency: frequencyOf(timing), durationMs: Math.round(strtod(duration) * 1000) };
 }
 
 // port of src-core/render/SequenceFile.cpp:129 NeedsTimesCorrected. xLights
@@ -129,7 +115,7 @@ function timesInSeconds(root: XmlElement): boolean {
 }
 
 function readTime(effect: XmlElement, name: string, seconds: boolean): number {
-  const t = cStrtod(pugiAttr(effect, name, '0'));
+  const t = strtod(pugiStr(effect, name, '0'));
   return seconds ? Math.trunc(t * 1000) : t;
 }
 
@@ -143,7 +129,7 @@ function loadLayer(layerNode: XmlElement, elemType: string, h: Header, seconds: 
     let startMs = roundToMultipleOfPeriod(readTime(effect, 'startTime', seconds), h.frequency);
     const endMs = roundToMultipleOfPeriod(readTime(effect, 'endTime', seconds), h.frequency);
     if (startMs >= endMs) continue; // SequenceElements.cpp:975
-    const label = elemType === 'timing' ? unXmlSafe(pugiAttr(effect, 'label', '')) : pugiAttr(effect, 'name', '');
+    const label = elemType === 'timing' ? unXmlSafe(pugiStr(effect, 'label', '')) : pugiStr(effect, 'name', '');
     if (label === 'Random') continue; // SequenceElements.cpp:1021
     if (startMs < 0 && endMs <= 0) continue; // EffectLayer.cpp:366
     if (startMs < 0) startMs = 0; // EffectLayer.cpp:372
@@ -180,9 +166,9 @@ export function parseTimingTracks(xsq: XmlElement): TimingTrack[] {
     if (e.name === 'DisplayElements') {
       // SequenceElements.cpp:1076-1104
       for (const el of e.children) {
-        const name = trimName(pugiAttr(el, 'name', ''));
+        const name = trimName(pugiStr(el, 'name', ''));
         if (byName.has(name)) continue; // duplicate: second instance ignored (:1095)
-        const type = pugiAttr(el, 'type', '');
+        const type = pugiStr(el, 'type', '');
         if (type !== 'timing') {
           byName.set(name, null);
           continue;
@@ -200,10 +186,10 @@ export function parseTimingTracks(xsq: XmlElement): TimingTrack[] {
       // SequenceElements.cpp:1141-1241
       for (const el of e.children) {
         if (el.name !== 'Element') continue;
-        const track = byName.get(trimName(pugiAttr(el, 'name', '')));
+        const track = byName.get(trimName(pugiStr(el, 'name', '')));
         if (!track) continue;
-        const elemType = pugiAttr(el, 'type', '');
-        const interval = elemType === 'timing' ? cStrtol(pugiAttr(el, 'fixed', '0')) : 0;
+        const elemType = pugiStr(el, 'type', '');
+        const interval = elemType === 'timing' ? strtol(pugiStr(el, 'fixed', '0')) : 0;
         if (interval > 0) {
           track.layers.push(fixedLayer(interval, h));
           continue;
