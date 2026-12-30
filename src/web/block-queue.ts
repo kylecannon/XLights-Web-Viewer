@@ -59,16 +59,19 @@ export class BlockQueue {
   }
 
   // One block is at the worker at a time, and the others wait here, where a
-  // seek can still leave them behind.
+  // seek can still leave them behind. All of them are asked at each turn, the
+  // newest first: a drag's reader lets one it has moved away from through
+  // every 100 ms (frames.ts keep) unless a newer one just was, so asked oldest
+  // first it would have a slow worker decode every block it passed. Of those
+  // still wanted the oldest goes, the order they are played in.
   private next(): void {
-    while (!this.atWork) {
-      const w = this.line.shift();
-      if (!w) return;
-      if (w.wanted()) {
-        this.atWork = w;
-        this.worker?.postMessage(w.job);
-      } else w.resolve(undefined);
+    if (this.atWork) return;
+    for (const w of this.line.splice(0).reverse()) {
+      if (w.wanted()) this.line.unshift(w);
+      else w.resolve(undefined);
     }
+    this.atWork = this.line.shift() ?? null;
+    if (this.atWork) this.worker?.postMessage(this.atWork.job);
   }
 
   private start(): void {

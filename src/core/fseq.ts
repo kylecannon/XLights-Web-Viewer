@@ -44,8 +44,8 @@ export class ReadAbandoned extends Error {}
 
 // Where every file's blocks are decoded in place of its own decoder, once
 // there is such a place: the page's worker (src/web/block-queue.ts). It takes
-// blocks one at a time, so it asks wanted itself, once, when a block's turn
-// comes, and answers undefined for one that is not.
+// blocks one at a time, so it asks wanted itself, each time a turn comes while
+// the block waits, and answers undefined at the first no.
 export type FarDecoder = (compressed: Uint8Array, rawSize: number, kind: 'zstd' | 'zlib', wanted: KeepRead) => Promise<Uint8Array | undefined>;
 export const elsewhere: { decode?: FarDecoder } = {};
 

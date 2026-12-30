@@ -11,6 +11,7 @@ import { elsewhere, openFseq, ReadAbandoned } from '../src/core/fseq.ts';
 import type { FseqFile } from '../src/core/fseq.ts';
 import { BlockQueue, WORTH_SENDING } from '../src/web/block-queue.ts';
 import type { BlockJob, BlockReply } from '../src/web/block-queue.ts';
+import { FrameCache } from '../src/web/frames.ts';
 import { zstdBlockDecoder } from '../src/web/zstd.ts';
 import { buildV2, makeFrames, memoryAccess } from './fixtures/make.ts';
 
@@ -110,7 +111,79 @@ test('a damaged block fails with the page\'s own words, and the next one decodes
   same(await f.readFrame(9), FRAMES[9], 'the block after it');
 });
 
-test('a block is asked about once, when its turn comes, and one nobody needs by then is never sent', async () => {
+// The timeline dragged from end to end and back, as the player drives it: a
+// tick every 8 ms gets the frame under the pointer, and draws the nearest one
+// read when that is nearer than the one on screen. A block of 40 frames is a
+// second of show and takes the worker TURN ms, so the pointer passes several
+// while one decodes.
+const TURN = 120;
+const DRAGGED = 800;
+const DRAGGED_CHANNELS = 6_700;
+const draggedFile = ((frames: Uint8Array[]) =>
+  buildV2({ minor: 2, stepMs: 25, channelCount: DRAGGED_CHANNELS, frames, compression: 'zlib', blockFrames: Array.from({ length: DRAGGED / 40 }, () => 40) }).bytes)(
+  Array.from({ length: DRAGGED }, () => new Uint8Array(DRAGGED_CHANNELS)),
+);
+
+async function drag(roundTrip: number): Promise<{ longestGap: number; settled: number }> {
+  let now = 0;
+  let job: BlockJob | null = null;
+  let since = 0;
+  const w = {
+    onmessage: null as ((e: { data: BlockReply }) => void) | null,
+    onerror: null,
+    terminate: () => undefined,
+    postMessage(j: BlockJob): void {
+      job = j;
+      since = now;
+    },
+  };
+  const q = new BlockQueue(() => w as unknown as Worker);
+  elsewhere.decode = q.decode;
+  const f = await openFseq(memoryAccess(draggedFile), zstdBlockDecoder, { cacheBytes: 1 });
+  await f.readFrame(0);
+  w.onmessage?.({ data: 'ready' });
+  const cache = new FrameCache(f, 24, 8, () => now);
+  let want = 0;
+  let shown = 0;
+  let shownAt = 0;
+  let longestGap = 0;
+  const tick = async (): Promise<void> => {
+    now += 8;
+    if (job && now - since >= TURN) {
+      const bytes = new Uint8Array(job.rawSize);
+      job = null;
+      w.onmessage?.({ data: { bytes } });
+    }
+    await new Promise((r) => setImmediate(r));
+    const near = cache.get(want) ? { frame: want } : cache.nearest(want);
+    if (near && Math.abs(near.frame - want) < Math.abs(shown - want)) {
+      shown = near.frame;
+      longestGap = Math.max(longestGap, now - shownAt);
+      shownAt = now;
+    }
+  };
+  while (now < 8000) {
+    const p = (now % roundTrip) / roundTrip;
+    want = Math.floor((p < 0.5 ? p * 2 : 2 - p * 2) * (DRAGGED - 1));
+    await tick();
+  }
+  const letGo = now;
+  while (shown !== want && now < letGo + 10_000) await tick();
+  return { longestGap, settled: now - letGo };
+}
+
+test('a drag past more blocks than the worker can decode shows frames near the pointer, and the right one soon after it stops', async () => {
+  for (const roundTrip of [1300, 2000, 4000]) {
+    const { longestGap, settled } = await drag(roundTrip);
+    const at = `end to end and back in ${roundTrip} ms`;
+    // The block at the worker, one still near the pointer and the right one;
+    // where the pointer turns, one more that is no nearer than the screen's.
+    assert.ok(settled <= 3 * TURN + 16, `${at}: the right frame ${settled} ms after letting go`);
+    assert.ok(longestGap <= 4 * TURN, `${at}: ${longestGap} ms without a new frame`);
+  }
+});
+
+test('at each turn every block that waits is asked, newest first; one nobody needs is never sent, and the oldest of the rest goes', async () => {
   await ready();
   const w = PageWorker.made[0];
   const before = w.jobs.length;
@@ -119,21 +192,23 @@ test('a block is asked about once, when its turn comes, and one nobody needs by 
   let seek = false;
   const read = (n: number, still: () => boolean): Promise<Uint8Array> =>
     f.readFrame(n, () => {
-      asked.push(`${n} with ${w.jobs.length - before} sent, ${w.answered}`);
+      asked.push(`${n} with ${w.jobs.length - before} sent`);
       return still();
     });
-  // Three wait behind the first; a seek leaves the middle two behind while it decodes.
+  // Four wait behind the first; a seek leaves two of them behind while it decodes.
   const first = read(4, () => true);
   const left = [8, 12].map((n) => assert.rejects(read(n, () => !seek), ReadAbandoned, `frame ${n}`));
   const last = read(16, () => true);
+  const later = read(20, () => true);
   while (w.jobs.length === before) await new Promise((r) => setImmediate(r));
-  assert.equal(asked.length, 1, 'the ones waiting are not asked yet');
+  assert.deepEqual(asked, ['4 with 0 sent'], 'the ones waiting are not asked yet');
   seek = true;
   await Promise.all(left);
   same(await first, FRAMES[4], 'the one at the worker');
-  same(await last, FRAMES[16], 'the one still wanted');
-  assert.deepEqual(asked.map((a) => a.split(' ')[0]), ['4', '8', '12', '16'], 'each once, in turn');
-  assert.equal(w.jobs.length - before, 2);
+  same(await last, FRAMES[16], 'the oldest still wanted');
+  same(await later, FRAMES[20], 'the newest');
+  assert.deepEqual(asked, ['4 with 0 sent', '20 with 1 sent', '16 with 1 sent', '12 with 1 sent', '8 with 1 sent', '20 with 2 sent']);
+  assert.equal(w.jobs.length - before, 3);
   // Not held against it: asked for again, it decodes.
   same(await f.readFrame(8), FRAMES[8], 'the block given up');
 });

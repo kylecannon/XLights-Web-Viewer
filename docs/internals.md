@@ -118,7 +118,9 @@ nothing is on its way, and the browser tests wait for it
   or more, more the longer the song, and a frame needs its whole block.
 - **Decoding** a block is done in a web worker (`src/web/block-worker.ts`),
   which `src/web/block-queue.ts` gives one block at a time. The others wait
-  in the page, and one that a seek has left behind by its turn is dropped.
+  in the page. At each turn all of them are asked whether they are still
+  needed, the newest first, and one that a seek or a drag has left behind is
+  dropped; the oldest of the rest goes next.
   At 200,000 pixels a block takes about 7 ms with two frames in it and 122 ms
   with 38 (M1 Max). The page decodes a block itself when it is under 256 KB
   decoded, while the worker starts, or when no worker can run. The script for
