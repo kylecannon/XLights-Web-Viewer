@@ -1,9 +1,10 @@
 // A sequence's blocks decoded in a web worker (src/web/block-queue.ts,
 // src/web/block-worker.ts): the frames are the ones the page decodes, byte for
 // byte; one block is at the worker at a time and one no longer needed is never
-// sent; and the page decodes for itself while the worker starts, where none
-// can start, and when one dies. The worker is the real script on a Node
-// thread; the browser runs it under the site's policy in e2e/preview.spec.ts.
+// sent; a long one that has to wait starts a second worker; and the page
+// decodes for itself while the worker starts, where none can start, and when
+// each has died. The worker is the real script on a Node thread; the browser
+// runs it under the site's policy in e2e/preview.spec.ts.
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Worker as Thread } from 'node:worker_threads';
@@ -161,23 +162,28 @@ const draggedFile = ((frames: Uint8Array[]) =>
   Array.from({ length: DRAGGED }, () => new Uint8Array(DRAGGED_CHANNELS)),
 );
 
-async function drag(roundTrip: number): Promise<{ longestGap: number; settled: number }> {
+async function drag(roundTrip: number, long: number): Promise<{ longestGap: number; settled: number; workers: number }> {
   let now = 0;
-  let job: BlockJob | null = null;
-  let since = 0;
-  const w = {
-    onmessage: null as ((e: { data: BlockReply }) => void) | null,
-    onerror: null,
-    terminate: () => undefined,
-    postMessage(j: BlockJob): void {
-      job = j;
-      since = now;
-    },
-  };
-  const q = new BlockQueue(() => w as unknown as Worker);
+  const workers: { onmessage: ((e: { data: BlockReply }) => void) | null; job: BlockJob | null; since: number }[] = [];
+  const q = new BlockQueue(() => {
+    const w = {
+      onmessage: null,
+      onerror: null,
+      job: null as BlockJob | null,
+      since: 0,
+      terminate: () => undefined,
+      postMessage(j: BlockJob): void {
+        w.job = j;
+        w.since = now;
+      },
+    };
+    workers.push(w);
+    setImmediate(() => (w.onmessage as ((e: { data: BlockReply }) => void) | null)?.({ data: 'ready' }));
+    return w as unknown as Worker;
+  }, long);
   const f = await openFseq(memoryAccess(draggedFile), q, { cacheBytes: 1 });
   await f.readFrame(0);
-  w.onmessage?.({ data: 'ready' });
+  while (q.state !== 'up') await new Promise((r) => setImmediate(r));
   const cache = new FrameCache(f, 24, 8, () => now);
   let want = 0;
   let shown = 0;
@@ -185,9 +191,10 @@ async function drag(roundTrip: number): Promise<{ longestGap: number; settled: n
   let longestGap = 0;
   const tick = async (): Promise<void> => {
     now += 8;
-    if (job && now - since >= TURN) {
-      const bytes = new Uint8Array(job.rawSize);
-      job = null;
+    for (const w of workers) {
+      if (!w.job || now - w.since < TURN) continue;
+      const bytes = new Uint8Array(w.job.rawSize);
+      w.job = null;
       w.onmessage?.({ data: { bytes } });
     }
     await new Promise((r) => setImmediate(r));
@@ -205,17 +212,81 @@ async function drag(roundTrip: number): Promise<{ longestGap: number; settled: n
   }
   const letGo = now;
   while (shown !== want && now < letGo + 10_000) await tick();
-  return { longestGap, settled: now - letGo };
+  return { longestGap, settled: now - letGo, workers: workers.length };
 }
 
 test('a drag past more blocks than the worker can decode shows frames near the pointer, and the right one soon after it stops', async () => {
   for (const roundTrip of [1300, 2000, 4000]) {
-    const { longestGap, settled } = await drag(roundTrip);
+    const { longestGap, settled, workers } = await drag(roundTrip, Infinity);
     const at = `end to end and back in ${roundTrip} ms`;
     // The block at the worker, one still near the pointer and the right one;
     // where the pointer turns, one more that is no nearer than the screen's.
     assert.ok(settled <= 3 * TURN + 16, `${at}: the right frame ${settled} ms after letting go`);
     assert.ok(longestGap <= 4 * TURN, `${at}: ${longestGap} ms without a new frame`);
+    assert.equal(workers, 1);
+  }
+});
+
+test('with long blocks a second worker has the one under the pointer while the first is at one it has passed', async () => {
+  const all = [];
+  for (const roundTrip of [1300, 1700, 2000, 2600, 4000, 5300]) {
+    const { longestGap, settled, workers } = await drag(roundTrip, 1);
+    const at = `end to end and back in ${roundTrip} ms`;
+    // The rest of a block no longer needed, and the right one.
+    assert.ok(settled <= 2 * TURN + 16, `${at}: the right frame ${settled} ms after letting go`);
+    assert.ok(longestGap <= 2 * TURN + 16, `${at}: ${longestGap} ms without a new frame`);
+    // At the slowest of them the first keeps up, and no block has to wait.
+    assert.equal(workers, roundTrip === 5300 ? 1 : 2, at);
+    all.push(settled);
+  }
+  const mean = all.reduce((a, b) => a + b) / all.length;
+  assert.ok(mean <= 1.25 * TURN, `the right frame ${mean} ms after letting go, on average`);
+});
+
+test('a long block that has to wait starts a second worker, once, and every frame is as it was stored', { timeout: 10_000 }, async () => {
+  const q = new BlockQueue(pageWorker, CHANNELS * PER_BLOCK);
+  const f = await open(q);
+  same(await f.readFrame(0), FRAMES[0], 'in the page');
+  while (q.state === 'starting') await new Promise((r) => setTimeout(r, 1));
+  for (const n of [4, 8]) same(await f.readFrame(n), FRAMES[n], 'one that need not wait');
+  assert.equal(PageWorker.made.length, 1);
+  for (let k = 0; k < 40 && (PageWorker.made[1]?.jobs.length ?? 0) === 0; k++) {
+    const got = await Promise.all(FRAMES.map((_, n) => f.readFrame(n)));
+    got.forEach((g, n) => same(g, FRAMES[n], `round ${k}, frame ${n}`));
+  }
+  assert.equal(PageWorker.made.length, 2);
+  assert.ok(PageWorker.made[1].jobs.length > 0, 'the second has blocks too');
+  assert.ok(PageWorker.made.every((w) => w.sent.every((n) => n === 1)), 'one at a time each');
+});
+
+test('either of two workers dying, or the second not starting, loses nothing and leaves the other at work', { timeout: 10_000 }, async () => {
+  for (const fate of ['first', 'second', 'both', 'never made'] as const) {
+    PageWorker.made = [];
+    let made = 0;
+    const q = new BlockQueue(() => {
+      if (++made === 2 && fate === 'never made') throw new Error('no more workers');
+      return pageWorker();
+    }, 1);
+    const f = await open(q);
+    same(await f.readFrame(0), FRAMES[0], 'in the page');
+    while (q.state === 'starting') await new Promise((r) => setTimeout(r, 1));
+    const every = async (about: string): Promise<void> => {
+      const got = await Promise.all(FRAMES.map((_, n) => f.readFrame(n)));
+      got.forEach((g, n) => same(g, FRAMES[n], `${fate}, ${about}: frame ${n}`));
+    };
+    while (made < 2 || (PageWorker.made[1] && PageWorker.made[1].jobs.length === 0)) await every('until both work');
+    const [one, two] = PageWorker.made;
+    const reading = every('as it dies');
+    while (one.sent.length === one.answered) await new Promise((r) => setImmediate(r));
+    if (fate === 'first' || fate === 'both') one.onerror?.({ preventDefault: () => undefined });
+    if (fate === 'second' || fate === 'both') two.onerror?.({ preventDefault: () => undefined });
+    await reading;
+    await every('after it');
+    assert.equal(q.state, fate === 'both' ? 'none' : 'up', fate);
+    assert.equal(made, 2, `${fate}: no third`);
+    assert.equal(one.ended, fate === 'first' || fate === 'both');
+    if (two) assert.equal(two.ended, fate === 'second' || fate === 'both');
+    for (const w of [one, two]) if (w && !w.ended) w.terminate();
   }
 });
 

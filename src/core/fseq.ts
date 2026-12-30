@@ -42,11 +42,11 @@ export type KeepRead = () => boolean;
 // that block answered false to its KeepRead. It is not a read failure.
 export class ReadAbandoned extends Error {}
 
-// A decoder that can keep a block waiting, as the page's worker does with one
-// block at a time (src/web/block-queue.ts). It asks wanted itself, each time a
-// turn comes while the block waits, and answers undefined at the first no.
-// decode is looked up for every block, so replacing it is felt by a file that
-// is already open.
+// A decoder that can keep a block waiting, as the page's workers do with one
+// block at a time each (src/web/block-queue.ts). It asks wanted itself, each
+// time a turn comes while the block waits, and answers undefined at the first
+// no. decode is looked up for every block, so replacing it is felt by a file
+// that is already open.
 export interface QueuedDecoder {
   decode(compressed: Uint8Array, rawSize: number, kind: 'zstd' | 'zlib', wanted: KeepRead): Promise<Uint8Array | undefined>;
 }

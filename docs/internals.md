@@ -121,10 +121,12 @@ nothing is on its way, and the browser tests wait for it
   in the page. At each turn all of them are asked whether they are still
   needed, the newest first, and one that a seek or a drag has left behind is
   dropped; the oldest of the rest goes next. At 200,000 pixels a block takes
-  about 7 ms with two frames in it and 122 ms with 38 (M1 Max). The page
-  decodes a block itself when it is under 256 KB decoded, while the worker
-  starts, when no worker can run, and until it is reloaded once a worker has
-  died or a block could not be sent there or back. The script for this comes
+  about 7 ms with two frames in it and 122 ms with 38 (M1 Max). The first one
+  of 4 MB or more decoded that has to wait starts a second worker, so a drag
+  need not wait for a block it has passed. The page decodes a block itself
+  when it is under 256 KB decoded, while the worker starts, when no worker can
+  run, and until it is reloaded once each worker has died or lost a block on
+  the way there or back. The script for this comes
   with the one above (`src/web/site-parts.ts`), and puts the worker to use in
   `pageDecoder` (`src/web/zstd.ts`), which the page opens every sequence with.
 - **Colours.** `Show.fillColours` (`src/core/show.ts`) gives every node its
