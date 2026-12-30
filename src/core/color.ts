@@ -79,6 +79,10 @@ export interface NodeDecoder {
   // (custom colour and superstring nodes), that colour at full scale, r,g,b;
   // null for every other node. decode never reads it.
   bulbColour: Uint8Array | null;
+  // Beyond the contract: for a node whose r, g and b each follow one byte
+  // alone, the byte (from offset) each is read from; null for the others
+  // (RGBW and superstring nodes, and a node that reads nothing).
+  byteOf: [number, number, number] | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -680,11 +684,16 @@ export function makeNodeDecoder(spec: NodeColourSpec, dmx = false): NodeDecoder 
     }
   }
 
+  // A component a base node has no byte for is 0 whatever byte 0 holds.
+  const byteOf: NodeDecoder['byteOf'] =
+    readSpan === 0 ? null : nc.kind === 'base' ? (nc.offsets.map((o) => (o < nc.chanCnt ? o : 0)) as [number, number, number]) : nc.kind === 'white' || nc.kind === 'custom' ? [0, 0, 0] : null;
+
   return {
     channelsPerNode: ncc,
     strobe,
     readSpan,
     bulbColour,
+    byteOf,
     decode(bytes: Uint8Array, offset: number, out: Uint8Array): void {
       if (offset >= 0 && offset + readSpan <= bytes.length) {
         decodeAt(bytes, offset, out);
@@ -1069,6 +1078,13 @@ export interface NodeColourPipeline {
   // an unlit strobe, applies transparency, and writes r,g,b,a at outRgba[outOffset..].
   // strobeLit only matters for strobe types; pass strobeLitStandIn(frame, node).
   colour(bytes: Uint8Array, offset: number, outRgba: Uint8Array, outOffset: number, strobeLit?: boolean): void;
+  // colour for each node n of from..to-1 on this frame, its bytes from
+  // bytes[offsets[n]] on and its colour at outRgba[n * 4], the same to the
+  // byte (test/colours.test.ts). end is where the last byte any of them reads
+  // ends: a run that lies in bytes and decodes a byte a component goes through
+  // tables, five times sooner, with no node checked on its own (which alone
+  // would double its time).
+  fill(bytes: Uint8Array, offsets: Int32Array, from: number, to: number, end: number, outRgba: Uint8Array, frame: number): void;
 }
 
 // decode -> reverse -> strobe -> transparency, in the order of
@@ -1082,6 +1098,24 @@ export function makeNodeColourPipeline(
 ): NodeColourPipeline {
   const decoder = makeNodeDecoder(spec);
   const rgb = new Uint8Array(3);
+  // For a node whose components each follow one byte: what each shows for
+  // every value of its byte, the curve taken off. The alpha follows the
+  // brightest of the three alone (applyTransparency), so it is a table too.
+  const { byteOf, readSpan } = decoder;
+  const [red, green, blue, alpha] = [0, 1, 2, 3].map(() => new Uint8Array(256));
+  if (byteOf !== null) {
+    const same = new Uint8Array(readSpan);
+    const rgba = new Uint8Array(4);
+    for (let v = 0; v < 256; v++) {
+      decoder.decode(same.fill(v), 0, rgb);
+      reverseInPlace(curve, rgb);
+      red[v] = rgb[0];
+      green[v] = rgb[1];
+      blue[v] = rgb[2];
+      applyTransparency(rgb.fill(v), transparency, blackTransparency, rgba, 0);
+      alpha[v] = rgba[3];
+    }
+  }
   return {
     channelsPerNode: decoder.channelsPerNode,
     strobe: decoder.strobe,
@@ -1094,6 +1128,23 @@ export function makeNodeColourPipeline(
         rgb[2] = 0;
       }
       applyTransparency(rgb, transparency, blackTransparency, outRgba, outOffset);
+    },
+    fill(bytes, offsets, from, to, end, outRgba, frame) {
+      if (byteOf === null || this.strobe || end > bytes.length) {
+        for (let n = from; n < to; n++) this.colour(bytes, offsets[n], outRgba, n * 4, !this.strobe || strobeLitStandIn(frame, n));
+        return;
+      }
+      const [r, g, b] = byteOf;
+      for (let n = from, at = from * 4; n < to; n++, at += 4) {
+        const o = offsets[n];
+        const x = red[bytes[o + r]];
+        const y = green[bytes[o + g]];
+        const z = blue[bytes[o + b]];
+        outRgba[at] = x;
+        outRgba[at + 1] = y;
+        outRgba[at + 2] = z;
+        outRgba[at + 3] = alpha[Math.max(x, y, z)];
+      }
     },
   };
 }

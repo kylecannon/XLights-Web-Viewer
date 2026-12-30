@@ -334,20 +334,29 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const rowKeys = new Map<string, number>();
   const rowFill: ((out: Float32Array) => void)[] = [];
 
-  // Per node: where its bytes start in a stored frame, or -(1 + slow index)
-  // when the bytes the decoder reads are not one contiguous stored run.
+  // Per node: where its bytes start in a stored frame. When the bytes the
+  // decoder reads are not one contiguous stored run it is a slow node, read as
+  // if it were at 0 and then again on its own: slow node k's node, its run,
+  // and from slowStart[k] its readSpan stored offsets in slowChannels (-1: not
+  // stored).
   const srcOffset = new Int32Array(nodeCount);
-  const slowChannels: number[] = []; // per slow node, readSpan stored offsets (-1 = not stored)
+  const slowChannels: number[] = [];
   const slowStart: number[] = [];
+  const slowNode: number[] = [];
+  const slowRun: number[] = [];
   let maxSpan = 1;
 
   // One colour pipeline per run of nodes that decode alike: a model is one
   // run, and a model with its own colour per node (Channel Block) is one run
   // per change of colour. runNodeStart[r] is run r's first node, and the
-  // last entry is the node count.
+  // last entry is the node count; runEnd[r] is where the last byte the run
+  // reads ends in a stored frame.
   const pipelines: NodeColourPipeline[] = [];
-  const spans: number[] = [];
   const runNodeStart: number[] = [];
+  const runEnd: number[] = [];
+  // Models that decode alike share one: making its tables takes about 20 µs,
+  // 13 ms over a show of 700 models.
+  const pipelineOf = new Map<string, NodeColourPipeline>();
   const models: ShowModel[] = [];
   const surfaces: ShowSurface[] = [];
   const warnings: string[] = [...layout.notes];
@@ -452,10 +461,15 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
       }
       // A picture's node: no strobe and no transparency either; the model's
       // transparency becomes the picture's alpha instead (ShowSurface).
-      const pipeline =
-        surface !== undefined
-          ? { ...makeNodeColourPipeline(spec, null, 0, 0), strobe: false }
-          : makeNodeColourPipeline(spec, curve, m.transparency, m.blackTransparency);
+      const like = JSON.stringify([spec, surface !== undefined || [curveKey, m.transparency, m.blackTransparency]]);
+      let pipeline = pipelineOf.get(like);
+      if (pipeline === undefined) {
+        pipeline =
+          surface !== undefined
+            ? { ...makeNodeColourPipeline(spec, null, 0, 0), strobe: false }
+            : makeNodeColourPipeline(spec, curve, m.transparency, m.blackTransparency);
+        pipelineOf.set(like, pipeline);
+      }
       const kind = { pipeline, span, row };
       kinds.set(customColor, kind);
       return kind;
@@ -473,9 +487,10 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
       if (kind !== runKind) {
         runKind = kind;
         pipelines.push(kind.pipeline);
-        spans.push(kind.span);
         runNodeStart.push(node);
+        runEnd.push(0);
       }
+      const run = pipelines.length - 1;
       const span = kind.span;
       const row = kind.row;
       const abs = nodeChannel(m.startChannel, n);
@@ -486,10 +501,11 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
       for (let k = 1; contiguous && k < span; k++) {
         if (stored.storedOffset(abs + k) !== base + k) contiguous = false;
       }
-      if (contiguous) {
-        srcOffset[node] = base;
-      } else {
-        srcOffset[node] = -1 - slowStart.length;
+      if (contiguous) srcOffset[node] = base;
+      runEnd[run] = Math.max(runEnd[run], srcOffset[node] + span);
+      if (!contiguous) {
+        slowNode.push(node);
+        slowRun.push(run);
         slowStart.push(slowChannels.length);
         for (let k = 0; k < span; k++) slowChannels.push(stored.storedOffset(abs + k));
       }
@@ -547,29 +563,22 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
   const outputTable = new Float32Array(Math.max(1, rowFill.length) * 256 * 4);
   for (const fill of rowFill) fill(outputTable);
 
+  slowStart.push(slowChannels.length);
   const slowTable = Int32Array.from(slowChannels);
   const slowAt = Int32Array.from(slowStart);
   const scratch = new Uint8Array(maxSpan);
 
   function fillColours(frame: Uint8Array, frameIndex: number, out: Uint8Array): void {
-    for (let r = 0; r < pipelines.length; r++) {
-      const p = pipelines[r];
-      const span = spans[r];
-      const end = runStart[r + 1];
-      for (let n = runStart[r]; n < end; n++) {
-        const lit = p.strobe ? strobeLitStandIn(frameIndex, n) : true;
-        const src = srcOffset[n];
-        if (src >= 0) {
-          p.colour(frame, src, out, n * 4, lit);
-        } else {
-          const at = slowAt[-1 - src];
-          for (let k = 0; k < span; k++) {
-            const o = slowTable[at + k];
-            scratch[k] = o >= 0 && o < frame.length ? frame[o] : 0;
-          }
-          p.colour(scratch, 0, out, n * 4, lit);
-        }
+    for (let r = 0; r < pipelines.length; r++) pipelines[r].fill(frame, srcOffset, runStart[r], runStart[r + 1], runEnd[r], out, frameIndex);
+    for (let k = 0; k < slowNode.length; k++) {
+      const n = slowNode[k];
+      const p = pipelines[slowRun[k]];
+      const at = slowAt[k];
+      for (let j = at; j < slowAt[k + 1]; j++) {
+        const o = slowTable[j];
+        scratch[j - at] = o >= 0 && o < frame.length ? frame[o] : 0;
       }
+      p.colour(scratch, 0, out, n * 4, !p.strobe || strobeLitStandIn(frameIndex, n));
     }
   }
 
