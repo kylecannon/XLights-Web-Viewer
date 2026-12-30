@@ -22,10 +22,13 @@ test('the render gate passes exactly', async ({ page, browserName }) => {
 });
 
 test('the demo show plays with its sections, volume and credit @smoke', async ({ page }) => {
+  test.setTimeout(120_000); // about 50 s where it is drawn in software
   await page.goto('/');
   await page.getByRole('button', { name: 'Try the demo show' }).click();
-  await waitReady(page, 45_000);
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  // From the first frame, not once the Skull is here: GitHub's runners draw in
+  // software, a frame in several seconds, and the bar hides 3 s into the show.
+  await waitFirstFrame(page, 45_000);
+  expect((await playerState(page)).playing).toBe(true);
 
   // The clock moves.
   const t0 = await liveTime(page);
@@ -50,18 +53,23 @@ test('the demo show plays with its sections, volume and credit @smoke', async ({
   await page.locator('body').press('m');
   await expect(mute).toHaveAttribute('aria-pressed', 'false');
 
-  // One of everything the viewer draws (test/demo-yard.test.ts), and nothing to
-  // say about any of it: no model skipped, no picture, mesh, font or lamp missing.
-  expect((await playerState(page)).skipped).toEqual([]);
-  const report = await page.evaluate(() => (window as unknown as { __xlwv: { state(): { report?: { summary: string[]; notes: string[] } } } }).__xlwv.state().report);
-  expect(report?.summary[1]).toMatch(/^157 models drawn, .*, 2 meshes, 5 other view objects$/);
-  expect(report?.notes).toEqual([]);
-
   // The song's credit in Status.
   await page.getByRole('button', { name: /^Status/ }).click();
   const status = page.getByRole('complementary', { name: 'Status' });
   await expect(status).toContainText('"Jingle Bells" Kevin MacLeod (incompetech.com)');
   await expect(status.getByRole('link', { name: 'https://creativecommons.org/licenses/by/4.0/' })).toBeVisible();
+});
+
+// One of everything the viewer draws (test/demo-yard.test.ts), and nothing to
+// say about any of it: no model skipped, no picture, mesh, font or lamp missing.
+test('the demo show draws all of its yard, the Skull too, with nothing to report', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try the demo show' }).click();
+  await waitReady(page, 45_000);
+  expect((await playerState(page)).skipped).toEqual([]);
+  const report = await page.evaluate(() => (window as unknown as { __xlwv: { state(): { report?: { summary: string[]; notes: string[] } } } }).__xlwv.state().report);
+  expect(report?.summary[1]).toMatch(/^157 models drawn, .*, 2 meshes, 5 other view objects$/);
+  expect(report?.notes).toEqual([]);
 });
 
 // The demo takes longer to make than the bar waits before it hides, so the
