@@ -3,7 +3,7 @@
 
 import { decompress, Decompress } from 'fzstd';
 import { browserDecoder, fitToSize } from '../core/fseq.ts';
-import type { BlockDecoder } from '../core/fseq.ts';
+import type { BlockDecoder, QueuedDecoder } from '../core/fseq.ts';
 import { blockLimit, checkZstdFrames, EMBEDDED_LIMIT, tooLarge } from '../core/decode-limit.ts';
 
 export { declaredContentSize } from '../core/zstd-frames.ts';
@@ -65,6 +65,12 @@ export function decodeZstdBlock(compressed: Uint8Array, rawSize: number): Uint8A
 export const zstdBlockDecoder: BlockDecoder = (compressed, rawSize, kind) => {
   if (kind === 'zlib') return browserDecoder(compressed, rawSize, kind);
   return decodeZstdBlock(compressed, rawSize);
+};
+
+// What the page opens every sequence with: zstdBlockDecoder in the page's own
+// thread until block-queue.ts decodeInWorker puts its queue's decode here.
+export const pageDecoder: QueuedDecoder = {
+  decode: async (compressed, rawSize, kind, wanted) => (wanted() ? zstdBlockDecoder(compressed, rawSize, kind) : undefined),
 };
 
 // Decompresses a whole embedded ED blob (XR, XN, XS). FSEQFileIO.cpp

@@ -91,7 +91,8 @@ every path:
   fonts in the table above), and nothing else: no other origin, no inline
   code, no framing;
 - COOP `same-origin` and COEP `require-corp`, as the dev server sends (the
-  demo's workers and the one that unpacks meshes inherit the page's COEP);
+  demo's workers, the one that unpacks meshes and the one that decodes a
+  sequence's blocks inherit the page's COEP);
 - `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
   `X-Frame-Options: DENY`, and a Permissions-Policy that turns off camera,
   microphone, location, motion sensors, payment and USB.

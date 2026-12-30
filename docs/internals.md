@@ -125,8 +125,8 @@ nothing is on its way, and the browser tests wait for it
   decodes a block itself when it is under 256 KB decoded, while the worker
   starts, when no worker can run, and until it is reloaded once a worker has
   died or a block could not be sent there or back. The script for this comes
-  with the one above (`src/web/site-parts.ts`), and works on every file the
-  page opens through `elsewhere` in `src/core/fseq.ts`.
+  with the one above (`src/web/site-parts.ts`), and puts the worker to use in
+  `pageDecoder` (`src/web/zstd.ts`), which the page opens every sequence with.
 - **Colours.** `Show.fillColours` (`src/core/show.ts`) gives every node its
   colour. A node whose red, green and blue each follow one byte is read
   through tables, which `makeNodeColourPipeline` (`src/core/color.ts`) makes

@@ -9,9 +9,8 @@
 // died or lost a block on the way, the page decodes for itself as it does
 // without this.
 
-import { elsewhere } from '../core/fseq.ts';
-import type { FarDecoder, KeepRead } from '../core/fseq.ts';
-import { zstdBlockDecoder } from './zstd.ts';
+import type { KeepRead, QueuedDecoder } from '../core/fseq.ts';
+import { pageDecoder, zstdBlockDecoder } from './zstd.ts';
 
 // What block-worker.ts is sent, one at a time, and answers. The first thing it
 // says is that it is ready.
@@ -33,7 +32,7 @@ interface Waiting {
   reject(err: Error): void;
 }
 
-export class BlockQueue {
+export class BlockQueue implements QueuedDecoder {
   state: 'new' | 'starting' | 'up' | 'none' = 'new';
   private readonly make: () => Worker;
   private worker: Worker | null = null;
@@ -44,7 +43,7 @@ export class BlockQueue {
     this.make = make;
   }
 
-  readonly decode: FarDecoder = async (compressed, rawSize, kind, wanted) => {
+  readonly decode: QueuedDecoder['decode'] = async (compressed, rawSize, kind, wanted) => {
     const job = { compressed, rawSize, kind };
     if (rawSize < WORTH_SENDING) return this.here(job, wanted);
     if (this.state === 'new') this.start();
@@ -116,10 +115,13 @@ export class BlockQueue {
   }
 }
 
-// Has the page's sequences decoded in a worker from the next block on. One
-// worker serves every file, started by the first block worth it, for as long
-// as the page is open.
+let queue: BlockQueue | undefined;
+
+// Has every sequence opened with pageDecoder decoded in a worker from its next
+// block on. One worker serves them all, started by the first block worth it,
+// for as long as the page is open.
 export function decodeInWorker(): void {
   if (typeof Worker === 'undefined') return;
-  elsewhere.decode ??= new BlockQueue(() => new Worker(new URL('./block-worker.ts', import.meta.url), { type: 'module', name: 'sequence' })).decode;
+  queue ??= new BlockQueue(() => new Worker(new URL('./block-worker.ts', import.meta.url), { type: 'module', name: 'sequence' }));
+  pageDecoder.decode = queue.decode;
 }

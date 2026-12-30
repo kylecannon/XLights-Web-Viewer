@@ -26,7 +26,7 @@
 //   object is made only when subscribers are told.
 
 import { openFseq, browserFileAccess } from '../core/fseq.ts';
-import type { BlockDecoder, FseqFile } from '../core/fseq.ts';
+import type { FseqFile } from '../core/fseq.ts';
 import type { LayoutCamera } from '../core/layout.ts';
 import type { Mat4, Vec3 } from '../core/math.ts';
 import type { Show } from '../core/show.ts';
@@ -73,7 +73,7 @@ import { SurfaceHits } from './surface.ts';
 import type { SurfaceMesh } from './surface.ts';
 import { CameraFlight, flatSpot, frameBox, frameFlat, glideMinDistance, routeDoubleClick } from './flyto.ts';
 import type { FlatViewport } from './flyto.ts';
-import { decompressEmbedded, zstdBlockDecoder } from './zstd.ts';
+import { decompressEmbedded, pageDecoder } from './zstd.ts';
 import type { Clock, Motion, SongTap } from './audio.ts';
 import { AudioClock, openSongTap, setSongVolume, TailClock, TimerClock } from './audio.ts';
 import { FrameCache } from './frames.ts';
@@ -546,7 +546,7 @@ export class Player {
   private readonly listeners = new Set<(s: PlayerState) => void>();
 
   // Decodes compressed frame blocks (zstd through fzstd, zlib through the browser).
-  private readonly blockDecoder: BlockDecoder = zstdBlockDecoder;
+  private readonly blockDecoder = pageDecoder;
 
   private readonly onRestored = (): void => {
     // The renderer's own handler (registered first) has rebuilt the GPU

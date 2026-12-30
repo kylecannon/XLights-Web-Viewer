@@ -42,12 +42,14 @@ export type KeepRead = () => boolean;
 // that block answered false to its KeepRead. It is not a read failure.
 export class ReadAbandoned extends Error {}
 
-// Where every file's blocks are decoded in place of its own decoder, once
-// there is such a place: the page's worker (src/web/block-queue.ts). It takes
-// blocks one at a time, so it asks wanted itself, each time a turn comes while
-// the block waits, and answers undefined at the first no.
-export type FarDecoder = (compressed: Uint8Array, rawSize: number, kind: 'zstd' | 'zlib', wanted: KeepRead) => Promise<Uint8Array | undefined>;
-export const elsewhere: { decode?: FarDecoder } = {};
+// A decoder that can keep a block waiting, as the page's worker does with one
+// block at a time (src/web/block-queue.ts). It asks wanted itself, each time a
+// turn comes while the block waits, and answers undefined at the first no.
+// decode is looked up for every block, so replacing it is felt by a file that
+// is already open.
+export interface QueuedDecoder {
+  decode(compressed: Uint8Array, rawSize: number, kind: 'zstd' | 'zlib', wanted: KeepRead): Promise<Uint8Array | undefined>;
+}
 
 export interface FseqFile {
   info: FseqInfo;
@@ -222,7 +224,7 @@ interface BlockEntry {
 // FSEQFile.cpp:752 V1FSEQFile::V1FSEQFile and FSEQFile.cpp:2337 V2FSEQFile::V2FSEQFile.
 export async function openFseq(
   src: RandomAccess,
-  decoder: BlockDecoder = browserDecoder,
+  decoder: BlockDecoder | QueuedDecoder = browserDecoder,
   options: OpenFseqOptions = {},
 ): Promise<FseqFile> {
   const fileSize = src.size;
@@ -492,7 +494,7 @@ export async function openFseq(
     }
     const compressed = await readFully(src, frameOffsets[block].offset, len);
     const kind = compression as 'zstd' | 'zlib';
-    const decoded = await (elsewhere.decode ? elsewhere.decode(compressed, rawSize, kind, wanted) : wanted() ? decoder(compressed, rawSize, kind) : undefined);
+    const decoded = await (typeof decoder !== 'function' ? decoder.decode(compressed, rawSize, kind, wanted) : wanted() ? decoder(compressed, rawSize, kind) : undefined);
     if (!decoded) {
       throw new ReadAbandoned();
     }
