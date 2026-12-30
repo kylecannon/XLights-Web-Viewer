@@ -10,6 +10,7 @@ import { zstdBlockDecoder } from './zstd.ts';
 // types are the page's, which give self a window's postMessage).
 interface Scope {
   onmessage: ((e: MessageEvent<BlockJob>) => void) | null;
+  onmessageerror: (() => void) | null;
   postMessage(reply: BlockReply, transfer?: Transferable[]): void;
 }
 const scope = self as unknown as Scope;
@@ -22,5 +23,11 @@ scope.onmessage = async (e) => {
   } catch (err) {
     scope.postMessage({ error: err instanceof Error ? err.message : String(err) });
   }
+};
+// A block that arrives unreadable (no memory for it) is thrown out of the
+// worker, which the page sees as its end: it decodes that block itself, and
+// every one after it.
+scope.onmessageerror = () => {
+  throw new Error('a block could not be read');
 };
 scope.postMessage('ready');

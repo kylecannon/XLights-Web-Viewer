@@ -120,12 +120,13 @@ nothing is on its way, and the browser tests wait for it
   which `src/web/block-queue.ts` gives one block at a time. The others wait
   in the page. At each turn all of them are asked whether they are still
   needed, the newest first, and one that a seek or a drag has left behind is
-  dropped; the oldest of the rest goes next.
-  At 200,000 pixels a block takes about 7 ms with two frames in it and 122 ms
-  with 38 (M1 Max). The page decodes a block itself when it is under 256 KB
-  decoded, while the worker starts, or when no worker can run. The script for
-  this comes with the one above (`src/web/site-parts.ts`), and works on every
-  file the page opens through `elsewhere` in `src/core/fseq.ts`.
+  dropped; the oldest of the rest goes next. At 200,000 pixels a block takes
+  about 7 ms with two frames in it and 122 ms with 38 (M1 Max). The page
+  decodes a block itself when it is under 256 KB decoded, while the worker
+  starts, when no worker can run, and until it is reloaded once a worker has
+  died or a block could not be sent there or back. The script for this comes
+  with the one above (`src/web/site-parts.ts`), and works on every file the
+  page opens through `elsewhere` in `src/core/fseq.ts`.
 - **Colours.** `Show.fillColours` (`src/core/show.ts`) gives every node its
   colour. A node whose red, green and blue each follow one byte is read
   through tables, which `makeNodeColourPipeline` (`src/core/color.ts`) makes

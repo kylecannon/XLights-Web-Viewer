@@ -6,7 +6,8 @@
 // Part of the script the page loads once it is idle (site-parts.ts), which
 // sets it to work for every file the page has open or opens later. Until the
 // worker is up, for a small block, where no worker can start and once one has
-// died, the page decodes for itself as it does without this.
+// died or lost a block on the way, the page decodes for itself as it does
+// without this.
 
 import { elsewhere } from '../core/fseq.ts';
 import type { FarDecoder, KeepRead } from '../core/fseq.ts';
@@ -71,7 +72,13 @@ export class BlockQueue {
       else w.resolve(undefined);
     }
     this.atWork = this.line.shift() ?? null;
-    if (this.atWork) this.worker?.postMessage(this.atWork.job);
+    if (!this.atWork) return;
+    try {
+      this.worker?.postMessage(this.atWork.job);
+    } catch {
+      // No memory for the copy it is sent as.
+      this.fail();
+    }
   }
 
   private start(): void {
@@ -87,7 +94,8 @@ export class BlockQueue {
         else done?.reject(new Error(r.error));
         this.next();
       };
-      w.onerror = (e): void => {
+      // It died, or gave an answer the page cannot read.
+      w.onerror = w.onmessageerror = (e: Event): void => {
         e.preventDefault();
         this.fail();
       };

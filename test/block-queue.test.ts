@@ -18,15 +18,16 @@ import { buildV2, makeFrames, memoryAccess } from './fixtures/make.ts';
 // block-worker.ts on a Node thread, with a browser worker's face.
 const SHIM = `
 import { parentPort, workerData } from 'node:worker_threads';
-const self = { onmessage: null, postMessage: (m, transfer) => parentPort.postMessage(m, transfer) };
+const self = { onmessage: null, onmessageerror: null, postMessage: (m, transfer) => parentPort.postMessage(m, transfer) };
 globalThis.self = self;
-parentPort.on('message', (data) => self.onmessage({ data }));
+parentPort.on('message', (data) => (data === 'unreadable' ? self.onmessageerror?.({ data: null }) : self.onmessage({ data })));
 await import(workerData);
 `;
 class PageWorker {
   static made: PageWorker[] = [];
   onmessage: ((e: { data: BlockReply }) => void) | null = null;
   onerror: ((e: { preventDefault(): void }) => void) | null = null;
+  onmessageerror: ((e: { preventDefault(): void }) => void) | null = null;
   readonly jobs: BlockJob[] = [];
   readonly sent: number[] = []; // jobs not answered yet, as each is sent
   answered = 0;
@@ -39,10 +40,13 @@ class PageWorker {
       if (data !== 'ready') this.answered++;
       this.onmessage?.({ data });
     });
+    this.thread.on('error', () => this.onerror?.({ preventDefault: () => undefined }));
   }
-  postMessage(job: BlockJob): void {
-    this.jobs.push(job);
-    this.sent.push(this.jobs.length - this.answered);
+  postMessage(job: BlockJob | 'unreadable'): void {
+    if (job !== 'unreadable') {
+      this.jobs.push(job);
+      this.sent.push(this.jobs.length - this.answered);
+    }
     this.thread.postMessage(job);
   }
   terminate(): void {
@@ -254,19 +258,31 @@ test('while the worker starts, and where none can, the page decodes', async () =
   }
 });
 
-test('a worker that dies at work loses nothing: the page decodes what it had and what waited', async () => {
-  const q = await ready();
-  const w = PageWorker.made[0];
-  w.postMessage = (job: BlockJob): void => {
-    w.jobs.push(job);
-    setTimeout(() => w.onerror?.({ preventDefault: () => undefined }), 1);
-  };
-  const f = await open();
-  const stale = assert.rejects(f.readFrame(20, () => false), ReadAbandoned);
-  const got = await Promise.all([0, 5, 10, 15].map((n) => f.readFrame(n)));
-  got.forEach((g, k) => same(g, FRAMES[k * 5], `frame ${k * 5}`));
-  await stale;
-  assert.equal(q.state, 'none');
-  assert.ok(w.ended);
-  same(await f.readFrame(23), FRAMES[23], 'a later frame');
-});
+// How a block can fail to reach the worker or come back: the worker dies at it;
+// the page has no memory for the copy it is sent as; the worker, or the page
+// with the answer, cannot read what it was sent.
+const LOST: Record<string, (w: PageWorker, send: PageWorker['postMessage']) => void> = {
+  'dies at work': (w) => setTimeout(() => w.onerror?.({ preventDefault: () => undefined }), 1),
+  'cannot be sent a block': () => {
+    throw new DOMException('out of memory', 'DataCloneError');
+  },
+  'cannot read a block': (w, send) => send.call(w, 'unreadable'),
+  'answers what the page cannot read': (w) => setTimeout(() => w.onmessageerror?.({ preventDefault: () => undefined }), 1),
+};
+for (const [fate, lose] of Object.entries(LOST)) {
+  test(`a worker that ${fate} loses nothing: the page decodes what it had and what waited`, { timeout: 10_000 }, async () => {
+    const q = await ready();
+    const w = PageWorker.made[0];
+    const send = w.postMessage;
+    w.postMessage = () => lose(w, send);
+    const f = await open();
+    const stale = assert.rejects(f.readFrame(20, () => false), ReadAbandoned);
+    const got = await Promise.all([0, 5, 10, 15].map((n) => f.readFrame(n)));
+    got.forEach((g, k) => same(g, FRAMES[k * 5], `frame ${k * 5}`));
+    await stale;
+    assert.equal(q.state, 'none');
+    assert.ok(w.ended);
+    same(await f.readFrame(23), FRAMES[23], 'a later frame');
+    same(await (await open('zlib')).readFrame(7), FRAMES[7], 'a file opened later');
+  });
+}
