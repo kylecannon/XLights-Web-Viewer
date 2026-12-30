@@ -132,11 +132,15 @@ In a 3D layout the Cinematic look draws a beam, or a flood's cone, as light
 in the air: the lights and beams behind it show through it, it shines over a
 picture or a Label behind it, and what stands in front of it hides it.
 
-xLights keeps its near plane 1 unit from the eye at every distance. Once
-something drawn is 4,096 units away the viewer moves it out, so a panel does
-not flicker through the wall behind it. Lights that lie almost on top of one
-another can then come out in another order than in xLights
-([internals.md](internals.md) says where the plane goes).
+A 3D layout is drawn with the depth values xLights has on a Mac, which cuts
+off what is nearer the eye than 2 units and keeps that near plane at every
+distance. On Windows xLights has it at 1 unit, with depth steps twice as
+coarse. From far away xLights speckles: at 10,900 units, where an upright
+phone sees the demo's yard from, its steps are 3.5 units, so a panel 3 units
+in front of a wall flickers through it. Once something drawn is 4,096 units
+away the viewer moves the plane out, and its panel stays in front. Lights
+that lie almost on top of one another can then come out in another order than
+in xLights ([internals.md](internals.md) says where the plane goes).
 
 How each type draws:
 
@@ -459,15 +463,27 @@ parts, as xLights' transparent program draws it. Lights of the two circle
 styles are discs of triangles lying in their model's plane, so a turned
 model's discs are ellipses. A disc has one triangle per unit of PixelSize, at
 least 16 and, unlike xLights, at most 512: a larger PixelSize draws a disc of
-the same size with fewer rim steps. The oracle test checks each model's program and
-every disc triangle against xLights. The order is checked against a port of
-the preview's sort, not against xLights itself. A 2D layout's models lie in
-one plane, drawn at one depth as in xLights, so where two of them meet the
-one drawn later is on top at every zoom. The DMX shapes that stand off that
-plane are listed under [DMX models](#dmx-models). In a 2D layout xLights'
-house preview scales each PixelSize by its window's size over the layout's
-virtual canvas; the viewer draws points and discs at PixelSize, as the 3D
-preview does.
+the same size with fewer rim steps. On an arch, line, icicle or cane whose
+two ends are at one spot, xLights' float rounding changes the size of the
+discs with where the model stands (a quarter too small on an arch 1,200 units
+out); the viewer draws them at the size without it. The oracle test checks
+each model's program and every disc triangle against xLights. The order is
+checked against a port of the preview's sort, not against xLights itself. A
+2D layout's models lie in one plane, drawn at one depth as in xLights, so
+where two of them meet the one drawn later is on top at every zoom. The DMX
+shapes that stand off that plane are listed under [DMX models](#dmx-models).
+In a 2D layout xLights' house preview scales each PixelSize by its window's
+size over the layout's virtual canvas; the viewer draws points and discs at
+PixelSize, as the 3D preview does.
+
+Where xLights differs between a Mac and Windows, the viewer follows the Mac:
+every square and smooth light is drawn one pixel larger than its PixelSize,
+where Windows does that for smooth ones only. Edges are smoothed with the
+samples the browser gives, 4 in Chrome, where xLights on a Mac asks for 2.
+
+xLights leaves a mesh's see-through textured part unlit when a faded picture
+was drawn just before it, because the picture's transparency is still set.
+The viewer lights it.
 
 A Custom model's background image (`CustomBkgImage`) is drawn in the xLights
 look as xLights draws it: behind the model's back layer, at its scale,

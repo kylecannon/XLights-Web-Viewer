@@ -1483,7 +1483,8 @@ export class Renderer implements LookRenderer {
     const cinematic = this.currentLook === 'cinematic' && this.cinematicError === null;
     // A 2D layout keeps xLights' depth order (DMX shapes on the 0.5 plane in
     // front of the lights at z = 0), so its depth range is fitted to resolve
-    // it; a 3D one's to resolve a wall and the panel on it from far away.
+    // it; a 3D one's gives xLights' own depth on a Mac, or from far away
+    // resolves a wall and the panel on it.
     proj = this.flat ? flatDepthProjection(view, proj) : fittedDepthProjection(view, proj, this.drawnBoxes(), cinematic ? (this.groundPlane()?.y ?? null) : null);
     if (cinematic) {
       try {

@@ -155,16 +155,33 @@ test('a 3D view from far away resolves surfaces 3 units apart in a 24-bit depth 
   }
 });
 
-test('the near plane stays at 1 near what is drawn and among it, and never cuts the ground in view', () => {
+// xLights on a Mac hands glm's -1 to 1 depth to Metal, which keeps 0 to 1 of it
+// (what is nearer is cut off) and stores it as it is; WebGL stores half of it
+// plus a half. The picture's depth has to come out the same number.
+test('the depth of a 3D view is the number xLights has in its buffer on a Mac', () => {
+  const { view, proj } = cameraMatrices(camera({ distance: -3000 }), 1280, 720);
+  const drawn = fittedDepthProjection(view, proj, [{ min: [-900, 0, -900], max: [900, 900, 900] }], 0);
+  for (const far of [2, 2.5, 10, 700, 3000, 4095, 150000]) {
+    const metal = (proj[10] * -far + proj[14]) / far;
+    const webgl = ((drawn[10] * -far + drawn[14]) / far + 1) / 2;
+    assert.ok(Math.abs(webgl - metal) < 1e-12, `${far} away: ${webgl}, xLights ${metal}`);
+  }
+  const at = (d: number): number => (drawn[10] * -d + drawn[14]) / d;
+  assert.ok(at(1.99) < -1 && at(2) > -1, 'xLights cuts off what is under 1.99999 units from the eye');
+});
+
+test('the near plane stays where xLights has it near what is drawn and among it, and never cuts the ground in view', () => {
+  const nearOf = (p: Float64Array): number => p[14] / (p[10] - 1);
   const { view, proj } = cameraMatrices(camera({ distance: -5000 }), 1280, 720);
   const there = { min: [-900, 0, -900] as V3, max: [900, 900, 900] as V3 };
-  assert.notEqual(fittedDepthProjection(view, proj, [there], null), proj, 'moved out for a box far away');
-  assert.equal(fittedDepthProjection(view, proj, [there, { min: [-900, 0, -900], max: [900, 900, 5900] }], null), proj, 'inside a box');
-  assert.equal(fittedDepthProjection(view, proj, [there, { min: [-1, -1, 4999], max: [1, 1, 4999] }], null), proj, 'something just in front of the eye');
-  assert.equal(fittedDepthProjection(view, proj, [], null), proj, 'nothing drawn');
+  const xlights = nearOf(fittedDepthProjection(view, proj, [], null));
+  assert.ok(Math.abs(xlights - 2) < 1e-4, `nothing drawn: ${xlights}`);
+  assert.ok(nearOf(fittedDepthProjection(view, proj, [there], null)) > 2000, 'moved out for a box far away');
+  assert.equal(nearOf(fittedDepthProjection(view, proj, [there, { min: [-900, 0, -900], max: [900, 900, 5900] }], null)), xlights, 'inside a box');
+  assert.equal(nearOf(fittedDepthProjection(view, proj, [there, { min: [-1, -1, 4999], max: [1, 1, 4999] }], null)), xlights, 'something just in front of the eye');
   // Close enough that xLights' planes tell everything apart, they stay.
   const close = cameraMatrices(camera({ distance: -3000 }), 1280, 720);
-  assert.equal(fittedDepthProjection(close.view, close.proj, [there], 0), close.proj, 'at 3000');
+  assert.equal(nearOf(fittedDepthProjection(close.view, close.proj, [there], 0)), xlights, 'at 3000');
   // The ground at the bottom edge of the picture, however the camera is turned.
   const far = { min: [-10, 0, -10] as V3, max: [10, 10, 10] as V3 };
   for (const angleX of [2, 14, 40, 89]) {

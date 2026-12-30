@@ -221,14 +221,15 @@ controller drives it (`src/core/controller-output.ts`):
   near or behind the face, the eye under the ground) the eye moves halfway
   along its line of sight instead. The ground for a glide is a plane just
   under the lowest light or mesh, out to 14 times the scene's radius.
-- xLights' near plane is 1 unit from the eye, and with it a 24-bit depth
-  buffer cannot tell a panel from the wall 3 units behind it from much over
-  7,000 units away: an upright phone sees the demo's yard from 10,900. Once
-  anything drawn is 4,096 away, where the buffer steps by a unit, the near
-  plane moves half way out to the nearest thing drawn
-  (`fittedDepthProjection`; `Renderer` keeps the boxes). Nearer than that
-  xLights' own planes stay, so what touches is drawn as before, and the models
-  are always put in order with them.
+- xLights builds its projection with the near plane 1 unit from the eye and a
+  depth of -1 to 1. Metal keeps the half from 0 to 1, so on a Mac the picture
+  starts just under 2 units from the eye. The viewer draws with a near plane
+  there, which puts the same number in its depth buffer, and puts the models
+  in order with xLights' own matrix. With it a 24-bit depth buffer cannot tell
+  a panel from the wall 3 units behind it from about 10,000 units away. Once
+  anything drawn is 4,096 away, where the buffer steps by half a unit, the
+  near plane moves half way out to the nearest thing drawn
+  (`fittedDepthProjection`; `Renderer` keeps the boxes).
 - A Mesh Only (wireframe) mesh is not a surface: clicks go through it. A
   prop's padded pick box behind the house, or around the eye, is passed over.
 - A Ctrl-click never counts toward a double-click, and clicks while aiming a
