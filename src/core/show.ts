@@ -68,12 +68,13 @@ export interface ShowPixels {
   // Per drawn model (src/core/draw-order.ts): its centre, xyz, which orders
   // the models (before a 2D layout's z is dropped); its place in the
   // preview's list of models, which orders models with the same key; 1 when
-  // the transparent program draws it; and its circle-style lights' disc
-  // axes, u then v.
+  // the transparent program draws it; its circle-style lights' disc axes, u
+  // then v; and its matrix, model to world.
   modelCentre: Float32Array;
   modelRank: Uint32Array;
   modelTransparent: Uint8Array;
   modelDisc: Float32Array;
+  modelMatrix: Mat4[];
 }
 
 // The style of a light that is not drawn as a light: a DMX model's node,
@@ -683,7 +684,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
 
   return {
     layout,
-    pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart, outputRow, outputTable, modelCentre, modelRank, modelTransparent, modelDisc },
+    pixels: { positions, nodeIndex, sizePx, style, nodeCount, modelStart, outputRow, outputTable, modelCentre, modelRank, modelTransparent, modelDisc, modelMatrix: drawn.map((m) => m.built.placement.matrix) },
     nodeCount,
     models,
     backgrounds,
