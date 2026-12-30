@@ -8,11 +8,13 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Worker as Thread } from 'node:worker_threads';
+import { deflateSync } from 'node:zlib';
 import { openFseq, ReadAbandoned } from '../src/core/fseq.ts';
 import type { FseqFile, QueuedDecoder } from '../src/core/fseq.ts';
-import { BlockQueue, decodeInWorker, WORTH_SENDING } from '../src/web/block-queue.ts';
+import { BlockQueue, decodeInWorker, LONG, WORTH_SENDING } from '../src/web/block-queue.ts';
 import type { BlockJob, BlockReply } from '../src/web/block-queue.ts';
 import { FrameCache } from '../src/web/frames.ts';
+import { openSequenceFile } from '../src/web/sources/catalogue.ts';
 import { pageDecoder, zstdBlockDecoder } from '../src/web/zstd.ts';
 import { buildV2, makeFrames, memoryAccess } from './fixtures/make.ts';
 
@@ -105,6 +107,7 @@ test('the page\'s sequences go to one worker from the next block on, and a decod
   });
   page.Worker = PageWorker;
   const opened = await open(pageDecoder);
+  const picked = await openSequenceFile('picked.fseq', memoryAccess(file('zstd'))); // as a show's files are opened
   same(await opened.readFrame(0), FRAMES[0], 'in the page');
   assert.equal(PageWorker.made.length, 0);
   await assert.rejects(opened.readFrame(4, () => false), ReadAbandoned, 'asked in the page too');
@@ -119,6 +122,8 @@ test('the page\'s sequences go to one worker from the next block on, and a decod
   const before = w.jobs.length;
   same(await (await open(pageDecoder)).readFrame(0), FRAMES[0], 'a file opened later');
   assert.equal(w.jobs.length, before + 1);
+  same(await picked.readFrame(0), FRAMES[0], 'one picked before there was a worker');
+  assert.equal(w.jobs.length, before + 2);
   assert.equal(PageWorker.made.length, 1, 'asked for twice, one worker');
 
   let own = 0;
@@ -128,7 +133,7 @@ test('the page\'s sequences go to one worker from the next block on, and a decod
   });
   same(await f.readFrame(0), FRAMES[0], 'its own decoder');
   assert.equal(own, 1);
-  assert.equal(w.jobs.length, before + 1, 'and not the worker');
+  assert.equal(w.jobs.length, before + 2, 'and not the worker');
 });
 
 test('a damaged block fails with the page\'s own words, and the next one decodes', async () => {
@@ -288,6 +293,84 @@ test('either of two workers dying, or the second not starting, loses nothing and
     if (two) assert.equal(two.ended, fate === 'second' || fate === 'both');
     for (const w of [one, two]) if (w && !w.ended) w.terminate();
   }
+});
+
+// A queue with workers that answer when told to, all of them ready.
+async function told(long?: number): Promise<{ q: BlockQueue; workers: Told[]; ask: (rawSize: number, wanted?: () => boolean) => Promise<Uint8Array | undefined> }> {
+  const workers: Told[] = [];
+  const q = new BlockQueue(() => {
+    const w = new Told();
+    workers.push(w);
+    setImmediate(() => w.onmessage?.({ data: 'ready' }));
+    return w as unknown as Worker;
+  }, long);
+  const ask = (rawSize: number, wanted = () => true): Promise<Uint8Array | undefined> => q.decode(deflateSync(new Uint8Array(8).fill(7)), rawSize, 'zlib', wanted);
+  await ask(WORTH_SENDING);
+  while (q.state !== 'up') await new Promise((r) => setImmediate(r));
+  return { q, workers, ask };
+}
+class Told {
+  onmessage: ((e: { data: BlockReply }) => void) | null = null;
+  onerror: ((e: { preventDefault(): void }) => void) | null = null;
+  readonly jobs: BlockJob[] = [];
+  ended = false;
+  postMessage(job: BlockJob): void {
+    this.jobs.push(job);
+  }
+  answer(): void {
+    this.onmessage?.({ data: { bytes: new Uint8Array(1).fill(this.jobs.length) } });
+  }
+  die(): void {
+    this.onerror?.({ preventDefault: () => undefined });
+  }
+  terminate(): void {
+    this.ended = true;
+  }
+}
+const soon = (): Promise<void> => new Promise((r) => setImmediate(r));
+
+test('the second worker is for blocks of 4 MB, which 38 frames of 200,000 pixels are and two are not', async () => {
+  const frame = 604_040;
+  assert.ok(2 * frame < LONG && 38 * frame >= LONG);
+  for (const [rawSize, want] of [[LONG - 1, 1], [LONG, 2]] as const) {
+    const { workers, ask } = await told();
+    void ask(rawSize);
+    await soon();
+    assert.equal(workers.length, 1, 'the first need not wait');
+    void ask(rawSize);
+    await soon();
+    assert.equal(workers.length, want, `${rawSize} bytes`);
+  }
+});
+
+test('what waits when one of two workers dies goes to the other, however often the first fails', async () => {
+  const { q, workers, ask } = await told(1);
+  const read = [ask(WORTH_SENDING), ask(WORTH_SENDING), ask(WORTH_SENDING)];
+  while (!workers[1]?.jobs.length) await soon();
+  const [one, two] = workers;
+  assert.deepEqual([one.jobs.length, two.jobs.length], [1, 1]);
+  one.die();
+  one.die();
+  assert.equal((await read[0])?.length, WORTH_SENDING, 'the page decodes what it had');
+  assert.equal(q.state, 'up');
+  assert.equal(two.ended, false);
+  two.answer();
+  assert.equal((await read[1])?.length, 1);
+  assert.equal(two.jobs.length, 2, 'and not what waited');
+  two.answer();
+  assert.deepEqual(await read[2], Uint8Array.of(2));
+});
+
+test('what waits when the last worker dies is asked for once more before the page decodes it', async () => {
+  const { q, workers, ask } = await told(Infinity);
+  let seek = false;
+  const read = [ask(WORTH_SENDING), ask(WORTH_SENDING, () => !seek), ask(WORTH_SENDING)];
+  await soon();
+  assert.equal(workers[0].jobs.length, 1);
+  seek = true;
+  workers[0].die();
+  assert.deepEqual((await Promise.all(read)).map((b) => b?.length), [WORTH_SENDING, undefined, WORTH_SENDING]);
+  assert.equal(q.state, 'none');
 });
 
 test('at each turn every block that waits is asked, newest first; one nobody needs is never sent, and the oldest of the rest goes', async () => {
