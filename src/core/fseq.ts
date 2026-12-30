@@ -1,7 +1,7 @@
 // Reader for the .fseq files xLights renders. Browser-safe: no node: imports and
 // no Node globals. Ported from xLights src-core/render/FSEQFile.cpp (read side).
 
-import { MAX_BLOCK_BYTES, MAX_CHANNELS } from './decode-limit.ts';
+import { blockLimit, EMBEDDED_LIMIT, MAX_BLOCK_BYTES, MAX_CHANNELS } from './decode-limit.ts';
 
 export interface RandomAccess {
   size: number;
@@ -483,6 +483,12 @@ export async function openFseq(
     }
     if (len === 0) {
       return new Uint8Array(rawSize);
+    }
+    // Neither zstd nor zlib makes data 1% longer, and a file with no block
+    // table is one block up to its end, what is embedded there included.
+    const most = blockLimit(rawSize) + EMBEDDED_LIMIT;
+    if (len > most) {
+      throw new Error(`A ${rawSize}-byte block takes ${len} bytes, more than the ${most} allowed for it: the .fseq is damaged or was not written by xLights`);
     }
     const compressed = await readFully(src, frameOffsets[block].offset, len);
     const kind = compression as 'zstd' | 'zlib';

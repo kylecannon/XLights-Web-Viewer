@@ -305,8 +305,9 @@ test('blocks that decode long, all held in the block cache, hold only their raw 
   }
 });
 
-// The two below allocate hundreds of MiB (a level 22 compressor, 128 MiB of
-// windows), so they come after every peak-memory check.
+// The three below allocate hundreds of MiB (a level 22 compressor, 128 MiB of
+// windows, blocks of 66 MiB in the file), so they come after every peak-memory
+// check.
 
 // xLights' serial writer (FSEQFile.cpp ZSTD_initCStream) gives no size, so a
 // level 20-22 block carries the level's 32-128 MiB window however small it is.
@@ -346,4 +347,40 @@ test('a block of thousands of tiny frames is refused alike by fzstd and native; 
   // 16 of them come to 128 MiB: read as empty, as before, by both.
   assert.equal(decodeZstdBlock(frames(16), 1000).length, 1000);
   assert.equal((nodeDecoder(frames(16), 1000, 'zstd') as Uint8Array).length, 1000);
+});
+
+// What the header claims of a block's length in the file: 1.5 GB for one of
+// 600 KB would be read, then copied to the page's worker.
+test('a block far longer in the file than its frames could need is refused before it is read', async () => {
+  const [channels, frames] = [300_000, 2];
+  const block = rleFrame({ total: channels * frames });
+  const longFile = async (length: number, table = true): Promise<{ read: number[]; frame: Promise<Uint8Array> }> => {
+    const file = claimOf(channels, frames, frames, block);
+    file.writeUInt32LE(length, 36);
+    if (!table) file[21] = 0;
+    const read: number[] = [];
+    const access = {
+      size: 48 + length,
+      read: async (offset: number, n: number): Promise<Uint8Array> => {
+        if (offset === 0) return file.subarray(0, n);
+        read.push(n);
+        return new Uint8Array(n);
+      },
+    };
+    const f = await openFseq(access, (_, rawSize) => new Uint8Array(rawSize).fill(VALUE));
+    return { read, frame: f.readFrame(0) };
+  };
+  const most = blockLimit(channels * frames) + EMBEDDED_LIMIT;
+  for (const length of [1_500_000_000, most + 1]) {
+    const { read, frame } = await longFile(length);
+    await assert.rejects(frame, new RegExp(`600000-byte block takes ${length} bytes, more than the ${most} allowed for it: the .fseq is damaged`));
+    assert.deepEqual(read, []);
+  }
+  // A file with no block table is one block up to its end, with whatever is
+  // embedded there.
+  for (const table of [true, false]) {
+    const { read, frame } = await longFile(most, table);
+    assert.equal((await frame)[0], VALUE);
+    assert.deepEqual(read, [most]);
+  }
 });
