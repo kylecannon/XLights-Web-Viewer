@@ -30,9 +30,9 @@ test('the demo show plays with its sections, volume and credit @smoke', async ({
   await waitFirstFrame(page, 45_000);
   expect((await playerState(page)).playing).toBe(true);
 
-  // The clock moves.
+  // The clock moves. A slow runner takes ten seconds over a frame.
   const t0 = await liveTime(page);
-  await expect.poll(() => liveTime(page), { timeout: 10_000 }).toBeGreaterThan(t0 + 0.5);
+  await expect.poll(() => liveTime(page), { timeout: 40_000 }).toBeGreaterThan(t0 + 0.5);
 
   // Section names: the title bar's current one and the timeline's bands.
   await expect(page.locator('.show-section')).not.toBeEmpty();

@@ -302,6 +302,17 @@ models that no longer match. Run the command after changing the demo's yard or
 its lights, after a change to how the viewer draws a model, and after moving
 the pin or changing the dump.
 
+To look at the demo in xLights itself, write it to a new folder:
+
+```sh
+node tools/demo-show.ts --out <folder>
+```
+
+In xLights choose the folder as the show folder (Change Temporarily keeps your
+own for the next start), open `Demo show.xsq` and show the House Preview. Its
+lights are in the `.fseq` and there are no effects to edit. A copy of them is a
+data layer of the sequence, so Render All brings them back.
+
 A new model type gets its own `layouts/<type>.xml`, with one model per option
 that moves a light. Within a layout no two models may come out with the same
 lights, unless `SAME_ON_PURPOSE` in the test lists them: an attribute that
