@@ -4,7 +4,6 @@
 import type { XmlElement } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import type { CommonModel, LocalNode } from './boxed.ts';
-import { UnsupportedModelError } from './types.ts';
 import {
   calcChannelsPerString,
   commonWarnings,
@@ -13,6 +12,7 @@ import {
   pugiStr,
   readCommonModel,
   readPositiveAttrWithParmFallback,
+  stringNodes,
   stringStartChannels,
 } from './boxed.ts';
 
@@ -48,18 +48,11 @@ export function readMatrixAttrs(el: XmlElement, cm: CommonModel): Omit<MatrixPar
   };
 }
 
-// port of src-core/models/MatrixModel.cpp:52 MatrixModel::NodesPerString
-function matrixNodesPerString(p: MatrixParams): number {
-  if (p.cm.singleNode) return 1;
-  const ts = p.cm.smartTs;
-  if (ts <= 1) return p.nodesPerString;
-  return p.nodesPerString * ts;
-}
-
 // port of src-core/models/Model.cpp:1085 Model::UpdateChannels (the start channel part)
 // Values are relative to the model start.
 export function matrixStringStartChannels(ctx: BuildContext, p: MatrixParams): number[] {
-  return stringStartChannels(ctx, p.numStrings, calcChannelsPerString(matrixNodesPerString(p), p.cm));
+  const nodes = stringNodes(p.nodesPerString, p.cm);
+  return stringStartChannels(ctx, p.numStrings, calcChannelsPerString(nodes, p.cm), { nodes });
 }
 
 // port of src-core/models/Model.cpp:2355 Model::SetNodeCount
@@ -109,8 +102,9 @@ function strandGeometry(p: MatrixParams): { strandsPerString: number; NumStrands
 // (xLightsLowDefinitionRender, xLightsMain.cpp:1682; Model::ApplyLowDefinition,
 // Model.cpp:378), which the viewer cannot read. A Matrix's lights do not move
 // with it: it takes the screen positions before it shrinks the buffer
-// (MatrixModel.cpp:285-292). A Sphere's do (see sphere.ts).
-export function initVMatrix(p: MatrixParams, stringStartChan: number[], firstExportStrand: number = 0): MatrixLayout {
+// (MatrixModel.cpp:285-292). A Sphere's do (see sphere.ts). A Tree's first
+// export strand (:205) is countFromStrand's (types.ts).
+export function initVMatrix(p: MatrixParams, stringStartChan: number[]): MatrixLayout {
   const { strandsPerString, NumStrands, PixelsPerStrand, PixelsPerString } = strandGeometry(p);
   const isBotToTop = p.cm.isBotToTop;
   const IsLtoR = p.cm.isLtoR;
@@ -155,34 +149,13 @@ export function initVMatrix(p: MatrixParams, stringStartChan: number[], firstExp
     return layout;
   }
 
-  const strandStartChan: number[] = new Array<number>(NumStrands).fill(0);
-  for (let x2 = 0; x2 < NumStrands; x2++) {
-    const stringnum = Math.trunc(x2 / strandsPerString);
-    const segmentnum = x2 % strandsPerString;
-    strandStartChan[x2] = stringStartChan[stringnum] + segmentnum * PixelsPerStrand * chanPerNode;
-  }
-  // Counting from the first export strand takes the model's own start off
-  // every node, so the channels that are left are absolute.
-  const exported = firstExportStrand > 0 && firstExportStrand < NumStrands;
-  if (exported) {
-    if (p.cm.hasIndivChans) {
-      throw new UnsupportedModelError(`exportFirstStrand="${firstExportStrand + 1}" with Advanced="1" (individual start channels) is not supported`);
-    }
-    const offset = strandStartChan[firstExportStrand];
-    for (let x2 = 0; x2 < NumStrands; x2++) {
-      strandStartChan[x2] -= offset;
-      if (strandStartChan[x2] < 0) strandStartChan[x2] += PixelsPerStrand * NumStrands * chanPerNode;
-    }
-  }
-
   for (let x = 0; x < NumStrands; x++) {
     const stringnum = Math.trunc(x / strandsPerString);
     const segmentnum = x % strandsPerString;
     for (let y = 0; y < PixelsPerStrand; y++) {
       const idx = stringnum * PixelsPerString + segmentnum * PixelsPerStrand + y;
       const c0 = Nodes[idx].coords[0];
-      if (exported) Nodes[idx].absolute = true;
-      Nodes[idx].actChan = strandStartChan[x] + y * chanPerNode;
+      Nodes[idx].actChan = stringStartChan[stringnum] + segmentnum * PixelsPerStrand * chanPerNode + y * chanPerNode;
       c0.bufX = IsLtoR ? x : NumStrands - x - 1;
       if (p.alternateNodes) {
         if (isBotToTop) {

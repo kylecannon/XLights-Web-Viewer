@@ -368,9 +368,14 @@ export const buildCube: ModelBuilder = (el: XmlElement, ctx: BuildContext): Buil
   const cm = readCommonModel(el, ctx);
   const warnings = commonWarnings(el);
   const p = readCubeParams(el);
-  // Every node counts from the first string's start; InitModel reads as many
-  // more as the cube has strings (CubeModel.cpp:817), no more than its nodes.
-  stringStartChannels(ctx, Math.min(Math.max(1, pugiInt(el, 'Strings', 1)), p.width * p.height * p.depth), 0);
+  // Every node counts from the first string's start. InitModel works the starts
+  // out again from that one (CubeModel.cpp:817), so the other strings do too.
+  // There are no more strings than nodes (XmlDeserializingModelFactory.cpp:706).
+  // port of src-core/models/CubeModel.cpp:1051 CubeModel::NodesPerString
+  const all = p.width * p.height * p.depth;
+  const strings = Math.max(1, Math.min(pugiInt(el, 'Strings', 1), all));
+  const perString = Math.trunc(all / strings) * Math.max(1, cm.smartTs);
+  stringStartChannels(ctx, strings, perString * cm.ncc, { nodesOn: () => perString, fromFirst: true });
   const nodes = initCubeModel(p, cm);
   return finishBoxedModel(el, ctx, nodes, f32(0.1), warnings);
 };

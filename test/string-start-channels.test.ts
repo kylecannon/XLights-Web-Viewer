@@ -113,6 +113,25 @@ test('strings that name each other, or a model that is not there, keep the model
   assert.deepEqual(channels(layout, 'Porch'), [9]);
 });
 
+test('a Tree counts its strands from the export one, wherever its strings start', () => {
+  const tree = (strings: string): string =>
+    `<model name="Fir" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="501" ${strings} NumStrings="2" NodesPerString="6" StrandsPerString="2" exportFirstStrand="3"/>`;
+  const tail = lines('Tail', '>Fir:1', 1, 1);
+  // strands of 3 nodes; the third is the first of the second string, and the
+  // first two go on 36 channels after where they are
+  const plain = load([tree(''), tail]);
+  assert.deepEqual(channels(plain, 'Fir'), [19, 22, 25, 28, 31, 34, 1, 4, 7, 10, 13, 16]);
+  assert.deepEqual(channels(plain, 'Tail'), [37]);
+  // a gap of 2 channels between the strings
+  const spaced = load([tree('Advanced="1" String1="311" String2="331"'), tail]);
+  assert.deepEqual(channels(spaced, 'Fir'), [17, 20, 23, 26, 29, 32, 1, 4, 7, 10, 13, 16]);
+  assert.deepEqual(channels(spaced, 'Tail'), [35]);
+  // the second string first, so nothing is before the export strand
+  const swapped = load([tree('Advanced="1" String1="331" String2="311"'), tail]);
+  assert.deepEqual(channels(swapped, 'Fir'), [21, 24, 27, 30, 33, 36, 1, 4, 7, 10, 13, 16]);
+  assert.deepEqual(channels(swapped, 'Tail'), [39]);
+});
+
 test('a StartChannel that names no model costs a model nothing when every string has its own', () => {
   const layout = load([lines('Porch', '>Nobody:9', 2, 1, ['41', '61']), lines('Ridge', '>Nobody:9', 2, 1)]);
   assert.deepEqual(channels(layout, 'Porch'), [41, 61]);
@@ -120,12 +139,14 @@ test('a StartChannel that names no model costs a model nothing when every string
   assert.deepEqual(reasons(layout), { Ridge: 'start channel ">Nobody:9" depends on model "Nobody", which does not exist' });
 });
 
+// A MultiPoint the viewer does not build.
+const OAK = '<model name="Oak" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" MultiStrings="0" NumPoints="2" PointData="0,0,0,10,0,0"/>';
+
 test('a string that starts from a model the viewer cannot place takes its model, and what hangs on it, off the preview', () => {
-  const tree = '<model name="Oak" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" NumStrings="3" NodesPerString="2" exportFirstStrand="2"/>';
   const half = lines('Rail', '5', 1, 4, undefined, '', '<subModel name="Half" type="subbuffer" subBuffer="0x0x50x100"/>');
-  const layout = load([tree, half, lines('Porch', '1', 2, 1, ['41', '>Oak:1']), lines('Ridge', '@Porch:1', 1, 1), lines('Yard', '1', 2, 1, ['>Rail/Half:1', '9'])]);
+  const layout = load([OAK, half, lines('Porch', '1', 2, 1, ['41', '>Oak:1']), lines('Ridge', '@Porch:1', 1, 1), lines('Yard', '1', 2, 1, ['>Rail/Half:1', '9'])]);
   assert.deepEqual(layout.models.map((m) => m.name), ['Rail']);
-  const oak = 'unsupported: exportFirstStrand="2" with Advanced="1" (individual start channels) is not supported';
+  const oak = 'unsupported: MultiStrings="0" (no strings) is not supported';
   const porch = `String2=">Oak:1" depends on skipped model "Oak" (${oak})`;
   assert.deepEqual(reasons(layout), {
     Oak: oak,
@@ -174,8 +195,7 @@ test('the note says a model runs end to end only when the port pass dropped its 
 
 test('a port keeps what the file gives it when a model on it has a string the viewer cannot place', () => {
   const port = ['Controller="Eave Box"', '<ControllerConnection Port="1" Protocol="ws2811"/>'] as const;
-  const tree = '<model name="Oak" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" NumStrings="3" NodesPerString="2" exportFirstStrand="2"/>';
-  const layout = load([tree, lines('Porch', '1', 2, 1, ['41', '>Oak:1'], ...port), lines('Ridge', '90', 1, 1, undefined, ...port)]);
+  const layout = load([OAK, lines('Porch', '1', 2, 1, ['41', '>Oak:1'], ...port), lines('Ridge', '90', 1, 1, undefined, ...port)]);
   assert.deepEqual(channels(layout, 'Ridge'), [90]);
   assert.match(layout.notes.join('\n'), /Controller "Eave Box" keeps the start channels.*"Porch" has strings that could not be placed/);
 });

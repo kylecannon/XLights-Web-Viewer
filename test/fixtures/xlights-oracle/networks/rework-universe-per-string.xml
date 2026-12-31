@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The xlights_networks.xml for layouts/rework-universe-per-string.xml: E1.31
+     controllers on 192.0.2.0/24 (a documentation range), in this order, each
+     AutoSize="1" UPS="TRUE" but "Yard Box":
+       Pro Roof    HinksPix PRO V1/V2 (SupportsUniversePerString,
+                   DMXAfterPixels), universes 1-2
+       Pro Fence   HinksPix PRO V3 (the same), 201-206
+       Link Rack   LOR PixieLink (SupportsUniversePerString), 301
+       Link Cross  LOR PixieLink, 351-353
+       Plain Rack  no Vendor, 401
+       Alpha Rack  HolidayCoro AlphaPix 4 (NeedsFullUniverseForSerial), 501
+       Yard Box    no Vendor, 601
+-->
+<Networks>
+  <Controller Name="Pro Roof" Type="Ethernet" IP="192.0.2.80" Protocol="E131" Vendor="HinksPix" Model="PRO V1/V2" Variant="" AutoSize="1" UPS="TRUE">
+    <network NetworkType="E131" ComPort="192.0.2.80" BaudRate="1" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.80" BaudRate="2" MaxChannels="510"/>
+  </Controller>
+  <Controller Name="Pro Fence" Type="Ethernet" IP="192.0.2.81" Protocol="E131" Vendor="HinksPix" Model="PRO V3" Variant="" AutoSize="1" UPS="TRUE">
+    <network NetworkType="E131" ComPort="192.0.2.81" BaudRate="201" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.81" BaudRate="202" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.81" BaudRate="203" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.81" BaudRate="204" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.81" BaudRate="205" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.81" BaudRate="206" MaxChannels="510"/>
+  </Controller>
+  <Controller Name="Link Rack" Type="Ethernet" IP="192.0.2.82" Protocol="E131" Vendor="LOR" Model="PixieLink" Variant="" AutoSize="1" UPS="TRUE">
+    <network NetworkType="E131" ComPort="192.0.2.82" BaudRate="301" MaxChannels="510"/>
+  </Controller>
+  <Controller Name="Link Cross" Type="Ethernet" IP="192.0.2.83" Protocol="E131" Vendor="LOR" Model="PixieLink" Variant="" AutoSize="1" UPS="TRUE">
+    <network NetworkType="E131" ComPort="192.0.2.83" BaudRate="351" MaxChannels="120"/>
+    <network NetworkType="E131" ComPort="192.0.2.83" BaudRate="352" MaxChannels="120"/>
+    <network NetworkType="E131" ComPort="192.0.2.83" BaudRate="353" MaxChannels="120"/>
+  </Controller>
+  <Controller Name="Plain Rack" Type="Ethernet" IP="192.0.2.84" Protocol="E131" AutoSize="1" UPS="TRUE">
+    <network NetworkType="E131" ComPort="192.0.2.84" BaudRate="401" MaxChannels="300"/>
+  </Controller>
+  <Controller Name="Alpha Rack" Type="Ethernet" IP="192.0.2.85" Protocol="E131" Vendor="HolidayCoro" Model="AlphaPix 4" Variant="" AutoSize="1" UPS="TRUE">
+    <network NetworkType="E131" ComPort="192.0.2.85" BaudRate="501" MaxChannels="300"/>
+  </Controller>
+  <Controller Name="Yard Box" Type="Ethernet" IP="192.0.2.86" Protocol="E131">
+    <network NetworkType="E131" ComPort="192.0.2.86" BaudRate="601" MaxChannels="510"/>
+  </Controller>
+</Networks>

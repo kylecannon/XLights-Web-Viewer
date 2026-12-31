@@ -12,6 +12,7 @@ import {
   readAttrWithParmFallback,
   readCommonModel,
   readPositiveAttrWithParmFallback,
+  stringNodes,
   stringStartChannels,
 } from './boxed.ts';
 import { setNodeCount } from './matrix.ts';
@@ -67,14 +68,6 @@ export function readCircleParams(el: XmlElement): CircleParams {
   const centerPercent = readAttrWithParmFallback(el, 'centerPercent', 'parm3', '0');
   const insideOut = pugiStr(el, 'InsideOut', '0') === '1';
   return { numStrings, nodesPerString, centerPercent, insideOut, layerSizes: parseLayerSizes(ls) };
-}
-
-// port of src-core/models/CircleModel.cpp:59 CircleModel::NodesPerString
-function circleNodesPerString(p: CircleParams, cm: CommonModel): number {
-  if (cm.singleNode) return 1;
-  const ts = cm.smartTs;
-  if (ts <= 1) return p.nodesPerString;
-  return p.nodesPerString * ts;
 }
 
 export interface CircleLayout {
@@ -199,7 +192,7 @@ export const buildCircle: ModelBuilder = (el: XmlElement, ctx: BuildContext): Bu
   if (el.attrs.StartSide === undefined) cm.isBotToTop = false;
   const warnings = commonWarnings(el);
   const p = readCircleParams(el);
-  const ssc = stringStartChannels(ctx, p.numStrings, calcChannelsPerString(circleNodesPerString(p, cm), cm));
+  const ssc = stringStartChannels(ctx, p.numStrings, calcChannelsPerString(stringNodes(p.nodesPerString, cm), cm));
   const layout = initCircleModel(p, cm, ssc);
   if (layout.unassigned > 0) {
     const cause = cm.singleNode

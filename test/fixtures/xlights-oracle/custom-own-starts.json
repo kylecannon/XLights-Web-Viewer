@@ -1,0 +1,62 @@
+{
+  "dumpSources": "4dc7373e5eaf",
+  "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "2c902c13843936abe641f3a6ba563becf18ca04ecf54cc6c63282f85283c2afb",
+  "networksSha256": "",
+  "is3d": true,
+  "models": [
+    {"name": "Star High Red", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 1, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "Single Color Red", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
+      {"ch": 1, "coords": [[-1, 0, 0]]},
+      {"ch": 2, "coords": [[0, 0, 0]]},
+      {"ch": 3, "coords": [[1, 0, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star High Red After", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 4, "centre": [10, 10, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 4, "coords": [[0, 10, 0]]},
+      {"ch": 7, "coords": [[20, 10, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star High Strobe", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 70, "centre": [80, 0, 0], "program": "solid", "look": {"stringType": "Strobes White 3fps", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": true, "channelsPerNode": 1}, "nodes": [
+      {"ch": 70, "coords": [[79, 0, 0]]},
+      {"ch": 71, "coords": [[80, 0, 0]]},
+      {"ch": 72, "coords": [[81, 0, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star High Three", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 33, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "3 Channel RGB", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 33, "coords": [[39, 0, 0]]},
+      {"ch": 36, "coords": [[40, 0, 0]]},
+      {"ch": 39, "coords": [[41, 0, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star High Three After", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 42, "centre": [50, 10, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 42, "coords": [[40, 10, 0]]},
+      {"ch": 45, "coords": [[60, 10, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Lone", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 239, "centre": [200, 0, 0], "program": "solid", "look": {"stringType": "Single Color Green", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
+      {"ch": 239, "coords": [[200, 0, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Low", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 150, "centre": [160, 0, 0], "program": "solid", "look": {"stringType": "Single Color Blue", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
+      {"ch": 150, "coords": [[159, 0, 0]]},
+      {"ch": 151, "coords": [[160, 0, 0]]},
+      {"ch": 152, "coords": [[161, 0, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Low After", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 153, "centre": [170, 10, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 153, "coords": [[160, 10, 0]]},
+      {"ch": 156, "coords": [[180, 10, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Star Near", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 122, "centre": [120, 0, 0], "program": "solid", "look": {"stringType": "3 Channel RGB", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 122, "coords": [[119, 0, 0]]},
+      {"ch": 125, "coords": [[120, 0, 0]]},
+      {"ch": 128, "coords": [[121, 0, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]}
+  ],
+  "viewObjects": [
+  ],
+  "notLoaded": [],
+  "meshFiles": {}
+}

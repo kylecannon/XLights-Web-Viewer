@@ -1,0 +1,165 @@
+{
+  "dumpSources": "4dc7373e5eaf",
+  "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "8de003a7b795c64551099e5ad2db338c9e44bff5c7d31c57e1c2a1a9b21603eb",
+  "networksSha256": "bb0d20b7af4ed7bf28a9f80c577f9ba7d200d868fa4cc04b3ac0dd63c44ef2ab",
+  "is3d": true,
+  "models": [
+    {"name": "Distant Fir", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 0, "centre": [120, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": -6936, "coords": [[119.825546, -6, -3.32876515]]},
+      {"ch": -6933, "coords": [[119.874008, -2, -2.40410805]]},
+      {"ch": -6930, "coords": [[119.922462, 2, -1.47945118]]},
+      {"ch": -6927, "coords": [[119.970924, 6, -0.554794192]]},
+      {"ch": 0, "coords": [[117.20443, -6, 1.81546342]]},
+      {"ch": 3, "coords": [[117.98098, -2, 1.31116807]]},
+      {"ch": 6, "coords": [[118.757523, 2, 0.806872666]]},
+      {"ch": 9, "coords": [[119.534073, 6, 0.302577227]]},
+      {"ch": -6364, "coords": [[122.970024, -6, 1.51330161]]},
+      {"ch": -6361, "coords": [[122.14502, -2, 1.09294009]]},
+      {"ch": -6358, "coords": [[121.320007, 2, 0.672578514]]},
+      {"ch": -6355, "coords": [[120.495003, 6, 0.252216935]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Eave Fir", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 0, "centre": [420, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 18, "coords": [[419.869171, -4.5, -2.49657393]]},
+      {"ch": 21, "coords": [[419.923676, 0, -1.45633471]]},
+      {"ch": 24, "coords": [[419.97818, 4.5, -0.416095644]]},
+      {"ch": 27, "coords": [[419.583893, 4.5, 0.021806648]]},
+      {"ch": 30, "coords": [[418.543671, 0, 0.0763232708]]},
+      {"ch": 33, "coords": [[417.503418, -4.5, 0.130839884]]},
+      {"ch": 0, "coords": [[420.130829, -4.5, 2.49657393]]},
+      {"ch": 3, "coords": [[420.076324, 0, 1.45633471]]},
+      {"ch": 6, "coords": [[420.02182, 4.5, 0.416095644]]},
+      {"ch": 9, "coords": [[420.416107, 4.5, -0.021806648]]},
+      {"ch": 12, "coords": [[421.456329, 0, -0.0763232708]]},
+      {"ch": 15, "coords": [[422.496582, -4.5, -0.130839884]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Eave Rail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 44, "centre": [435, 60, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 44, "coords": [[420, 60, 0]]},
+      {"ch": 47, "coords": [[435, 60, 0]]},
+      {"ch": 50, "coords": [[450, 60, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Garland Fir", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 0, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": -20, "coords": [[-0.130839884, -4.5, -2.49657393]]},
+      {"ch": -17, "coords": [[-0.0763232708, 0, -1.45633471]]},
+      {"ch": -14, "coords": [[-0.021806648, 4.5, -0.416095644]]},
+      {"ch": -11, "coords": [[-0.416095644, 4.5, 0.021806648]]},
+      {"ch": -8, "coords": [[-1.45633471, 0, 0.0763232708]]},
+      {"ch": -5, "coords": [[-2.49657393, -4.5, 0.130839884]]},
+      {"ch": 0, "coords": [[0.130839884, -4.5, 2.49657393]]},
+      {"ch": 3, "coords": [[0.0763232708, 0, 1.45633471]]},
+      {"ch": 6, "coords": [[0.021806648, 4.5, 0.416095644]]},
+      {"ch": 9, "coords": [[0.416095644, 4.5, -0.021806648]]},
+      {"ch": 12, "coords": [[1.45633471, 0, -0.0763232708]]},
+      {"ch": 15, "coords": [[2.49657393, -4.5, -0.130839884]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Garland Rail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 0, "centre": [15, 60, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 0, "coords": [[0, 60, 0]]},
+      {"ch": 3, "coords": [[15, 60, 0]]},
+      {"ch": 6, "coords": [[30, 60, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Garland Sash", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 0, "centre": [15, 70, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 0, "coords": [[0, 70, 0]]},
+      {"ch": 3, "coords": [[30, 70, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Level Fir", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 1122, "centre": [300, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 1122, "coords": [[299.825562, -6, -3.32876515]]},
+      {"ch": 1125, "coords": [[297.204437, -6, 1.81546342]]},
+      {"ch": 1128, "coords": [[302.970032, -6, 1.51330161]]},
+      {"ch": 1131, "coords": [[302.14502, -2, 1.09294009]]},
+      {"ch": 1134, "coords": [[297.980988, -2, 1.31116807]]},
+      {"ch": 1137, "coords": [[299.873993, -2, -2.40410805]]},
+      {"ch": 1186, "coords": [[299.922455, 2, -1.47945118]]},
+      {"ch": 1189, "coords": [[298.757538, 2, 0.806872666]]},
+      {"ch": 1192, "coords": [[301.320007, 2, 0.672578514]]},
+      {"ch": 1195, "coords": [[300.494995, 6, 0.252216935]]},
+      {"ch": 1198, "coords": [[299.534058, 6, 0.302577227]]},
+      {"ch": 1201, "coords": [[299.970917, 6, -0.554794192]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Ribbon Fir", "displayAs": "Tree Ribbon", "type": "Tree", "active": true, "startChannel": 0, "centre": [180, 0, 0], "program": "solid", "look": {"stringType": "RGBW Nodes", "rgbwHandling": "R=G=B -> W", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 4}, "nodes": [
+      {"ch": 20, "coords": [[175, -5, 0], [174.661743, -5.76333284, 0], [175.338257, -4.23666716, 0]]},
+      {"ch": 24, "coords": [[176.024994, -2.68687034, 0], [175.686752, -3.45020294, 0], [176.363251, -1.92353737, 0]]},
+      {"ch": 28, "coords": [[177.050003, -0.373740464, 0], [176.711746, -1.13707328, 0], [177.388245, 0.38959235, 0]]},
+      {"ch": 32, "coords": [[178.074997, 1.93938935, 0], [177.736755, 1.1760565, 0], [178.413254, 2.70272207, 0]]},
+      {"ch": 36, "coords": [[179.100006, 4.25251913, 0], [178.761749, 3.48918629, 0], [179.438248, 5.01585197, 0]]},
+      {"ch": 60, "coords": [[180, -5, 0], [180, -5.82499981, 0], [180, -4.17500019, 0]]},
+      {"ch": 64, "coords": [[180, -2.5, 0], [180, -3.32500005, 0], [180, -1.67499995, 0]]},
+      {"ch": 68, "coords": [[180, 0, 0], [180, -0.824999988, 0], [180, 0.824999988, 0]]},
+      {"ch": 72, "coords": [[180, 2.5, 0], [180, 1.67499995, 0], [180, 3.32500005, 0]]},
+      {"ch": 76, "coords": [[180, 5, 0], [180, 4.17500019, 0], [180, 5.82499981, 0]]},
+      {"ch": 0, "coords": [[185, -5, 0], [185.338257, -5.76333284, 0], [184.661743, -4.23666716, 0]]},
+      {"ch": 4, "coords": [[183.975006, -2.68687034, 0], [184.313248, -3.45020294, 0], [183.636749, -1.92353737, 0]]},
+      {"ch": 8, "coords": [[182.949997, -0.373740464, 0], [183.288254, -1.13707328, 0], [182.611755, 0.38959235, 0]]},
+      {"ch": 12, "coords": [[181.925003, 1.93938935, 0], [182.263245, 1.1760565, 0], [181.586746, 2.70272207, 0]]},
+      {"ch": 16, "coords": [[180.899994, 4.25251913, 0], [181.238251, 3.48918629, 0], [180.561752, 5.01585197, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Solid Fir", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 1222, "centre": [360, 0, 0], "program": "solid", "look": {"stringType": "3 Channel RGB", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 1222, "coords": [[359.738312, -9, -4.99314785], [359.781921, -5.4000001, -4.16095638], [359.825562, -1.79999995, -3.32876515], [359.869171, 1.79999995, -2.49657393], [359.912781, 5.4000001, -1.66438258], [359.95639, 9, -0.832191288]]},
+      {"ch": 1290, "coords": [[360.261688, -9, 4.99314785], [360.218079, -5.4000001, 4.16095638], [360.174438, -1.79999995, 3.32876515], [360.130829, 1.79999995, 2.49657393], [360.087219, 5.4000001, 1.66438258], [360.04361, 9, 0.832191288]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Swapped Fir", "displayAs": "Tree 270", "type": "Tree", "active": true, "startChannel": 0, "centre": [60, 0, 0], "program": "solid", "look": {"stringType": "GRB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 60, "coords": [[60.3717384, 6, -0.412858248]]},
+      {"ch": 63, "coords": [[60.9913063, 2, -1.10095525]]},
+      {"ch": 66, "coords": [[61.6108704, -2, -1.78905237]]},
+      {"ch": 69, "coords": [[62.2304344, -6, -2.47714949]]},
+      {"ch": 0, "coords": [[63.3150711, -6, 0.34842822]]},
+      {"ch": 3, "coords": [[62.3942184, -2, 0.251642585]]},
+      {"ch": 6, "coords": [[61.4733658, 2, 0.15485698]]},
+      {"ch": 9, "coords": [[60.5525131, 6, 0.0580713674]]},
+      {"ch": 12, "coords": [[60.2777786, 6, 0.481125236]]},
+      {"ch": 15, "coords": [[60.7407417, 2, 1.28300059]]},
+      {"ch": 18, "coords": [[61.2037048, -2, 2.08487606]]},
+      {"ch": 21, "coords": [[61.6666679, -6, 2.88675141]]},
+      {"ch": -32, "coords": [[59.7740364, 6, 0.507525265]]},
+      {"ch": -29, "coords": [[59.3974266, 2, 1.35340071]]},
+      {"ch": -26, "coords": [[59.0208206, -2, 2.19927621]]},
+      {"ch": -23, "coords": [[58.6442108, -6, 3.04515147]]},
+      {"ch": -20, "coords": [[56.7395096, -6, 0.69303894]]},
+      {"ch": -17, "coords": [[57.6451988, -2, 0.500528157]]},
+      {"ch": -14, "coords": [[58.5508919, 2, 0.308017313]]},
+      {"ch": -11, "coords": [[59.4565849, 6, 0.115506493]]},
+      {"ch": -8, "coords": [[59.5871429, 6, -0.371739239]]},
+      {"ch": -5, "coords": [[58.899044, 2, -0.991304576]]},
+      {"ch": -2, "coords": [[58.2109489, -2, -1.61087]]},
+      {"ch": 1, "coords": [[57.52285, -6, -2.23043537]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Swapped Rail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 1, "centre": [75, 60, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 1, "coords": [[60, 60, 0]]},
+      {"ch": 4, "coords": [[75, 60, 0]]},
+      {"ch": 7, "coords": [[90, 60, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Waiting Fir", "displayAs": "Tree Flat", "type": "Tree", "active": true, "startChannel": 0, "centre": [240, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": -1002, "coords": [[234, -2, 0]]},
+      {"ch": -999, "coords": [[238.649994, 2, 0]]},
+      {"ch": -996, "coords": [[239.550003, 2, 0]]},
+      {"ch": -993, "coords": [[238, -2, 0]]},
+      {"ch": 18, "coords": [[242, -2, 0]]},
+      {"ch": 21, "coords": [[240.449997, 2, 0]]},
+      {"ch": 0, "coords": [[241.350006, 2, 0]]},
+      {"ch": 3, "coords": [[246, -2, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Zinnia Rail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 1008, "centre": [255, 60, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 1008, "coords": [[240, 60, 0]]},
+      {"ch": 1011, "coords": [[247.5, 60, 0]]},
+      {"ch": 1014, "coords": [[255, 60, 0]]},
+      {"ch": 1017, "coords": [[262.5, 60, 0]]},
+      {"ch": 1020, "coords": [[270, 60, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]}
+  ],
+  "viewObjects": [
+  ],
+  "notLoaded": [],
+  "meshFiles": {}
+}

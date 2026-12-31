@@ -12,9 +12,10 @@ import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import type { ThreePointLocation, ThreePointOptions } from './threepoint.ts';
 import { prepareThreePoint, readThreePointLocation } from './threepoint.ts';
 import { readLightsPerNodeAttr, readPositiveAttrWithParmFallback, twoPointCentre, xmlAsFloat, xmlAsInt } from './twopoint.ts';
-import type { ModelCommon, WorkNode } from './singleline.ts';
-import { finishModel, readModelCommon, resizeCoords, setNodeCount } from './singleline.ts';
-import { stringStartChannels } from './boxed.ts';
+import type { WorkNode } from './singleline.ts';
+import { finishModel, resizeCoords, setNodeCount } from './singleline.ts';
+import type { CommonModel } from './boxed.ts';
+import { readCommonModel, stringStartChannels } from './boxed.ts';
 import { rotatePoint, toRadians } from './arches.ts';
 
 const f32 = Math.fround;
@@ -53,11 +54,11 @@ export function readCandyCaneState(el: XmlElement): { state: CandyCaneState; loc
 }
 
 // port of src-core/models/CandyCaneModel.cpp:154 CandyCaneModel::CalcChannelsPerString
-export function candyCaneChannelsPerString(common: ModelCommon, st: CandyCaneState): number {
+export function candyCaneChannelsPerString(common: CommonModel, st: CandyCaneState): number {
   if (common.singleNode) {
-    return common.nodeChannelCount;
+    return common.ncc;
   }
-  return common.nodeChannelCount * st.nodesPerCane;
+  return common.ncc * st.nodesPerCane;
 }
 
 // port of src-core/models/Model.cpp:1407 Model::FindNodeAtXY
@@ -215,7 +216,7 @@ export interface CandyCaneLayout {
 
 // port of src-core/models/CandyCaneModel.cpp:83 CandyCaneModel::InitModel
 export function initCandyCaneModel(
-  common: ModelCommon,
+  common: CommonModel,
   st: CandyCaneState,
   loc: ThreePointLocation,
   stringStartChan: number[],
@@ -252,7 +253,7 @@ export function initCandyCaneModel(
   for (let y = 0; y < numCanes; y++) {
     for (let x = 0; x < segmentsPerCane; x++) {
       const idx = y * segmentsPerCane + x;
-      nodes[idx].actChan = ssc[y] + x * common.nodeChannelCount;
+      nodes[idx].actChan = ssc[y] + x * common.ncc;
       nodes[idx].stringNum = y;
       for (const c of nodes[idx].coords) {
         c.bufX = y;
@@ -279,7 +280,7 @@ export function initCandyCaneModel(
 // TranslatePoint on every light.
 // port of src-core/models/Model.cpp:1085 Model::UpdateChannels
 export const buildCandyCanes: ModelBuilder = (model: XmlElement, ctx: BuildContext): BuiltModel => {
-  const common = readModelCommon(model, ctx);
+  const common = readCommonModel(model, ctx);
   const { state, loc } = readCandyCaneState(model);
 
   let layout: CandyCaneLayout | undefined;
@@ -287,7 +288,8 @@ export const buildCandyCanes: ModelBuilder = (model: XmlElement, ctx: BuildConte
   for (let pass = 0; pass < 2; pass++) {
     warnings = [];
     // GetNumStrings() is _numCanes; CalcChannelsPerString is the Candy Cane override.
-    const stringStartChan = stringStartChannels(ctx, state.numCanes, candyCaneChannelsPerString(common, state));
+    // One string on a controller (CandyCaneModel.h:28).
+    const stringStartChan = stringStartChannels(ctx, state.numCanes, candyCaneChannelsPerString(common, state), { wired: 1 });
     layout = initCandyCaneModel(common, state, loc, stringStartChan, warnings);
   }
   const { nodes, renderWi } = layout!;

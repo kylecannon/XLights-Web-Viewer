@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The xlights_networks.xml for layouts/rework-lor-enhanced.xml: DDP
+     controllers on 192.0.2.0/24 (a documentation range) with no Vendor, in
+     this order:
+       Pixie Rack  AutoSize="1", 900 channels, fewer than its models take
+       Yard Box    60 channels
+-->
+<Networks>
+  <Controller Name="Pixie Rack" Type="Ethernet" IP="192.0.2.75" Protocol="DDP" AutoSize="1">
+    <network NetworkType="DDP" ComPort="192.0.2.75" MaxChannels="900"/>
+  </Controller>
+  <Controller Name="Yard Box" Type="Ethernet" IP="192.0.2.76" Protocol="DDP">
+    <network NetworkType="DDP" ComPort="192.0.2.76" MaxChannels="60"/>
+  </Controller>
+</Networks>

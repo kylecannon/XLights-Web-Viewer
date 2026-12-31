@@ -7,8 +7,8 @@ import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import type { ThreePointOptions } from './threepoint.ts';
 import { prepareThreePoint, readThreePointLocation } from './threepoint.ts';
 import { readPositiveAttrWithParmFallback, strtol10, twoPointCentre } from './twopoint.ts';
-import { stringStartChannels } from './boxed.ts';
-import { finishModel, readModelCommon, setNodeCount } from './singleline.ts';
+import { calcChannelsPerString, readCommonModel, stringNodes, stringStartChannels } from './boxed.ts';
+import { finishModel, setNodeCount } from './singleline.ts';
 
 // IciclesModel's constructor: SetSupportsShear(true); the height scales the
 // location matrix. Its SetMHeight(-0.5) does not survive loading:
@@ -40,17 +40,17 @@ export function parseDropSizes(pattern: string): { dropSizes: number[]; maxH: nu
 // and TranslatePoint on every light.
 export const buildIcicles: ModelBuilder = (el: XmlElement, ctx: BuildContext): BuiltModel => {
   const warnings: string[] = [];
-  const common = readModelCommon(el, ctx);
+  const common = readCommonModel(el, ctx);
   const numStrings = readPositiveAttrWithParmFallback(el, 'NumStrings', 'parm1', '1');
   const lightsPerString = readPositiveAttrWithParmFallback(el, 'NodesPerString', 'parm2', '1');
   const loc = readThreePointLocation(el);
   const { dropSizes, maxH } = parseDropSizes(attrStr(el, 'DropPattern') ?? '3,4,5,4');
   const alternateNodes = (attrStr(el, 'AlternateNodes') ?? 'false') === 'true';
-  const ncc = common.nodeChannelCount;
+  const ncc = common.ncc;
 
   // Every node counts from stringStartChan[0], the model's first channel
   // (IciclesModel.cpp:69), whatever the other strings' starts are.
-  stringStartChannels(ctx, numStrings, 0);
+  stringStartChannels(ctx, numStrings, calcChannelsPerString(stringNodes(lightsPerString, common), common));
   const nodes = setNodeCount(common, numStrings, lightsPerString);
   let width = -1;
   let curNode = 0;

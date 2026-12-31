@@ -15,7 +15,7 @@ import { loadShowLayout, showControllers } from '../src/core/show.ts';
 import type { Layout } from '../src/core/layout.ts';
 
 // TestNodes nodes, three channels each (RGB Nodes). TestFail="1" is a model the
-// viewer cannot build (as a Tree with exportFirstStrand="2" and Advanced="1").
+// viewer cannot build (as a MultiPoint with MultiStrings="0").
 const fake: ModelBuilder = (el, ctx: BuildContext): BuiltModel => {
   if (el.attrs.TestFail === '1') throw new UnsupportedModelError('TestFail="1" is not supported');
   const n = Number(el.attrs.TestNodes ?? '1');
@@ -39,6 +39,15 @@ function model(
 
 function load(models: string[], networks: string): Layout {
   return loadLayout(parseXml(`<xrgb><models>${models.join('')}</models></xrgb>`), parseXml(networks), { 'Single Line': fake });
+}
+
+// A Single Line of strings of nodes, built as the viewer builds it (loadBuilt).
+function line(name: string, strings: number, nodes: number, attrs: Omit<Parameters<typeof model>[1], 'nodes'>): string {
+  return model(name, { ...attrs, nodes }).replace('TestNodes=', `X2="10" NumStrings="${strings}" NodesPerString=`);
+}
+
+function loadBuilt(models: string[], networks: string): Layout {
+  return loadShowLayout(`<xrgb><models>${models.join('')}</models></xrgb>`, networks);
 }
 
 // the 1-based start channel of each model, by name
@@ -262,17 +271,27 @@ test('a model of an unknown type does not stop the pass: xLights does not load i
   ]);
 });
 
-test('a controller with a LOR Enhanced model is left as the file has it', () => {
-  const layout = load(
-    [
-      model('A Lor', { controller: 'C', sc: '!C:1', nodes: 100, port: 1, protocol: 'LOR Enhanced', extra: 'channel="1"' }),
-      model('B Pix', { controller: 'C', sc: '!C:661', nodes: 10, port: 1 }),
-    ],
-    networks(DDP('C', '192.0.2.60', 2000)),
-  );
-  // xLights spans A Lor's two strings over two unit IDs, 660 channels; the viewer does not know its strings
-  assert.deepEqual(starts(layout), { 'A Lor': 1, 'B Pix': 661 });
-  assert.ok(layout.notes.some((n) => n.includes('"C"') && n.includes('LOR Enhanced')), `notes: ${layout.notes.join(' | ')}`);
+test('each string on a LOR Enhanced port starts on the port after the last one, 170 pixels a unit ID', () => {
+  const after = (strings: number, nodes: number, extra: string): Record<string, number> => {
+    const layout = loadBuilt(
+      [
+        line('Gutter', strings, nodes, { controller: 'Rack', sc: '1', port: 1, protocol: 'LOR Enhanced', extra }),
+        line('Porch', 1, 10, { controller: 'Rack', sc: '1', port: 1 }),
+      ],
+      networks(DDP('Rack', '192.0.2.60', 7013)),
+    );
+    assert.ok(!layout.notes.some((n) => n.includes('keeps')), `notes: ${layout.notes.join(' | ')}`);
+    return starts(layout);
+  };
+  assert.deepEqual(after(1, 100, 'channel="1"'), { Gutter: 1, Porch: 301 });
+  // pixels 0-49 of the first unit and of the second: 170 + 50 pixels
+  assert.deepEqual(after(2, 50, 'channel="1"'), { Gutter: 1, Porch: 661 });
+  // two units to a port: 340 + 50 pixels
+  assert.deepEqual(after(2, 50, 'channel="1" LORPortPixels="340"'), { Gutter: 1, Porch: 1171 });
+  // from pixel 10, the second string ends where it did
+  assert.deepEqual(after(2, 50, 'channel="31"'), { Gutter: 31, Porch: 661 });
+  // the first string runs into the second unit, so the second takes the third
+  assert.deepEqual(after(2, 171, 'channel="1"'), { Gutter: 1, Porch: 1534 });
 });
 
 test('a model the viewer cannot build leaves the models on No Controller where the file has them', () => {
@@ -439,7 +458,7 @@ test('an AutoSize controller is not given more channels or outputs than a show c
   assert.deepEqual(starts(universes), { Far: 50_000_000, Next: 2 });
   const kept = (layout: Layout): string[] => layout.notes.filter((n) => n.includes('the size the file gives'));
   assert.deepEqual(kept(universes), [
-    '1 AutoSize controller keeps the size the file gives, because the models on the ports take more than this viewer lays out: C (1 channel, not 50000002). What comes after can start elsewhere in xLights.',
+    '1 AutoSize controller keeps the size the file gives, because the models on the ports take more than this viewer lays out, or more universes than xLights counts for them: C (1 channel, not 50000002). What comes after can start elsewhere in xLights.',
   ]);
   // one output of 2,147,483,002 channels
   const ddp = networks(DDP('C', '192.0.2.60', 30, 'AutoSize="1"'), DDP('D', '192.0.2.61', 30));
@@ -542,9 +561,9 @@ test('controllers xLights\' list does not have share one note, and only the ones
   // Nothing on its ports: nothing is laid out on it.
   assert.deepEqual(load([model('A', { sc: '700', nodes: 1 })], networks(stick(1))).notes, []);
   // Left as the file has it: said once, and not that it was laid out.
-  const lor = load([model('A', { controller: 'S1', sc: '!S1:3', nodes: 4, port: 1, protocol: 'LOR Enhanced' })], networks(stick(1)));
-  assert.equal(lor.notes.length, 1);
-  assert.match(lor.notes[0], /^Controller "S1" keeps the start channels, chains and size/);
+  const left = load([model('A', { controller: 'S1', sc: '!S1:3', nodes: 4, port: 1 }), model('B', { controller: 'S1', sc: '!S1:15', nodes: 4, port: 2, fail: true })], networks(stick(1)));
+  assert.equal(left.notes.length, 1);
+  assert.match(left.notes[0], /^Controller "S1" keeps the start channels, chains and size/);
 });
 
 test('an AutoSize controller whose size the pass changes is noted, with both sizes', () => {
@@ -556,21 +575,42 @@ test('an AutoSize controller whose size the pass changes is noted, with both siz
   assert.deepEqual(load([loose], networks(DDP('Roof', '192.0.2.60', 300))).notes, []);
 });
 
-test('an AutoSize controller that gives each string its own universes keeps its size, and says so', () => {
-  const layout = load(
+const UPS = 'Vendor="HinksPix" Model="PRO V3" Variant="" AutoSize="1" UPS="TRUE"';
+
+test('an AutoSize controller that gives each string its own universes is sized to them', () => {
+  const layout = loadBuilt(
     [
-      model('A', { controller: 'H', sc: '1', nodes: 400, port: 1 }),
-      model('B', { controller: 'H', sc: '9000', nodes: 400, chain: '>A', port: 1 }),
-      model('Next', { controller: 'D', sc: '!D:1', nodes: 1, port: 1 }),
+      line('A', 2, 200, { controller: 'H', sc: '1', port: 1 }),
+      line('B', 1, 401, { controller: 'H', sc: '7013', chain: '>A', port: 1 }),
+      line('Next', 1, 1, { controller: 'D', sc: '!D:1', port: 1 }),
+      '<model name="Probe" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="#5:1" String2="#7:1" NumStrings="2" NodesPerString="1" X2="10"/>',
     ],
-    networks(E131('H', '192.0.2.62', 1, 1, 'Vendor="HinksPix" Model="PRO V3" Variant="" AutoSize="1" UPS="TRUE"'), DDP('D', '192.0.2.61', 30)),
+    networks(E131('H', '192.0.2.62', 1, 1, UPS), DDP('D', '192.0.2.61', 30)),
   );
-  // xLights gives A and B three universes each and puts Next at 2401; the viewer leaves H at its 510
-  assert.deepEqual(starts(layout), { A: 1, B: 1201, Next: 511 });
+  // 510 and 90 channels for each string of A, then 510, 510 and 183 for B: universe 5
+  // starts at 1201 and 7 at 2221. Universes of 510 for the whole would end at 2550.
+  assert.deepEqual(starts(layout), { A: 1, B: 1201, Next: 2404, Probe: 1201 });
+  const probe = layout.models.find((m) => m.name === 'Probe');
+  assert.deepEqual(probe?.built.nodes.map((n) => n.offset), [0, 1020]);
   assert.deepEqual(layout.notes, [
-    '1 AutoSize controller keeps the size the file gives, because each string there takes universes of its own (UPS), which the viewer does not count: H (510 channels). What comes after can start elsewhere in xLights.',
-    'Laid out as xLights lays out controller ports (ReworkStartChannel): 1 model moved from the start channels the file gives: B 9000 -> 1201.',
+    'Sized as xLights sizes AutoSize controllers, to the models on their ports: 1 controller changed from the channel counts the file gives: H 510 -> 2403.',
+    'Laid out as xLights lays out controller ports (ReworkStartChannel): 2 models moved from the start channels the file gives: B 7013 -> 1201, Next 511 -> 2404.',
   ]);
+});
+
+// xLights counts an Arches model's universes from its nodes and sizes them
+// from its channels, which gaps between its arches make more. A serial port's
+// universe is then past the last one, and xLights writes to it all the same.
+test('a controller with a serial port past the last universe xLights counts keeps its size, and says so', () => {
+  const hoops =
+    '<model name="Hoops" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" Controller="H" StartChannel="1" Advanced="1" String1="1" String2="901" NumArches="2" NodesPerArch="20" X2="10" Height="1"><ControllerConnection Port="1" Protocol="ws2811"/></model>';
+  const flood = line('Flood', 1, 2, { controller: 'H', sc: '1', port: 1, protocol: 'DMX', extra: 'channel="1"' });
+  const layout = loadBuilt([hoops, flood, line('Next', 1, 1, { controller: 'D', sc: '!D:1', port: 1 })], networks(E131('H', '192.0.2.62', 1, 1, UPS), DDP('D', '192.0.2.61', 30)));
+  assert.deepEqual(starts(layout), { Hoops: 1, Flood: 961, Next: 511 });
+  assert.equal(
+    layout.notes[0],
+    '1 AutoSize controller keeps the size the file gives, because the models on the ports take more than this viewer lays out, or more universes than xLights counts for them: H (510 channels, not 966). What comes after can start elsewhere in xLights.',
+  );
 });
 
 test('a show xLights saved after laying it out has no notes', () => {

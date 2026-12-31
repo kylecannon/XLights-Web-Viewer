@@ -71,9 +71,12 @@ export interface ModelConnection extends ModelOutputSettings {
   smartRemote: number; // SmartRemote, 0 when absent
   // Where ModelManager::ReworkStartChannel lays the model out (layout.ts):
   // channel, a DMX model's channel on its port (ControllerConnection::SetDMXChannel
-  // keeps the 1 it starts with for a value under 1), and SRMaxCascade.
+  // keeps the 1 it starts with for a value under 1), SRMaxCascade, and
+  // LORPortPixels, 340 for two unit IDs to a LOR Enhanced port and any other
+  // number for one (ControllerConnection::SetLORPortPixels).
   dmxChannel?: number;
   srMaxCascade?: number;
+  lorPortPixels?: number;
   startNulls?: number; // nullNodes
   endNulls?: number; // endNullNodes
   reverse?: number; // Reverse, or the legacy reverse

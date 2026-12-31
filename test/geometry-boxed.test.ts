@@ -7,7 +7,7 @@ import type { XmlElement } from '../src/core/xml.ts';
 import { child, children, parseXml } from '../src/core/xml.ts';
 import type { Vec3 } from '../src/core/math.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from '../src/core/geometry/types.ts';
-import { nodeChannel, UnsupportedModelError } from '../src/core/geometry/types.ts';
+import { nodeChannel } from '../src/core/geometry/types.ts';
 import { loadShowLayout } from '../src/core/show.ts';
 import { boxedWorldMatrix, readBoxedLocation } from '../src/core/geometry/boxed.ts';
 import { buildCustom, parseCompressed, parseCustomModel } from '../src/core/geometry/custom.ts';
@@ -263,8 +263,11 @@ test('tree: with a first export strand above 1 the nodes sit at channel 1 on, th
   assert.ok(past.nodes.every((n) => n.absolute !== true));
 });
 
-test('tree: a first export strand above 1 on strings with start channels of their own throws', () => {
-  assert.throws(() => buildTree(model({ NumStrings: '4', NodesPerString: '3', exportFirstStrand: '2', Advanced: '1' }), CTX), UnsupportedModelError);
+test('tree: a first export strand above 1 is left to the layout when the strings have start channels of their own', () => {
+  const m = buildTree(model({ NumStrings: '4', NodesPerString: '3', exportFirstStrand: '2', Advanced: '1' }), CTX);
+  assert.deepEqual(m.exportStrand, [3, 3, 3]);
+  assert.deepEqual(offsets(m), seq(12, 3));
+  assert.ok(m.nodes.every((n) => n.absolute !== true));
 });
 
 // ---------------------------------------------------------------- Star and Cube

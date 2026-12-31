@@ -11,6 +11,7 @@ import {
   pugiStr,
   readAttrWithParmFallback,
   readCommonModel,
+  stringStartChannels,
 } from './boxed.ts';
 
 const f = Math.fround;
@@ -261,6 +262,7 @@ export const buildWindowFrame: ModelBuilder = (el: XmlElement, ctx: BuildContext
   const cm = readCommonModel(el, ctx);
   const warnings = commonWarnings(el);
   const rotation = pugiStr(el, 'Rotation', 'CW');
+  stringStartChannels(ctx, 1, 0, { step: ctx.channelsPerNode });
   const nodes = initFrame({
     topNodes: readAttrWithParmFallback(el, 'TopNodes', 'parm1', '0'),
     sideNodes: readAttrWithParmFallback(el, 'SideNodes', 'parm2', '0'),

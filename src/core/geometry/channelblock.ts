@@ -37,7 +37,8 @@ export const buildChannelBlock: ModelBuilder = (el: XmlElement, ctx: BuildContex
   const warnings: string[] = [];
   const numChannels = readPositiveAttrWithParmFallback(el, 'NumChannels', 'parm1', '1');
   const loc = readTwoPointLocation(el);
-  const ssc = stringStartChannels(ctx, numChannels, 1);
+  // One string on a controller (ChannelBlockModel.h:28).
+  const ssc = stringStartChannels(ctx, numChannels, 1, { wired: 1 });
 
   const nodes: WorkNode[] = [];
   const nodeColours: string[] = [];

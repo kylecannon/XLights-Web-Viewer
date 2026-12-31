@@ -63,7 +63,7 @@ export interface NodeColourSpec {
   rgbwHandling: string;
   customColor: string; // '#rrggbb' (any form xlColor::SetFromString reads, except colour names)
   superStringColours: string[];
-  oneByOne?: boolean; // a Custom model's node (strings.ts pixelClass)
+  oneByOne?: boolean; // made with no nodes to a string (strings.ts pixelClass)
 }
 
 export interface NodeDecoder {

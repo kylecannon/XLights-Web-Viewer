@@ -9,15 +9,16 @@ import {
   calcChannelsPerString,
   commonWarnings,
   finishBoxedModel,
-  newCoord,
   pugiFloat,
   pugiInt,
   pugiStr,
   readAttrWithParmFallback,
   readCommonModel,
   readPositiveAttrWithParmFallback,
+  stringNodes,
   stringStartChannels,
 } from './boxed.ts';
+import { setNodeCount } from './matrix.ts';
 import { parseLayerSizes } from './arches.ts';
 
 const f32 = Math.fround;
@@ -81,36 +82,6 @@ export function readStarParams(el: XmlElement): StarParams {
     starRatio: pugiFloat(el, 'starRatio', 2.618034),
     innerPercent: pugiInt(el, 'starCenterPercent', -1),
   };
-}
-
-// port of src-core/models/StarModel.cpp:222 StarModel::NodesPerString
-function starNodesPerString(cm: CommonModel, p: StarParams): number {
-  if (cm.singleNode) {
-    return 1;
-  }
-  const ts = cm.smartTs;
-  if (ts <= 1) {
-    return p.nodesPerString;
-  }
-  return p.nodesPerString * ts;
-}
-
-// port of src-core/models/Model.cpp:2355 Model::SetNodeCount
-// Geometry only: a SingleNode string type makes one node per string holding
-// nodesPerString lights; every other type makes one node per light.
-function setNodeCount(numStrings: number, nodesPerString: number, cm: CommonModel): LocalNode[] {
-  const nodes: LocalNode[] = [];
-  if (cm.singleNode) {
-    for (let n = 0; n < numStrings; ++n) {
-      const node: LocalNode = { actChan: 0, coords: [] };
-      for (let c = 0; c < nodesPerString; c++) node.coords.push(newCoord());
-      nodes.push(node);
-    }
-  } else {
-    const numnodes = numStrings * nodesPerString;
-    for (let n = 0; n < numnodes; ++n) nodes.push({ actChan: 0, coords: [newCoord()] });
-  }
-  return nodes;
 }
 
 interface RealPoint {
@@ -415,7 +386,7 @@ export const buildStar: ModelBuilder = (el: XmlElement, ctx: BuildContext): Buil
   const cm = readCommonModel(el, ctx);
   const warnings = commonWarnings(el);
   const p = readStarParams(el);
-  const ssc = stringStartChannels(ctx, p.numStrings, calcChannelsPerString(starNodesPerString(cm, p), cm));
+  const ssc = stringStartChannels(ctx, p.numStrings, calcChannelsPerString(stringNodes(p.nodesPerString, cm), cm));
   const layout = initStarModel(p, cm, ssc);
   if (layout.unassigned > 0) {
     warnings.push(

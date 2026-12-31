@@ -1,231 +1,240 @@
-// The colour names xlColor::SetFromString looks up, as [name, 0xrrggbb].
+// The colour names xlColor::SetFromString looks up, as [name, 0xrrggbb]. The
+// tables are text, one "rrggbb name" a row, to keep the first load small.
+function rows(table: string): [string, number][] {
+  return table
+    .trim()
+    .split('\n')
+    .map((row) => [row.slice(7), Number.parseInt(row, 16)]);
+}
 
 // port of src-core/utils/Color.cpp:23 NAME_MAP
 // A std::map: matched on the exact name, case and all.
-export const NAME_MAP: ReadonlyMap<string, number> = new Map<string, number>([
-  ['White', 0xffffff],
-  ['WHITE', 0xffffff],
-  ['Black', 0x000000],
-  ['BLACK', 0x000000],
-  ['Blue', 0x0000ff],
-  ['BLUE', 0x0000ff],
-  ['Cyan', 0x00ffff],
-  ['CYAN', 0x00ffff],
-  ['Green', 0x00ff00],
-  ['GREEN', 0x00ff00],
-  ['MAGENTA', 0xff00ff],
-  ['Magenta', 0xff00ff],
-  ['RED', 0xff0000],
-  ['Red', 0xff0000],
-  ['YELLOW', 0xffff00],
-  ['Yellow', 0xffff00],
-  ['AQUAMARINE', 0x70db93],
-  ['BLUE VIOLET', 0x9f5f9f],
-  ['BROWN', 0xa52a2a],
-  ['CADET BLUE', 0x5f9f9f],
-  ['CORAL', 0xff7f00],
-  ['CORNFLOWER BLUE', 0x42426f],
-  ['DARK GREY', 0x2f2f2f],
-  ['DARK GREEN', 0x2f4f2f],
-  ['DARK OLIVE GREEN', 0x4f4f2f],
-  ['DARK ORCHID', 0x9932cc],
-  ['DARK SLATE BLUE', 0x6b238e],
-  ['DARK SLATE GREY', 0x2f4f4f],
-  ['DARK TURQUOISE', 0x7093db],
-  ['DIM GREY', 0x545454],
-  ['FIREBRICK', 0x8e2323],
-  ['FOREST GREEN', 0x238e23],
-  ['GOLD', 0xcc7f32],
-  ['GOLDENROD', 0xdbdb70],
-  ['GREEN YELLOW', 0x93db70],
-  ['GREY', 0x808080],
-  ['INDIAN RED', 0x4f2f2f],
-  ['KHAKI', 0x9f9f5f],
-  ['LIGHT BLUE', 0xbfd8d8],
-  ['LIGHT GREY', 0xc0c0c0],
-  ['LIGHT STEEL BLUE', 0x8f8fbc],
-  ['LIME GREEN', 0x32cc32],
-  ['LIGHT MAGENTA', 0xff77ff],
-  ['MAROON', 0x8e236b],
-  ['MEDIUM AQUAMARINE', 0x32cc99],
-  ['MEDIUM GREY', 0x646464],
-  ['MEDIUM BLUE', 0x3232cc],
-  ['MEDIUM FOREST GREEN', 0x6b8e23],
-  ['MEDIUM GOLDENROD', 0xeaeaad],
-  ['MEDIUM ORCHID', 0x9370db],
-  ['MEDIUM SEA GREEN', 0x426f42],
-  ['MEDIUM SLATE BLUE', 0x7f00ff],
-  ['MEDIUM SPRING GREEN', 0x7fff00],
-  ['MEDIUM TURQUOISE', 0x70dbdb],
-  ['MEDIUM VIOLET RED', 0xdb7093],
-  ['MIDNIGHT BLUE', 0x2f2f4f],
-  ['NAVY', 0x23238e],
-  ['ORANGE', 0xcc3232],
-  ['ORANGE RED', 0xff007f],
-  ['ORCHID', 0xdb70db],
-  ['PALE GREEN', 0x8fbc8f],
-  ['PINK', 0xffc0cb],
-  ['PLUM', 0xeaadea],
-  ['PURPLE', 0xb000ff],
-  ['SALMON', 0x6f4242],
-  ['SEA GREEN', 0x238e6b],
-  ['SIENNA', 0x8e6b23],
-  ['SKY BLUE', 0x3299cc],
-  ['SLATE BLUE', 0x007fff],
-  ['SPRING GREEN', 0x00ff7f],
-  ['STEEL BLUE', 0x236b8e],
-  ['TAN', 0xdb9370],
-  ['THISTLE', 0xd8bfd8],
-  ['TURQUOISE', 0xadeaea],
-  ['VIOLET', 0x4f2f4f],
-  ['VIOLET RED', 0xcc3299],
-  ['WHEAT', 0xd8d8bf],
-  ['YELLOW GREEN', 0x99cc32],
-]);
+export const NAME_MAP: ReadonlyMap<string, number> = new Map(
+  rows(`
+ffffff White
+ffffff WHITE
+000000 Black
+000000 BLACK
+0000ff Blue
+0000ff BLUE
+00ffff Cyan
+00ffff CYAN
+00ff00 Green
+00ff00 GREEN
+ff00ff MAGENTA
+ff00ff Magenta
+ff0000 RED
+ff0000 Red
+ffff00 YELLOW
+ffff00 Yellow
+70db93 AQUAMARINE
+9f5f9f BLUE VIOLET
+a52a2a BROWN
+5f9f9f CADET BLUE
+ff7f00 CORAL
+42426f CORNFLOWER BLUE
+2f2f2f DARK GREY
+2f4f2f DARK GREEN
+4f4f2f DARK OLIVE GREEN
+9932cc DARK ORCHID
+6b238e DARK SLATE BLUE
+2f4f4f DARK SLATE GREY
+7093db DARK TURQUOISE
+545454 DIM GREY
+8e2323 FIREBRICK
+238e23 FOREST GREEN
+cc7f32 GOLD
+dbdb70 GOLDENROD
+93db70 GREEN YELLOW
+808080 GREY
+4f2f2f INDIAN RED
+9f9f5f KHAKI
+bfd8d8 LIGHT BLUE
+c0c0c0 LIGHT GREY
+8f8fbc LIGHT STEEL BLUE
+32cc32 LIME GREEN
+ff77ff LIGHT MAGENTA
+8e236b MAROON
+32cc99 MEDIUM AQUAMARINE
+646464 MEDIUM GREY
+3232cc MEDIUM BLUE
+6b8e23 MEDIUM FOREST GREEN
+eaeaad MEDIUM GOLDENROD
+9370db MEDIUM ORCHID
+426f42 MEDIUM SEA GREEN
+7f00ff MEDIUM SLATE BLUE
+7fff00 MEDIUM SPRING GREEN
+70dbdb MEDIUM TURQUOISE
+db7093 MEDIUM VIOLET RED
+2f2f4f MIDNIGHT BLUE
+23238e NAVY
+cc3232 ORANGE
+ff007f ORANGE RED
+db70db ORCHID
+8fbc8f PALE GREEN
+ffc0cb PINK
+eaadea PLUM
+b000ff PURPLE
+6f4242 SALMON
+238e6b SEA GREEN
+8e6b23 SIENNA
+3299cc SKY BLUE
+007fff SLATE BLUE
+00ff7f SPRING GREEN
+236b8e STEEL BLUE
+db9370 TAN
+d8bfd8 THISTLE
+adeaea TURQUOISE
+4f2f4f VIOLET
+cc3299 VIOLET RED
+d8d8bf WHEAT
+99cc32 YELLOW GREEN
+`),
+);
 
 // port of src-core/utils/Color.cpp:335 namedColours
 // Searched in order when NAME_MAP has no exact match; the first name equal
 // ignoring ASCII case wins (FindColourByName, Color.cpp:490).
-export const NAMED_COLOURS: readonly (readonly [string, number])[] = [
-  ['Indian Red', 0xcd5c5c],
-  ['Light Coral', 0xf08080],
-  ['Salmon', 0xfa8072],
-  ['Dark Salmon', 0xe9967a],
-  ['Light Salmon', 0xffa07a],
-  ['Crimson', 0xdc143c],
-  ['Red', 0xff0000],
-  ['Fire Brick', 0xb22222],
-  ['Dark Red', 0x8b0000],
-  ['Pink', 0xffc0cb],
-  ['Light Pink', 0xffb6c1],
-  ['Hot Pink', 0xff69b4],
-  ['Deep Pink', 0xff1493],
-  ['Medium Violet Red', 0xc71585],
-  ['Pale Violet Red', 0xdb7093],
-  ['Light Salmon', 0xffa07a],
-  ['Coral', 0xff7f50],
-  ['Tomato', 0xff6347],
-  ['Orange Red', 0xff4500],
-  ['Dark Orange', 0xff8c00],
-  ['Orange', 0xffa500],
-  ['Gold', 0xffd700],
-  ['Yellow', 0xffff00],
-  ['Light Yellow', 0xffffe0],
-  ['Lemon Chiffon', 0xfffacd],
-  ['Light Goldenrod Yellow', 0xfafad2],
-  ['Papaya Whip', 0xffefd5],
-  ['Moccasin', 0xffe4b5],
-  ['PeachPuff', 0xffdab9],
-  ['Pale Goldenrod', 0xeee8aa],
-  ['Khaki', 0xf0e68c],
-  ['Dark Khaki', 0xbdb76b],
-  ['Lavender', 0xe6e6fa],
-  ['Thistle', 0xd8bfd8],
-  ['Plum', 0xdda0dd],
-  ['Violet', 0xee82ee],
-  ['Orchid', 0xda70d6],
-  ['Magenta', 0xff00ff],
-  ['Medium Orchid', 0xba55d3],
-  ['Medium Purple', 0x9370db],
-  ['Rebecca Purple', 0x663399],
-  ['Blue Violet', 0x8a2be2],
-  ['Dark Violet', 0x9400d3],
-  ['Dark Orchid', 0x9932cc],
-  ['Dark Magenta', 0x8b008b],
-  ['Purple', 0x800080],
-  ['Indigo', 0x4b0082],
-  ['Slate Blue', 0x6a5acd],
-  ['Dark Slate Blue', 0x483d8b],
-  ['Medium Slate Blue', 0x7b68ee],
-  ['Green Yellow', 0xadff2f],
-  ['Chartreuse', 0x7fff00],
-  ['Lawn Green', 0x7cfc00],
-  ['Green', 0x00ff00],
-  ['Lime Green', 0x32cd32],
-  ['Pale Green', 0x98fb98],
-  ['Light Green', 0x90ee90],
-  ['Medium Spring Green', 0x00fa9a],
-  ['Spring Green', 0x00ff7f],
-  ['Medium Sea Green', 0x3cb371],
-  ['Sea Green', 0x2e8b57],
-  ['Forest Green', 0x228b22],
-  ['Dark Green', 0x008000],
-  ['Darker Green', 0x006400],
-  ['Yellow Green', 0x9acd32],
-  ['Olive Drab', 0x6b8e23],
-  ['Olive', 0x808000],
-  ['Dark Olive Green', 0x556b2f],
-  ['Medium Aquamarine', 0x66cdaa],
-  ['Dark Sea Green', 0x8fbc8b],
-  ['Light Sea Green', 0x20b2aa],
-  ['Dark Cyan', 0x008b8b],
-  ['Teal', 0x008080],
-  ['Cyan', 0x00ffff],
-  ['Light Cyan', 0xe0ffff],
-  ['Pale Turquoise', 0xafeeee],
-  ['Aquamarine', 0x7fffd4],
-  ['Turquoise', 0x40e0d0],
-  ['Medium Turquoise', 0x48d1cc],
-  ['Dark Turquoise', 0x00ced1],
-  ['Cadet Blue', 0x5f9ea0],
-  ['Steel Blue', 0x4682b4],
-  ['Light Steel Blue', 0xb0c4de],
-  ['Powder Blue', 0xb0e0e6],
-  ['Light Blue', 0xadd8e6],
-  ['Sky Blue', 0x87ceeb],
-  ['Light Sky Blue', 0x87cefa],
-  ['Deep Sky Blue', 0x00bfff],
-  ['Dodger Blue', 0x1e90ff],
-  ['Cornflower Blue', 0x6495ed],
-  ['Medium Slate Blue', 0x7b68ee],
-  ['Royal Blue', 0x4169e1],
-  ['Blue', 0x0000ff],
-  ['Medium Blue', 0x0000cd],
-  ['Dark Blue', 0x00008b],
-  ['Navy', 0x000080],
-  ['Midnight Blue', 0x191970],
-  ['Cornsilk', 0xfff8dc],
-  ['Blanched Almond', 0xffebcd],
-  ['Bisque', 0xffe4c4],
-  ['Navajo White', 0xffdead],
-  ['Wheat', 0xf5deb3],
-  ['Burly Wood', 0xdeb887],
-  ['Tan', 0xd2b48c],
-  ['Rosy Brown', 0xbc8f8f],
-  ['Sandy Brown', 0xf4a460],
-  ['Goldenrod', 0xdaa520],
-  ['Dark Goldenrod', 0xb8860b],
-  ['Peru', 0xcd853f],
-  ['Chocolate', 0xd2691e],
-  ['Saddle Brown', 0x8b4513],
-  ['Sienna', 0xa0522d],
-  ['Brown', 0xa52a2a],
-  ['Maroon', 0x800000],
-  ['White', 0xffffff],
-  ['Snow', 0xfffafa],
-  ['Honey Dew', 0xf0fff0],
-  ['Mint Cream', 0xf5fffa],
-  ['Azure', 0xf0ffff],
-  ['Alice Blue', 0xf0f8ff],
-  ['Ghost White', 0xf8f8ff],
-  ['White Smoke', 0xf5f5f5],
-  ['Sea Shell', 0xfff5ee],
-  ['Beige', 0xf5f5dc],
-  ['Old Lace', 0xfdf5e6],
-  ['Floral White', 0xfffaf0],
-  ['Ivory', 0xfffff0],
-  ['Antique White', 0xfaebd7],
-  ['Linen', 0xfaf0e6],
-  ['Lavender Blush', 0xfff0f5],
-  ['Misty Rose', 0xffe4e1],
-  ['Gainsboro', 0xdcdcdc],
-  ['Light Gray', 0xd3d3d3],
-  ['Silver', 0xc0c0c0],
-  ['Dark Gray', 0xa9a9a9],
-  ['Gray', 0x808080],
-  ['Dim Gray', 0x696969],
-  ['Light Slate Gray', 0x778899],
-  ['Slate Gray', 0x708090],
-  ['Dark Slate Gray', 0x2f4f4f],
-  ['Black', 0x000000],
-];
+export const NAMED_COLOURS: readonly (readonly [string, number])[] = rows(`
+cd5c5c Indian Red
+f08080 Light Coral
+fa8072 Salmon
+e9967a Dark Salmon
+ffa07a Light Salmon
+dc143c Crimson
+ff0000 Red
+b22222 Fire Brick
+8b0000 Dark Red
+ffc0cb Pink
+ffb6c1 Light Pink
+ff69b4 Hot Pink
+ff1493 Deep Pink
+c71585 Medium Violet Red
+db7093 Pale Violet Red
+ffa07a Light Salmon
+ff7f50 Coral
+ff6347 Tomato
+ff4500 Orange Red
+ff8c00 Dark Orange
+ffa500 Orange
+ffd700 Gold
+ffff00 Yellow
+ffffe0 Light Yellow
+fffacd Lemon Chiffon
+fafad2 Light Goldenrod Yellow
+ffefd5 Papaya Whip
+ffe4b5 Moccasin
+ffdab9 PeachPuff
+eee8aa Pale Goldenrod
+f0e68c Khaki
+bdb76b Dark Khaki
+e6e6fa Lavender
+d8bfd8 Thistle
+dda0dd Plum
+ee82ee Violet
+da70d6 Orchid
+ff00ff Magenta
+ba55d3 Medium Orchid
+9370db Medium Purple
+663399 Rebecca Purple
+8a2be2 Blue Violet
+9400d3 Dark Violet
+9932cc Dark Orchid
+8b008b Dark Magenta
+800080 Purple
+4b0082 Indigo
+6a5acd Slate Blue
+483d8b Dark Slate Blue
+7b68ee Medium Slate Blue
+adff2f Green Yellow
+7fff00 Chartreuse
+7cfc00 Lawn Green
+00ff00 Green
+32cd32 Lime Green
+98fb98 Pale Green
+90ee90 Light Green
+00fa9a Medium Spring Green
+00ff7f Spring Green
+3cb371 Medium Sea Green
+2e8b57 Sea Green
+228b22 Forest Green
+008000 Dark Green
+006400 Darker Green
+9acd32 Yellow Green
+6b8e23 Olive Drab
+808000 Olive
+556b2f Dark Olive Green
+66cdaa Medium Aquamarine
+8fbc8b Dark Sea Green
+20b2aa Light Sea Green
+008b8b Dark Cyan
+008080 Teal
+00ffff Cyan
+e0ffff Light Cyan
+afeeee Pale Turquoise
+7fffd4 Aquamarine
+40e0d0 Turquoise
+48d1cc Medium Turquoise
+00ced1 Dark Turquoise
+5f9ea0 Cadet Blue
+4682b4 Steel Blue
+b0c4de Light Steel Blue
+b0e0e6 Powder Blue
+add8e6 Light Blue
+87ceeb Sky Blue
+87cefa Light Sky Blue
+00bfff Deep Sky Blue
+1e90ff Dodger Blue
+6495ed Cornflower Blue
+7b68ee Medium Slate Blue
+4169e1 Royal Blue
+0000ff Blue
+0000cd Medium Blue
+00008b Dark Blue
+000080 Navy
+191970 Midnight Blue
+fff8dc Cornsilk
+ffebcd Blanched Almond
+ffe4c4 Bisque
+ffdead Navajo White
+f5deb3 Wheat
+deb887 Burly Wood
+d2b48c Tan
+bc8f8f Rosy Brown
+f4a460 Sandy Brown
+daa520 Goldenrod
+b8860b Dark Goldenrod
+cd853f Peru
+d2691e Chocolate
+8b4513 Saddle Brown
+a0522d Sienna
+a52a2a Brown
+800000 Maroon
+ffffff White
+fffafa Snow
+f0fff0 Honey Dew
+f5fffa Mint Cream
+f0ffff Azure
+f0f8ff Alice Blue
+f8f8ff Ghost White
+f5f5f5 White Smoke
+fff5ee Sea Shell
+f5f5dc Beige
+fdf5e6 Old Lace
+fffaf0 Floral White
+fffff0 Ivory
+faebd7 Antique White
+faf0e6 Linen
+fff0f5 Lavender Blush
+ffe4e1 Misty Rose
+dcdcdc Gainsboro
+d3d3d3 Light Gray
+c0c0c0 Silver
+a9a9a9 Dark Gray
+808080 Gray
+696969 Dim Gray
+778899 Light Slate Gray
+708090 Slate Gray
+2f4f4f Dark Slate Gray
+000000 Black
+`);

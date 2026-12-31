@@ -209,45 +209,22 @@ function deserializePolyLine(model: XmlElement, ctx: BuildContext): PolyLineStat
   return s;
 }
 
-// port of src-core/models/PolyLineModel.cpp:844 PolyLineModel::NodesPerString
-function nodesPerString(s: PolyLineState): number {
-  if (s.strings <= 1) return s.totalLightCount;
-  if (s.autoDistributeLights || s.dropSizes.length === 0) {
-    return Math.trunc(s.totalLightCount / s.strings);
-  }
-  let totalNodes = 0;
-  let dropIndex = 0;
-  for (let i = 0; i < s.numDropPoints; ++i) {
-    totalNodes += Math.abs(s.dropSizes[dropIndex++]);
-    dropIndex %= s.dropSizes.length;
-  }
-  return Math.trunc(totalNodes / s.strings);
+// The nodes NodesPerString shares out: those of the drops, when it has any.
+function countedNodes(s: PolyLineState): number {
+  if (s.dropSizes.length === 0) return s.totalLightCount;
+  let nodes = 0;
+  for (let i = 0; i < s.numDropPoints; ++i) nodes += Math.abs(s.dropSizes[i % s.dropSizes.length]);
+  return nodes;
 }
 
-// port of src-core/models/PolyLineModel.cpp:869 PolyLineModel::NodesPerString(int)
-function nodesPerStringN(s: PolyLineState, string: number): number {
-  if (s.strings <= 1) return nodesPerString(s);
-  if (s.hasIndivNodes && string < s.indivStartNodes.length) {
-    const startNode = s.indivStartNodes[string];
-    let endNode: number;
-    if (string === s.strings - 1) {
-      let totalNodes = 0;
-      if (s.dropSizes.length === 0) {
-        totalNodes = s.totalLightCount;
-      } else {
-        let dropIndex = 0;
-        for (let i = 0; i < s.numDropPoints; ++i) {
-          totalNodes += Math.abs(s.dropSizes[dropIndex++]);
-          dropIndex %= s.dropSizes.length;
-        }
-      }
-      endNode = totalNodes + 1;
-    } else {
-      endNode = s.indivStartNodes[string + 1];
-    }
-    return endNode - startNode;
+// port of src-core/models/PolyLineModel.cpp:844 PolyLineModel::NodesPerString
+// and, given a string, src-core/models/PolyLineModel.cpp:869 PolyLineModel::NodesPerString(int)
+function nodesPerString(s: PolyLineState, string = -1): number {
+  if (s.strings <= 1) return s.totalLightCount;
+  if (s.hasIndivNodes && string in s.indivStartNodes) {
+    return (string === s.strings - 1 ? countedNodes(s) + 1 : s.indivStartNodes[string + 1]) - s.indivStartNodes[string];
   }
-  return nodesPerString(s);
+  return Math.trunc((s.autoDistributeLights ? s.totalLightCount : countedNodes(s)) / s.strings);
 }
 
 // port of src-core/models/Model.cpp:2355 Model::SetNodeCount
@@ -488,7 +465,7 @@ function initModel(s: PolyLineState): void {
       const curString = stringStartNodes[sortedIdx][1];
       chan = s.stringStartChan[curString];
       if (!s.isLtoR && !s.singleNode && curCoord === 0) {
-        chan += (nodesPerStringN(s, curString) - nodesInDrop) * s.ncc;
+        chan += (nodesPerString(s, curString) - nodesInDrop) * s.ncc;
       }
       sortedIdx++;
       nextStringStartNode = sortedIdx < s.strings ? stringStartNodes[sortedIdx][0] : numLights;
@@ -501,7 +478,7 @@ function initModel(s: PolyLineState): void {
       }
       if (!s.isLtoR && !s.singleNode && curCoord === 0) {
         const sn = s.strings > 1 && stringStartNodes.length > 0 ? stringStartNodes[0][1] : lastStringNum;
-        chan += (nodesPerStringN(s, sn) - nodesInDrop) * s.ncc;
+        chan += (nodesPerString(s, sn) - nodesInDrop) * s.ncc;
       }
     }
     const node = nodes[curNode];
@@ -779,7 +756,11 @@ function distributeLightsAcrossSegment(
 // it (start nodes that begin after 1) or before it (strings run right to left
 // that end inside a drop). SetNumStrings keeps _strings at 1 or more.
 function updateChannels(s: PolyLineState, ctx: BuildContext): void {
-  s.stringStartChan = stringStartChannels(ctx, s.strings, calcChannelsPerString(nodesPerString(s), s), s.ownStarts, s.indivStartNodes, s.ncc);
+  s.stringStartChan = stringStartChannels(ctx, s.strings, calcChannelsPerString(nodesPerString(s), s), {
+    own: s.ownStarts,
+    startNodes: s.indivStartNodes,
+    nodesOn: (string) => nodesPerString(s, string),
+  });
   s.nodes = [];
   initModel(s);
 }

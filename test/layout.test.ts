@@ -272,7 +272,9 @@ test('ModelBrightness without a dimmingCurve, and a dimmingCurve that wins over 
 test('common model attributes, their defaults, and the build context', () => {
   const contexts = new Map<string, BuildContext>();
   const spy: ModelBuilder = (el, ctx) => {
-    contexts.set(el.attrs.name, ctx);
+    const { stringStarts, ...rest } = ctx;
+    assert.equal(typeof stringStarts, 'function');
+    contexts.set(el.attrs.name, rest);
     return fakeModel(2, ctx);
   };
   const layout = loadLayout(

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Models whose strings xLights counts in a way of their own, on controllers
+     sized from them, with networks/rework-string-counts.xml as the networks
+     file. The "Tail" on each controller is the model on the port after, and
+     each controller starts where the ones before it end.
+     "Crate Overfull" asks for six strings and has two nodes: xLights makes it
+     two strings. The last string of "Face Past End" starts past the end of the
+     model, so it has fewer nodes than none, and the universes come to one. "Flood None" has no channels and so no universe.
+     Only the first string of "Crate Own Start" has a start channel of its own,
+     and the second counts from that one, not from StartChannel: on a LOR
+     Enhanced port it takes the next port, 170 pixels on. "Window Matrix" is a
+     Matrix to xLights, with the four strings of one, each on a port of its
+     own. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Crate Overfull" DisplayAs="Cube" LayoutGroup="Default" StringType="RGB Nodes" Controller="Crate Rack" StartChannel="1" CubeWidth="1" CubeHeight="2" CubeDepth="1" Strings="6" WorldPosX="0" WorldPosY="0" WorldPosZ="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Crate Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Crate Rack" StartChannel="1" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="10" WorldPosZ="0" X2="20" Y2="0" Z2="0"><ControllerConnection Port="2" Protocol="ws2811"/></model>
+    <model name="Face Past End" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" Controller="Face Rack" StartChannel="1" Advanced="1" String1="1" String2="4" String3="14" CustomWidth="4" CustomHeight="1" CustomModel="1,2,3,4" CustomStrings="3" WorldPosX="40" WorldPosY="0" WorldPosZ="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Flood None" DisplayAs="DmxGeneral" LayoutGroup="Default" StringType="Single Color White" Controller="Flood Rack" StartChannel="1" DmxChannelCount="0" WorldPosX="80" WorldPosY="0" WorldPosZ="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Flood Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Flood Rack" StartChannel="1" NumStrings="1" NodesPerString="5" WorldPosX="80" WorldPosY="10" WorldPosZ="0" X2="20" Y2="0" Z2="0"><ControllerConnection Port="2" Protocol="ws2811"/></model>
+    <model name="Crate Own Start" DisplayAs="Cube" LayoutGroup="Default" StringType="RGB Nodes" Controller="Unit Rack" StartChannel="1" Advanced="1" String1="100" CubeWidth="1" CubeHeight="1" CubeDepth="2" Strings="2" WorldPosX="120" WorldPosY="0" WorldPosZ="0"><ControllerConnection Port="1" Protocol="LOR Enhanced"/></model>
+    <model name="Unit Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Unit Rack" StartChannel="1" NumStrings="1" NodesPerString="5" WorldPosX="120" WorldPosY="10" WorldPosZ="0" X2="20" Y2="0" Z2="0"><ControllerConnection Port="2" Protocol="LOR Enhanced"/></model>
+    <model name="Pane Strings" DisplayAs="Window Matrix" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pane Rack" StartChannel="1" NumStrings="4" NodesPerString="10" StrandsPerString="1" WorldPosX="160" WorldPosY="0" WorldPosZ="0"><ControllerConnection Port="1" Protocol="LOR Enhanced"/></model>
+    <model name="Pane Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pane Rack" StartChannel="1" NumStrings="1" NodesPerString="5" WorldPosX="160" WorldPosY="40" WorldPosZ="0" X2="20" Y2="0" Z2="0"><ControllerConnection Port="5" Protocol="LOR Enhanced"/></model>
+    <model name="Yard Last" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Yard Box" StartChannel="1" NumStrings="1" NodesPerString="5" WorldPosX="200" WorldPosY="0" WorldPosZ="0" X2="20" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+  </models>
+</xrgb>

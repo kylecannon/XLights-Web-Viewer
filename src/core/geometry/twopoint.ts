@@ -12,7 +12,7 @@
 // takes. Everything else runs in float64 and agrees to float32 precision.
 
 import type { XmlElement } from '../xml.ts';
-import { attrStr, child } from '../xml.ts';
+import { attrStr, children } from '../xml.ts';
 import { pugiFloat, pugiInt, readPositiveAttrWithParmFallback } from '../attributes.ts';
 import type { Mat4, Vec3 } from '../math.ts';
 import {
@@ -42,11 +42,12 @@ export function isPre2026Serializer(el: XmlElement): boolean {
   return ver === '' || ver < '2026.04';
 }
 
-// The SmartRemoteTs ("ts") value from the model's <ControllerConnection> child,
-// as XmlDeserializingModelFactory::DeserializeControllerConnection reads it
-// (src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:332). 0 when absent.
+// The SmartRemoteTs ("ts") value from the model's <ControllerConnection>
+// children, as XmlDeserializingModelFactory::DeserializeControllerConnection
+// reads it (src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:332) from
+// each in turn, so the last one wins. 0 when absent.
 export function readSmartTs(el: XmlElement): number {
-  const cc = child(el, 'ControllerConnection');
+  const cc = children(el, 'ControllerConnection').at(-1);
   return cc ? pugiInt(cc, 'ts', 0) : 0;
 }
 

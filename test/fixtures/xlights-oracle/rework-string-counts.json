@@ -1,0 +1,114 @@
+{
+  "dumpSources": "4dc7373e5eaf",
+  "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "e033520ad7a65dcbed06afa573adf5559b7f70134409036f2f41c386fede1e8b",
+  "networksSha256": "58c94008d46e825c140ea3dde824606b7004863891c23c590ae450b88ba9f436",
+  "is3d": true,
+  "models": [
+    {"name": "Crate Overfull", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 0, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 0, "coords": [[0, -1, 0]]},
+      {"ch": 3, "coords": [[0, 0, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Crate Own Start", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 39, "centre": [120, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 39, "coords": [[120, 0, 0]]},
+      {"ch": 42, "coords": [[120, 0, -1]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Crate Tail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 6, "centre": [10, 10, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 6, "coords": [[0, 10, 0]]},
+      {"ch": 9, "coords": [[5, 10, 0]]},
+      {"ch": 12, "coords": [[10, 10, 0]]},
+      {"ch": 15, "coords": [[15, 10, 0]]},
+      {"ch": 18, "coords": [[20, 10, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Face Past End", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 21, "centre": [40, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 21, "coords": [[38.5, 0, 0]]},
+      {"ch": 24, "coords": [[39.5, 0, 0]]},
+      {"ch": 27, "coords": [[40.5, 0, 0]]},
+      {"ch": 30, "coords": [[41.5, 0, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Flood None", "displayAs": "DmxGeneral", "type": "DmxGeneral", "active": true, "startChannel": 4294967295, "centre": [80, 0, 0], "program": "none", "look": {"stringType": "Single Color White", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 0}, "nodes": []},
+    {"name": "Flood Tail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 24, "centre": [90, 10, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 24, "coords": [[80, 10, 0]]},
+      {"ch": 27, "coords": [[85, 10, 0]]},
+      {"ch": 30, "coords": [[90, 10, 0]]},
+      {"ch": 33, "coords": [[95, 10, 0]]},
+      {"ch": 36, "coords": [[100, 10, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Pane Strings", "displayAs": "Window Matrix", "type": "Matrix", "active": true, "startChannel": 567, "centre": [160, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 567, "coords": [[155, -2, 0]]},
+      {"ch": 570, "coords": [[156, -2, 0]]},
+      {"ch": 573, "coords": [[157, -2, 0]]},
+      {"ch": 576, "coords": [[158, -2, 0]]},
+      {"ch": 579, "coords": [[159, -2, 0]]},
+      {"ch": 582, "coords": [[160, -2, 0]]},
+      {"ch": 585, "coords": [[161, -2, 0]]},
+      {"ch": 588, "coords": [[162, -2, 0]]},
+      {"ch": 591, "coords": [[163, -2, 0]]},
+      {"ch": 594, "coords": [[164, -2, 0]]},
+      {"ch": 597, "coords": [[155, -1, 0]]},
+      {"ch": 600, "coords": [[156, -1, 0]]},
+      {"ch": 603, "coords": [[157, -1, 0]]},
+      {"ch": 606, "coords": [[158, -1, 0]]},
+      {"ch": 609, "coords": [[159, -1, 0]]},
+      {"ch": 612, "coords": [[160, -1, 0]]},
+      {"ch": 615, "coords": [[161, -1, 0]]},
+      {"ch": 618, "coords": [[162, -1, 0]]},
+      {"ch": 621, "coords": [[163, -1, 0]]},
+      {"ch": 624, "coords": [[164, -1, 0]]},
+      {"ch": 627, "coords": [[155, 0, 0]]},
+      {"ch": 630, "coords": [[156, 0, 0]]},
+      {"ch": 633, "coords": [[157, 0, 0]]},
+      {"ch": 636, "coords": [[158, 0, 0]]},
+      {"ch": 639, "coords": [[159, 0, 0]]},
+      {"ch": 642, "coords": [[160, 0, 0]]},
+      {"ch": 645, "coords": [[161, 0, 0]]},
+      {"ch": 648, "coords": [[162, 0, 0]]},
+      {"ch": 651, "coords": [[163, 0, 0]]},
+      {"ch": 654, "coords": [[164, 0, 0]]},
+      {"ch": 657, "coords": [[155, 1, 0]]},
+      {"ch": 660, "coords": [[156, 1, 0]]},
+      {"ch": 663, "coords": [[157, 1, 0]]},
+      {"ch": 666, "coords": [[158, 1, 0]]},
+      {"ch": 669, "coords": [[159, 1, 0]]},
+      {"ch": 672, "coords": [[160, 1, 0]]},
+      {"ch": 675, "coords": [[161, 1, 0]]},
+      {"ch": 678, "coords": [[162, 1, 0]]},
+      {"ch": 681, "coords": [[163, 1, 0]]},
+      {"ch": 684, "coords": [[164, 1, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Pane Tail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 2127, "centre": [170, 40, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 2127, "coords": [[160, 40, 0]]},
+      {"ch": 2130, "coords": [[165, 40, 0]]},
+      {"ch": 2133, "coords": [[170, 40, 0]]},
+      {"ch": 2136, "coords": [[175, 40, 0]]},
+      {"ch": 2139, "coords": [[180, 40, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Unit Tail", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 552, "centre": [130, 10, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 552, "coords": [[120, 10, 0]]},
+      {"ch": 555, "coords": [[125, 10, 0]]},
+      {"ch": 558, "coords": [[130, 10, 0]]},
+      {"ch": 561, "coords": [[135, 10, 0]]},
+      {"ch": 564, "coords": [[140, 10, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Yard Last", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 2142, "centre": [210, 0, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 2142, "coords": [[200, 0, 0]]},
+      {"ch": 2145, "coords": [[205, 0, 0]]},
+      {"ch": 2148, "coords": [[210, 0, 0]]},
+      {"ch": 2151, "coords": [[215, 0, 0]]},
+      {"ch": 2154, "coords": [[220, 0, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]}
+  ],
+  "viewObjects": [
+  ],
+  "notLoaded": [],
+  "meshFiles": {}
+}

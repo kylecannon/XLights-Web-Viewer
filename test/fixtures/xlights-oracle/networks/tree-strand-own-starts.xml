@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The xlights_networks.xml for layouts/tree-strand-own-starts.xml: one board
+     with a tree on its first port, on 192.0.2.0/24 (a documentation range). -->
+<Networks>
+  <Controller Name="Eave Box" Type="Ethernet" IP="192.0.2.47" Protocol="E131" Vendor="Falcon" Model="F16V4" Variant="">
+    <network NetworkType="E131" ComPort="192.0.2.47" BaudRate="1" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.47" BaudRate="2" MaxChannels="510"/>
+  </Controller>
+</Networks>

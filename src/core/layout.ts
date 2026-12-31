@@ -39,12 +39,22 @@
 import type { XmlElement } from './xml.ts';
 import { child, children } from './xml.ts';
 import { pugiFloat, pugiInt, pugiStr, strtod, strtol, unXmlSafe } from './attributes.ts';
-import type { BuiltModel, ModelBuilder, BuildContext } from './geometry/types.ts';
-import { UnsupportedModelError, channelSpan, nodeChannel } from './geometry/types.ts';
-import { commonIndivStartChannelCount } from './geometry/singleline.ts';
+import type { BuiltModel, BuiltNode, ModelBuilder, BuildContext, StringCounts } from './geometry/types.ts';
+import { UnsupportedModelError, channelSpan, countFromStrand, nodeChannel } from './geometry/types.ts';
+import { commonIndivStartChannelCount, nodesPerStringOf } from './geometry/singleline.ts';
+import { readSmartTs } from './geometry/twopoint.ts';
 import { MAX_CHANNELS } from './decode-limit.ts';
-import { nodeChannelCount, nodeClassChannels, stringTypeOr } from './strings.ts';
-import { asciiLower, connIsLEDPanelMatrix, connIsPixel, connIsVirtualMatrix, isPixelProtocolName, resolveWiredOutputs } from './controller-output.ts';
+import { hasSingleNode, nodeChannelCount, nodeClassChannels, stringTypeOr } from './strings.ts';
+import {
+  asciiLower,
+  connIsLEDPanelMatrix,
+  connIsPixel,
+  connIsSerial,
+  connIsVirtualMatrix,
+  isPixelProtocolName,
+  resolveWiredOutputs,
+} from './controller-output.ts';
+import type { ReworkCaps } from './controller-caps.ts';
 import { controllerCaps, controllerListed, resolveControllerVendor, runsFpp } from './controller-caps.ts';
 import type { ControllerDefaults, ControllerOutput, ModelConnection, WiredModel } from './controller-output.ts';
 
@@ -64,6 +74,7 @@ export interface LayoutModel {
   nodeColours?: string[];
   superStringColours: string[];
   startChannel: number; // 0-based absolute
+  oneByOne: boolean; // its nodes are made with no nodes to a string (strings.ts pixelClass)
   channelsPerNode: number;
   pixelSize: number;
   pixelStyle: number; // Antialias attr: 0 square, 1 smooth, 2 solid circle, 3 blended circle
@@ -513,6 +524,7 @@ function readControllerConnection(el: XmlElement): ModelConnection {
       smartRemote: pugiInt(cc, 'SmartRemote', 0),
       dmxChannel: channel > 0 ? channel : keptChannel,
       srMaxCascade: pugiInt(cc, 'SRMaxCascade', 1),
+      lorPortPixels: pugiInt(cc, 'LORPortPixels', 170),
     };
     if (has('Brightness')) out.brightness = pugiInt(cc, 'Brightness', 100);
     else if (has('brightness')) out.brightness = pugiInt(cc, 'brightness', 100);
@@ -556,6 +568,7 @@ interface ModelRec {
   modelStartChannel: string;
   subModels: Map<string, SubModelDef>;
   own?: OwnStarts;
+  strings: ModelStrings;
   built?: BuiltModel;
   nodeChannels: number; // the channels each node of built reads (GetChanCount of its class)
   failure?: string;
@@ -586,6 +599,12 @@ interface Ends {
   last: number;
 }
 
+// What the builder said of the model's strings (BuildContext.stringStarts), or
+// one string that starts with the model.
+interface ModelStrings extends StringCounts {
+  starts: number[];
+}
+
 // The strings of a model with Advanced="1", each with a start channel of its
 // own. Those are absolute channels only the whole show resolves, and they
 // change with it, so updateChannels works out where the strings start each
@@ -596,13 +615,13 @@ interface OwnStarts {
   refs: string[];
   // Where every string starts without one, from StartChannel's.
   starts: number[];
-  // Every node counts from the lowest of the string starts (Custom).
-  lowest: boolean;
   // Each node's string, and its channel from the start of that string.
   strings: number[];
   offsets: number[];
-  // Where each string starts now, then StartChannel's number: a new array each
-  // time one moves. The nodes are there once it is the one in placed.
+  // Where each string starts now (stringStartChan), and where its nodes count
+  // from, then StartChannel's number: a new array each time one moves. The
+  // nodes are there once it is the one in placed.
+  given: number[];
   at: number[];
   placed?: number[];
   // The refs that gave no channel, with the one xLights falls back on.
@@ -614,24 +633,11 @@ interface OwnStarts {
 // string, and little enough for a float64 to hold every string's exactly.
 const STRING_STRIDE = 2 ** 32;
 
-// The start channels of a model's strings: take is what its builder calls,
-// and of what it comes to once it is built. One string that starts with the
-// model, for a builder that does not call it.
-function ownStarts(el: XmlElement): { take: NonNullable<BuildContext['stringStarts']>; of: (built: BuiltModel) => OwnStarts } {
-  const count = commonIndivStartChannelCount(el);
-  let given = { starts: [0], count, lowest: false };
-  return {
-    take: (starts, own = count, lowest = false) => {
-      given = { starts, count: own, lowest };
-      return starts.map((_, i) => i * STRING_STRIDE);
-    },
-    of: ({ nodes }) => {
-      const { starts, lowest } = given;
-      const refs = starts.slice(0, Math.max(0, given.count)).map((_, i) => pugiStr(el, `String${i + 1}`, ''));
-      const strings = nodes.map((n) => Math.round(n.offset / STRING_STRIDE));
-      return { refs, starts, lowest, strings, offsets: nodes.map((n, i) => n.offset - strings[i] * STRING_STRIDE), at: [], fallbacks: [] };
-    },
-  };
+// The start channels of the strings of a model that is built.
+function ownStarts(el: XmlElement, { nodes }: BuiltModel, { starts, own }: ModelStrings): OwnStarts {
+  const refs = starts.slice(0, Math.max(0, own ?? commonIndivStartChannelCount(el))).map((_, i) => pugiStr(el, `String${i + 1}`, ''));
+  const strings = nodes.map((n) => Math.round(n.offset / STRING_STRIDE));
+  return { refs, starts, strings, offsets: nodes.map((n, i) => n.offset - strings[i] * STRING_STRIDE), given: [], at: [], fallbacks: [] };
 }
 
 // Whether a start channel names an output or a controller, which a legacy
@@ -997,42 +1003,18 @@ function getNumberFromChannelString(r: Resolver, self: ModelRec, str: string): {
         }
         valid = false;
       }
-    } else if (c0 === '!') {
-      if (sc.indexOf(':') === -1) {
-        const c = getController(r.controllers, xlTrim(start.substring(1)));
-        if (c !== undefined && c.protocol !== OUTPUT_PLAYER_ONLY) {
-          let res = controllerStartChannel(c) - 1 + strtol(sc);
-          if (res < 1) {
-            valid = false;
-            res = 1;
-          }
-          return { value: res, valid };
-        }
+    } else if (c0 === '!' || c0 === '#') {
+      let res = 0;
+      if (c0 === '!') {
+        const c = sc.includes(':') ? undefined : getController(r.controllers, xlTrim(start.substring(1)));
+        if (c !== undefined && c.protocol !== OUTPUT_PLAYER_ONLY) res = controllerStartChannel(c) - 1 + strtol(sc);
+      } else {
+        // [ip, ]universe, channel: split from the untrimmed string's second character, as xLights does
+        const cs = xlSplit(str.substring(1), ':', false);
+        const n = cs.length;
+        if (n === 2 || n === 3) res = getAbsoluteChannel(r.controllers, n === 3 ? xlTrim(cs[0]) : '', strtol(cs[n - 2]) - 1, strtol(cs[n - 1]) - 1);
       }
-      return { value: 1, valid: false };
-    } else if (c0 === '#') {
-      // split the untrimmed string from its second character, as xLights does
-      const cs = xlSplit(str.substring(1), ':', false);
-      if (cs.length === 3) {
-        const returnUniverse = strtol(cs[1]);
-        const returnChannel = strtol(cs[2]);
-        let res = getAbsoluteChannel(r.controllers, xlTrim(cs[0]), returnUniverse - 1, returnChannel - 1);
-        if (res < 1) {
-          res = 1;
-          valid = false;
-        }
-        return { value: res, valid };
-      } else if (cs.length === 2) {
-        const returnChannel = strtol(sc);
-        const returnUniverse = strtol(cs[0]);
-        let res = getAbsoluteChannel(r.controllers, '', returnUniverse - 1, returnChannel - 1);
-        if (res < 1) {
-          res = 1;
-          valid = false;
-        }
-        return { value: res, valid };
-      }
-      return { value: 1, valid: false };
+      return { value: Math.max(1, res), valid: res >= 1 };
     }
   }
   let returnChannel = strtol(sc);
@@ -1067,16 +1049,19 @@ function updateChannels(r: Resolver, m: ModelRec): boolean {
 function placeStrings(r: Resolver, m: ModelRec, own: OwnStarts): boolean {
   r.work += own.refs.length * TURN_WORK;
   own.fallbacks = [];
+  let from = m.given1;
   const starts = own.starts.map((offset, i) => {
-    if (i >= own.refs.length) return m.given1 + offset;
+    if (i >= own.refs.length) return from + offset;
     const { value, valid } = getNumberFromChannelString(r, m, own.refs[i]);
     if (!valid) {
       m.couldCompute = false;
       own.fallbacks.push(`String${i + 1}="${own.refs[i]}" (channel ${value})`);
     }
+    if (i === 0 && m.strings.fromFirst) from = value;
     return value;
   });
-  if (own.lowest) starts.fill(starts.reduce((a, b) => Math.min(a, b), Infinity));
+  own.given = starts.slice();
+  if (m.strings.step) starts.fill(starts.reduce((a, b) => Math.min(a, b), Infinity));
   starts.push(m.given1); // where a model with no strings is
   if (starts.every((s, i) => s === own.at[i])) return false;
   own.at = starts;
@@ -1085,20 +1070,24 @@ function placeStrings(r: Resolver, m: ModelRec, own: OwnStarts): boolean {
 
 // Moves a model's nodes to where its strings start, which nothing needs before
 // it reads them: a string can start in another place at every turn. Returns
-// whether they were elsewhere.
+// whether they were elsewhere. A Tree's exportStrand makes every node absolute,
+// and moves with the strings all the same.
 function placeNodes(m: ModelRec): boolean {
   const { own, built } = m;
   if (own === undefined || built === undefined || own.placed === own.at) return false;
   const { at, strings, offsets } = own;
+  const { exportStrand } = built;
   own.placed = at;
   let low = Infinity;
+  const moves = (n: BuiltNode): boolean => n.absolute !== true || exportStrand !== undefined;
   built.nodes.forEach((n, i) => {
-    if (n.absolute !== true) low = Math.min(low, at[strings[i]]);
+    if (moves(n)) low = Math.min(low, at[strings[i]]);
   });
   m.start1 = low === Infinity ? at[0] : low;
   built.nodes.forEach((n, i) => {
-    if (n.absolute !== true) n.offset = at[strings[i]] - m.start1 + offsets[i];
+    if (moves(n)) n.offset = at[strings[i]] - m.start1 + offsets[i];
   });
+  if (exportStrand !== undefined) countFromStrand(built.nodes, exportStrand);
   built.channelCount = channelSpan(built.nodes, m.nodeChannels);
   return true;
 }
@@ -1269,35 +1258,132 @@ function hasNoDependencyOnNoController(r: Resolver, from: ModelRec, known: Map<M
   return answer;
 }
 
+// The strings a model takes on its controller, each made of ts of its own (the
+// smart remote's), with where its own start.
+// port of src-core/models/Model.cpp:393 Model::GetNumPhysicalStrings, which
+// Cube, Custom, MultiPoint and Poly Line repeat
+function wiredStrings(m: ModelRec): { ts: number; starts: number[]; wired: number; count: number; channels: number } {
+  const ts = Math.max(1, readSmartTs(m.el));
+  const starts = m.own?.given ?? m.strings.starts;
+  const { wired = starts.length } = m.strings;
+  return { ts, starts, wired, count: Math.trunc(wired / ts) || 1, channels: chanCount(m) };
+}
+
+// The channels a model takes on a serial port. On a LOR Enhanced one a unit ID
+// has 170 pixels and a port one or two unit IDs. Every string after the first
+// begins on the port after the one the last string ended on, so the model runs
+// to the last pixel of the last string that has any.
+// port of src-core/models/Model.cpp:4561 Model::GetSerialChannelSpan
+// with src-core/models/Model.cpp:4526 GetLOREnhancedRuns, :4573 GetStringStartChan
+// and src-core/models/Pixels.h:44
+function serialChannelSpan(m: ModelRec): number {
+  const { ts, starts, count, channels } = wiredStrings(m);
+  const { protocol, dmxChannel = 1, lorPortPixels } = m.connection;
+  if (asciiLower(protocol) !== 'lor enhanced') return channels;
+  const port = lorPortPixels === 340 ? 340 : 170;
+  const from = (dmxChannel - 1) % 510;
+  let pixel = Math.trunc(from / 3); // from the first pixel of the model's first unit
+  let end = 0;
+  for (let s = 0; s < count; s++) {
+    if (s > 0) pixel = (Math.trunc(pixel / port) + 1) * port;
+    const next = s + 1 < count ? starts[(s + 1) * ts] : starts[0] + channels;
+    const pixels = Math.trunc((next - starts[s * ts] + 2) / 3);
+    if (pixels > 0) {
+      end = pixel + pixels;
+      pixel = end - 1;
+    }
+  }
+  return end === 0 ? channels : end * 3 - from;
+}
+
+// The nodes xLights counts on each string a model takes on its controller,
+// which need not be how many are there.
+// port of src-core/models/Model.cpp:1714 Model::NodesPerString(int),
+// src-core/models/CustomModel.cpp:935 and :337, and
+// src-core/models/WindowFrameModel.cpp:33
+function nodesOnStrings(m: ModelRec): number[] {
+  const { step, startNodes, nodes, nodesOn } = m.strings;
+  const { ts, starts, wired, count, channels } = wiredStrings(m);
+  const { nodes: built, dmx, forcedString } = m.built as BuiltModel;
+  const singleNode = hasSingleNode((dmx ?? forcedString)?.stringType ?? stringTypeOr(m.el.attrs.StringType));
+  const all = step ? Math.trunc(channels / (m.nodeChannels || 1)) * ts : (nodes ?? (singleNode ? 1 : built.length * ts));
+  // where the strings start, if one takes every node whatever the model holds
+  const from = startNodes ?? (count === 1 ? [1, built.length + 1] : undefined);
+  let on = nodesOn ?? ((s: number) => nodesPerStringOf({ singleNode, smartTs: ts }, step ? wired : starts.length, built.length, s, all, from));
+  if (step && wired > 1) {
+    const order = [...new Set(starts)].sort((a, b) => a - b);
+    const next = new Map(order.map((at, i) => [at, order[i + 1]]));
+    // Down, as a string that starts past the model's end has fewer than none.
+    on = (s) => Math.floor((Math.min(next.get(starts[s]) ?? Infinity, order[0] + channels) - starts[s]) / step);
+  }
+  return Array.from({ length: count }, (_, s) => on(s));
+}
+
+// The universes of a controller that gives every string its own, and in sizes
+// the channels of each in turn: 510 at most, or for a serial port what its
+// models take. xLights counts the universes first and goes over the models
+// again to size them, and the two need not agree. Universes left over keep
+// their size. It stops when none is left, but for a serial port, where it
+// writes past the last: Infinity, as what that does is not defined.
+// port of src-core/outputs/ControllerEthernet.cpp:847 and :943 (in SetChannelSize)
+function universesPerString(c: ControllerInfo, caps: ReworkCaps | undefined, models: ModelRec[], sizes: number[], most: number): number {
+  const serials: number[] = []; // the places in sizes that are serial ports'
+  const taken = new Map<string, number>(); // the channels of a port's models
+  const on = ({ connection: { port, protocol } }: ModelRec): string => `${port} ${protocol}`;
+  for (const m of models) taken.set(on(m), (taken.get(on(m)) ?? 0) + chanCount(m));
+  let lastPort = -1;
+  let universes = 0;
+  for (const m of models) {
+    const { port } = m.connection;
+    if (connIsSerial(m.connection)) {
+      if (port === lastPort) continue;
+      lastPort = port;
+      universes++;
+      serials.push(sizes.length);
+      // MaxSerialPortChannels is 512 for every controller that needs a full universe
+      sizes.push(!controllerListed(c.vendor, c.model, c.variant) ? 510 : caps?.needsFullUniverseForDMX ? 512 : taken.get(on(m)) || 1);
+      continue;
+    }
+    const strings = nodesOnStrings(m);
+    for (const nodes of strings) {
+      // Fewer than no nodes (start nodes that go down) is a huge size_t, whose
+      // universes come to this in an int.
+      // GetChanCountPerNode is 0 for a model with no nodes.
+      const channels = m.built?.nodes.length ? nodes * m.nodeChannels : 0;
+      universes += channels < 0 ? -0x7f7f7f80 : Math.ceil(channels / 510);
+      let left = strings.length === 1 ? chanCount(m) : channels < 0 ? Infinity : channels;
+      for (; left > 0 && sizes.length <= most; left -= 510) sizes.push(Math.min(left, 510));
+    }
+  }
+  universes = Math.max(1, universes | 0);
+  return serials.includes(universes) ? Infinity : universes;
+}
+
 // port of src-core/outputs/ControllerEthernet.cpp:828 ControllerEthernet::SetChannelSize
 // and src-core/outputs/Controller.cpp:750 Controller::SetChannelSize, for the
 // controller sizes ReworkStartChannel asks for, with the 510 channel universe
-// it passes. A controller that takes a universe per string is sized from
-// each string's pixel count (:845-866, :943-981), which the builders do not
-// keep, so its outputs are left as the file has them ('strings'). So are those
-// of a controller that would get more channels than a sequence can have here,
-// or more new outputs than room ('size'): one DMX channel number in the file
-// asks for either. undefined when the controller has the size asked for.
-function setChannelSize(c: ControllerInfo, channels: number, hasModels: boolean, room: number): 'strings' | 'size' | undefined {
-  if (c.outputs.length === 0) return undefined;
-  if (c.universePerString && hasModels && !ONE_OUTPUT.has(c.protocol)) return 'strings';
-  if (channels > MAX_CHANNELS) return 'size';
-  if (c.type !== 'Ethernet') {
+// it passes. The outputs are left as the file has them, and the result is
+// true, for a controller whose ports take more channels than a sequence can
+// have here, or that would get more new outputs than room: one DMX channel
+// number in the file asks for either. So are those universesPerString cannot
+// tell.
+function setChannelSize(c: ControllerInfo, caps: ReworkCaps | undefined, channels: number, models: ModelRec[], room: number): boolean {
+  if (c.outputs.length === 0) return false;
+  if (channels > MAX_CHANNELS) return true;
+  if (c.type !== 'Ethernet' || ONE_OUTPUT.has(c.protocol)) {
     c.outputs[0].channels = channels;
-    return undefined;
+    return false;
   }
-  if (ONE_OUTPUT.has(c.protocol)) {
-    c.outputs[0].channels = channels;
-    return undefined;
-  }
-  const supportsUps = controllerCaps(c.vendor, c.model, c.variant)?.supportsUniversePerString ?? false;
+  const supportsUps = caps?.supportsUniversePerString;
+  const perString = c.universePerString && models.length > 0;
   let perUniverse = 510;
-  if (!supportsUps) {
+  if (!supportsUps && !perString) {
     perUniverse = c.outputs[0].channels;
     if (perUniverse <= 0) perUniverse = 510;
   }
-  const universes = Math.max(1, Math.floor((channels + perUniverse - 1) / perUniverse));
-  if (SIZED_OUTPUTS.has(c.protocol) && universes - c.outputs.length > room) return 'size';
+  const sizes: number[] = [];
+  const universes = perString ? universesPerString(c, caps, models, sizes, c.outputs.length + room) : Math.max(1, Math.ceil(channels / perUniverse));
+  if (SIZED_OUTPUTS.has(c.protocol) && universes - c.outputs.length > room) return true;
   const front = c.outputs[0];
   if (!c.universePerString && supportsUps) c.outputs.length = 0;
   c.outputs.length = Math.min(c.outputs.length, universes);
@@ -1305,7 +1391,8 @@ function setChannelSize(c: ControllerInfo, channels: number, hasModels: boolean,
     const last = c.outputs.length === 0 ? 0 : c.outputs[c.outputs.length - 1].universe;
     c.outputs.push({ ...front, channels: perUniverse, universe: last + 1, start1: 0 });
   }
-  return undefined;
+  c.outputs.forEach((o, i) => (o.channels = sizes[i] ?? o.channels));
+  return false;
 }
 
 // The outputs setChannelSize may add to all of a show's controllers together:
@@ -1320,7 +1407,7 @@ function totalChannels(c: ControllerInfo): number {
 interface Reworked {
   notes: string[]; // the start channels left as the file has them, and why
   // AutoSize controllers setChannelSize did not size, with what their ports take
-  keptSize: { name: string; why: 'strings' | 'size'; size: number; wanted: number }[];
+  keptSize: { name: string; size: number; wanted: number }[];
   resized: { name: string; from: number; to: number }[]; // AutoSize controllers whose channel count changed
   // The controllers laid out that xLights' controller list does not have, with
   // the models on their ports.
@@ -1337,15 +1424,13 @@ interface Reworked {
 //
 // Where the viewer cannot count a port's channels as xLights does, it does not
 // guess. A controller with a model on a port that the viewer could not build
-// (xLights has it and counts its channels), or a model on a LOR Enhanced port
-// (Model::GetSerialChannelSpan counts unit IDs per physical string, which the
-// builders do not keep), is left as the file has it: its models keep their
-// start channels and chains, and it is not resized. The models on No
-// Controller keep theirs when the controllers are not known (no networks
-// file, or one in the legacy form), when a controller was left alone, or when
-// a model could not be built, since the last channel in use is then not
-// known. A controller setChannelSize does not size keeps the size the file
-// gives it. Each case adds a note.
+// (xLights has it and counts its channels), or could not place the strings of,
+// is left as the file has it: its models keep their start channels and chains,
+// and it is not resized. The models on No Controller keep theirs when the
+// controllers are not known (no networks file, or one in the legacy form),
+// when a controller was left alone, or when a model could not be built, since
+// the last channel in use is then not known. A controller setChannelSize does
+// not size keeps the size the file gives it. Each case adds a note.
 // unknownControllers: why the controllers are not known; undefined when they are.
 function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers: string | undefined): Reworked {
   const notes: string[] = [];
@@ -1374,9 +1459,6 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers
         uncounted = `"${m.name}" could not be built (${m.failure}), so its channels are not known`;
       } else if (uncounted === undefined && m.own !== undefined && lost.has(m)) {
         uncounted = `"${m.name}" has strings that could not be placed (${lost.get(m)}), so its channels are not known`;
-      } else if (uncounted === undefined && asciiLower(cc.protocol) === 'lor enhanced') {
-        // port of src-core/models/Pixels.cpp:356 IsLOREnhancedProtocol
-        uncounted = `"${m.name}" is on a LOR Enhanced port, whose channels xLights counts by unit ID for each string, which the viewer does not do`;
       }
       const key = asciiLower(
         isPixelProtocolName(cc.protocol)
@@ -1423,20 +1505,13 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers
       if (connIsPixel(front.connection) || connIsVirtualMatrix(front.connection)) {
         while (remaining.length > 0) {
           const at = remaining.findIndex((m) => (m.modelChain === '' && last === '') || m.modelChain === last || m.modelChain === `>${last}`);
-          if (at === -1) {
-            // chain is broken ... so just put the rest in in the original order
-            sorted.push(...remaining);
-            remaining.length = 0;
-          } else {
-            const [m] = remaining.splice(at, 1);
-            sorted.push(m);
-            last = m.name;
-          }
+          // chain is broken ... so just put the rest in in the original order
+          if (at === -1) break;
+          const [m] = remaining.splice(at, 1);
+          sorted.push(m);
+          last = m.name;
         }
-      } else if (connIsLEDPanelMatrix(front.connection)) {
-        sorted.push(...remaining);
-        remaining.length = 0;
-      } else {
+      } else if (!connIsLEDPanelMatrix(front.connection)) {
         // dmx protocols work differently ... they can be chained or by specified dmx channel
         // xLights tries every channel from 1 to the highest in use, 512 at
         // least, and takes one model at most at each. A model chained to the
@@ -1465,23 +1540,21 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers
             dmx = asked[nextAsked];
           }
         }
-        // models left over so stuff them on the end
-        sorted.push(...remaining);
-        remaining.length = 0;
       }
+      // models left over so stuff them on the end
+      sorted.push(...remaining);
 
       for (const itm of sorted) {
         const dmxChannel = itm.connection.dmxChannel ?? 1;
-        if (connIsPixel(itm.connection) || connIsVirtualMatrix(itm.connection)) {
-          if (itm.modelChain === last || itm.modelChain === `>${last}` || (itm.modelChain === '' && last === '')) {
-            itm.modelStartChannel = `!${c.name}:${ch}`;
-            last = itm.name;
-            ch += chanCount(itm);
-          } else {
-            itm.modelStartChannel = `!${c.name}:${chstart}`;
-            last = itm.name;
-            ch = Math.max(ch, chstart + chanCount(itm));
-          }
+        const serial = !connIsPixel(itm.connection) && !connIsVirtualMatrix(itm.connection) && !connIsLEDPanelMatrix(itm.connection);
+        const fullUniverse = serial && (c.protocol === E131_OUTPUT || c.protocol === ARTNET_OUTPUT) && caps?.needsFullUniverseForDMX === true;
+        let at = chstart;
+        if (serial) {
+          // controllers that must start serial outputs on a new universe and the first model is not DMX port 1
+          if (itm === sorted[0] && fullUniverse) ch += dmxChannel - 1;
+          // The first branch of xLights' if, a model chained after the last one
+          // when its DMX channel is 0, cannot be taken: a channel is never under 1.
+          at += dmxChannel - 1;
         } else if (connIsLEDPanelMatrix(itm.connection)) {
           // This code only allows one model on a LED Matrix panel: a chained
           // model is moved off the controller (Model::SetControllerName)
@@ -1491,29 +1564,18 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers
             itm.modelChain = '';
             itm.connection = { ...itm.connection, port: 0 };
             movedOffPanel.push(itm);
-          } else {
-            itm.modelStartChannel = `!${c.name}:${chstart}`;
-            last = itm.name;
-            ch = Math.max(ch, chstart + chanCount(itm));
+            continue;
           }
-        } else {
-          const fullUniverse = (c.protocol === E131_OUTPUT || c.protocol === ARTNET_OUTPUT) && caps?.needsFullUniverseForDMX === true;
-          // controllers that must start serial outputs on a new universe and the first model is not DMX port 1
-          if (itm === sorted[0] && fullUniverse) ch += dmxChannel - 1;
-          // The first branch of xLights' if, a model chained after the last one
-          // when its DMX channel is 0, cannot be taken: a channel is never under 1.
-          const msc = chstart + dmxChannel - 1;
-          itm.modelStartChannel = `!${c.name}:${msc}`;
-          last = itm.name;
-          // port of src-core/models/Model.cpp:4561 GetSerialChannelSpan, which
-          // is the channel count but on a LOR Enhanced port (:4526
-          // GetLOREnhancedRuns); a controller with one of those was left alone above
-          ch = Math.max(ch, msc + chanCount(itm));
-          // controllers that must start serial outputs on a new universe: pad the last model's universe
-          if (fullUniverse && itm === sorted[sorted.length - 1]) {
-            const unisize = c.outputs[0]?.channels ?? 0;
-            if (unisize > 0 && (ch - 1) % unisize !== 0) ch += unisize - ((ch - 1) % unisize);
-          }
+        } else if (itm.modelChain === last || itm.modelChain === `>${last}` || (itm.modelChain === '' && last === '')) {
+          at = ch;
+        }
+        itm.modelStartChannel = `!${c.name}:${at}`;
+        last = itm.name;
+        ch = Math.max(ch, at + (serial ? serialChannelSpan(itm) : chanCount(itm)));
+        // controllers that must start serial outputs on a new universe: pad the last model's universe
+        if (fullUniverse && itm === sorted[sorted.length - 1]) {
+          const unisize = c.outputs[0]?.channels ?? 0;
+          if (unisize > 0 && (ch - 1) % unisize !== 0) ch += unisize - ((ch - 1) % unisize);
         }
       }
       // A model moved to No Controller loses its own below, if it is placed there.
@@ -1528,16 +1590,14 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers
     if (c.autoSize && c.protocol !== OUTPUT_PLAYER_ONLY) {
       const total = totalChannels(c);
       const wanted = Math.max(1, ch - 1);
-      const eth = c.type === 'Ethernet';
-      const supportsUps = eth && (controllerCaps(c.vendor, c.model, c.variant)?.supportsUniversePerString ?? false);
-      if (total !== wanted || supportsUps) {
+      if (total !== wanted || (c.type === 'Ethernet' && caps?.supportsUniversePerString)) {
         const outputs = c.outputs.length;
-        const kept = setChannelSize(c, wanted, allSorted.length > 0, room);
+        const kept = setChannelSize(c, caps, wanted, allSorted, room);
         room -= Math.max(0, c.outputs.length - outputs);
         // OutputManager::SomethingChanged renumbers the outputs that follow
         somethingChanged(r.controllers);
         const now = totalChannels(c);
-        if (kept !== undefined) keptSize.push({ name: c.name, why: kept, size: now, wanted });
+        if (kept) keptSize.push({ name: c.name, size: now, wanted });
         else if (now !== total) resized.push({ name: c.name, from: total, to: now });
       }
     }
@@ -1596,16 +1656,10 @@ function firstFew(items: readonly string[]): string {
 function reworkNotes(out: Reworked, moved: readonly ModelRec[], fileStarts: ReadonlyMap<ModelRec, number>): string[] {
   const notes = [...out.notes];
   const channels = (n: number): string => `${n} channel${n === 1 ? '' : 's'}`;
-  const strings = out.keptSize.filter((k) => k.why === 'strings');
-  if (strings.length > 0) {
+  const kept = out.keptSize;
+  if (kept.length > 0) {
     notes.push(
-      `${strings.length} AutoSize controller${strings.length === 1 ? ' keeps' : 's keep'} the size the file gives, because each string there takes universes of its own (UPS), which the viewer does not count: ${firstFew(strings.map((k) => `${k.name} (${channels(k.size)})`))}. What comes after can start elsewhere in xLights.`,
-    );
-  }
-  const tooBig = out.keptSize.filter((k) => k.why === 'size');
-  if (tooBig.length > 0) {
-    notes.push(
-      `${tooBig.length} AutoSize controller${tooBig.length === 1 ? ' keeps' : 's keep'} the size the file gives, because the models on the ports take more than this viewer lays out: ${firstFew(tooBig.map((k) => `${k.name} (${channels(k.size)}, not ${k.wanted})`))}. What comes after can start elsewhere in xLights.`,
+      `${kept.length} AutoSize controller${kept.length === 1 ? ' keeps' : 's keep'} the size the file gives, because the models on the ports take more than this viewer lays out, or more universes than xLights counts for them: ${firstFew(kept.map((k) => `${k.name} (${channels(k.size)}, not ${k.wanted})`))}. What comes after can start elsewhere in xLights.`,
     );
   }
   const resizedNames = new Set(out.resized.map((c) => c.name));
@@ -2004,6 +2058,7 @@ function resolveLayout(rgbeffects: XmlElement, networks: XmlElement | undefined,
       modelStartChannel: pugiStr(el, 'StartChannel', '1'),
       subModels,
       nodeChannels: 0,
+      strings: { starts: [0], nodes: 1 }, // an Image or a Label
       couldCompute: false,
       given1: 1,
       start1: 1,
@@ -2040,6 +2095,7 @@ function resolveLayout(rgbeffects: XmlElement, networks: XmlElement | undefined,
       rgbwHandling: pugiStr(el, 'RGBWHandling', ''),
       customColor: pugiStr(el, 'CustomColor', '#000000'),
       superStringColours,
+      oneByOne: displayAs === 'Custom',
       channelsPerNode: nodeClassChannels(stringType, superStringColours.length, displayAs === 'Custom'),
       pixelSize: pugiInt(el, 'PixelSize', 2),
       pixelStyle,
@@ -2079,18 +2135,27 @@ function resolveLayout(rgbeffects: XmlElement, networks: XmlElement | undefined,
       m.failure = `no builder for DisplayAs "${m.displayAs}"`;
       continue;
     }
+    const advanced = pugiInt(m.el, 'Advanced', 0) !== 0;
     const ctx: BuildContext = {
       channelsPerNode: nodeChannelCount(info.stringType, info.superStringColours.length),
       nodeChannels: info.channelsPerNode,
       is3d,
       xlightsVersion: pugiStr(m.el, 'SourceVersion', ''),
+      stringStarts: (starts, more) => {
+        m.strings = { ...more, starts };
+        return advanced ? starts.map((_, i) => i * STRING_STRIDE) : starts;
+      },
     };
-    const own = pugiInt(m.el, 'Advanced', 0) === 0 ? undefined : ownStarts(m.el);
-    if (own !== undefined) ctx.stringStarts = own.take;
     try {
       m.built = builder(m.el, ctx);
-      m.nodeChannels = m.built.forcedString === undefined ? ctx.nodeChannels : (m.built.forcedString.channelsPerNode ?? 1);
-      m.own = own?.of(m.built);
+      const { nodes, forcedString } = m.built;
+      // The one node of a Window Frame or Poly Line with no lights
+      if (nodes.length === 1 && nodes[0].absolute === true) {
+        info.oneByOne = true;
+        info.channelsPerNode = nodeClassChannels(info.stringType, info.superStringColours.length, true);
+      }
+      m.nodeChannels = forcedString === undefined ? info.channelsPerNode : (forcedString.channelsPerNode ?? 1);
+      if (advanced) m.own = ownStarts(m.el, m.built, m.strings);
       const unknown = m.own?.refs.find((ref) => legacyNetworks && namesOutput(ref));
       if (unknown !== undefined) throw new UnsupportedModelError(`a string's start channel "${unknown}" ${NEEDS_CONVERSION}`);
     } catch (e) {
