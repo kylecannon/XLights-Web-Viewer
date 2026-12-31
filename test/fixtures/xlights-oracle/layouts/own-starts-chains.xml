@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Models chained to a model whose strings have start channels of their own,
+     and strings that start from other models. ">name:n" counts from the last
+     channel any string of the model reaches and "@name:n" from the lowest,
+     whatever order the strings are in, and a submodel's channels are those of
+     the nodes it takes. A string that names a model resolves as
+     StartChannel does: from the channels that model has when this one is
+     worked out, which for a plain StartChannel is in name order, so a string
+     that names a model later in the alphabet takes the number after the colon
+     ("Arbor Lines") and one on a model that is itself chained, worked out in
+     a later round, does not ("Attic Lines"). A string that names a model that
+     is not there, a string of its own that gives nothing, two models whose
+     strings name each other, and a string that counts from its own model
+     (moved on by each of xLights' passes) are here too, each with a model
+     hung on it. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Porch Canes" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="301" String2="121" String3="211" NumCanes="3" NodesPerCane="6" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="60" Y2="0" Z2="0" Height="1">
+      <subModel name="First" layout="horizontal" type="ranges" line0="1-6"/>
+      <subModel name="Middle Back" layout="horizontal" type="ranges" line0="12-7"/>
+      <subModel name="Across" layout="vertical" type="ranges" bufferstyle="Stacked Strands" line0="5-8" line1="14"/>
+    </model>
+    <model name="Ridge After" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Porch Canes:1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="50" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Ridge From" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="@Porch Canes:4" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="60" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Ridge First" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Porch Canes/First:1" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="70" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Ridge Middle" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Porch Canes/Middle Back:7" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="80" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Ridge Across" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="@Porch Canes/Across:2" NumStrings="1" NodesPerString="7" WorldPosX="0" WorldPosY="90" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Yard Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="11" Advanced="1" String1="&gt;Porch Canes:1" String2="@Porch Canes:7" String3="@Porch Canes/Across:3" NumStrings="3" NodesPerString="3" WorldPosX="100" WorldPosY="0" WorldPosZ="0" X2="60" Y2="0" Z2="0"/>
+    <model name="Yard Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Yard Lines:1" NumStrings="1" NodesPerString="8" WorldPosX="100" WorldPosY="10" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Arbor Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="11" Advanced="1" String1="41" String2="&gt;Yard Lines:25" NumStrings="2" NodesPerString="4" WorldPosX="100" WorldPosY="20" WorldPosZ="0" X2="60" Y2="0" Z2="0"/>
+    <model name="Arbor Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Arbor Lines:9" NumStrings="1" NodesPerString="9" WorldPosX="100" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Attic Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Yard Lines:1" Advanced="1" String1="41" String2="&gt;Zinnia Bed:25" String3="&gt;Yard Tail:1" NumStrings="3" NodesPerString="5" WorldPosX="100" WorldPosY="40" WorldPosZ="0" X2="60" Y2="0" Z2="0"/>
+    <model name="Attic Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Attic Lines:1" NumStrings="1" NodesPerString="10" WorldPosX="100" WorldPosY="50" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Zinnia Bed" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="501" NumStrings="1" NodesPerString="11" WorldPosX="100" WorldPosY="60" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Gate Arches" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" Advanced="1" String1="@Nobody:50" String2="640" NumArches="2" NodesPerArch="4" WorldPosX="200" WorldPosY="0" WorldPosZ="0" X2="60" Y2="0" Z2="0" Height="1"/>
+    <model name="Gate Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Gate Arches:13" NumStrings="1" NodesPerString="12" WorldPosX="200" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Stoop Arches" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="601" Advanced="1" String1="670" String2="@Porch Canes" NumArches="2" NodesPerArch="5" WorldPosX="200" WorldPosY="40" WorldPosZ="0" X2="60" Y2="0" Z2="0" Height="1"/>
+    <model name="Bench Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="701" Advanced="1" String1="701" String2="@Chimney Lines:8" NumStrings="2" NodesPerString="6" WorldPosX="200" WorldPosY="70" WorldPosZ="0" X2="60" Y2="0" Z2="0"/>
+    <model name="Chimney Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="751" Advanced="1" String1="&gt;Bench Lines:5" String2="751" NumStrings="2" NodesPerString="7" WorldPosX="200" WorldPosY="80" WorldPosZ="0" X2="60" Y2="0" Z2="0"/>
+    <model name="Chimney Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Chimney Lines:21" NumStrings="1" NodesPerString="13" WorldPosX="200" WorldPosY="90" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Trellis Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="801" Advanced="1" String1="801" String2="@Trellis Lines:10" NumStrings="2" NodesPerString="8" WorldPosX="200" WorldPosY="100" WorldPosZ="0" X2="60" Y2="0" Z2="0"/>
+    <model name="Trellis Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Trellis Lines:1" NumStrings="1" NodesPerString="14" WorldPosX="200" WorldPosY="110" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Birdhouse Mask" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="&gt;Ridge After:1" String2="@Ridge After:1" CustomStrings="2" CustomWidth="3" CustomHeight="2" CustomModel="1,2,3;4,5,6" WorldPosX="300" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Birdhouse Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Birdhouse Mask:1" NumStrings="1" NodesPerString="15" WorldPosX="300" WorldPosY="10" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Mailbox Drips" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="@Porch Canes:31" String2="2" NumStrings="2" NodesPerString="7" WorldPosX="300" WorldPosY="20" WorldPosZ="0" X2="40" Y2="0" Z2="0"/>
+    <model name="Mailbox Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Mailbox Drips:1" NumStrings="1" NodesPerString="16" WorldPosX="300" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+  </models>
+</xrgb>

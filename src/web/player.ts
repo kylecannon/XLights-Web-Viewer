@@ -30,7 +30,7 @@ import type { FseqFile } from '../core/fseq.ts';
 import type { LayoutCamera } from '../core/layout.ts';
 import type { Mat4, Vec3 } from '../core/math.ts';
 import type { Show } from '../core/show.ts';
-import { buildShow, embeddedText, frameAt, loadShowLayout } from '../core/show.ts';
+import { buildShow, embeddedText, formatChannels, frameAt, loadShowLayout } from '../core/show.ts';
 import { boxedWorldMatrix, pugiFloat, pugiInt, pugiStr } from '../core/geometry/boxed.ts';
 import { parseTimingTracks } from '../core/timing.ts';
 import type { TimingTrack } from '../core/timing.ts';
@@ -392,10 +392,6 @@ async function viewScene(s: Show, houseMeshes: NamedMesh[], files: ShowPictures,
   const steps: SceneSteps = { solid, transparent };
   const surfaces = surfaceDraws(built.objects).map((d) => ({ positions: d.positions, model: IDENTITY }));
   return { meshes: meshes.map((m) => m.batch), houseMeshes: houseMeshes.length, steps, surfaces, others };
-}
-
-function formatChannels(start: number, count: number): string {
-  return `channels ${start + 1}–${start + count}`;
 }
 
 export class Player {
@@ -2395,7 +2391,7 @@ function report(f: FseqFile, s: Show, scene: ViewScene, notes: string[]): ShowRe
         (others > 0 ? `, ${others} other view object${others === 1 ? '' : 's'}` : ''),
       outputSummary(s.models.map((m) => m.output)),
     ],
-    notStored: s.notStored.map((m) => ({ name: `${m.name} (${m.displayAs})`, reason: formatChannels(m.startChannel, m.channels) })),
+    notStored: s.notStored.map((m) => ({ name: `${m.name} (${m.displayAs})`, reason: formatChannels(m) })),
     partlyStored: s.partlyStored.map((m) => ({ name: `${m.name} (${m.displayAs})`, reason: `${m.unstoredChannels} of ${m.channels} channels not stored` })),
     inactive: s.inactive.slice(),
     notes: [...(s.layout.is3d ? [] : [LAYOUT_2D_NOTE]), ...notes, ...s.warnings],

@@ -72,18 +72,16 @@ draws behind everything, is not drawn.
 ### Models that are skipped
 
 The viewer does not draw a model with one of these settings, though xLights
-draws the first three kinds. The Status drawer lists each one with the
-reason, and with it any model whose start channel is chained to it.
+draws the first two kinds. The Status drawer lists each one with the
+reason, and with it any model whose start channel, or a string's, is chained
+to it.
 
-- Individual start channels (`Advanced="1"`). They are drawn only for a model
-  with one string whose `String1` is written the same as its `StartChannel`,
-  where they change nothing. Icicles, which places every string from
-  `String1`, draws any number of strings on that condition. A Poly Line of
-  one string is drawn from its `String1` wherever that is, as in xLights.
-  Arches and Single Line skip any model that has them.
-- A Tree whose `exportFirstStrand` is above 1.
+- A Tree whose `exportFirstStrand` is above 1 and whose strings have [start
+  channels of their own](#strings-with-start-channels-of-their-own).
 - A start channel chained to a subbuffer submodel, to a model that is not in
-  the layout, or in a circle.
+  the layout, or in a circle. For the last two a model is still drawn when it
+  is a string's own start channel, or when every string has its own and
+  `StartChannel` places none.
 - Counts only a damaged file has: a MultiPoint with no strings, a DMX Servo
   or Servo 3D with a servo, static or motion mesh count below 0, a Servo with
   more than 24 servos, or a Servo 3D with more than 1,024 static meshes.
@@ -354,7 +352,10 @@ subbuffer submodel is skipped and listed: that submodel's nodes come from the
 parent's buffer coordinates, which the viewer does not keep. Start channels
 are resolved in the three passes xLights runs when it opens a show folder, so
 a chain through a submodel whose parent is itself chained lands where the
-xLights app shows it.
+xLights app shows it. The exception is a run of several models that each name
+a submodel of another: xLights loads its models on several threads and can put
+such a run on other channels each time it opens the show. The viewer always
+places the model that is named first.
 
 The stored start channel of a model on a controller port or on No Controller
 is not where xLights draws it. Between the second and third of those passes
@@ -433,9 +434,6 @@ drawer says so:
   `xlights_networks.xml` or it is in the legacy form of bare `<network>`
   elements, which xLights converts to controllers and the viewer does not
   (the controllers, and the channels they take, are not known).
-- A model with individual start channels (`Advanced="1"`) that the viewer
-  skips is, in xLights, given contiguous strings by this pass. It stays
-  skipped.
 - An `AutoSize` controller with `UPS="TRUE"` (a universe per string) is sized
   in xLights from each string's pixel count, which the viewer's builders do
   not keep. Its models are laid out, and its outputs stay as the file has
@@ -449,6 +447,41 @@ drawer says so:
 Live output to DDP controllers sends each controller the channels it holds
 after this pass, so a resized `AutoSize="1"` controller and the ones after it
 get the sequence's channels xLights sends them.
+
+### Strings with start channels of their own
+
+With `Advanced="1"` each string of a model starts at its own start channel
+(`String1`, `String2` and on), written in any form `StartChannel` takes. Most
+model types draw each string from its own. As in xLights, a MultiPoint,
+Icicles, a Cube, a Window Frame, an Image, a Label and a DMX model draw
+everything from `String1`, and a Custom model from the lowest of them all.
+
+- `>Model:1` on such a model follows the last channel any of its strings
+  reaches, and `@Model:1` starts at its lowest.
+- A string with no start channel, or one xLights cannot work out, starts at
+  the number after the colon, or at channel 1. The model is drawn, with a
+  warning that names the string, and a model chained to it falls back too.
+  That is so for a string that names a chained model, or one later in the
+  alphabet, when its own model has a plain `StartChannel`: xLights works those
+  out in name order, once, before any chained model.
+- On a controller port or on No Controller xLights drops them, and the strings
+  run end to end from the channel it gives the model, which the Status
+  drawer's note adds (`Arches 40 -> 1 (strings end to end)`). It still counts
+  the model with the gaps its strings had, so the next model on the port
+  starts past them.
+
+A string that counts from its own model (`String2="@Arches:10"` on Arches)
+moves again with every recalculation in xLights, and can start on another
+channel each time xLights opens the same show, as it loads the models on
+several threads. The viewer gives it one channel. Two such cases can miss
+xLights' every time: a Cube, and a model that also chains its `StartChannel`
+to one model and a string to another.
+
+A file made with tens of thousands of strings that each follow another model
+of one long chain can take a minute to work out as xLights does. The viewer
+stops going over such models after about a second, and a note in the Status
+drawer says that some models may be on the wrong channels. A yard of 200,000
+pixels with 8,400 strings in one chain takes 2% of that.
 
 ## Drawing order
 

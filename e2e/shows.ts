@@ -47,7 +47,7 @@ import type { LabelFont } from '../src/core/label-text.ts';
 import { GALLERY, GALLERY_CAMERA_XML, GALLERY_STEP_MS, galleryCameraXml, gallerySlug } from './gallery.ts';
 import { SCENE_CAMERA_XML, SCENE_MESH, SCENE_MESH_MTL, SCENE_PICTURE, SCENE_PICTURE_SIZE, SCENE_SLUG, SCENE_VIEW_OBJECTS } from './gallery.ts';
 import { CONTROLLER_NAMES, CONTROLLER_OBJECTS, CONTROLLER_SLUG, CONTROLLER_SLUG_2D } from './gallery.ts';
-import { BEAMS, BROKEN_MESHES, COPLANAR, COPLANAR_PICTURE, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
+import { BEAMS, BROKEN_MESHES, COPLANAR, COPLANAR_PICTURE, OWN_STARTS, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
 import type { Coplanar, SceneModel } from './drawing.ts';
 import { DRAWING_DIR, E2E_DIR, GALLERY_DIR, SERVER_SHOW } from './paths.ts';
 
@@ -256,7 +256,7 @@ function writeShow(
         pixelSize: m.pixelSize,
         transparency: m.transparency,
         active: m.active,
-        startChannel: String(next),
+        startChannel: m.startChannel ?? String(next),
       }),
     );
     next += m.shape.channels;
@@ -334,6 +334,12 @@ if (import.meta.main) {
       const { nodes } = writeCoplanarShow(s, false, dir);
       writeCoplanarShow(s, true, `${dir}-alone`);
       console.log(`${dir}: ${s.name}, ${nodes} nodes, and alone`);
+    }
+    for (const own of [true, false]) {
+      const dir = `${path.join(DRAWING_DIR, sceneSlug(OWN_STARTS.name))}${own ? '' : '-end-to-end'}`;
+      const strings = OWN_STARTS.models(own).map((m, i) => ({ ...m, xlId: `e2e-own-starts-${i + 1}` }));
+      const { nodes } = writeShow(OWN_STARTS.name, strings, dir, GALLERY_CAMERA_XML, [], { frame: OWN_STARTS.frame(own) });
+      console.log(`${dir}: ${OWN_STARTS.name}, ${nodes} nodes`);
     }
     const shared = path.join(DRAWING_DIR, sceneSlug(SHARED_PICTURE.name));
     const models = SHARED_PICTURE.models().map((m, i) => ({ ...m, xlId: `e2e-shared-${i + 1}` }));

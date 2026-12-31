@@ -13,7 +13,9 @@ import type { DmxSpec } from '../dmx/model.ts';
 // from the model's first channel. A node xLights' InitModel never assigns keeps
 // ActChan 0 whatever the model's start (Arches, Circle and Star nodes no layer
 // reaches, the one node of a Poly Line with no lights). Such a node counts for
-// Model::GetFirstChannel but not for the builder's channelCount.
+// Model::GetFirstChannel but not for the builder's channelCount. In a Tree
+// with exportFirstStrand above 1 every node is absolute: xLights takes the
+// model's start off again (matrix.ts initVMatrix).
 export interface BuiltNode {
   offset: number;
   coords: Vec3[];
@@ -60,11 +62,22 @@ export interface ModelBackground {
   alpha: number;
 }
 
+// BuiltModel.channelCount of nodes that read nodeChannels channels each: the
+// highest offset plus one node's channels, absolute nodes left out; when every
+// node is absolute, the highest channel of any, counted from channel 0.
+export function channelSpan(nodes: readonly BuiltNode[], nodeChannels: number): number {
+  let top = -Infinity;
+  let absolute = -nodeChannels;
+  for (const n of nodes) {
+    if (n.absolute === true) absolute = Math.max(absolute, n.offset);
+    else if (n.offset > top) top = n.offset;
+  }
+  return (top === -Infinity ? absolute : top) + nodeChannels;
+}
+
 // nodes: in xLights node index order.
-// channelCount: the highest offset plus the channels of one node, the same for
-// every node of a model, absolute nodes left out; when every node is absolute,
-// the channels of one node, counted from channel 0. layout.ts reads '>Model'
-// chaining and the controller port's end channel from it.
+// channelCount: channelSpan of the nodes, which the builders' tests check. The
+// layout takes a model's first and last channel from its nodes (endsOf).
 export interface BuiltModel {
   nodes: BuiltNode[];
   channelCount: number;
@@ -82,11 +95,6 @@ export interface BuiltModel {
   // Set by a DMX model (src/core/geometry/dmx.ts): what the house preview
   // draws in place of its nodes, which are then not drawn as lights.
   dmx?: DmxSpec;
-  // GetNumStrings of a model that can have several strings and lays every node
-  // out from the first (Icicles, DMX). With individual start channels each
-  // string has a String<n>, and layout.ts reads them all; 1 when not set, as
-  // no other model with more strings than one is built with them.
-  numStrings?: number;
   // Set by a model the house preview selects by a fixed model-space box
   // rather than by its nodes (a DMX model: -0.5..0.5 on each axis): that box
   // through the model's matrix, as a world-axis-aligned box. Picking,
@@ -129,6 +137,16 @@ export interface BuildContext {
   nodeChannels: number;
   is3d: boolean;
   xlightsVersion: string;
+  // Set for a model whose strings have start channels of their own
+  // (Advanced="1"), which only the whole show can resolve. The builder hands
+  // over where its strings start without them (offsets from the model's first
+  // channel) and lays its nodes out from the starts it gets back. layout.ts
+  // tells from those which string a node is on, and puts the string where it
+  // starts. A model of one string need not call it.
+  // own: the String<n> values xLights reads, for a type that counts them
+  // itself (PolyStrings); by default the count every type shares.
+  // lowest: every node counts from the lowest of the starts (Custom).
+  stringStarts?: (starts: number[], own?: number, lowest?: boolean) => number[];
 }
 
 export type ModelBuilder = (model: XmlElement, ctx: BuildContext) => BuiltModel;

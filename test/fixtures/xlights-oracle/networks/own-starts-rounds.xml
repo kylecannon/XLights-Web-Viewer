@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The xlights_networks.xml for layouts/own-starts-rounds.xml: one E1.31
+     controller on 192.0.2.0/24 (a documentation range), two universes of 510
+     (channels 1-1020). -->
+<Networks>
+  <Controller Name="Gable Box" Type="Ethernet" IP="192.0.2.43" Protocol="E131">
+    <network NetworkType="E131" ComPort="192.0.2.43" BaudRate="1" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.43" BaudRate="2" MaxChannels="510"/>
+  </Controller>
+</Networks>

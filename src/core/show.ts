@@ -93,6 +93,9 @@ export interface ShowModel {
   displayAs: string;
   startChannel: number; // 0-based absolute
   channels: number; // distinct channels the model's nodes cover
+  // the lowest and the highest of them, 0-based: more apart than channels when
+  // its strings start on channels of their own
+  channelRange: [number, number];
   unstoredChannels: number; // of those, how many this sequence does not store
   firstNode: number;
   nodeCount: number;
@@ -103,6 +106,12 @@ export interface ShowModel {
   // its lights are: picking, outlining and flying to the model use it with
   // its lights.
   box?: { min: Vec3; max: Vec3 };
+}
+
+// "channels 1–24", or "24 of channels 1–312" for a model with channels
+// between its strings that are not its own.
+export function formatChannels({ channels, channelRange: [first, last] }: Pick<ShowModel, 'channels' | 'channelRange'>): string {
+  return `${last - first < channels ? '' : `${channels} of `}channels ${first + 1}–${last + 1}`;
 }
 
 // model: the drawn model's index in models (and the batch), or -1 for an
@@ -511,7 +520,8 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
         slowNode.push(node);
         slowRun.push(run);
         slowStart.push(slowChannels.length);
-        for (let k = 0; k < span; k++) slowChannels.push(stored.storedOffset(abs + k));
+        // a node under channel 0 reads none of its channels (SequenceData.h:65)
+        for (let k = 0; k < span; k++) slowChannels.push(abs < 0 ? -1 : stored.storedOffset(abs + k));
       }
 
       for (const c of surface === undefined ? n.coords : []) {
@@ -533,13 +543,19 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
       dmxOfRank.set(drawnRank[mi], entry);
     }
     let unstored = 0;
-    for (const c of covered) if (stored.storedOffset(c) < 0) unstored++;
+    const channelRange: [number, number] = [Infinity, -Infinity];
+    for (const c of covered) {
+      if (stored.storedOffset(c) < 0) unstored++;
+      if (c < channelRange[0]) channelRange[0] = c;
+      if (c > channelRange[1]) channelRange[1] = c;
+    }
     models.push({
       name: m.name,
       xlId: m.xlId,
       displayAs: m.displayAs,
       startChannel: m.startChannel,
       channels: covered.size,
+      channelRange,
       unstoredChannels: unstored,
       firstNode,
       nodeCount: node - firstNode,

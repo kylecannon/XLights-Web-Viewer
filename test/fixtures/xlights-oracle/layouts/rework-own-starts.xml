@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ModelManager::ReworkStartChannel on models whose strings have start
+     channels of their own, with networks/rework-own-starts.xml as the
+     networks file. A model on a controller's port, or on No Controller, loses
+     them: its strings run end to end from the channel the pass gives it. The
+     pass counts each model by the channels it spans before that, gaps between
+     its strings included, so what follows it on the port ("Porch Next") and
+     the ports after ("Side Drips") keep the gap, and an AutoSize controller
+     is sized with it ("Shed Box", and "Barn Box" after it). A model with no
+     controller keeps its own: "Lane Lines" counts from two of the models the
+     pass moves, and "Lane Tail" hangs on it. "Panel Wall" shares an LED panel
+     port with a model chained to it, which xLights moves to No Controller.
+     "Barn Tree" starts at channel 1, whatever the pass gives it, for its
+     exportFirstStrand, and takes its channels of the port. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Porch Arches" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" Controller="Eave Box" StartChannel="5" Advanced="1" String1="100" String2="40" String3="161" NumArches="3" NodesPerArch="5" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="100" Y2="0" Z2="0" Height="1"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Porch Next" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Eave Box" StartChannel="9" ModelChain="&gt;Porch Arches" Advanced="1" String1="900" String2="870" NumStrings="2" NodesPerString="4" WorldPosX="0" WorldPosY="50" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Side Drips" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" Controller="Eave Box" StartChannel="1" Advanced="1" String1="31" String2="700" NumStrings="2" NodesPerString="6" WorldPosX="0" WorldPosY="60" WorldPosZ="0" X2="40" Y2="0" Z2="0"><ControllerConnection Port="2" Protocol="ws2811"/></model>
+    <model name="Side Mask" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" Controller="Eave Box" StartChannel="1" Advanced="1" String1="&gt;Lane Lines:1" String2="" CustomStrings="2" CustomWidth="3" CustomHeight="2" CustomModel="1,2,3;4,5,6" WorldPosX="0" WorldPosY="80" WorldPosZ="0"><ControllerConnection Port="3" Protocol="ws2811"/></model>
+    <model name="Shed Canes" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" Controller="Shed Box" StartChannel="1" Advanced="1" String1="1" String2="301" String3="2:81" NumCanes="3" NodesPerCane="6" WorldPosX="100" WorldPosY="0" WorldPosZ="0" X2="60" Y2="0" Z2="0" Height="1"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Shed Flood" DisplayAs="DmxFloodlight" LayoutGroup="Default" StringType="RGB Nodes" Controller="Shed Box" StartChannel="1" Advanced="1" String1="900" String2="2" DmxChannelCount="4" DmxBeamLength="2" WorldPosX="100" WorldPosY="40" WorldPosZ="0" ScaleX="40" ScaleY="30" ScaleZ="20"><ControllerConnection Port="2" Protocol="DMX" channel="9"/></model>
+    <model name="Barn Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Barn Box" StartChannel="1" NumStrings="1" NodesPerString="7" WorldPosX="100" WorldPosY="90" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Barn Tree" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" Controller="Barn Box" StartChannel="1" NumStrings="4" NodesPerString="3" StrandsPerString="1" exportFirstStrand="3" WorldPosX="100" WorldPosY="120" WorldPosZ="0"><ControllerConnection Port="2" Protocol="ws2811"/></model>
+    <model name="Panel Wall" DisplayAs="Horiz Matrix" LayoutGroup="Default" StringType="RGB Nodes" Controller="Barn Box" StartChannel="1" Advanced="1" String1="500" String2="450" NumStrings="2" NodesPerString="8" StrandsPerString="2" WorldPosX="200" WorldPosY="0" WorldPosZ="0"><ControllerConnection Port="4" Protocol="LED Panel Matrix"/></model>
+    <model name="Panel Extra" DisplayAs="Horiz Matrix" LayoutGroup="Default" StringType="RGB Nodes" Controller="Barn Box" StartChannel="1" ModelChain="&gt;Panel Wall" Advanced="1" String1="50" String2="20" NumStrings="2" NodesPerString="6" StrandsPerString="1" WorldPosX="200" WorldPosY="30" WorldPosZ="0"><ControllerConnection Port="4" Protocol="LED Panel Matrix"/></model>
+    <model name="Lane Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="21" Advanced="1" String1="&gt;Barn Lines:1" String2="@Barn Lines:4" String3="!Barn Box:3" NumStrings="3" NodesPerString="5" WorldPosX="200" WorldPosY="60" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Lane Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Lane Lines:1" NumStrings="1" NodesPerString="8" WorldPosX="200" WorldPosY="70" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Loose Star" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" Controller="No Controller" StartChannel="1" Advanced="1" String1="7013" String2="6017" NumStrings="2" NodesPerString="10" StarPoints="5" StarStartLocation="Bottom Ctr-CW" WorldPosX="200" WorldPosY="100" WorldPosZ="0"/>
+    <model name="Loose Wreath" DisplayAs="Wreath" LayoutGroup="Default" StringType="RGB Nodes" Controller="No Controller" StartChannel="1" Advanced="1" String1="&gt;Loose Star:1" NumStrings="2" NodesPerString="7" WorldPosX="200" WorldPosY="130" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+  </models>
+</xrgb>

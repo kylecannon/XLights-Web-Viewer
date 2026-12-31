@@ -19,7 +19,7 @@ import { hasSingleNode, stringTypeOr } from '../strings.ts';
 import type { Mat4, Vec3 } from '../math.ts';
 import { mat4Identity, mat4Multiply, mat4Rotate, mat4Scale, mat4Translate, radians, transformPoint } from '../math.ts';
 import type { BuildContext, BuiltModel, BuiltNode } from './types.ts';
-import { UnsupportedModelError } from './types.ts';
+import { channelSpan } from './types.ts';
 
 export { pugiFloat, pugiInt, pugiStr, readAttrWithParmFallback, readPositiveAttrWithParmFallback, strtol } from '../attributes.ts';
 
@@ -129,41 +129,28 @@ export function readCommonModel(el: XmlElement, ctx: BuildContext): CommonModel 
 }
 
 // port of src-core/models/Model.cpp:1364 Model::CalcChannelsPerString
-export function calcChannelsPerString(nodesPerString: number, cm: CommonModel): number {
+export function calcChannelsPerString(nodesPerString: number, cm: Pick<CommonModel, 'ncc' | 'singleNode' | 'singleChannel'>): number {
   let channelsPerString = nodesPerString * cm.ncc;
   if (cm.singleChannel) channelsPerString = 1;
   else if (cm.singleNode) channelsPerString = cm.ncc;
   return channelsPerString;
 }
 
-// Individual start channels (Advanced="1") put each string at an absolute
-// channel resolved against the controllers, which a builder cannot express as
-// an offset from the model start. One string whose String1 equals StartChannel
-// lands where the plain start channel would, so that case builds; any other
-// use throws, as readModelCommon (singleline.ts) does. That includes a missing
-// or empty String1, which xLights reads as channel 1.
-export function checkIndividualStartChannels(el: XmlElement, cm: CommonModel, numStrings: number): void {
-  if (!cm.hasIndivChans) return;
-  const start = pugiStr(el, 'StartChannel', '1');
-  const s1 = pugiStr(el, 'String1', '');
-  if (numStrings > 1 || s1 !== start) {
-    throw new UnsupportedModelError(
-      `Advanced="1" (individual start channels) with ${numStrings} string(s), String1="${s1}", StartChannel="${start}" is not supported`,
-    );
-  }
-}
-
 // port of src-core/models/Model.cpp:1375 Model::SetStringStartChannels
 // With StartChannel taken as 1, so every value is relative to the model's
-// first channel (0-based). Individual start channels are screened out by
-// checkIndividualStartChannels; individual start nodes belong to Custom, which
-// overrides this.
-export function stringStartChannels(numberOfStrings: number, channelsPerString: number): number[] {
-  const out: number[] = [];
-  for (let i = 0; i < numberOfStrings; ++i) {
-    out.push(i * channelsPerString);
-  }
-  return out;
+// first channel (0-based). Start channels of the strings' own are layout.ts's
+// (BuildContext.stringStarts, which own is for). startNodes: the individual
+// start nodes (from 1) of a MultiPoint or a Poly Line, nodeChannels apart.
+export function stringStartChannels(
+  ctx: BuildContext,
+  numberOfStrings: number,
+  channelsPerString: number,
+  own?: number,
+  startNodes: readonly number[] = [],
+  nodeChannels = 0,
+): number[] {
+  const out = Array.from({ length: numberOfStrings }, (_, i) => (i < startNodes.length ? (Math.max(1, startNodes[i]) - 1) * nodeChannels : i * channelsPerString));
+  return ctx.stringStarts?.(out, own) ?? out;
 }
 
 // ---------------------------------------------------------------- local nodes to BuiltModel
@@ -240,16 +227,11 @@ export function finishBoxedModelAt(
   // centre: port of src-core/models/BoxedScreenLocation.h:68 GetHcenterPos (and :71, :74)
   const centre: Vec3 = [loc.worldPos[0], loc.worldPos[1], loc.worldPos[2]];
   const placement = { matrix: m, centre, span: boxedSpan(loc, rotateAsRead, ctx.is3d, perspective) };
+  // A loop, as a map takes 5 ms more over 200,000 nodes.
   const built: BuiltNode[] = [];
-  let channelCount = nodes.every((n) => n.absolute === true) ? ctx.nodeChannels : 0;
   for (const n of nodes) {
     const coords: Vec3[] = n.coords.map((c) => transformPoint(m, [Math.fround(c.x), Math.fround(c.y), Math.fround(c.z)]));
-    if (n.absolute === true) {
-      built.push({ offset: n.actChan, coords, absolute: true });
-      continue;
-    }
-    built.push({ offset: n.actChan, coords });
-    channelCount = Math.max(channelCount, n.actChan + ctx.nodeChannels);
+    built.push(n.absolute === true ? { offset: n.actChan, coords, absolute: true } : { offset: n.actChan, coords });
   }
-  return { nodes: built, channelCount, warnings, placement };
+  return { nodes: built, channelCount: channelSpan(built, ctx.nodeChannels), warnings, placement };
 }

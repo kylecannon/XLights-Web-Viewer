@@ -7,7 +7,6 @@ import type { CommonModel, LocalNode } from './boxed.ts';
 import { UnsupportedModelError } from './types.ts';
 import {
   calcChannelsPerString,
-  checkIndividualStartChannels,
   commonWarnings,
   finishBoxedModel,
   newCoord,
@@ -59,9 +58,8 @@ function matrixNodesPerString(p: MatrixParams): number {
 
 // port of src-core/models/Model.cpp:1085 Model::UpdateChannels (the start channel part)
 // Values are relative to the model start.
-export function matrixStringStartChannels(el: XmlElement, p: MatrixParams): number[] {
-  checkIndividualStartChannels(el, p.cm, p.numStrings);
-  return stringStartChannels(p.numStrings, calcChannelsPerString(matrixNodesPerString(p), p.cm));
+export function matrixStringStartChannels(ctx: BuildContext, p: MatrixParams): number[] {
+  return stringStartChannels(ctx, p.numStrings, calcChannelsPerString(matrixNodesPerString(p), p.cm));
 }
 
 // port of src-core/models/Model.cpp:2355 Model::SetNodeCount
@@ -163,13 +161,18 @@ export function initVMatrix(p: MatrixParams, stringStartChan: number[], firstExp
     const segmentnum = x2 % strandsPerString;
     strandStartChan[x2] = stringStartChan[stringnum] + segmentnum * PixelsPerStrand * chanPerNode;
   }
-  if (firstExportStrand > 0 && firstExportStrand < NumStrands) {
-    // xLights subtracts the first export strand's absolute start, which drops
-    // the model's own start channel from every node; that cannot be expressed
-    // as an offset from the model start.
-    throw new UnsupportedModelError(
-      `exportFirstStrand="${firstExportStrand + 1}" (first strand other than 1) is not supported`,
-    );
+  // Counting from the first export strand takes the model's own start off
+  // every node, so the channels that are left are absolute.
+  const exported = firstExportStrand > 0 && firstExportStrand < NumStrands;
+  if (exported) {
+    if (p.cm.hasIndivChans) {
+      throw new UnsupportedModelError(`exportFirstStrand="${firstExportStrand + 1}" with Advanced="1" (individual start channels) is not supported`);
+    }
+    const offset = strandStartChan[firstExportStrand];
+    for (let x2 = 0; x2 < NumStrands; x2++) {
+      strandStartChan[x2] -= offset;
+      if (strandStartChan[x2] < 0) strandStartChan[x2] += PixelsPerStrand * NumStrands * chanPerNode;
+    }
   }
 
   for (let x = 0; x < NumStrands; x++) {
@@ -178,6 +181,7 @@ export function initVMatrix(p: MatrixParams, stringStartChan: number[], firstExp
     for (let y = 0; y < PixelsPerStrand; y++) {
       const idx = stringnum * PixelsPerString + segmentnum * PixelsPerStrand + y;
       const c0 = Nodes[idx].coords[0];
+      if (exported) Nodes[idx].absolute = true;
       Nodes[idx].actChan = strandStartChan[x] + y * chanPerNode;
       c0.bufX = IsLtoR ? x : NumStrands - x - 1;
       if (p.alternateNodes) {
@@ -301,7 +305,7 @@ export const buildMatrix: ModelBuilder = (el: XmlElement, ctx: BuildContext): Bu
   }
   const p: MatrixParams = { ...readMatrixAttrs(el, cm), vMatrix };
   // LowDefinition moves no Matrix light (see initVMatrix), so it is not read here.
-  const ssc = matrixStringStartChannels(el, p);
+  const ssc = matrixStringStartChannels(ctx, p);
   const layout = vMatrix ? initVMatrix(p, ssc) : initHMatrix(p, ssc);
   return finishBoxedModel(el, ctx, layout.nodes, 0, warnings);
 };

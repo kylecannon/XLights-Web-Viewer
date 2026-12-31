@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Trees whose exportFirstStrand is above 1. MatrixModel::InitVMatrix counts
+     every strand from that one and moves those before it past the last, and
+     the start channel falls out of the sum: the nodes sit at channel 1 on,
+     whatever StartChannel says, and a model hung on the tree follows them
+     there. A strand the tree does not have ("Past Tree") changes nothing, nor
+     does one on a tree whose strings are one node each ("Plain Tree"). -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Yard Tree" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="301" NumStrings="4" NodesPerString="6" StrandsPerString="1" exportFirstStrand="2" WorldPosX="0" WorldPosY="0" WorldPosZ="0">
+      <subModel name="Last Strand" layout="horizontal" type="ranges" line0="19-24"/>
+    </model>
+    <model name="Yard Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Yard Tree:1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="60" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Yard From" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="@Yard Tree/Last Strand:1" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="70" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Folded Tree" DisplayAs="Tree 270" LayoutGroup="Default" StringType="RGBW Nodes" StartChannel="501" NumStrings="2" NodesPerString="12" StrandsPerString="3" exportFirstStrand="5" StartSide="T" Dir="R" WorldPosX="60" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Flat Tree" DisplayAs="Tree Flat" LayoutGroup="Default" StringType="GRB Nodes" StartChannel="601" NumStrings="5" NodesPerString="4" StrandsPerString="1" exportFirstStrand="5" WorldPosX="120" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Past Tree" DisplayAs="Tree 180" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="701" NumStrings="3" NodesPerString="5" StrandsPerString="1" exportFirstStrand="4" WorldPosX="180" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Plain Tree" DisplayAs="Tree 360" LayoutGroup="Default" StringType="3 Channel RGB" StartChannel="801" NumStrings="3" NodesPerString="7" StrandsPerString="1" exportFirstStrand="2" WorldPosX="240" WorldPosY="0" WorldPosZ="0"/>
+  </models>
+</xrgb>

@@ -5,7 +5,6 @@ import type { XmlElement } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import type { LocalNode } from './boxed.ts';
 import {
-  checkIndividualStartChannels,
   commonWarnings,
   finishBoxedModel,
   newCoord,
@@ -261,7 +260,6 @@ export function initFrame(p: WindowFrameParams): LocalNode[] {
 export const buildWindowFrame: ModelBuilder = (el: XmlElement, ctx: BuildContext): BuiltModel => {
   const cm = readCommonModel(el, ctx);
   const warnings = commonWarnings(el);
-  checkIndividualStartChannels(el, cm, 1);
   const rotation = pugiStr(el, 'Rotation', 'CW');
   const nodes = initFrame({
     topNodes: readAttrWithParmFallback(el, 'TopNodes', 'parm1', '0'),

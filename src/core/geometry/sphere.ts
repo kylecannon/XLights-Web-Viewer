@@ -112,7 +112,7 @@ export const buildSphere: ModelBuilder = (el: XmlElement, ctx: BuildContext): Bu
     degrees: pugiInt(el, 'Degrees', 360),
   };
   const loc = initBoxedLocation(legacySphereScale(el, p, readBoxedLocationAttrs(el)));
-  const ssc = matrixStringStartChannels(el, p);
+  const ssc = matrixStringStartChannels(ctx, p);
   const layout = initVMatrix(p, ssc);
   setSphereCoord(layout, s);
   return finishBoxedModelAt(loc, ctx, layout.nodes, SPHERE_PERSPECTIVE_2D, warnings, readBoxedLocationAttrs(el).rotate);

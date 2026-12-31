@@ -16,7 +16,8 @@ import {
   xmlAsInt,
 } from './twopoint.ts';
 import type { ModelCommon, WorkNode } from './singleline.ts';
-import { finishModel, readModelCommon, resizeCoords, setNodeCount, setStringStartChannels } from './singleline.ts';
+import { finishModel, readModelCommon, resizeCoords, setNodeCount } from './singleline.ts';
+import { stringStartChannels } from './boxed.ts';
 
 const f32 = Math.fround;
 
@@ -335,7 +336,7 @@ export const buildArches: ModelBuilder = (model: XmlElement, ctx: BuildContext):
   const { params, loc } = readArchesParams(model);
 
   // GetNumStrings() is _numArches; CalcChannelsPerString is the Arches override.
-  const stringStartChan = setStringStartChannels(params.numArches, archesChannelsPerString(common, params));
+  const stringStartChan = stringStartChannels(ctx, params.numArches, archesChannelsPerString(common, params));
   const layout = initArchesModel(common, params, loc, stringStartChan);
 
   if (layout.unassigned > 0) {

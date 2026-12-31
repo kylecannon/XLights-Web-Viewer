@@ -6,7 +6,6 @@ import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import type { CommonModel } from './boxed.ts';
 import {
   calcChannelsPerString,
-  checkIndividualStartChannels,
   commonWarnings,
   finishBoxedModel,
   readCommonModel,
@@ -66,8 +65,7 @@ export const buildWreath: ModelBuilder = (el: XmlElement, ctx: BuildContext): Bu
   const warnings = commonWarnings(el);
   const numStrings = readPositiveAttrWithParmFallback(el, 'NumStrings', 'parm1', '1');
   const nodesPerString = readPositiveAttrWithParmFallback(el, 'NodesPerString', 'parm2', '50');
-  checkIndividualStartChannels(el, cm, numStrings);
-  const ssc = stringStartChannels(numStrings, calcChannelsPerString(wreathNodesPerString(nodesPerString, cm), cm));
+  const ssc = stringStartChannels(ctx, numStrings, calcChannelsPerString(wreathNodesPerString(nodesPerString, cm), cm));
   const layout = initWreath(numStrings, nodesPerString, cm, ssc);
   copyBufCoord2ScreenCoord(layout);
   return finishBoxedModel(el, ctx, layout.nodes, 0, warnings);

@@ -224,7 +224,7 @@ export const buildTree: ModelBuilder = (el: XmlElement, ctx: BuildContext): Buil
   }
 
   if (firstStrand < 0) firstStrand = 0;
-  const ssc = matrixStringStartChannels(el, p);
+  const ssc = matrixStringStartChannels(ctx, p);
   const layout = vMatrix ? initVMatrix(p, ssc, firstStrand) : initHMatrix(p, ssc);
 
   let coordDegrees = degrees;

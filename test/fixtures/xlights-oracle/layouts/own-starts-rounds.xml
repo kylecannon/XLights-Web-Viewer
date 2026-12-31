@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The order ModelManager::RecalcStartChannels works models out in, on models
+     whose strings name others, with networks/own-starts-rounds.xml as the
+     networks file. It goes round the chained models in name order until a round
+     computes none, and what is left has one turn at the end. "Alder Lines" has
+     its turn before "Zelkova Rail", so its string counts from the place that
+     one's submodel had in the pass before, which "Xylia Line" on its port has
+     moved since. "Arbor Lines" waits for a string and is done in the second
+     round, in time for "Aaron Tail" before it in the names; "Dock Lines"
+     starts from a model on No Controller and has its turn at the end, too
+     late for "Cove Tail". So does "Fence Lines", which starts from a submodel,
+     and "Bower Tail" hangs on it. The only one with a turn in the fourth round
+     is "Attic Lines", which cannot be computed for its junk string, so there is
+     no fifth, where the string of "Arch Lines", which counts from its own
+     submodel, would move once more. One of the strings of "Eave Lines" moves and
+     its lowest does not, and "Eave Tail" hangs on the one that moves. "Points"
+     and "Hutch" lack a string of their own that moves no light but costs their
+     tails the channel. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Alder Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Willow Line:1" Advanced="1" String1="&gt;Zelkova Rail/Half:1" String2="700" NumStrings="2" NodesPerString="2" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+    <model name="Willow Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="800" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="10" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+    <model name="Xylia Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Gable Box" StartChannel="300" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="20" WorldPosZ="0" X2="10" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Zelkova Rail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Xylia Line:1" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="30" WorldPosZ="0" X2="10" Y2="0" Z2="0">
+      <subModel name="Half" layout="horizontal" type="ranges" line0="1-2"/>
+    </model>
+    <model name="Aaron Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Arbor Lines:1" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="40" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+    <model name="Arbor Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Willow Line:1" Advanced="1" String1="&gt;Yew Line:1" String2="620" NumStrings="2" NodesPerString="7" WorldPosX="0" WorldPosY="50" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+    <model name="Yew Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Willow Line:9" NumStrings="1" NodesPerString="8" WorldPosX="0" WorldPosY="60" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+    <model name="Loose Line" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="No Controller" StartChannel="1" NumStrings="1" NodesPerString="9" WorldPosX="100" WorldPosY="0" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+    <model name="Dock Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="@Loose Line:4" Advanced="1" String1="41" String2="@Loose Line:7" NumStrings="2" NodesPerString="5" WorldPosX="100" WorldPosY="10" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+    <model name="Cove Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Dock Lines:5" NumStrings="1" NodesPerString="10" WorldPosX="100" WorldPosY="20" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+    <model name="Eave Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Willow Line:1" Advanced="1" String1="1" String2="&gt;Xylia Line:1" NumStrings="2" NodesPerString="3" WorldPosX="100" WorldPosY="30" WorldPosZ="0" X2="10" Y2="0" Z2="0">
+      <subModel name="Far" layout="horizontal" type="ranges" line0="5-6"/>
+    </model>
+    <model name="Eave Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Eave Lines/Far:1" NumStrings="1" NodesPerString="11" WorldPosX="100" WorldPosY="40" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+    <model name="Bower Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Fence Lines:21" NumStrings="1" NodesPerString="14" WorldPosX="100" WorldPosY="50" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+    <model name="Fence Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Zelkova Rail/Half:1" Advanced="1" String1="&gt;Willow Line:1" String2="640" NumStrings="2" NodesPerString="4" WorldPosX="100" WorldPosY="60" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+    <model name="Barn Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Aaron Tail:1" NumStrings="1" NodesPerString="15" WorldPosX="0" WorldPosY="70" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+    <model name="Attic Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Barn Tail:1" Advanced="1" String1="430" String2="attic" NumStrings="2" NodesPerString="3" WorldPosX="0" WorldPosY="80" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+    <model name="Arch Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Attic Lines:1" Advanced="1" String1="@Arch Lines/Half:13" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="90" WorldPosZ="0" X2="10" Y2="0" Z2="0">
+      <subModel name="Half" layout="horizontal" type="ranges" line0="1-3"/>
+    </model>
+    <model name="Points" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="140" MultiStrings="2" NumPoints="6" PointData="0,0,0,10,30,0,20,0,0,30,30,0,40,0,0,50,30,0" WorldPosX="200" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Points Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Points:13" NumStrings="1" NodesPerString="12" WorldPosX="200" WorldPosY="10" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+    <model name="Hutch" DisplayAs="Cube" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="180" String2="shelf" CubeWidth="3" CubeHeight="2" CubeDepth="1" Strings="2" NumStrings="2" WorldPosX="200" WorldPosY="30" WorldPosZ="0"/>
+    <model name="Hutch Tail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Hutch:17" NumStrings="1" NodesPerString="13" WorldPosX="200" WorldPosY="60" WorldPosZ="0" X2="10" Y2="0" Z2="0"/>
+  </models>
+</xrgb>

@@ -1,5 +1,5 @@
 // Single Line model, plus the Model base-class pieces it and arches.ts share
-// (node allocation, string start channels, the final model-to-world step).
+// (node allocation, the final model-to-world step).
 //
 // Channels: the model is built as if its StartChannel were 1, so every
 // ActChan here is already the 0-based offset from the model's first channel
@@ -10,7 +10,8 @@ import { attrStr } from '../xml.ts';
 import { hasSingleNode, stringTypeOr } from '../strings.ts';
 import type { Mat4, Vec3 } from '../math.ts';
 import type { BuildContext, BuiltModel, BuiltNode, ModelBuilder } from './types.ts';
-import { UnsupportedModelError, matrixSpan } from './types.ts';
+import { channelSpan, matrixSpan } from './types.ts';
+import { stringStartChannels } from './boxed.ts';
 import {
   prepareTwoPoint,
   readAttrWithParmFallback,
@@ -57,35 +58,13 @@ export interface ModelCommon {
 
 // The common attributes as XmlDeserializingModelFactory::DeserializeCommonModelAttributes
 // reads them, then the SingleNode/SingleChannel flags Model::Setup derives.
-// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:354 DeserializeCommonModelAttributes (StartSide, Dir, StringType, Advanced)
+// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:354 DeserializeCommonModelAttributes (StartSide, Dir, StringType)
 // port of src-core/models/Model.cpp:1148 Model::Setup (SingleNode, SingleChannel)
-//
-// Individual start channels (Advanced="1") are absolute channel strings
-// ("!Controller:N", ">Model:N", ...). Resolving them needs the whole show,
-// which a builder does not see, so they are refused rather than silently
-// ignored. The one exception: a builder that passes indivStartChannels, the
-// number of String<n> values xLights reads for the model, accepts exactly one
-// whose String1 is the same text as StartChannel. SetStringStartChannels then
-// resolves string 0 to the model's start, as without Advanced.
-export function readModelCommon(el: XmlElement, ctx: BuildContext, indivStartChannels?: number): ModelCommon {
+export function readModelCommon(el: XmlElement, ctx: BuildContext): ModelCommon {
   const startSide = attrStr(el, 'StartSide');
   const isBtoT = startSide === undefined ? true : startSide === 'B';
   const isLtoR = (attrStr(el, 'Dir') ?? 'L') !== 'R';
   const stringType = stringTypeOr(attrStr(el, 'StringType'));
-
-  if (xmlAsInt(el, 'Advanced', 0) !== 0) {
-    const start = attrStr(el, 'StartChannel') ?? '1';
-    const s1 = attrStr(el, 'String1') ?? '';
-    if (indivStartChannels === undefined) {
-      throw new UnsupportedModelError(`Advanced="${attrStr(el, 'Advanced')}" (individual start channels) is not supported`);
-    }
-    if (indivStartChannels !== 1 || s1 !== start) {
-      throw new UnsupportedModelError(
-        `Advanced="1" (individual start channels) with ${indivStartChannels} string(s), String1="${s1}", StartChannel="${start}" is not supported`,
-      );
-    }
-  }
-
   const ncc = ctx.channelsPerNode;
   return {
     stringType,
@@ -154,35 +133,26 @@ export function setNodeCount(common: ModelCommon, numStrings: number, nodesPerSt
   return nodes;
 }
 
-// port of src-core/models/Model.cpp:393 Model::GetNumPhysicalStrings
-export function getNumPhysicalStrings(common: ModelCommon, numStrings: number): number {
-  const ts = common.smartTs;
-  if (ts <= 1) {
-    return numStrings;
-  }
-  let strings = Math.trunc(numStrings / ts);
-  if (strings === 0) strings = 1;
-  return strings;
-}
-
+// The node (from 1) string x (from 0) starts at.
 // port of src-core/models/Model.cpp:1396 Model::ComputeStringStartNode
-export function computeStringStartNode(common: ModelCommon, numStrings: number, nodeCount: number, x: number): number {
+// with src-core/models/Model.cpp:393 Model::GetNumPhysicalStrings, which
+// CustomModel.cpp:1303 and PolyLineModel.cpp:831 repeat
+export function computeStringStartNode(smartTs: number, numStrings: number, nodeCount: number, x: number): number {
   if (x === 0) return 1;
-  const strings = getNumPhysicalStrings(common, numStrings);
-  const nodesPerString = f32(f32(nodeCount) / f32(strings));
-  return Math.trunc(f32(f32(x * nodesPerString) + 1));
+  const strings = smartTs <= 1 ? numStrings : Math.trunc(numStrings / smartTs) || 1;
+  return Math.trunc(f32(f32(x * f32(nodeCount / strings)) + 1));
 }
 
 // port of src-core/models/Model.cpp:1714 Model::NodesPerString(int string)
-// nodesPerStringAll is the model's NodesPerString() override. Models here never
-// have individual start nodes (_hasIndivNodes is set only for Custom, MultiPoint
-// and Poly Line), so that branch is not ported.
+// nodesPerStringAll is the model's NodesPerString() override. startNodes: the
+// individual start nodes of a MultiPoint, one for each string.
 export function nodesPerStringOf(
   common: ModelCommon,
   numStrings: number,
   nodeCount: number,
   string: number,
   nodesPerStringAll: number,
+  startNodes: readonly number[] = [],
 ): number {
   if (numStrings <= 1) {
     return nodesPerStringAll;
@@ -190,13 +160,9 @@ export function nodesPerStringOf(
   if (common.singleNode) {
     return 1;
   }
-  const v1 = computeStringStartNode(common, numStrings, nodeCount, string);
-  let v2 = 0;
-  if (string < numStrings - 1) {
-    v2 = computeStringStartNode(common, numStrings, nodeCount, string + 1);
-  }
-  const numNodes = string < numStrings - 1 ? v2 - v1 : nodeCount - v1 + 1;
   const ts = common.smartTs;
+  const startNode = (x: number): number => startNodes[x] ?? computeStringStartNode(ts, numStrings, nodeCount, x);
+  const numNodes = (string < numStrings - 1 ? startNode(string + 1) : nodeCount + 1) - startNode(string);
   return ts <= 1 ? numNodes : numNodes * ts;
 }
 
@@ -206,19 +172,6 @@ export function calcChannelsPerString(common: ModelCommon, nodesPerStringAll: nu
   if (common.singleChannel) channelsPerString = 1;
   else if (common.singleNode) channelsPerString = common.nodeChannelCount;
   return channelsPerString;
-}
-
-// port of src-core/models/Model.cpp:1375 Model::SetStringStartChannels
-// With StartChannel = 1 and no start nodes, so the result is relative to the
-// model. Individual start channels reach here only as one string at
-// StartChannel (readModelCommon), which gives the same 0.
-export function setStringStartChannels(numberOfStrings: number, channelsPerString: number): number[] {
-  const startChannel = 1;
-  const stringStartChan: number[] = [];
-  for (let i = 0; i < numberOfStrings; ++i) {
-    stringStartChan.push(startChannel - 1 + i * channelsPerString);
-  }
-  return stringStartChan;
 }
 
 // Applies the location matrix to every coord, as the 3D preview does
@@ -232,17 +185,11 @@ export function setStringStartChannels(numberOfStrings: number, channelsPerStrin
 // location's TranslatePoint is the matrix.
 export function finishModel(nodes: WorkNode[], matrix: Mat4, chanPerNode: number, warnings: string[], centre: Vec3): BuiltModel {
   const built: BuiltNode[] = [];
-  let channelCount = nodes.every((n) => n.absolute === true) ? chanPerNode : 0;
   for (const n of nodes) {
     const coords = n.coords.map((c) => translatePoint(matrix, [c.screenX, c.screenY, c.screenZ]));
-    if (n.absolute === true) {
-      built.push({ offset: n.actChan, coords, absolute: true });
-      continue;
-    }
-    built.push({ offset: n.actChan, coords });
-    channelCount = Math.max(channelCount, n.actChan + chanPerNode);
+    built.push(n.absolute === true ? { offset: n.actChan, coords, absolute: true } : { offset: n.actChan, coords });
   }
-  return { nodes: built, channelCount, warnings, placement: { matrix, centre, span: matrixSpan(matrix) } };
+  return { nodes: built, channelCount: channelSpan(built, chanPerNode), warnings, placement: { matrix, centre, span: matrixSpan(matrix) } };
 }
 
 // ---------------------------------------------------------------- Single Line
@@ -355,7 +302,7 @@ export const buildSingleLine: ModelBuilder = (model: XmlElement, ctx: BuildConte
   const loc = readTwoPointLocation(model);
 
   const channelsPerString = calcChannelsPerString(common, singleLineNodesPerString(common, p));
-  const stringStartChan = setStringStartChannels(p.numStrings, channelsPerString);
+  const stringStartChan = stringStartChannels(ctx, p.numStrings, channelsPerString);
   const { nodes, renderWi } = initSingleLineModel(common, p, stringStartChan);
 
   const prepared = prepareTwoPoint(loc, renderWi);

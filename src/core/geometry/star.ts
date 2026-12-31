@@ -7,7 +7,6 @@ import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import type { CommonModel, LocalNode } from './boxed.ts';
 import {
   calcChannelsPerString,
-  checkIndividualStartChannels,
   commonWarnings,
   finishBoxedModel,
   newCoord,
@@ -416,8 +415,7 @@ export const buildStar: ModelBuilder = (el: XmlElement, ctx: BuildContext): Buil
   const cm = readCommonModel(el, ctx);
   const warnings = commonWarnings(el);
   const p = readStarParams(el);
-  checkIndividualStartChannels(el, cm, p.numStrings);
-  const ssc = stringStartChannels(p.numStrings, calcChannelsPerString(starNodesPerString(cm, p), cm));
+  const ssc = stringStartChannels(ctx, p.numStrings, calcChannelsPerString(starNodesPerString(cm, p), cm));
   const layout = initStarModel(p, cm, ssc);
   if (layout.unassigned > 0) {
     warnings.push(

@@ -20,7 +20,9 @@ import {
   vec3Length,
 } from '../math.ts';
 import type { BuildContext, BuiltModel, BuiltNode, ModelBuilder } from './types.ts';
-import { UnsupportedModelError, matrixSpan } from './types.ts';
+import { channelSpan, matrixSpan } from './types.ts';
+import { calcChannelsPerString, stringStartChannels } from './boxed.ts';
+import { computeStringStartNode } from './singleline.ts';
 import type { MinMax, PolyPointScreenLocation } from './polypoint.ts';
 import { BezierCurveCubic3D, prepareToDraw, readPolyPointScreenLocation, translatePoint } from './polypoint.ts';
 
@@ -63,7 +65,7 @@ interface PolyLineState {
   ncc: number;
   isLtoR: boolean;
   smartTs: number;
-  hasIndivChans: boolean;
+  ownStarts: number; // PolyStrings as read: the String<n> values DeserializePolyLine reads
   hasIndivNodes: boolean;
   indivStartNodes: number[];
   stringStartChan: number[];
@@ -111,7 +113,7 @@ function parseDropSizes(s: PolyLineState): void {
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:874 XmlDeserializingModelFactory::DeserializePolyLine
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:354 XmlDeserializingModelFactory::DeserializeCommonModelAttributes
 // Only the parts of DeserializeCommonModelAttributes that the geometry and
-// channel layout use (Dir, StringType, Advanced).
+// channel layout use (Dir, StringType).
 function deserializePolyLine(model: XmlElement, ctx: BuildContext): PolyLineState {
   const name = pugiStr(model, 'name', '');
   const stringType = stringTypeOr(model.attrs.StringType);
@@ -125,7 +127,7 @@ function deserializePolyLine(model: XmlElement, ctx: BuildContext): PolyLineStat
     ncc,
     isLtoR: pugiStr(model, 'Dir', 'L') !== 'R',
     smartTs: 0,
-    hasIndivChans: pugiInt(model, 'Advanced', 0) !== 0,
+    ownStarts: 1,
     hasIndivNodes: false,
     indivStartNodes: [],
     stringStartChan: [],
@@ -160,19 +162,13 @@ function deserializePolyLine(model: XmlElement, ctx: BuildContext): PolyLineStat
   s.lightsPerNode = Math.min(1000, Math.max(1, readAttrWithParmFallback(model, 'LightsPerNode', 'parm3', '1')));
   s.totalLightCount = readAttrWithParmFallback(model, 'NodesPerString', 'parm2', '0');
   // SetNumStrings
-  s.strings = Math.max(1, pugiInt(model, 'PolyStrings', 1));
+  s.ownStarts = pugiInt(model, 'PolyStrings', 1);
+  s.strings = Math.max(1, s.ownStarts);
   // SetDropPattern
   s.dropPatternString = pugiStr(model, 'DropPattern', '1');
   parseDropSizes(s);
   s.alternateNodes = pugiStr(model, 'AlternateNodes', 'false') === 'true';
   s.height = pugiFloat(model, 'ModelHeight', 1);
-
-  // Individual start channels are absolute channel strings ("!Controller:N",
-  // ">Model:N", ...). With one string the whole line starts at String1, which
-  // the layout resolves (layout.ts updateChannels).
-  if (s.hasIndivChans && s.strings > 1) {
-    throw new UnsupportedModelError(`Poly Line "${name}": Advanced="1" (individual start channels) with PolyStrings=${s.strings} is not supported`);
-  }
 
   // Individual Start Nodes
   if (s.strings > 1 && Object.hasOwn(model.attrs, 'PolyNode1')) {
@@ -211,15 +207,6 @@ function deserializePolyLine(model: XmlElement, ctx: BuildContext): PolyLineStat
     }
   }
   return s;
-}
-
-// port of src-core/models/PolyLineModel.cpp:831 PolyLineModel::GetNumPhysicalStrings
-function getNumPhysicalStrings(s: PolyLineState): number {
-  const ts = s.smartTs;
-  if (ts <= 1) return s.strings;
-  let strings = Math.trunc(s.strings / ts);
-  if (strings === 0) strings = 1;
-  return strings;
 }
 
 // port of src-core/models/PolyLineModel.cpp:844 PolyLineModel::NodesPerString
@@ -261,41 +248,6 @@ function nodesPerStringN(s: PolyLineState, string: number): number {
     return endNode - startNode;
   }
   return nodesPerString(s);
-}
-
-// port of src-core/models/Model.cpp:1364 Model::CalcChannelsPerString
-function calcChannelsPerString(s: PolyLineState): number {
-  let cps = nodesPerString(s) * s.ncc;
-  if (s.singleChannel) cps = 1;
-  else if (s.singleNode) cps = s.ncc;
-  return cps;
-}
-
-// port of src-core/models/PolyLineModel.cpp:133 PolyLineModel::SetStringStartChannels
-// port of src-core/models/Model.cpp:1375 Model::SetStringStartChannels
-// Individual start channels never reach here with more than one string (see
-// deserializePolyLine); with one string the model's own start is String1.
-function setStringStartChannels(s: PolyLineState, numberOfStrings: number, startChannel: number, channelsPerString: number): void {
-  const n = s.strings === 1 ? numberOfStrings : s.strings;
-  s.stringStartChan = [];
-  for (let i = 0; i < n; ++i) {
-    if (s.hasIndivNodes && i < s.indivStartNodes.length) {
-      let node = s.indivStartNodes[i];
-      if (node < 1) node = 1;
-      s.stringStartChan.push(startChannel - 1 + (node - 1) * s.ncc);
-    } else {
-      s.stringStartChan.push(startChannel - 1 + i * channelsPerString);
-    }
-  }
-}
-
-// port of src-core/models/Model.cpp:1396 Model::ComputeStringStartNode
-function computeStringStartNode(s: PolyLineState, x: number): number {
-  if (x === 0) return 1;
-  const strings = getNumPhysicalStrings(s);
-  const nodes = s.nodes.length;
-  const nps = f(f(nodes) / f(strings));
-  return Math.trunc(f(f(x * nps) + 1));
 }
 
 // port of src-core/models/Model.cpp:2355 Model::SetNodeCount
@@ -505,7 +457,7 @@ function initModel(s: PolyLineState): void {
   let nextStringStartNode = numLights;
   if (s.strings > 1) {
     for (let i = 0; i < s.strings; i++) {
-      const startNode1based = s.hasIndivNodes ? (s.indivStartNodes[i] ?? 0) : computeStringStartNode(s, i);
+      const startNode1based = s.hasIndivNodes ? (s.indivStartNodes[i] ?? 0) : computeStringStartNode(s.smartTs, s.strings, s.nodes.length, i);
       stringStartNodes.push([startNode1based - 1, i]);
     }
     stringStartNodes.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
@@ -821,12 +773,13 @@ function distributeLightsAcrossSegment(
 }
 
 // port of src-core/models/Model.cpp:1085 Model::UpdateChannels
+// with src-core/models/PolyLineModel.cpp:133 PolyLineModel::SetStringStartChannels
 // The start channel is taken as 1, so every ActChan is the offset from the
 // model's first channel. The lowest one need not be 0: a node can start after
 // it (start nodes that begin after 1) or before it (strings run right to left
-// that end inside a drop).
-function updateChannels(s: PolyLineState): void {
-  setStringStartChannels(s, s.strings, 1, calcChannelsPerString(s));
+// that end inside a drop). SetNumStrings keeps _strings at 1 or more.
+function updateChannels(s: PolyLineState, ctx: BuildContext): void {
+  s.stringStartChan = stringStartChannels(ctx, s.strings, calcChannelsPerString(nodesPerString(s), s), s.ownStarts, s.indivStartNodes, s.ncc);
   s.nodes = [];
   initModel(s);
 }
@@ -839,8 +792,8 @@ function updateChannels(s: PolyLineState): void {
 // light's normalised screen coordinates, which is what the preview draws.
 export const buildPolyLine: ModelBuilder = (model: XmlElement, ctx: BuildContext): BuiltModel => {
   const s = deserializePolyLine(model, ctx);
-  updateChannels(s);
-  updateChannels(s);
+  updateChannels(s, ctx);
+  updateChannels(s, ctx);
 
   const warnings = s.warnings.filter((w, i, a) => a.indexOf(w) === i);
   const { mainMatrix, centre } = prepareToDraw(s.loc, ctx.is3d, s.renderHt);
@@ -850,9 +803,7 @@ export const buildPolyLine: ModelBuilder = (model: XmlElement, ctx: BuildContext
   const noLights = s.totalLightCount === 0;
   if (noLights || s.nodes.length === 0) warnings.push(`Poly Line "${s.name}": no lights`);
 
-  let channelCount = 0;
   const nodes = s.nodes.map((n) => {
-    channelCount = Math.max(channelCount, n.actChan + ctx.nodeChannels);
     const node: BuiltNode = {
       offset: n.actChan,
       coords: n.coords.map((c) => translatePoint(mainMatrix, [c.screenX, c.screenY, c.screenZ])),
@@ -860,5 +811,5 @@ export const buildPolyLine: ModelBuilder = (model: XmlElement, ctx: BuildContext
     if (noLights) node.absolute = true;
     return node;
   });
-  return { nodes, channelCount, warnings, placement };
+  return { nodes, channelCount: channelSpan(nodes, ctx.nodeChannels), warnings, placement };
 };

@@ -33,7 +33,7 @@ import { stringTypeOr } from '../strings.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import { UnsupportedModelError } from './types.ts';
 import type { BoxedLocation, LocalNode } from './boxed.ts';
-import { boxedMatrix, commonWarnings, finishBoxedModelAt, newCoord, pugiFloat, pugiInt, pugiStr, readBoxedLocation, strtol } from './boxed.ts';
+import { boxedMatrix, commonWarnings, finishBoxedModelAt, newCoord, pugiFloat, pugiInt, pugiStr, readBoxedLocation, stringStartChannels, strtol } from './boxed.ts';
 import type { Vec3 } from '../math.ts';
 import { transformPoint } from '../math.ts';
 import { dmxNodeChannelCount } from '../color.ts';
@@ -61,22 +61,6 @@ const SUPPORTED_SERVOS = 24;
 // file can hold more; this bounds the meshes a layout value makes.
 const MAX_SERVO3D_STATICS = 1024;
 
-// Individual start channels (Advanced="1"): InitModel places every node from
-// stringStartChan[0] (DmxModel.cpp:88), so String1 is the only one read.
-// Written the same as StartChannel it lands where the plain start channel
-// does, so that case builds. Any other String1, an empty one included, is
-// refused.
-function checkDmxStartChannel(el: XmlElement): void {
-  if (pugiInt(el, 'Advanced', 0) === 0) return;
-  const start = attrStr(el, 'StartChannel') ?? '1';
-  const s1 = attrStr(el, 'String1') ?? '';
-  if (s1 !== start) {
-    throw new UnsupportedModelError(
-      `Advanced="1" (individual start channels) with String1="${s1}" other than StartChannel="${start}" is not supported`,
-    );
-  }
-}
-
 // The -0.5..0.5 cube through the model's matrix, as a world-axis-aligned box.
 // port of src-core/models/DMX/DmxFloodlight.cpp:71 (the boundingBox every
 // DMX type's DisplayModelOnWindow returns; DmxGeneral.cpp:152, DmxServo.cpp:166)
@@ -98,6 +82,8 @@ function dmxBox(loc: BoxedLocation, is3d: boolean): { min: Vec3; max: Vec3 } {
 // with the location of src-core/models/BoxedScreenLocation.cpp:148 GetModelViewMatrix.
 function dmxModel(ctx: BuildContext, channels: number, spec: DmxSpec, warnings: string[]): BuiltModel {
   const nodeChannels = dmxNodeChannelCount(spec.stringType);
+  // A string to a channel, and every node counts from the first (DmxModel.cpp:88).
+  stringStartChannels(ctx, channels, 0);
   const nodes: LocalNode[] = [];
   for (let x = 0; x < channels; x++) {
     const c = newCoord();
@@ -113,7 +99,6 @@ function dmxModel(ctx: BuildContext, channels: number, spec: DmxSpec, warnings: 
   const built = finishBoxedModelAt(spec.loc, { ...ctx, nodeChannels }, nodes, 0, warnings);
   built.forcedString = { stringType: DMX_STRING_TYPE, nodeColours: [], channelsPerNode: nodeChannels };
   built.dmx = spec;
-  built.numStrings = channels;
   built.box = dmxBox(spec.loc, ctx.is3d);
   return built;
 }
@@ -127,7 +112,6 @@ function fileStringType(el: XmlElement): string {
 }
 
 function start(el: XmlElement): { warnings: string[]; channels: number } {
-  checkDmxStartChannel(el);
   return { warnings: commonWarnings(el), channels: readDmxChannelCount(el) };
 }
 
@@ -410,13 +394,6 @@ export const buildDmxServo: ModelBuilder = (el: XmlElement, ctx: BuildContext): 
   return dmxModel(ctx, channels, spec, warnings);
 };
 
-// atoi on what follows a link's "Mesh " (XmlDeserializingModelFactory.cpp:1422):
-// held to the int range, which a value past it reads as no link anyway.
-function atoiFrom(s: string, at: number): number {
-  const v = strtol(s.slice(at));
-  return Math.max(-2147483648, Math.min(2147483647, v));
-}
-
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:1411-1446:
 // ServoNLinkage or MeshNLinkage, "Mesh N" by default; anything under 5
 // characters is "Mesh 1", a negative number is 1. The index of the mesh it
@@ -424,7 +401,7 @@ function atoiFrom(s: string, at: number): number {
 function readLink(el: XmlElement, attr: string, i: number): number | null {
   let link = pugiStr(el, attr, `Mesh ${i + 1}`);
   if (link.length < 5) link = 'Mesh 1';
-  let id = atoiFrom(link, 5);
+  let id = strtol(link.slice(5)); // xLights' atoi, the same conversion
   if (id < 0) id = 1;
   return id !== i + 1 ? id - 1 : null;
 }

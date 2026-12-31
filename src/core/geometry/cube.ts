@@ -7,7 +7,6 @@ import type { XmlElement } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import type { CommonModel, LocalNode } from './boxed.ts';
 import {
-  checkIndividualStartChannels,
   commonWarnings,
   finishBoxedModel,
   newCoord,
@@ -15,6 +14,7 @@ import {
   pugiStr,
   readCommonModel,
   readPositiveAttrWithParmFallback,
+  stringStartChannels,
 } from './boxed.ts';
 
 const f32 = Math.fround;
@@ -119,9 +119,9 @@ export interface CubeParams {
 }
 
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:698 XmlDeserializingModelFactory::DeserializeCube
-// Strings is not read: GetNumStrings() is 1 and every node's ActChan counts
-// from the first string's start channel (CubeModel.cpp:861), so the string
-// count moves no light and no channel.
+// Strings is not read here: GetNumStrings() is 1 and every node's ActChan
+// counts from the first string's start channel (CubeModel.cpp:861), so the
+// string count moves no light and no channel.
 export function readCubeParams(el: XmlElement): CubeParams {
   const width = readPositiveAttrWithParmFallback(el, 'CubeWidth', 'parm1', '1');
   const height = readPositiveAttrWithParmFallback(el, 'CubeHeight', 'parm2', '1');
@@ -276,8 +276,7 @@ export function cubeLocations(p: CubeParams): Pt[] {
 }
 
 // port of src-core/models/CubeModel.cpp:798 CubeModel::InitModel
-// ActChan counts from the first string's start channel, which is the model's
-// own start (0 here) once individual start channels are screened out.
+// ActChan counts from the first string's start channel, 0 here.
 export function initCubeModel(p: CubeParams, cm: CommonModel): LocalNode[] {
   const width = p.width;
   const height = p.height;
@@ -368,9 +367,10 @@ export function initCubeModel(p: CubeParams, cm: CommonModel): LocalNode[] {
 export const buildCube: ModelBuilder = (el: XmlElement, ctx: BuildContext): BuiltModel => {
   const cm = readCommonModel(el, ctx);
   const warnings = commonWarnings(el);
-  // GetNumStrings() is 1: only String1 places nodes.
-  checkIndividualStartChannels(el, cm, 1);
   const p = readCubeParams(el);
+  // Every node counts from the first string's start; InitModel reads as many
+  // more as the cube has strings (CubeModel.cpp:817), no more than its nodes.
+  stringStartChannels(ctx, Math.min(Math.max(1, pugiInt(el, 'Strings', 1)), p.width * p.height * p.depth), 0);
   const nodes = initCubeModel(p, cm);
   return finishBoxedModel(el, ctx, nodes, f32(0.1), warnings);
 };

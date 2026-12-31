@@ -13,14 +13,8 @@ import type { ThreePointLocation, ThreePointOptions } from './threepoint.ts';
 import { prepareThreePoint, readThreePointLocation } from './threepoint.ts';
 import { readLightsPerNodeAttr, readPositiveAttrWithParmFallback, twoPointCentre, xmlAsFloat, xmlAsInt } from './twopoint.ts';
 import type { ModelCommon, WorkNode } from './singleline.ts';
-import {
-  commonIndivStartChannelCount,
-  finishModel,
-  readModelCommon,
-  resizeCoords,
-  setNodeCount,
-  setStringStartChannels,
-} from './singleline.ts';
+import { finishModel, readModelCommon, resizeCoords, setNodeCount } from './singleline.ts';
+import { stringStartChannels } from './boxed.ts';
 import { rotatePoint, toRadians } from './arches.ts';
 
 const f32 = Math.fround;
@@ -285,8 +279,7 @@ export function initCandyCaneModel(
 // TranslatePoint on every light.
 // port of src-core/models/Model.cpp:1085 Model::UpdateChannels
 export const buildCandyCanes: ModelBuilder = (model: XmlElement, ctx: BuildContext): BuiltModel => {
-  // DeserializeCandyCane does not read the String<n> values again.
-  const common = readModelCommon(model, ctx, commonIndivStartChannelCount(model));
+  const common = readModelCommon(model, ctx);
   const { state, loc } = readCandyCaneState(model);
 
   let layout: CandyCaneLayout | undefined;
@@ -294,7 +287,7 @@ export const buildCandyCanes: ModelBuilder = (model: XmlElement, ctx: BuildConte
   for (let pass = 0; pass < 2; pass++) {
     warnings = [];
     // GetNumStrings() is _numCanes; CalcChannelsPerString is the Candy Cane override.
-    const stringStartChan = setStringStartChannels(state.numCanes, candyCaneChannelsPerString(common, state));
+    const stringStartChan = stringStartChannels(ctx, state.numCanes, candyCaneChannelsPerString(common, state));
     layout = initCandyCaneModel(common, state, loc, stringStartChan, warnings);
   }
   const { nodes, renderWi } = layout!;

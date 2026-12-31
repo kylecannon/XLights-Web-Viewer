@@ -253,7 +253,8 @@ const TODO: Record<string, string> = {};
 const NOT_BUILT: Record<string, string> = {
   'submodel-chains: Chain Half':
     'chained to a subbuffer submodel, whose nodes come from the parent buffer coordinates the builders do not keep (SubModel::initSubbufferRange)',
-  'rework-unbuilt: A Matrix': 'exportFirstStrand="2" moves every node off the model start channel (MatrixModel::InitVMatrix), which the builders do not express',
+  'rework-unbuilt: A Matrix':
+    'exportFirstStrand="2" counts every strand from the second one, whose string has a start channel of its own (MatrixModel::InitVMatrix), which only the layout resolves',
 };
 
 function sha256(data: string | Uint8Array): string {

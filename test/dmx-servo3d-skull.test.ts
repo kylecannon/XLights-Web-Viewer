@@ -112,7 +112,8 @@ test('a Servo 3D link: "Mesh N" names mesh N, its own number none, "Mesh 0" none
   assert.equal(links('Mesh 0'), -1);
   assert.equal(links('Mesh'), 0);
   assert.equal(links('Mesh -4'), 0);
-  assert.equal(links('Mesh 99999999999999999999'), 2147483646);
+  assert.equal(links('Mesh 4294967298'), 1); // the low 32 bits
+  assert.equal(links('Mesh 99999999999999999999'), 0); // -1, past the end of a long
   const spec = servo3dSpec(servo3d([['Servo1Linkage', 'Mesh 2']]));
   assert.deepEqual(spec.servoLinks, [1, -1]);
 });
