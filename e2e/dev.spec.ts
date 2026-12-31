@@ -22,17 +22,20 @@ test('the render gate passes exactly', async ({ page, browserName }) => {
 });
 
 test('the demo show plays with its sections, volume and credit @smoke', async ({ page }) => {
-  test.setTimeout(120_000); // about 50 s where it is drawn in software
+  // GitHub's runners draw it in software, on some a frame in over ten seconds:
+  // a small window, since nothing here looks at the picture, and long waits.
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 640, height: 400 });
   await page.goto('/');
   await page.getByRole('button', { name: 'Try the demo show' }).click();
-  // From the first frame, not once the Skull is here: GitHub's runners draw in
-  // software, a frame in several seconds, and the bar hides 3 s into the show.
-  await waitFirstFrame(page, 45_000);
+  // From the first frame, not once the Skull is here: the bar hides 3 s into
+  // the show.
+  await waitFirstFrame(page, 80_000);
   expect((await playerState(page)).playing).toBe(true);
 
   // The clock moves.
   const t0 = await liveTime(page);
-  await expect.poll(() => liveTime(page), { timeout: 10_000 }).toBeGreaterThan(t0 + 0.5);
+  await expect.poll(() => liveTime(page), { timeout: 40_000 }).toBeGreaterThan(t0 + 0.5);
 
   // Section names: the title bar's current one and the timeline's bands.
   await expect(page.locator('.show-section')).not.toBeEmpty();
