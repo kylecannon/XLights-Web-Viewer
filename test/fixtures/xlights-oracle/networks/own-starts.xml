@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The xlights_networks.xml for layouts/own-starts.xml: two controllers on
+     192.0.2.0/24 (a documentation range). "Eave Box" holds channels 1 to 1020
+     (universes 1 and 2), "Shed Box" 1021 to 1530 (universe 3). -->
+<Networks>
+  <Controller Name="Eave Box" Type="Ethernet" IP="192.0.2.41" Protocol="E131">
+    <network NetworkType="E131" ComPort="192.0.2.41" BaudRate="1" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.41" BaudRate="2" MaxChannels="510"/>
+  </Controller>
+  <Controller Name="Shed Box" Type="Ethernet" IP="192.0.2.42" Protocol="E131">
+    <network NetworkType="E131" ComPort="192.0.2.42" BaudRate="3" MaxChannels="510"/>
+  </Controller>
+</Networks>

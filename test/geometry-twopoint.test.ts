@@ -10,7 +10,7 @@ import type { XmlElement } from '../src/core/xml.ts';
 import type { Vec3 } from '../src/core/math.ts';
 import { nodeChannelCount, nodeClassChannels } from '../src/core/strings.ts';
 import type { BuildContext, BuiltModel } from '../src/core/geometry/types.ts';
-import { UnsupportedModelError, nodeChannel } from '../src/core/geometry/types.ts';
+import { nodeChannel } from '../src/core/geometry/types.ts';
 import { buildSingleLine } from '../src/core/geometry/singleline.ts';
 import { buildArches, parseLayerSizes } from '../src/core/geometry/arches.ts';
 import { prepareTwoPoint, readTwoPointLocation, translatePoint } from '../src/core/geometry/twopoint.ts';
@@ -136,13 +136,6 @@ test('zero-length line does not collapse the matrix', () => {
   const p = prepareTwoPoint(readTwoPointLocation(line({ WorldPosX: 3, WorldPosY: 4 })), 5);
   assert.ok(p.matrix.every((v) => Number.isFinite(v)));
   close(translatePoint(p.matrix, [0, 0, 0]), [3, 4, 0], 1e-6);
-});
-
-test('Advanced individual start channels are refused', () => {
-  assert.throws(
-    () => buildSingleLine(line({ NumStrings: 1, NodesPerString: 3, X2: 10, Advanced: 1, String1: '!C:1' }), ctx),
-    UnsupportedModelError,
-  );
 });
 
 // ---------------------------------------------------------------- Arches

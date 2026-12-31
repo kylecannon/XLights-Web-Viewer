@@ -5,7 +5,8 @@ import type { XmlElement } from '../xml.ts';
 import { attrStr } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import type { WorkNode } from './singleline.ts';
-import { finishModel, readModelCommon } from './singleline.ts';
+import { stringStartChannels } from './boxed.ts';
+import { finishModel } from './singleline.ts';
 import { prepareTwoPoint, readPositiveAttrWithParmFallback, readTwoPointLocation, twoPointCentre } from './twopoint.ts';
 
 const f32 = Math.fround;
@@ -34,18 +35,16 @@ function channelColour(value: string): string {
 // colour its ChannelColor attribute names.
 export const buildChannelBlock: ModelBuilder = (el: XmlElement, ctx: BuildContext): BuiltModel => {
   const warnings: string[] = [];
-  // Refuses individual start channels; the string type and channel count it
-  // reads are replaced below.
-  readModelCommon(el, ctx);
   const numChannels = readPositiveAttrWithParmFallback(el, 'NumChannels', 'parm1', '1');
   const loc = readTwoPointLocation(el);
+  const ssc = stringStartChannels(ctx, numChannels, 1);
 
   const nodes: WorkNode[] = [];
   const nodeColours: string[] = [];
   for (let n = 0; n < numChannels; n++) {
     // SetNodeCount(_numChannels, 1) with SingleNode: one node, one light, per
-    // channel; stringStartChan[n] is n with one channel per string.
-    nodes.push({ actChan: n, stringNum: n, coords: [{ bufX: n, bufY: 0, screenX: f32(n + 0.5), screenY: 0, screenZ: 0 }] });
+    // channel, which is a string of its own.
+    nodes.push({ actChan: ssc[n], stringNum: n, coords: [{ bufX: n, bufY: 0, screenX: f32(n + 0.5), screenY: 0, screenZ: 0 }] });
     nodeColours.push(channelColour(attrStr(el, `ChannelProperties.ChannelColor${n + 1}`) ?? 'white'));
   }
 

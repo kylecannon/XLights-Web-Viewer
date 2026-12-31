@@ -18,6 +18,7 @@ export interface SceneModel {
   pixelStyle?: number;
   transparency?: number;
   active?: boolean; // default true
+  startChannel?: string; // default the next free channel
 }
 
 export interface Scene {
@@ -370,6 +371,28 @@ export const BEAMS = {
   lean: [43, 0, 90, 0], // pan 91 of 540 and tilt 63 of 180
   files: { 'wall.obj': 'v -300 60 150\nv 300 60 150\nv 300 160 150\nv -300 160 150\nvn 0 0 1\nf 1//1 2//1 3//1 4//1\n' },
   viewObjects: ['<view_object DisplayAs="Mesh" name="Wall" ObjFile="wall.obj" Brightness="100" MeshOnly="0"/>'],
+};
+
+// One yard twice: a grid of four strings and a line chained to its end, with
+// the strings end to end, and with each at a start channel of its own, out of
+// order, and the channels' bytes moved with them. Both draw the same picture.
+const STRING_STARTS = [109, 37, 1, 73];
+export const OWN_STARTS = {
+  name: 'Own Starts',
+  models: (own: boolean): SceneModel[] => {
+    const grid = matrixShape(8, 6, true, 40, [0, 240, 0]);
+    const starts = STRING_STARTS.map((c, i): [string, string] => [`String${i + 1}`, String(c)]);
+    return [
+      { name: 'A Grid', shape: own ? withAttrs(grid, [['Advanced', '1'], ...starts]) : grid, pixelSize: 24 },
+      { name: 'B Line', shape: singleLineShape(12, [-200, 40, 0], [200, 40, 0]), pixelSize: 20, startChannel: '>A Grid:1' },
+    ];
+  },
+  frame: (own: boolean): number[] => {
+    const lights = Array.from({ length: 60 }, (_, i) => [(i * 97) % 256, (i * 57 + 80) % 256, (i * 151 + 40) % 256]).flat();
+    const out = [...lights];
+    if (own) STRING_STARTS.forEach((c, i) => out.splice(c - 1, 36, ...lights.slice(i * 36, (i + 1) * 36)));
+    return out;
+  },
 };
 
 // The folder name for a scene: lowercase, words joined by dashes.

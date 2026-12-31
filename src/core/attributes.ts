@@ -7,9 +7,11 @@ import type { XmlElement } from './xml.ts';
 const f32 = Math.fround;
 
 // (int)std::strtol(s, nullptr, 10): leading whitespace, optional sign, decimal
-// digits; 0 when there are none.
+// digits; 0 when there are none. The int keeps the low 32 bits of a 64-bit
+// long, which stops at its own ends: -1 past the top one, 0 past the bottom.
 export function strtol(s: string): number {
-  return parseInt(s, 10) || 0;
+  const v = parseInt(s, 10);
+  return v >= 2 ** 63 ? -1 : v > -(2 ** 63) ? v | 0 : 0;
 }
 
 // strtod(s, nullptr): decimal, hex float, inf/infinity, nan. No number -> 0.

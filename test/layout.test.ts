@@ -554,7 +554,7 @@ test('a submodel that repeats a wide range resolves at once, however many times 
   // stops at the whole parent does not stop.
   const NODES = 50_000;
   const MANY = 200;
-  const wide = (from: number): string => new Array<string>(2000).fill(`${from}-4000000000`).join(',');
+  const wide = (from: number): string => new Array<string>(2000).fill(`${from}-2000000000`).join(',');
   const sub = (name: string, range: string): string => `<subModel name="${name}" layout="horizontal" type="ranges" line0="${range}"/>`;
   const chain = (name: string, start: string): string =>
     `<model name="${name}" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="${start}"/>`;
@@ -573,16 +573,16 @@ test('a submodel that repeats a wide range resolves at once, however many times 
 
 test('a submodel range far past its parent resolves at once, to the nodes the parent has', () => {
   // Each "Huge" range holds the same parent nodes as its "Fits" twin: a
-  // chain to either must land on the same channel. Walking 1-4000000000
+  // chain to either must land on the same channel. Walking 1-2000000000
   // node by node froze the tab.
   const sub = (name: string, range: string) => `<subModel name="${name}" layout="horizontal" type="ranges" line0="${range}"/>`;
   const chain = (name: string, start: string) =>
     `<model name="${name}" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="${start}"/>`;
   const pairs = [
-    ['Huge', '1-4000000000', 'Fits', '1-10'],
-    ['Huge Back', '4000000000-1', 'Fits Back', '10-1'],
-    ['Huge Tail', '8-4000000000', 'Fits Tail', '8-10'],
-    ['Huge Lines', '3,2-3000000000', 'Fits Lines', '3,2-10'],
+    ['Huge', '1-2000000000', 'Fits', '1-10'],
+    ['Huge Back', '2000000000-1', 'Fits Back', '10-1'],
+    ['Huge Tail', '8-2000000000', 'Fits Tail', '8-10'],
+    ['Huge Lines', '3,2-2100000000', 'Fits Lines', '3,2-10'],
   ];
   const subs = pairs.map(([h, hr, f, fr]) => sub(h, hr) + sub(f, fr)).join('');
   const chains = pairs

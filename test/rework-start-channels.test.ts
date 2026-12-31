@@ -15,7 +15,7 @@ import { loadShowLayout, showControllers } from '../src/core/show.ts';
 import type { Layout } from '../src/core/layout.ts';
 
 // TestNodes nodes, three channels each (RGB Nodes). TestFail="1" is a model the
-// viewer cannot build (as an exportFirstStrand tree or Advanced="1" model).
+// viewer cannot build (as a Tree with exportFirstStrand="2" and Advanced="1").
 const fake: ModelBuilder = (el, ctx: BuildContext): BuiltModel => {
   if (el.attrs.TestFail === '1') throw new UnsupportedModelError('TestFail="1" is not supported');
   const n = Number(el.attrs.TestNodes ?? '1');

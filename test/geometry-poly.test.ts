@@ -6,7 +6,6 @@ import { parseXml, children } from '../src/core/xml.ts';
 import type { XmlElement } from '../src/core/xml.ts';
 import type { Vec3 } from '../src/core/math.ts';
 import type { BuildContext, BuiltModel } from '../src/core/geometry/types.ts';
-import { UnsupportedModelError } from '../src/core/geometry/types.ts';
 import { buildPolyLine } from '../src/core/geometry/polyline.ts';
 import { BezierCurveCubic3D, readPolyPointScreenLocation, prepareToDraw } from '../src/core/geometry/polypoint.ts';
 
@@ -314,13 +313,6 @@ test('min/max start at 100000 and 0, as xLights: a nearly flat all-negative segm
   const { minMax } = prepareToDraw(loc, true, 1);
   assert.equal(minMax.maxX, 0);
   assert.equal(minMax.maxY, 0);
-});
-
-test('Advanced individual start channels with several strings is refused', () => {
-  assert.throws(
-    () => buildPolyLine(polyLine({ NumPoints: '2', PointData: '0,0,0,10,0,0', NodesPerString: '4', PolyStrings: '2', Advanced: '1' }), ctx),
-    UnsupportedModelError,
-  );
 });
 
 test("owner's Poly Line models", (t) => {

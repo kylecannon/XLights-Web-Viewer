@@ -6,7 +6,6 @@ import type { XmlElement } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import type { CommonModel, LocalNode } from './boxed.ts';
 import {
-  checkIndividualStartChannels,
   commonWarnings,
   finishBoxedModel,
   newCoord,
@@ -213,9 +212,8 @@ export const buildSpinner: ModelBuilder = (el: XmlElement, ctx: BuildContext): B
   const cm = readCommonModel(el, ctx);
   const warnings = commonWarnings(el);
   const p = readSpinnerParams(el);
-  checkIndividualStartChannels(el, cm, p.numStrings);
   // GetNumStrings() is _numStrings; CalcChannelsPerString is the Spinner override.
-  const stringStartChan = stringStartChannels(p.numStrings, spinnerChannelsPerString(cm, p));
+  const stringStartChan = stringStartChannels(ctx, p.numStrings, spinnerChannelsPerString(cm, p));
   const nodes = initSpinnerModel(cm, p, stringStartChan);
   return finishBoxedModel(el, ctx, nodes, 0, warnings);
 };

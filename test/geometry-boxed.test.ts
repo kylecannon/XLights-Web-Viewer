@@ -135,11 +135,6 @@ test('custom: grid parser keeps xLights quirks (ragged rows padded, junk reads a
   ]);
 });
 
-test('custom: individual start channels on several strings throw', () => {
-  const el = model({ CustomModel: '1,2', CustomStrings: '2', Advanced: '1', String1: '1', String2: '4' });
-  assert.throws(() => buildCustom(el, CTX), UnsupportedModelError);
-});
-
 // ---------------------------------------------------------------- Window Frame
 
 test('window frame: 2 top, 2 per side, 2 bottom, clockwise from bottom left', () => {
@@ -214,10 +209,6 @@ test('matrix: smart remote ts multiplies the string length', () => {
   assert.deepEqual(offsets(m), [0, 3, 6, 18, 21, 24]);
 });
 
-test('matrix: individual start channels on several strings throw', () => {
-  assert.throws(() => buildMatrix(model({ NumStrings: '2', NodesPerString: '3', Advanced: '1' }), CTX), UnsupportedModelError);
-});
-
 // ---------------------------------------------------------------- Tree
 
 const H = 2.5 / 6; // top radius of a 4 x 3 tree
@@ -262,8 +253,18 @@ test('tree: old "Tree 180" DisplayAs, spiral and 2D perspective', () => {
   near(flat2d.nodes[0].coords[0], [-6, -3 * Math.cos(pr), -3 * Math.sin(pr)]);
 });
 
-test('tree: a first export strand other than 1 throws', () => {
-  assert.throws(() => buildTree(model({ NumStrings: '4', NodesPerString: '3', exportFirstStrand: '2' }), CTX), UnsupportedModelError);
+test('tree: with a first export strand above 1 the nodes sit at channel 1 on, that strand first', () => {
+  const m = buildTree(model({ NumStrings: '4', NodesPerString: '3', exportFirstStrand: '2' }), CTX);
+  assert.deepEqual(offsets(m), [27, 30, 33, 0, 3, 6, 9, 12, 15, 18, 21, 24]);
+  assert.ok(m.nodes.every((n) => n.absolute === true));
+  assert.equal(m.channelCount, 36);
+  const past = buildTree(model({ NumStrings: '4', NodesPerString: '3', exportFirstStrand: '5' }), CTX);
+  assert.deepEqual(offsets(past), seq(12, 3));
+  assert.ok(past.nodes.every((n) => n.absolute !== true));
+});
+
+test('tree: a first export strand above 1 on strings with start channels of their own throws', () => {
+  assert.throws(() => buildTree(model({ NumStrings: '4', NodesPerString: '3', exportFirstStrand: '2', Advanced: '1' }), CTX), UnsupportedModelError);
 });
 
 // ---------------------------------------------------------------- Star and Cube
@@ -311,17 +312,6 @@ test("star: two single-node strings and no LayerSizes, and a model chained to it
   for (const c of lost.coords) near(c, [100, 100, 0], 'string 2');
 });
 
-test('star: individual start channels on several strings throw', () => {
-  const el = model({ NumStrings: '2', NodesPerString: '10', Advanced: '1', String1: '1', String2: '31' });
-  assert.throws(() => buildStar(el, CTX), UnsupportedModelError);
-});
-
-test('cube: individual start channels throw unless String1 is the start channel', () => {
-  assert.throws(() => buildCube(model({ CubeWidth: '2', Advanced: '1', StartChannel: '1', String1: '7' }), CTX), UnsupportedModelError);
-  const m = buildCube(model({ CubeWidth: '2', Strings: '2', Advanced: '1', StartChannel: '1', String1: '1', String2: '4' }), CTX);
-  assert.deepEqual(offsets(m), [0, 3]);
-});
-
 // xLights reads a missing or empty String1 as channel 1, whatever StartChannel
 // says (Model.cpp:1384; tools/xlights-oracle put every one of these on it).
 for (const [displayAs, size] of [
@@ -336,16 +326,21 @@ for (const [displayAs, size] of [
   ['Window Frame', 'TopNodes="4" SideNodes="4" BottomNodes="4"'],
   ['Custom', 'CustomModel="1,2,3"'],
 ]) {
-  test(`${displayAs}: individual start channels with no String1 are not drawn on StartChannel; the Status drawer lists the model`, () => {
+  test(`${displayAs}: with Advanced="1" and no String1 it starts at channel 1, not StartChannel, and the Status drawer says so`, () => {
     const load = (attrs: string) =>
       loadShowLayout(`<xrgb><models><model name="Prop" DisplayAs="${displayAs}" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="5993" ${size} ${attrs}/></models></xrgb>`);
     for (const attrs of ['Advanced="1"', 'Advanced="1" String1=""']) {
       const layout = load(attrs);
-      assert.deepEqual(layout.models, [], attrs);
-      assert.equal(layout.skipped.length, 1);
-      assert.match(layout.skipped[0].reason, /String1="", StartChannel="5993" is not supported/);
+      assert.deepEqual(layout.skipped, [], attrs);
+      assert.equal(layout.models[0].startChannel, 0, attrs);
+      assert.ok(
+        layout.models[0].built.warnings.includes(
+          'the start channels of 1 of its strings could not be computed; using xLights\' fallback channels: String1="" (channel 1)',
+        ),
+        layout.models[0].built.warnings.join('\n'),
+      );
     }
-    assert.equal(load('Advanced="1" String1="5993"').models[0].startChannel, 5992);
+    assert.equal(load('Advanced="1" String1="77"').models[0].startChannel, 76);
     assert.equal(load('').models[0].startChannel, 5992);
   });
 }

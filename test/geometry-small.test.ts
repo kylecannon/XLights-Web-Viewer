@@ -1,14 +1,11 @@
-// Icicles individual start channels and the Circle nodes no layer reaches. The
-// oracle test checks the lights of the cases that build; this checks which
-// cases build and what the Status drawer is told.
+// The Circle nodes no layer reaches. The oracle test checks the lights; this
+// checks what the Status drawer is told.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import type { XmlElement } from '../src/core/xml.ts';
 import type { BuildContext } from '../src/core/geometry/types.ts';
-import { UnsupportedModelError } from '../src/core/geometry/types.ts';
-import { buildIcicles } from '../src/core/geometry/icicles.ts';
 import { buildCircle } from '../src/core/geometry/circle.ts';
 
 const CTX: BuildContext = { channelsPerNode: 3, nodeChannels: 3, is3d: true, xlightsVersion: '2026.21' };
@@ -16,20 +13,6 @@ const CTX: BuildContext = { channelsPerNode: 3, nodeChannels: 3, is3d: true, xli
 function model(attrs: Record<string, string>): XmlElement {
   return { name: 'model', attrs, children: [], text: '' };
 }
-
-const ICICLES = { DisplayAs: 'Icicles', StartChannel: '101', NumStrings: '2', NodesPerString: '4', X2: '10', Y2: '0', Z2: '0' };
-
-test('icicles: individual start channels build when String1 is the start channel, whatever String2 says', () => {
-  const plain = buildIcicles(model(ICICLES), CTX);
-  const advanced = buildIcicles(model({ ...ICICLES, Advanced: '1', String1: '101', String2: '9001' }), CTX);
-  assert.deepEqual(advanced, plain);
-});
-
-test('icicles: individual start channels with another or an empty String1 throw', () => {
-  assert.throws(() => buildIcicles(model({ ...ICICLES, Advanced: '1', String1: '201' }), CTX), UnsupportedModelError);
-  assert.throws(() => buildIcicles(model({ ...ICICLES, Advanced: '1', String1: '' }), CTX), UnsupportedModelError);
-  assert.throws(() => buildIcicles(model({ ...ICICLES, Advanced: '1' }), CTX), UnsupportedModelError);
-});
 
 const CIRCLE = { DisplayAs: 'Circle', StartChannel: '1' };
 

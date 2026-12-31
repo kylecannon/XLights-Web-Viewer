@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The xlights_networks.xml for layouts/rework-own-starts.xml: three
+     controllers on 192.0.2.0/24 (a documentation range), in this order:
+       Eave Box  E1.31, two universes of 510 (channels 1-1020)
+       Shed Box  DDP, 512 channels, AutoSize (1021-1532)
+       Barn Box  E1.31, one universe of 510 (1533-2042) -->
+<Networks>
+  <Controller Name="Eave Box" Type="Ethernet" IP="192.0.2.41" Protocol="E131">
+    <network NetworkType="E131" ComPort="192.0.2.41" BaudRate="1" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.41" BaudRate="2" MaxChannels="510"/>
+  </Controller>
+  <Controller Name="Shed Box" Type="Ethernet" IP="192.0.2.42" Protocol="DDP" AutoSize="1">
+    <network NetworkType="DDP" ComPort="192.0.2.42" MaxChannels="512"/>
+  </Controller>
+  <Controller Name="Barn Box" Type="Ethernet" IP="192.0.2.43" Protocol="E131">
+    <network NetworkType="E131" ComPort="192.0.2.43" BaudRate="3" MaxChannels="510"/>
+  </Controller>
+</Networks>

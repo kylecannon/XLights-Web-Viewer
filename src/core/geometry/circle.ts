@@ -6,7 +6,6 @@ import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import type { CommonModel, LocalNode } from './boxed.ts';
 import {
   calcChannelsPerString,
-  checkIndividualStartChannels,
   commonWarnings,
   finishBoxedModel,
   pugiStr,
@@ -200,8 +199,7 @@ export const buildCircle: ModelBuilder = (el: XmlElement, ctx: BuildContext): Bu
   if (el.attrs.StartSide === undefined) cm.isBotToTop = false;
   const warnings = commonWarnings(el);
   const p = readCircleParams(el);
-  checkIndividualStartChannels(el, cm, p.numStrings);
-  const ssc = stringStartChannels(p.numStrings, calcChannelsPerString(circleNodesPerString(p, cm), cm));
+  const ssc = stringStartChannels(ctx, p.numStrings, calcChannelsPerString(circleNodesPerString(p, cm), cm));
   const layout = initCircleModel(p, cm, ssc);
   if (layout.unassigned > 0) {
     const cause = cm.singleNode

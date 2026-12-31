@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Every model type that has strings, with a start channel of its own for each
+     (Advanced="1", String1, String2, ...), and networks/own-starts.xml as the
+     networks file. Between them the strings start at a plain channel, at
+     !controller:channel, #universe:channel and #ip:universe:channel, and at
+     output:channel, which xLights reads as the channel alone; in and out of
+     order and over each other. Some are missing, empty, 0 or no number, all
+     of them channel 1. "Shed Outline" has PolyStrings="0", so xLights reads
+     none and its one string starts at StartChannel. A MultiPoint, Icicles, a Cube, a Window Frame, an Image, a Label and a DMX
+     model draw from String1 alone, a Custom model from the lowest of all, and
+     the rest each string from its own. The two frames give every light and
+     DMX shape a colour. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Porch Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="901" Advanced="1" String1="!Eave Box:31" String2="7" String3="#2:5" NumStrings="3" NodesPerString="4" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="60" Y2="0" Z2="0"/>
+    <model name="Railing Lines" DisplayAs="Single Line" LayoutGroup="Default" StringType="GRB Nodes" StartChannel="101" Advanced="1" String1="140" NumStrings="3" NodesPerString="3" Dir="R" WorldPosX="0" WorldPosY="10" WorldPosZ="0" X2="60" Y2="5" Z2="0"/>
+    <model name="Walk Arches" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="221" String2="101" String3="#192.0.2.41:1:161" NumArches="3" NodesPerArch="5" WorldPosX="0" WorldPosY="20" WorldPosZ="0" X2="100" Y2="0" Z2="0" Height="1"/>
+    <model name="Lawn Canes" DisplayAs="Candy Canes" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="77" Advanced="1" String2="400" String3="391" NumCanes="3" NodesPerCane="6" WorldPosX="0" WorldPosY="60" WorldPosZ="0" X2="60" Y2="0" Z2="0" Height="1"/>
+    <model name="Gutter Drips" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="20" Advanced="1" String1="351" String2="9" String3="!Shed Box:2" NumStrings="3" NodesPerString="8" DropPattern="3,1,4" WorldPosX="0" WorldPosY="100" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Roof Outline" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="5" Advanced="1" String1="601" String2="2:91" String3="" NodesPerString="12" PolyStrings="3" NumPoints="3" PointData="0,0,0,50,0,0,50,30,0" WorldPosX="0" WorldPosY="130" WorldPosZ="0"/>
+    <model name="Fence Outline" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="5" Advanced="1" String1="640" String2="617" NodesPerString="13" PolyStrings="2" PolyNode1="1" PolyNode2="8" NumPoints="3" PointData="0,0,0,50,0,0,50,30,0" WorldPosX="60" WorldPosY="130" WorldPosZ="0"/>
+    <model name="Shed Outline" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1451" Advanced="1" String1="7" NodesPerString="11" PolyStrings="0" NumPoints="3" PointData="0,0,0,50,0,0,50,30,0" WorldPosX="120" WorldPosY="130" WorldPosZ="0"/>
+    <model name="Tossed Points" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="710" String2="700" MultiStrings="2" NumPoints="6" PointData="0,0,0,10,30,0,20,0,0,30,30,0,40,0,0,50,30,0" WorldPosX="0" WorldPosY="170" WorldPosZ="0"/>
+    <model name="Dimmer Bank" DisplayAs="Channel Block" LayoutGroup="Default" StringType="Single Color White" StartChannel="50" Advanced="1" String1="803" String2="801" String3="fuse" String4="!Shed Box:9" String5="803" NumChannels="6" WorldPosX="0" WorldPosY="210" WorldPosZ="0" X2="100" Y2="0" Z2="0"/>
+    <model name="Garage Grid" DisplayAs="Horiz Matrix" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="851" String2="#3:41" String3="839" NumStrings="3" NodesPerString="8" StrandsPerString="2" WorldPosX="200" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Window Grid" DisplayAs="Vert Matrix" LayoutGroup="Default" StringType="RGBW Nodes" StartChannel="1201" Advanced="1" String1="!Eave Box:200" String2="190" String3="0" NumStrings="4" NodesPerString="3" StrandsPerString="1" StartSide="T" Dir="R" WorldPosX="200" WorldPosY="20" WorldPosZ="0" ScaleX="2" ScaleY="2" ScaleZ="1"/>
+    <model name="Slim Tree" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="1300" String2="1276" String3="1252" String4="1228" NumStrings="4" NodesPerString="6" StrandsPerString="2" WorldPosX="200" WorldPosY="60" WorldPosZ="0" ScaleX="4" ScaleY="4" ScaleZ="4"/>
+    <model name="Plain Tree" DisplayAs="Tree 180" LayoutGroup="Default" StringType="3 Channel RGB" StartChannel="1" Advanced="1" String1="1351" String2="1300" String3="1354" NumStrings="3" NodesPerString="5" StrandsPerString="1" WorldPosX="200" WorldPosY="90" WorldPosZ="0" ScaleX="4" ScaleY="4" ScaleZ="4"/>
+    <model name="Door Wreath" DisplayAs="Wreath" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="1424" String2="1400" NumStrings="2" NodesPerString="7" WorldPosX="200" WorldPosY="130" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Gable Star" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="1521" String2="1490" NumStrings="2" NodesPerString="10" StarPoints="5" StarStartLocation="Bottom Ctr-CW" WorldPosX="200" WorldPosY="170" WorldPosZ="0"/>
+    <model name="Porch Ball" DisplayAs="Sphere" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" versionNumber="8" String1="60" String2="45" String3="30" String4="45" NumStrings="4" NodesPerString="5" StrandsPerString="1" WorldPosX="400" WorldPosY="0" WorldPosZ="0" ScaleX="5" ScaleY="5" ScaleZ="5"/>
+    <model name="Present Box" DisplayAs="Cube" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="1577" String2="3" String3="9" CubeWidth="3" CubeHeight="2" CubeDepth="2" Start="Front Bottom Left" Style="Vertical Front/Back" Strings="3" WorldPosX="400" WorldPosY="40" WorldPosZ="0"/>
+    <model name="Yard Rings" DisplayAs="Circle" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="1640" String2="1600" String3="1621" NumStrings="3" NodesPerString="6" LayerSizes="12,6" WorldPosX="400" WorldPosY="70" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Barn Spinner" DisplayAs="Spinner" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="1711" String2="1660" NumStrings="2" NodesPerArm="4" ArmsPerString="3" WorldPosX="400" WorldPosY="110" WorldPosZ="0" ScaleX="3" ScaleY="3" ScaleZ="1"/>
+    <model name="Carved Pumpkin" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="1790" String2="1751" String3="1770" CustomStrings="3" CustomWidth="4" CustomHeight="3" CustomModel="1,2,,3;,4,5,;6,,7,8" WorldPosX="400" WorldPosY="140" WorldPosZ="0"/>
+    <model name="Upstairs Frame" DisplayAs="Window Frame" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="!Shed Box:40" String2="9" TopNodes="4" SideNodes="2" BottomNodes="5" WorldPosX="400" WorldPosY="160" WorldPosZ="0"/>
+    <model name="Garage Banner" DisplayAs="Label" LayoutGroup="Default" StringType="Single Color White" StartChannel="1" Advanced="1" String1="1850" LabelText="Season" LabelFontSize="14" LabelTextColor="#FFFFFF" WorldPosX="400" WorldPosY="180" WorldPosZ="0" ScaleX="20" ScaleY="20" ScaleZ="1"/>
+    <model name="Hedge Flood" DisplayAs="DmxFloodlight" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="61" String2="300" String3="900" DmxChannelCount="4" DmxBeamLength="2" WorldPosX="600" WorldPosY="0" WorldPosZ="0" ScaleX="40" ScaleY="30" ScaleZ="20"/>
+    <model name="Drive Flood" DisplayAs="DmxFloodlight" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="2:30" Advanced="1" DmxChannelCount="4" DmxBeamLength="2" WorldPosX="600" WorldPosY="50" WorldPosZ="0" ScaleX="30" ScaleY="30" ScaleZ="20"/>
+  </models>
+  <oracleFrames>
+    <frame ms="0">
+      <set ch="1" values="9,22,35,48,61,74,87,100,113,126,139,152,165,178,191,204,217,230,243,12,25,38,51,64,77,90,103,116,129,142,155,168,181,194,207,220,233,246,15,28,41,54,67,80,93,106,119,132,145,158,171,184,197,210,223,236,249,18,31,44,57,70,83,96,109,122"/>
+      <set ch="101" values="255,0,0,0,255,0,0,0,255,40,80,120,160,200,240,33,66,99,132,165,198,231,8,16,32,64,128,250,150,50,5,15,25,35,45,55,65,75,85,95,105,115,125,135,145"/>
+      <set ch="1700" values="250,240,230,220,210,200,190,180,170,160,150,140,130,120,110,100,90,80,70,60,50,40,30,20,10,250,240,230,220,210,200,190,180,170,160,150,140,130,120,110,100,90,80,70,60,50,40,30,20,10,250,240,230,220,210,200,190,180,170,160,150,140,130,120,110,100,90,80,70,60,50,40,30,20,10"/>
+    </frame>
+    <frame ms="50">
+      <set ch="1" values="200,1,99"/>
+      <set ch="186" values="11,21,31,41,51,61,71,81,91,101,111,121,131,141,151,161,171,181,191,201,211,221,231,241,251,6,16,26,36,46,56,66,76,86,96,106,116,126,136,146,156,166,176,186"/>
+      <set ch="540" values="13,26,39,52,65,78,91,104,117,130,143,156,169,182,195,208,221,234,247,14,27,40,53,66,79,92,105,118,131,144,157,170,183,196,209,222,235,248,15,28,41,54,67,80,93,106,119,132,145,158,171,184,197,210,223,236,249,16,29,42,55,68,81,94,107,120,133,146,159,172,185,198,211,224,237,250"/>
+      <set ch="1228" values="255,128,0,0,128,255,128,255,0,1,2,3,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180,190,200,210,220,230,240,250,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100,105,110,115,120,125,130,135,140,145,150,155,160,165,170,175,180,185,190,195,200,205,210,215,220,225,230"/>
+    </frame>
+  </oracleFrames>
+</xrgb>

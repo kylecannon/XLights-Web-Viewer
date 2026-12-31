@@ -8,7 +8,6 @@ import type { BuildContext, BuiltModel, ModelBackground, ModelBuilder } from './
 import type { CommonModel, LocalNode } from './boxed.ts';
 import {
   calcChannelsPerString,
-  checkIndividualStartChannels,
   commonWarnings,
   finishBoxedModel,
   newCoord,
@@ -18,6 +17,7 @@ import {
   readCommonModel,
   strtol,
 } from './boxed.ts';
+import { computeStringStartNode } from './singleline.ts';
 
 export type CustomData = number[][][]; // [layer][row][col], -1 = empty
 
@@ -116,20 +116,6 @@ function countGridNodes(locations: CustomData): number {
   const seen = new Set<number>();
   for (const l of locations) for (const r of l) for (const c of r) if (c > 0) seen.add(c);
   return seen.size;
-}
-
-// port of src-core/models/CustomModel.cpp:1303 CustomModel::GetNumPhysicalStrings
-function customPhysicalStrings(strings: number, ts: number): number {
-  if (ts <= 1) return strings;
-  const s = Math.trunc(strings / ts);
-  return s === 0 ? 1 : s;
-}
-
-// port of src-core/models/Model.cpp:1396 Model::ComputeStringStartNode
-function computeStringStartNode(x: number, nodes: number, physicalStrings: number): number {
-  if (x === 0) return 1;
-  const nodesPerString = Math.fround(Math.fround(nodes) / Math.fround(physicalStrings));
-  return Math.trunc(Math.fround(x * nodesPerString + 1));
 }
 
 // port of src-core/models/CustomModel.cpp:305 CustomModel::SetStringStartChannels
@@ -265,7 +251,6 @@ export const buildCustom: ModelBuilder = (el: XmlElement, ctx: BuildContext): Bu
   const height = readAttrWithParmFallback(el, 'CustomHeight', 'parm2', '1');
   const depth = Math.max(1, pugiInt(el, 'Depth', 1));
   const strings = Math.max(1, pugiInt(el, 'CustomStrings', 1));
-  checkIndividualStartChannels(el, cm, strings);
 
   const locations = parseCustomModelDataFromXml(el);
 
@@ -281,13 +266,13 @@ export const buildCustom: ModelBuilder = (el: XmlElement, ctx: BuildContext): Bu
       indivStartNodes.push(strtol(nodeVal));
     }
     const nodeCount = countGridNodes(locations);
-    const physical = customPhysicalStrings(strings, cm.smartTs);
     for (let i = 0; i < strings; i++) {
-      if (indivStartNodes[i] === 0) indivStartNodes[i] = computeStringStartNode(i, nodeCount, physical);
+      if (indivStartNodes[i] === 0) indivStartNodes[i] = computeStringStartNode(cm.smartTs, strings, nodeCount, i);
     }
   }
 
-  const stringStartChan = customStringStartChannels(locations, strings, indivStartNodes, cm);
+  const starts = customStringStartChannels(locations, strings, indivStartNodes, cm);
+  const stringStartChan = ctx.stringStarts?.(starts, pugiInt(el, 'CustomStrings', 1), true) ?? starts;
   const nodes = initCustomMatrix(locations, stringStartChan, ctx.nodeChannels);
   // CustomModel::InitModel sets a 2D-only perspective for deep models.
   const perspective = depth > 1 ? Math.fround(0.1) : 0;

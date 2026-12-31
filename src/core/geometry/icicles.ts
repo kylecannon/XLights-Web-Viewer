@@ -4,10 +4,10 @@
 import type { XmlElement } from '../xml.ts';
 import { attrStr } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
-import { UnsupportedModelError } from './types.ts';
 import type { ThreePointOptions } from './threepoint.ts';
 import { prepareThreePoint, readThreePointLocation } from './threepoint.ts';
-import { readPositiveAttrWithParmFallback, strtol10, twoPointCentre, xmlAsInt } from './twopoint.ts';
+import { readPositiveAttrWithParmFallback, strtol10, twoPointCentre } from './twopoint.ts';
+import { stringStartChannels } from './boxed.ts';
 import { finishModel, readModelCommon, setNodeCount } from './singleline.ts';
 
 // IciclesModel's constructor: SetSupportsShear(true); the height scales the
@@ -35,32 +35,12 @@ export function parseDropSizes(pattern: string): { dropSizes: number[]; maxH: nu
   return { dropSizes, maxH };
 }
 
-// Individual start channels (Advanced="1"): InitModel places every node from
-// stringStartChan[0] (IciclesModel.cpp:69), so String1 is the only one read.
-// String1 resolves to an absolute channel (Model.cpp:1384); written the same
-// as StartChannel it lands where the plain start channel does, so that case
-// builds. Any other String1, an empty one included (GetNumberFromChannelString
-// reads "" as channel 1, not computable), is refused.
-function checkIciclesStartChannel(el: XmlElement): void {
-  if (xmlAsInt(el, 'Advanced', 0) === 0) return;
-  const start = attrStr(el, 'StartChannel') ?? '1';
-  const s1 = attrStr(el, 'String1') ?? '';
-  if (s1 !== start) {
-    throw new UnsupportedModelError(
-      `Advanced="1" (individual start channels) with String1="${s1}" other than StartChannel="${start}" is not supported`,
-    );
-  }
-}
-
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:782 XmlDeserializingModelFactory::DeserializeIcicles
 // then src-core/models/IciclesModel.cpp:38 IciclesModel::InitModel, PrepareToDraw
 // and TranslatePoint on every light.
 export const buildIcicles: ModelBuilder = (el: XmlElement, ctx: BuildContext): BuiltModel => {
   const warnings: string[] = [];
-  // checked first for its message; readModelCommon then counts String1 as the
-  // one string start InitModel reads.
-  checkIciclesStartChannel(el);
-  const common = readModelCommon(el, ctx, 1);
+  const common = readModelCommon(el, ctx);
   const numStrings = readPositiveAttrWithParmFallback(el, 'NumStrings', 'parm1', '1');
   const lightsPerString = readPositiveAttrWithParmFallback(el, 'NodesPerString', 'parm2', '1');
   const loc = readThreePointLocation(el);
@@ -68,7 +48,9 @@ export const buildIcicles: ModelBuilder = (el: XmlElement, ctx: BuildContext): B
   const alternateNodes = (attrStr(el, 'AlternateNodes') ?? 'false') === 'true';
   const ncc = common.nodeChannelCount;
 
-  // Every string starts at stringStartChan[0], the model's first channel.
+  // Every node counts from stringStartChan[0], the model's first channel
+  // (IciclesModel.cpp:69), whatever the other strings' starts are.
+  stringStartChannels(ctx, numStrings, 0);
   const nodes = setNodeCount(common, numStrings, lightsPerString);
   let width = -1;
   let curNode = 0;
@@ -131,5 +113,5 @@ export const buildIcicles: ModelBuilder = (el: XmlElement, ctx: BuildContext): B
   }
   // screenLocation.SetRenderSize(width, _maxH)
   const prepared = prepareThreePoint(loc, width, ICICLES_LOCATION_OPTIONS);
-  return { ...finishModel(nodes, prepared.matrix, ctx.nodeChannels, warnings, twoPointCentre(loc)), numStrings };
+  return finishModel(nodes, prepared.matrix, ctx.nodeChannels, warnings, twoPointCentre(loc));
 };

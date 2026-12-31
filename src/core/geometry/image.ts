@@ -8,7 +8,7 @@
 import type { XmlElement } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder, ModelSurface } from './types.ts';
 import type { LocalNode } from './boxed.ts';
-import { boxedMatrix, checkIndividualStartChannels, commonWarnings, finishBoxedModelAt, pugiInt, pugiStr, readBoxedLocation, readCommonModel } from './boxed.ts';
+import { boxedMatrix, commonWarnings, finishBoxedModelAt, pugiInt, pugiStr, readBoxedLocation } from './boxed.ts';
 import { parseXlColorRgba } from '../color.ts';
 
 // port of src-core/models/ImageModel.cpp:74 ImageModel::InitModel
@@ -24,7 +24,6 @@ const CORNER_NODE: LocalNode = {
 };
 
 function buildSurfaceModel(el: XmlElement, ctx: BuildContext, surface: (matrix: ModelSurface['matrix']) => ModelSurface): BuiltModel {
-  checkIndividualStartChannels(el, readCommonModel(el, ctx), 1);
   const loc = readBoxedLocation(el);
   const built = finishBoxedModelAt(loc, ctx, [CORNER_NODE], 0, commonWarnings(el));
   built.surface = surface(boxedMatrix(loc, ctx.is3d, 0));

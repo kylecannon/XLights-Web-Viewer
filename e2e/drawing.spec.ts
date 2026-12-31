@@ -8,7 +8,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { chooseFiles, expect, playerState, test, waitReady } from './helpers.ts';
 import { GALLERY_CAMERA } from './gallery.ts';
-import { BEAMS, BROKEN_MESHES, COPLANAR, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
+import { BEAMS, BROKEN_MESHES, COPLANAR, OWN_STARTS, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
 import type { Coplanar } from './drawing.ts';
 import { DRAWING_DIR } from './paths.ts';
 
@@ -101,6 +101,18 @@ for (const scene of COPLANAR) {
     expect(lost, `${lost.length} of ${STEPS} distances`).toEqual([]);
   });
 }
+
+test('strings with start channels of their own draw as they do end to end', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'one browser is enough to compare in');
+  const dir = path.join(DRAWING_DIR, sceneSlug(OWN_STARTS.name));
+  const drawn: Buffer[] = [];
+  for (const from of [dir, `${dir}-end-to-end`]) {
+    await openIn(page, from, 'faithful');
+    await expect(page.getByRole('button', { name: /^Models/ })).toHaveText('Models 2');
+    drawn.push(await page.screenshot({ style: fs.readFileSync(HIDE_UI, 'utf8') }));
+  }
+  expect(drawn[0].equals(drawn[1]), 'the two pictures are the same').toBe(true);
+});
 
 // One picture file named by every kind of thing that draws one
 // (e2e/drawing.ts SHARED_PICTURE): decoded once, one texture for each way it

@@ -20,7 +20,7 @@
 // Builds without -ffast-math (Windows MSVC) can differ by one level in rare cases.
 
 import type { XmlElement } from './xml.ts';
-import { strtod } from './attributes.ts';
+import { strtod, strtol } from './attributes.ts';
 import { hasSingleNode, nodeChannelCount, pixelClass } from './strings.ts';
 import { NAMED_COLOURS, NAME_MAP } from './color-names.ts';
 
@@ -90,40 +90,14 @@ export interface NodeDecoder {
 // ---------------------------------------------------------------------------
 // C library number parsing, as the C++ uses it on XML attribute strings.
 
-const LONG_MAX = (1n << 63n) - 1n;
-const LONG_MIN = -(1n << 63n);
-
-// strtol(s, nullptr, base): leading isspace, optional sign, digits. No digits -> 0.
-// Out of range saturates to LONG_MIN/LONG_MAX (64-bit long on macOS/Linux).
-function strtolBig(s: string, base: 10 | 16): bigint {
-  const re = base === 10 ? /^[ \t\n\v\f\r]*([+-]?)([0-9]+)/ : /^[ \t\n\v\f\r]*([+-]?)(?:0[xX](?=[0-9a-fA-F]))?([0-9a-fA-F]+)/;
-  const m = re.exec(s);
-  if (!m) return 0n;
-  let v = BigInt((base === 16 ? '0x' : '') + m[2]);
-  if (m[1] === '-') v = -v;
-  if (v > LONG_MAX) return LONG_MAX;
-  if (v < LONG_MIN) return LONG_MIN;
-  return v;
-}
-
-// (int)strtol(s, nullptr, 10)
-function strtolInt(s: string): number {
-  return Number(BigInt.asIntN(32, strtolBig(s, 10)));
-}
-
 // (unsigned char)strtol(s, nullptr, 10)
 function strtolUchar(s: string): number {
-  return Number(BigInt.asUintN(8, strtolBig(s, 10)));
+  return strtol(s) & 0xff;
 }
 
-// strtoul(s, nullptr, 16), 64-bit unsigned long. Only the low 32 bits are ever used.
+// strtoul(s, nullptr, 16) of a colour's digits, 8 at most
 function strtoulHex(s: string): number {
-  const m = /^[ \t\n\v\f\r]*([+-]?)(?:0[xX](?=[0-9a-fA-F]))?([0-9a-fA-F]+)/.exec(s);
-  if (!m) return 0;
-  let v = BigInt('0x' + m[2]);
-  if (v > (1n << 64n) - 1n) v = (1n << 64n) - 1n;
-  if (m[1] === '-') v = BigInt.asUintN(64, -v);
-  return Number(BigInt.asUintN(32, v));
+  return parseInt(s, 16) >>> 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -180,7 +154,7 @@ export function parseXlColorRgba(str: string): Rgb & { a: number } {
     const next = (): number => {
       const m = /^[ \t\n\v\f\r]*[+-]?[0-9]*/.exec(val);
       const used = m ? m[0].length : 0;
-      const n = Number(BigInt.asUintN(8, strtolBig(val, 10)));
+      const n = strtolUchar(val);
       // val = val.substr(end - val.c_str() + 1): skip the number and one separator.
       // strtol's end pointer stays at the start when no digits were read.
       const hasDigits = m !== null && /[0-9]/.test(m[0]);
@@ -831,7 +805,7 @@ function createCurve(
   }
   const gamma = dcn.has('gamma') ? (dcn.get('gamma') as string) : '1.0';
   const brightness = dcn.has('brightness') ? (dcn.get('brightness') as string) : '0';
-  const bdc = basicCurve(strtolInt(validate(brightness, '0')), f32(strtod(validate(gamma, '1.0'))), channel);
+  const bdc = basicCurve(strtol(validate(brightness, '0')), f32(strtod(validate(gamma, '1.0'))), channel);
   return isIdentity(bdc) ? null : bdc;
 }
 
@@ -938,7 +912,7 @@ export function buildReverseCurve(
     // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:415 (ModelBrightness block)
     let mb = typeof modelBrightness === 'number' ? String(Math.trunc(modelBrightness)) : modelBrightness;
     if (mb === '') mb = '0';
-    const b = strtolInt(mb);
+    const b = strtol(mb);
     if (b !== 0) {
       const info: DimmingInfo = new Map([['all', new Map([['gamma', '1.0'], ['brightness', mb]])]]);
       return createFromInfo(info, readCurveFile, warnings);

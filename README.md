@@ -15,9 +15,8 @@ It is a viewer. It does not edit layouts, sequences or effects, and it does
 not render: it plays what xLights has already rendered. It draws every model
 type and every view object xLights draws, and moves a model that follows a
 DMX model's servo, mesh or skull part (`MotionParent`) as xLights' preview
-does. A few settings stop it drawing a model of any type, chiefly individual
-start channels on more than one string; the Status drawer names each model it
-skipped, and
+does. A few rare settings stop it drawing a model of any type; the Status
+drawer names each model it skipped, and
 [docs/compatibility.md](docs/compatibility.md#models-that-are-skipped) lists
 those settings.
 
