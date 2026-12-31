@@ -169,6 +169,8 @@ function customStringStartChannels(
 // port of src-core/models/CustomModel.cpp:670 CustomModel::InitCustomMatrix
 // Screen positions are centred on the occupied cells (the 2026.11+ rule from
 // xLights commit 0a5456bc6), not on the declared grid size.
+// chanCnt: the channels a node reads (cpn, GetChanCountPerNode), which here is
+// also the step from one node to the next.
 export function initCustomMatrix(locations: CustomData, stringStartChan: number[], chanCnt: number): LocalNode[] {
   const depth = locations.length;
   const height = locations[0].length;
@@ -224,7 +226,7 @@ export function initCustomMatrix(locations: CustomData, stringStartChan: number[
           const idx = c - 1;
           if (nodemap[idx] < 0) {
             nodemap[idx] = nodes.length;
-            nodes.push({ actChan: firstStartChan + idx * chanCnt, chanCnt, coords: [], stringNum: idx });
+            nodes.push({ actChan: firstStartChan + idx * chanCnt, coords: [], stringNum: idx });
           }
           const cc = newCoord();
           cc.bufX = layer * width + col;
@@ -248,7 +250,7 @@ export function initCustomMatrix(locations: CustomData, stringStartChan: number[
       }
     }
   }
-  return nodes.map((n) => ({ actChan: n.actChan, chanCnt: n.chanCnt, coords: n.coords }));
+  return nodes.map((n) => ({ actChan: n.actChan, coords: n.coords }));
 }
 
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:718 XmlDeserializingModelFactory::DeserializeCustom
@@ -286,7 +288,7 @@ export const buildCustom: ModelBuilder = (el: XmlElement, ctx: BuildContext): Bu
   }
 
   const stringStartChan = customStringStartChannels(locations, strings, indivStartNodes, cm);
-  const nodes = initCustomMatrix(locations, stringStartChan, cm.ncc);
+  const nodes = initCustomMatrix(locations, stringStartChan, ctx.nodeChannels);
   // CustomModel::InitModel sets a 2D-only perspective for deep models.
   const perspective = depth > 1 ? Math.fround(0.1) : 0;
   const built = finishBoxedModel(el, ctx, nodes, perspective, warnings);

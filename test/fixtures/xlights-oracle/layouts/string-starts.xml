@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Individual start channels (Advanced="1") on the models that keep every
+     light together, with networks/string-starts.xml as the networks file.
+     Model::SetStringStartChannels resolves a String<n> for each string and
+     clears CouldComputeStartChannel when one gives no channel, so a model
+     hung on this one (>name:1) falls back to its own number.
+     A Poly Line of one string starts at String1, whatever StartChannel says:
+     a number, a channel of another model, or nothing (channel 1). A DMX model
+     has a string for every channel and Icicles one for every string; both
+     start at String1, here the same as StartChannel. "Line Port" is laid out
+     on its controller port, which clears its String1, and "Line Loose" is on
+     No Controller. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Line Own" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" Advanced="1" String1="203" NodesPerString="5" NumPoints="3" PointData="0,0,0,30,0,0,30,20,0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="After Line Own" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Line Own:1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="10" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Line Pointing" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" Advanced="1" String1="@Line Own:7" NodesPerString="6" NumPoints="3" PointData="0,0,0,30,0,0,30,20,0" WorldPosX="0" WorldPosY="20" WorldPosZ="0"/>
+    <model name="After Line Pointing" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Line Pointing:1" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Line Blank" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" Advanced="1" String1="" NodesPerString="7" NumPoints="3" PointData="0,0,0,30,0,0,30,20,0" WorldPosX="0" WorldPosY="40" WorldPosZ="0"/>
+    <model name="Line Missing" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="101" Advanced="1" NodesPerString="8" NumPoints="3" PointData="0,0,0,30,0,0,30,20,0" WorldPosX="0" WorldPosY="50" WorldPosZ="0"/>
+    <model name="After Line Missing" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Line Missing:9" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="60" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Lamp Whole" DisplayAs="DmxFloodlight" LayoutGroup="Default" StringType="Single Color White" StartChannel="301" Advanced="1" String1="301" String2="302" String3="303" DmxChannelCount="3" DmxBeamLength="1" WorldPosX="100" WorldPosY="0" WorldPosZ="0" ScaleX="10" ScaleY="10" ScaleZ="10"/>
+    <model name="After Lamp Whole" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Lamp Whole:1" NumStrings="1" NodesPerString="6" WorldPosX="100" WorldPosY="10" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Lamp Short" DisplayAs="DmxFloodlight" LayoutGroup="Default" StringType="Single Color White" StartChannel="331" Advanced="1" String1="331" String2="332" DmxChannelCount="4" DmxBeamLength="1" WorldPosX="100" WorldPosY="20" WorldPosZ="0" ScaleX="20" ScaleY="10" ScaleZ="10"/>
+    <model name="After Lamp Short" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Lamp Short:13" NumStrings="1" NodesPerString="7" WorldPosX="100" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Drips Whole" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="401" Advanced="1" String1="401" String2="7" NumStrings="2" NodesPerString="6" WorldPosX="100" WorldPosY="40" WorldPosZ="0" X2="40" Y2="0" Z2="0"/>
+    <model name="After Drips Whole" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Drips Whole:1" NumStrings="1" NodesPerString="8" WorldPosX="100" WorldPosY="50" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Drips Short" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="501" Advanced="1" String1="501" NumStrings="2" NodesPerString="7" WorldPosX="100" WorldPosY="60" WorldPosZ="0" X2="40" Y2="0" Z2="0"/>
+    <model name="After Drips Short" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Drips Short:17" NumStrings="1" NodesPerString="9" WorldPosX="100" WorldPosY="70" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Line Port" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Eave Box" StartChannel="101" Advanced="1" String1="203" NodesPerString="9" NumPoints="3" PointData="0,0,0,30,0,0,30,20,0" WorldPosX="200" WorldPosY="0" WorldPosZ="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="After Line Port" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Line Port:1" NumStrings="1" NodesPerString="10" WorldPosX="200" WorldPosY="10" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Line Loose" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="No Controller" StartChannel="101" Advanced="1" String1="203" NodesPerString="11" NumPoints="3" PointData="0,0,0,30,0,0,30,20,0" WorldPosX="200" WorldPosY="20" WorldPosZ="0"/>
+  </models>
+</xrgb>

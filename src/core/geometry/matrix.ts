@@ -72,13 +72,13 @@ export function setNodeCount(numStrings: number, nodesPerString: number, cm: Com
   const nodes: LocalNode[] = [];
   if (cm.singleNode) {
     for (let n = 0; n < numStrings; ++n) {
-      const node: LocalNode = { actChan: 0, chanCnt: cm.ncc, coords: [] };
+      const node: LocalNode = { actChan: 0, coords: [] };
       for (let c = 0; c < nodesPerString; c++) node.coords.push(newCoord());
       nodes.push(node);
     }
   } else {
     const numnodes = numStrings * nodesPerString;
-    for (let n = 0; n < numnodes; ++n) nodes.push({ actChan: 0, chanCnt: cm.ncc, coords: [newCoord()] });
+    for (let n = 0; n < numnodes; ++n) nodes.push({ actChan: 0, coords: [newCoord()] });
   }
   return nodes;
 }

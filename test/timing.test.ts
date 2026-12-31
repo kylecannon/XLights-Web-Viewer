@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseXml } from '../src/core/xml.ts';
 import {
+  MAX_FIXED_MARKS,
   msOf,
   nextSectionStart,
   parseTimingTracks,
@@ -14,8 +15,8 @@ import {
   prevSectionStart,
   roundToMultipleOfPeriod,
   sectionIndexAt,
-  unXmlSafe,
 } from '../src/core/timing.ts';
+import { unXmlSafe } from '../src/core/attributes.ts';
 import type { TimingMark, TimingTrack } from '../src/core/timing.ts';
 import { embeddedText } from '../src/core/show.ts';
 import { openFseq } from '../src/core/fseq.ts';
@@ -169,6 +170,41 @@ test('fixed timing tracks generate marks to the rounded sequence end', () => {
     ],
   );
   assert.equal(tracks[0].layers.length, 1);
+});
+
+// A damaged file: xLights writes none of these. Each fixed track would go on
+// until the tab is out of memory.
+test('a duration or a time that is no number is 0, and the marks of fixed tracks stop at MAX_FIXED_MARKS in all', () => {
+  const read = (duration: string, effect = ''): TimingTrack[] =>
+    parse(
+      xsq(
+        `
+  <DisplayElements>
+    <Element type="timing" name="F"/><Element type="timing" name="G"/><Element type="timing" name="H"/><Element type="timing" name="N"/>
+  </DisplayElements>
+  <ElementEffects>
+    <Element type="timing" name="F" fixed="50"/><Element type="timing" name="G" fixed="25"/><Element type="timing" name="H" fixed="75"/>
+    <Element type="timing" name="N"><EffectLayer>${effect}<Effect label="whole" startTime="1.5" endTime="2.5"/></EffectLayer></Element>
+  </ElementEffects>`,
+        { duration, fixedPoint: false },
+      ),
+    );
+  const counts = (duration: string): number[] => read(duration).map((t) => t.layers[0].length);
+  for (const none of ['inf', '-inf', 'nan', '1e306']) assert.deepEqual(counts(none), [0, 0, 0, 1], none);
+  for (const huge of ['0x1p40', '1e12']) {
+    const [f, g, h] = read(huge).map((t) => t.layers[0]);
+    assert.equal(f.length + g.length + h.length, MAX_FIXED_MARKS, huge);
+    assert.deepEqual(f.slice(0, 2), [{ label: '', startMs: 0, endMs: 50 }, { label: '', startMs: 50, endMs: 100 }]);
+  }
+  assert.deepEqual(counts('0x10'), [320, 640, 214, 1], 'a hexadecimal duration is a number, as in xLights');
+  // An hour of all three is a quarter of it.
+  assert.deepEqual(counts('3601'), [72020, 144040, 48014, 1]);
+
+  const whole = { label: 'whole', startMs: 1500, endMs: 2500 };
+  for (const none of ['inf', 'nan', '1e306']) {
+    assert.deepEqual(read('10', `<Effect label="a" startTime="${none}" endTime="0.5"/>`)[3].layers[0], [{ label: 'a', startMs: 0, endMs: 500 }, whole], `starts at ${none}`);
+    assert.deepEqual(read('10', `<Effect label="a" startTime="0.5" endTime="${none}"/>`)[3].layers[0], [whole], `ends at ${none}`);
+  }
 });
 
 function track(name: string, marks: TimingMark[], active = false): TimingTrack {

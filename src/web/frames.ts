@@ -15,7 +15,7 @@
 //    so after a seek its block is the only one decoding before it can be
 //    shown.
 //
-// Every compressed read is asked once more when its bytes are in and before
+// Every compressed read is asked again when its bytes are in and before
 // its block is decoded (FseqFile.readFrame's keep): a read the wanted frame
 // has moved away from, by a seek, a scrub or playback running past it, is
 // abandoned there and its block is never decoded. Staleness is judged by
@@ -248,11 +248,13 @@ export class FrameCache {
     );
   }
 
-  // Asked when the read's bytes are in, before its block is decoded. A frame in
-  // the window around the wanted one is kept. Outside it, a read-ahead read is
-  // dropped; a wanted read is kept when it is the newest (the frame asked for
-  // last, wherever that is now) or when no wanted read has been let through
-  // for SCRUB_SHOW_MS (a scrub moving on faster than reads land).
+  // Asked when the read's bytes are in, before its block is decoded: at each
+  // turn of the worker while the block waits for it, the newest read first
+  // (block-queue.ts next). A frame in the window around the wanted one is
+  // kept. Outside it, a read-ahead read is dropped; a wanted read is kept when
+  // it is the newest (the frame asked for last, wherever that is now) or when
+  // no wanted read has been let through for SCRUB_SHOW_MS (a scrub moving on
+  // faster than reads land).
   private keep(f: number, r: Read): boolean {
     if (this.inWindow(f)) {
       if (r.wanted) this.lastKeptAt = this.now();

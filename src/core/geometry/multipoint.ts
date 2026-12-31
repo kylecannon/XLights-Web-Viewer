@@ -9,12 +9,13 @@
 // xLights has them.
 
 import type { XmlElement } from '../xml.ts';
+import { pugiInt } from '../attributes.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import { UnsupportedModelError } from './types.ts';
 import type { ModelCommon, WorkNode } from './singleline.ts';
 import { calcChannelsPerString, computeStringStartNode, finishModel, readModelCommon, resizeCoords, setNodeCount } from './singleline.ts';
 import type { PolyPointScreenLocation } from './polypoint.ts';
-import { prepareToDraw, pugiInt, readPolyPointScreenLocation } from './polypoint.ts';
+import { prepareToDraw, readPolyPointScreenLocation } from './polypoint.ts';
 
 const f = Math.fround;
 
@@ -201,5 +202,5 @@ export const buildMultiPoint: ModelBuilder = (model: XmlElement, ctx: BuildConte
   const nodes = initMultiPointModel(common, p, loc, stringStartChan);
 
   const { mainMatrix, centre } = prepareToDraw(loc, ctx.is3d, 1);
-  return finishModel(nodes, mainMatrix, common.nodeChannelCount, warnings, centre);
+  return finishModel(nodes, mainMatrix, ctx.nodeChannels, warnings, centre);
 };

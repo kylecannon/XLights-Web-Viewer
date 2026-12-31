@@ -12,10 +12,10 @@
 # show does for its song, a show with a Label for its fonts, and one with a
 # moving head, a Skull or a controller for xLights' meshes (assets beside the
 # scripts; the server's show folder, in `pnpm preview`, is read the same way).
-# The web workers (the demo show's, and the one that unpacks a Skull's meshes)
-# are its own scripts too: with no worker-src the policy falls back to
-# script-src, and they get this rule's Cross-Origin-Embedder-Policy, as a
-# worker under require-corp must. Opened files are read in the page and never
+# The web workers (the demo show's, the one that unpacks a Skull's meshes and
+# the one that decodes a big sequence) are its own scripts too: with no
+# worker-src the policy falls back to script-src, and they get this rule's
+# Cross-Origin-Embedder-Policy, as a worker under require-corp must. Opened files are read in the page and never
 # fetched.
 # `pnpm preview` sends every header here and the dev server the isolation
 # pair, so this file is their one home.

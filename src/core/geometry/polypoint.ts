@@ -9,6 +9,7 @@
 // float32 as strtof / pugixml as_float do.
 
 import type { XmlElement } from '../xml.ts';
+import { pugiFloat, pugiInt, pugiStr, strtof, strtol } from '../attributes.ts';
 import type { Mat4, Vec3 } from '../math.ts';
 import {
   mat4Identity,
@@ -21,46 +22,6 @@ import {
 } from '../math.ts';
 
 const f = Math.fround;
-
-// ---------------------------------------------------------------- C parsing helpers
-
-// std::strtof(s, nullptr): leading whitespace, longest numeric prefix, 0 when
-// there is none. Rounded to float32.
-export function strtof(s: string): number {
-  const v = parseFloat(s);
-  return Number.isNaN(v) ? 0 : f(v);
-}
-
-// std::strtol(s, nullptr, 10): leading whitespace, optional sign, decimal
-// digits; 0 when there are none.
-export function strtol(s: string): number {
-  const v = parseInt(s, 10);
-  return Number.isNaN(v) ? 0 : v;
-}
-
-// pugi::xml_attribute::as_int(def): def when the attribute is absent; otherwise
-// leading whitespace, optional sign, decimal or 0x hex digits, 0 when there are
-// none. Clamped to the int range.
-export function pugiInt(el: XmlElement, name: string, def: number): number {
-  if (!Object.hasOwn(el.attrs, name)) return def;
-  const m = /^\s*([+-]?)(0[xX][0-9a-fA-F]+|\d+)/.exec(el.attrs[name]);
-  if (m === null) return 0;
-  const mag = m[2].startsWith('0x') || m[2].startsWith('0X') ? parseInt(m[2].slice(2), 16) : parseInt(m[2], 10);
-  const v = m[1] === '-' ? -mag : mag;
-  return Math.max(-2147483648, Math.min(2147483647, v));
-}
-
-// pugi::xml_attribute::as_float(def): def when the attribute is absent;
-// otherwise strtod of the value, as float.
-export function pugiFloat(el: XmlElement, name: string, def: number): number {
-  if (!Object.hasOwn(el.attrs, name)) return f(def);
-  return strtof(el.attrs[name]);
-}
-
-// pugi::xml_attribute::as_string(def): def when the attribute is absent.
-export function pugiString(el: XmlElement, name: string, def: string): string {
-  return Object.hasOwn(el.attrs, name) ? el.attrs[name] : def;
-}
 
 // ---------------------------------------------------------------- Bezier curve
 
@@ -330,11 +291,11 @@ export function readPolyPointScreenLocation(model: XmlElement, minPoints: number
   const numPoints = Math.max(Math.max(pugiInt(model, 'NumPoints', 2), minPoints), 1);
   const loc: PolyPointScreenLocation = {
     numPoints,
-    points: setDataFromString(numPoints, pugiString(model, 'PointData', '0.0, 0.0, 0.0, 0.0, 0.0, 0.0')),
+    points: setDataFromString(numPoints, pugiStr(model, 'PointData', '0.0, 0.0, 0.0, 0.0, 0.0, 0.0')),
     worldPos: [wx, wy, wz],
     scale: [sx, sy, sz],
   };
-  setCurveDataFromString(loc, pugiString(model, 'cPointData', ''));
+  setCurveDataFromString(loc, pugiStr(model, 'cPointData', ''));
   return loc;
 }
 

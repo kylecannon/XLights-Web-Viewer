@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The xlights_networks.xml for layouts/string-starts.xml: one board whose
+     ports xLights lays models out on, on 192.0.2.0/24 (a documentation
+     range). It holds channels 1 to 1530. -->
+<Networks>
+  <Controller Name="Eave Box" Type="Ethernet" IP="192.0.2.41" Protocol="E131" Vendor="Falcon" Model="F16V4" Variant="">
+    <network NetworkType="E131" ComPort="192.0.2.41" BaudRate="1" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.41" BaudRate="2" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.41" BaudRate="3" MaxChannels="510"/>
+  </Controller>
+</Networks>

@@ -7,7 +7,7 @@ import { openFseq } from '../../core/fseq.ts';
 import type { FseqFile, FseqInfo, RandomAccess } from '../../core/fseq.ts';
 import { embeddedText } from '../../core/show.ts';
 import { children, child, parseXml } from '../../core/xml.ts';
-import { decompressEmbedded, zstdBlockDecoder } from '../zstd.ts';
+import { decompressEmbedded, pageDecoder } from '../zstd.ts';
 import type { FileResolver, ShowInputs } from '../types.ts';
 import type { ShowFolder, SourceFile, WalkedFile } from './folder.ts';
 import { MAX_DEPTH, baseName, dirName, findFile, joinPath, nameKey, splitPath, walkFolder } from './folder.ts';
@@ -191,7 +191,7 @@ export async function openSequenceFile(name: string, access: RandomAccess): Prom
     throw new ShowSourceError('sequence-too-old', `${name} is fseq version ${v.major}.${v.minor}, older than any xLights writes; render it again in xLights.`);
   }
   try {
-    return await openFseq(access, zstdBlockDecoder);
+    return await openFseq(access, pageDecoder);
   } catch (err) {
     throw new ShowSourceError('unreadable', `${name} could not be opened: ${errorText(err)}`);
   }

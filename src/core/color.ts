@@ -20,7 +20,8 @@
 // Builds without -ffast-math (Windows MSVC) can differ by one level in rare cases.
 
 import type { XmlElement } from './xml.ts';
-import { nodeChannelCount } from './strings.ts';
+import { strtod } from './attributes.ts';
+import { hasSingleNode, nodeChannelCount, pixelClass } from './strings.ts';
 import { NAMED_COLOURS, NAME_MAP } from './color-names.ts';
 
 const f32 = Math.fround;
@@ -62,6 +63,7 @@ export interface NodeColourSpec {
   rgbwHandling: string;
   customColor: string; // '#rrggbb' (any form xlColor::SetFromString reads, except colour names)
   superStringColours: string[];
+  oneByOne?: boolean; // a Custom model's node (strings.ts pixelClass)
 }
 
 export interface NodeDecoder {
@@ -79,6 +81,10 @@ export interface NodeDecoder {
   // (custom colour and superstring nodes), that colour at full scale, r,g,b;
   // null for every other node. decode never reads it.
   bulbColour: Uint8Array | null;
+  // Beyond the contract: for a node whose r, g and b each follow one byte
+  // alone, the byte (from offset) each is read from; null for the others
+  // (RGBW and superstring nodes, and a node that reads nothing).
+  byteOf: [number, number, number] | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -118,35 +124,6 @@ function strtoulHex(s: string): number {
   if (v > (1n << 64n) - 1n) v = (1n << 64n) - 1n;
   if (m[1] === '-') v = BigInt.asUintN(64, -v);
   return Number(BigInt.asUintN(32, v));
-}
-
-// strtod(s, nullptr): decimal, hex float, inf/infinity, nan. No number -> 0.
-function strtod(s: string): number {
-  const t = s.replace(/^[ \t\n\v\f\r]+/, '');
-  let m = /^([+-]?)(inf(inity)?|nan(\([0-9A-Za-z_]*\))?)/i.exec(t);
-  if (m) {
-    const sign = m[1] === '-' ? -1 : 1;
-    return m[2].toLowerCase().startsWith('inf') ? sign * Infinity : NaN;
-  }
-  m = /^([+-]?)0[xX](([0-9a-fA-F]+)(\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)([pP][+-]?[0-9]+)?/.exec(t);
-  if (m) {
-    const body = m[2];
-    const dot = body.indexOf('.');
-    const intPart = dot < 0 ? body : body.slice(0, dot);
-    const fracPart = dot < 0 ? '' : body.slice(dot + 1);
-    let v = 0;
-    for (const ch of intPart) v = v * 16 + parseInt(ch, 16);
-    let scale = 1 / 16;
-    for (const ch of fracPart) {
-      v += parseInt(ch, 16) * scale;
-      scale /= 16;
-    }
-    if (m[5]) v *= Math.pow(2, parseInt(m[5].slice(1), 10));
-    return m[1] === '-' ? -v : v;
-  }
-  m = /^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?/.exec(t);
-  if (m) return parseFloat(m[0]);
-  return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -357,15 +334,6 @@ function chr(s: string, i: number): string {
   return s.charAt(i);
 }
 
-// port of src-core/models/Model.h:663 Model::HasSingleNode
-function hasSingleNode(strType: string): boolean {
-  if (strType === 'Node Single Color') return false;
-  if (strType === 'Superstring') return true;
-  const nodes = ' Nodes';
-  if (nodes.length > strType.length) return false;
-  return strType.indexOf(nodes) < 0;
-}
-
 // rgbOrder.find('R') etc., npos truncated to uint8_t = 255 (the "no channel" sentinel).
 function findOffset(rgbOrder: string, ch: string): number {
   const i = rgbOrder.indexOf(ch);
@@ -406,17 +374,6 @@ function rgbwClass(rgbOrder: string, wLast: boolean, handling: number): NodeClas
   };
 }
 
-function rgbwwClass(rgbOrder: string, handling: number): NodeClass {
-  // port of src-core/models/Node.h:564 NodeClassRGBWW::NodeClassRGBWW
-  return {
-    kind: 'rgbw',
-    offsets: [findOffset(rgbOrder, 'R'), findOffset(rgbOrder, 'G'), findOffset(rgbOrder, 'B')],
-    wOffset: 0,
-    wIndex: 3,
-    handling,
-  };
-}
-
 function baseClass(rgbOrder: string): NodeClass {
   // port of src-core/models/Node.h:208 NodeBaseClass::NodeBaseClass(int, size_t, const std::string& rgbOrder, ...)
   return { kind: 'base', offsets: [findOffset(rgbOrder, 'R'), findOffset(rgbOrder, 'G'), findOffset(rgbOrder, 'B')], chanCnt: 3 };
@@ -424,8 +381,7 @@ function baseClass(rgbOrder: string): NodeClass {
 
 // port of src-core/models/Model.cpp:2355 Model::SetNodeCount (node class choice)
 // together with src-core/models/Model.cpp:1148 Model::Setup (SingleNode, rgbOrder,
-// rgbwHandlingType). The NodesPerString == 0 branch is not taken separately: for
-// every string type xLights offers it picks the same class as the branches below.
+// rgbwHandlingType).
 function chooseNodeClass(spec: NodeColourSpec, ncc: number, colours: Rgb[]): NodeClass {
   const st = spec.stringType;
   const singleNode = hasSingleNode(st);
@@ -471,15 +427,14 @@ function chooseNodeClass(spec: NodeColourSpec, ncc: number, colours: Rgb[]): Nod
     }
     // 3 Channel RGB, and any other single-node type such as a plain "Single Color".
     return baseClass('RGB');
-  } else if (chr(st, 3) === ' ') {
-    return baseClass(rgbOrder);
-  } else if (st === 'Node Single Color') {
-    return { kind: 'custom', lut: customLut(spec.customColor) };
-  } else if (st === 'RGBWW Nodes') {
-    return rgbwwClass(rgbOrder, handling);
   }
-  const wLast = chr(st, 3) === 'W';
-  return rgbwClass(rgbOrder, wLast, handling);
+  const channels = pixelClass(st, spec.oneByOne === true);
+  if (channels === 1) return { kind: 'custom', lut: customLut(spec.customColor) };
+  if (channels === 3) return baseClass(rgbOrder);
+  // A node with two whites reads its colours and the first white as an RGBW
+  // node with the white last does.
+  // port of src-core/models/Node.h:564 NodeClassRGBWW::NodeClassRGBWW
+  return rgbwClass(rgbOrder, channels === 5 || chr(st, 3) === 'W', handling);
 }
 
 // A DMX model's nodes. DmxModel::InitModel sets the string type to Single
@@ -538,7 +493,7 @@ function readSpanOf(nc: NodeClass): number {
 // Differences from a plain "channelsPerNode bytes" reading, all from the C++:
 // - A single-node type xLights does not name in SetNodeCount (for example a
 //   bare "Single Color") becomes a 3-channel NodeBaseClass, so decode reads 3
-//   bytes while the layout gives the node 1 channel.
+//   bytes while most models step 1 channel from one node to the next.
 // - Bytes past the end of `bytes` read as 0.
 // xLights nodes keep their colour between frames; a component that
 // SetFromChannels never writes keeps its old value. For every string type in
@@ -680,11 +635,16 @@ export function makeNodeDecoder(spec: NodeColourSpec, dmx = false): NodeDecoder 
     }
   }
 
+  // A component a base node has no byte for is 0 whatever byte 0 holds.
+  const byteOf: NodeDecoder['byteOf'] =
+    readSpan === 0 ? null : nc.kind === 'base' ? (nc.offsets.map((o) => (o < nc.chanCnt ? o : 0)) as [number, number, number]) : nc.kind === 'white' || nc.kind === 'custom' ? [0, 0, 0] : null;
+
   return {
     channelsPerNode: ncc,
     strobe,
     readSpan,
     bulbColour,
+    byteOf,
     decode(bytes: Uint8Array, offset: number, out: Uint8Array): void {
       if (offset >= 0 && offset + readSpan <= bytes.length) {
         decodeAt(bytes, offset, out);
@@ -1069,6 +1029,13 @@ export interface NodeColourPipeline {
   // an unlit strobe, applies transparency, and writes r,g,b,a at outRgba[outOffset..].
   // strobeLit only matters for strobe types; pass strobeLitStandIn(frame, node).
   colour(bytes: Uint8Array, offset: number, outRgba: Uint8Array, outOffset: number, strobeLit?: boolean): void;
+  // colour for each node n of from..to-1 on this frame, its bytes from
+  // bytes[offsets[n]] on and its colour at outRgba[n * 4], the same to the
+  // byte (test/colours.test.ts). end is where the last byte any of them reads
+  // ends: a run that lies in bytes and decodes a byte a component goes through
+  // tables, five times sooner, with no node checked on its own (which alone
+  // would double its time).
+  fill(bytes: Uint8Array, offsets: Int32Array, from: number, to: number, end: number, outRgba: Uint8Array, frame: number): void;
 }
 
 // decode -> reverse -> strobe -> transparency, in the order of
@@ -1082,6 +1049,24 @@ export function makeNodeColourPipeline(
 ): NodeColourPipeline {
   const decoder = makeNodeDecoder(spec);
   const rgb = new Uint8Array(3);
+  // For a node whose components each follow one byte: what each shows for
+  // every value of its byte, the curve taken off. The alpha follows the
+  // brightest of the three alone (applyTransparency), so it is a table too.
+  const { byteOf, readSpan } = decoder;
+  const [red, green, blue, alpha] = [0, 1, 2, 3].map(() => new Uint8Array(256));
+  if (byteOf !== null) {
+    const same = new Uint8Array(readSpan);
+    const rgba = new Uint8Array(4);
+    for (let v = 0; v < 256; v++) {
+      decoder.decode(same.fill(v), 0, rgb);
+      reverseInPlace(curve, rgb);
+      red[v] = rgb[0];
+      green[v] = rgb[1];
+      blue[v] = rgb[2];
+      applyTransparency(rgb.fill(v), transparency, blackTransparency, rgba, 0);
+      alpha[v] = rgba[3];
+    }
+  }
   return {
     channelsPerNode: decoder.channelsPerNode,
     strobe: decoder.strobe,
@@ -1094,6 +1079,23 @@ export function makeNodeColourPipeline(
         rgb[2] = 0;
       }
       applyTransparency(rgb, transparency, blackTransparency, outRgba, outOffset);
+    },
+    fill(bytes, offsets, from, to, end, outRgba, frame) {
+      if (byteOf === null || this.strobe || end > bytes.length) {
+        for (let n = from; n < to; n++) this.colour(bytes, offsets[n], outRgba, n * 4, !this.strobe || strobeLitStandIn(frame, n));
+        return;
+      }
+      const [r, g, b] = byteOf;
+      for (let n = from, at = from * 4; n < to; n++, at += 4) {
+        const o = offsets[n];
+        const x = red[bytes[o + r]];
+        const y = green[bytes[o + g]];
+        const z = blue[bytes[o + b]];
+        outRgba[at] = x;
+        outRgba[at + 1] = y;
+        outRgba[at + 2] = z;
+        outRgba[at + 3] = alpha[Math.max(x, y, z)];
+      }
     },
   };
 }

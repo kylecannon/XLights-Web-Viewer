@@ -11,6 +11,7 @@
 // Times are integer milliseconds rounded to the sequence's frame period.
 
 import type { XmlElement } from './xml.ts';
+import { finite, pugiStr, strtod, strtol, unXmlSafe } from './attributes.ts';
 
 export interface TimingMark {
   label: string;
@@ -35,21 +36,6 @@ function pugiBool(el: XmlElement, name: string, def: boolean): boolean {
   return '1tTyY'.includes(v[0]);
 }
 
-function pugiAttr(el: XmlElement, name: string, def: string): string {
-  return Object.hasOwn(el.attrs, name) ? el.attrs[name] : def;
-}
-
-// C strtol / strtod on the leading number of a string; 0 when there is none.
-function cStrtol(s: string): number {
-  const m = /^[ \t\n\r\f\v]*([+-]?\d+)/.exec(s);
-  return m ? parseInt(m[1], 10) : 0;
-}
-
-function cStrtod(s: string): number {
-  const m = /^[ \t\n\r\f\v]*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/.exec(s);
-  return m ? parseFloat(m[1]) : 0;
-}
-
 // Leading and trailing spaces and tabs only, as xLights trims names.
 // port of src-core/render/SequenceElements.cpp:1083 (LoadSequencerFile name trim)
 function trimName(s: string): string {
@@ -70,33 +56,8 @@ export function roundToMultipleOfPeriod(number: number, period: number): number 
 // port of src-core/render/SequenceFile.cpp:170 SequenceFile::GetFrequency
 // (seq_timing is the <head><sequenceTiming> text, "25 ms").
 function frequencyOf(sequenceTiming: string): number {
-  const freqMs = cStrtol(sequenceTiming);
+  const freqMs = strtol(sequenceTiming);
   return freqMs > 0 ? Math.trunc(1000 / freqMs) : 20;
-}
-
-// port of src-core/utils/UtilFunctions.cpp:144 UnXmlSafe. pugixml has already
-// decoded one level of entities; xLights decodes a second.
-export function unXmlSafe(res: string): string {
-  if (!res.includes('&')) return res;
-  let out = '';
-  for (let i = 0; i < res.length; ) {
-    if (res[i] === '&' && i + 2 < res.length && res[i + 1] === '#' && /[0-9]/.test(res[i + 2])) {
-      let j = i + 2;
-      let v = 0;
-      while (j < res.length && /[0-9]/.test(res[j]) && v < 1000) {
-        v = v * 10 + (res.charCodeAt(j) - 48);
-        j++;
-      }
-      if (v < 32) {
-        out += String.fromCharCode(v);
-        if (j < res.length && res[j] === ';') j++;
-        i = j;
-        continue;
-      }
-    }
-    out += res[i++];
-  }
-  return out.split('&lt;').join('<').split('&gt;').join('>').split('&apos;').join("'").split('&quot;').join('"').split('&amp;').join('&');
 }
 
 interface Header {
@@ -116,7 +77,7 @@ function readHeader(root: XmlElement): Header {
       else if (h.name === 'sequenceDuration') duration = h.text;
     }
   }
-  return { frequency: frequencyOf(timing), durationMs: Math.round(cStrtod(duration) * 1000) };
+  return { frequency: frequencyOf(timing), durationMs: finite(Math.round(strtod(duration) * 1000)) };
 }
 
 // port of src-core/render/SequenceFile.cpp:129 NeedsTimesCorrected. xLights
@@ -129,8 +90,8 @@ function timesInSeconds(root: XmlElement): boolean {
 }
 
 function readTime(effect: XmlElement, name: string, seconds: boolean): number {
-  const t = cStrtod(pugiAttr(effect, name, '0'));
-  return seconds ? Math.trunc(t * 1000) : t;
+  const t = strtod(pugiStr(effect, name, '0'));
+  return finite(seconds ? Math.trunc(t * 1000) : t);
 }
 
 // port of src-core/render/SequenceElements.cpp:951 LoadEffects (timing branch)
@@ -143,7 +104,7 @@ function loadLayer(layerNode: XmlElement, elemType: string, h: Header, seconds: 
     let startMs = roundToMultipleOfPeriod(readTime(effect, 'startTime', seconds), h.frequency);
     const endMs = roundToMultipleOfPeriod(readTime(effect, 'endTime', seconds), h.frequency);
     if (startMs >= endMs) continue; // SequenceElements.cpp:975
-    const label = elemType === 'timing' ? unXmlSafe(pugiAttr(effect, 'label', '')) : pugiAttr(effect, 'name', '');
+    const label = elemType === 'timing' ? unXmlSafe(pugiStr(effect, 'label', '')) : pugiStr(effect, 'name', '');
     if (label === 'Random') continue; // SequenceElements.cpp:1021
     if (startMs < 0 && endMs <= 0) continue; // EffectLayer.cpp:366
     if (startMs < 0) startMs = 0; // EffectLayer.cpp:372
@@ -154,16 +115,22 @@ function loadLayer(layerNode: XmlElement, elemType: string, h: Header, seconds: 
   return marks;
 }
 
+// The most marks the fixed tracks of one file get between them, 7 hours of
+// one every 25 ms: 60 MB. A damaged file can state a duration whose marks
+// would run the page out of memory.
+export const MAX_FIXED_MARKS = 2 ** 20;
+
 // port of src-core/render/SequenceElements.cpp:1164-1182 (fixed timing): one
-// layer of unlabelled marks every interval ms from 0 to the rounded sequence end.
-function fixedLayer(interval: number, h: Header): TimingMark[] {
+// layer of unlabelled marks every interval ms from 0 to the rounded sequence
+// end, or as many as there is room for.
+function fixedLayer(interval: number, h: Header, room: number): TimingMark[] {
   let iv = interval;
   const rounded = roundToMultipleOfPeriod(iv, h.frequency);
   if (iv !== rounded) iv = rounded === 0 ? Math.trunc(1000 / h.frequency) : rounded;
   if (iv <= 0) return [];
   const marks: TimingMark[] = [];
   const end = roundToMultipleOfPeriod(h.durationMs, h.frequency);
-  for (let t = 0; t < end; t += iv) marks.push({ label: '', startMs: t, endMs: t + iv });
+  for (let t = 0; t < end && marks.length < room; t += iv) marks.push({ label: '', startMs: t, endMs: t + iv });
   return marks;
 }
 
@@ -175,14 +142,15 @@ export function parseTimingTracks(xsq: XmlElement): TimingTrack[] {
   const seconds = timesInSeconds(root);
   const tracks: TimingTrack[] = [];
   const byName = new Map<string, TimingTrack | null>(); // null: a model element of that name
+  let room = MAX_FIXED_MARKS;
 
   for (const e of root.children) {
     if (e.name === 'DisplayElements') {
       // SequenceElements.cpp:1076-1104
       for (const el of e.children) {
-        const name = trimName(pugiAttr(el, 'name', ''));
+        const name = trimName(pugiStr(el, 'name', ''));
         if (byName.has(name)) continue; // duplicate: second instance ignored (:1095)
-        const type = pugiAttr(el, 'type', '');
+        const type = pugiStr(el, 'type', '');
         if (type !== 'timing') {
           byName.set(name, null);
           continue;
@@ -200,12 +168,14 @@ export function parseTimingTracks(xsq: XmlElement): TimingTrack[] {
       // SequenceElements.cpp:1141-1241
       for (const el of e.children) {
         if (el.name !== 'Element') continue;
-        const track = byName.get(trimName(pugiAttr(el, 'name', '')));
+        const track = byName.get(trimName(pugiStr(el, 'name', '')));
         if (!track) continue;
-        const elemType = pugiAttr(el, 'type', '');
-        const interval = elemType === 'timing' ? cStrtol(pugiAttr(el, 'fixed', '0')) : 0;
+        const elemType = pugiStr(el, 'type', '');
+        const interval = elemType === 'timing' ? strtol(pugiStr(el, 'fixed', '0')) : 0;
         if (interval > 0) {
-          track.layers.push(fixedLayer(interval, h));
+          const marks = fixedLayer(interval, h, room);
+          room -= marks.length;
+          track.layers.push(marks);
           continue;
         }
         for (const layerNode of el.children) {

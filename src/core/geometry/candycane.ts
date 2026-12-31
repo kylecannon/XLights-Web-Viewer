@@ -299,5 +299,5 @@ export const buildCandyCanes: ModelBuilder = (model: XmlElement, ctx: BuildConte
   }
   const { nodes, renderWi } = layout!;
   const prepared = prepareThreePoint(loc, renderWi, CANDY_CANE_LOCATION_OPTIONS);
-  return finishModel(nodes, prepared.matrix, common.nodeChannelCount, warnings.filter((w, i, a) => a.indexOf(w) === i), twoPointCentre(loc));
+  return finishModel(nodes, prepared.matrix, ctx.nodeChannels, warnings.filter((w, i, a) => a.indexOf(w) === i), twoPointCentre(loc));
 };

@@ -36,10 +36,12 @@
 
 import type { XmlElement } from './xml.ts';
 import { child, children } from './xml.ts';
+import { pugiFloat, pugiInt, pugiStr, strtod, strtol, unXmlSafe } from './attributes.ts';
 import type { BuiltModel, ModelBuilder, BuildContext } from './geometry/types.ts';
 import { UnsupportedModelError, nodeChannel } from './geometry/types.ts';
+import { commonIndivStartChannelCount } from './geometry/singleline.ts';
 import { MAX_CHANNELS } from './decode-limit.ts';
-import { nodeChannelCount } from './strings.ts';
+import { nodeChannelCount, nodeClassChannels, stringTypeOr } from './strings.ts';
 import { asciiLower, connIsLEDPanelMatrix, connIsPixel, connIsVirtualMatrix, isPixelProtocolName, resolveWiredOutputs } from './controller-output.ts';
 import { controllerCaps, controllerListed, resolveControllerVendor, runsFpp } from './controller-caps.ts';
 import type { ControllerDefaults, ControllerOutput, ModelConnection, WiredModel } from './controller-output.ts';
@@ -174,39 +176,6 @@ function xlSplit(frag: string, splitBy: string, trim: boolean): string[] {
   return tokens;
 }
 
-// std::strtol(s, nullptr, 10) cast to int: leading whitespace, optional sign,
-// decimal digits; no digits gives 0.
-function strtol(s: string): number {
-  const m = /^[ \t\n\v\f\r]*([+-]?\d+)/.exec(s);
-  if (m === null) return 0;
-  return Math.trunc(Number(m[1]));
-}
-
-// pugi::xml_attribute::as_int(def): the default only when the attribute is
-// absent; otherwise leading whitespace, optional sign, 0x hex or decimal digits,
-// and 0 when there are none. Saturates to the int range.
-function pugiInt(el: XmlElement, name: string, def: number): number {
-  if (!Object.hasOwn(el.attrs, name)) return def;
-  const m = /^[ \t\n\r]*([+-]?)(0[xX][0-9a-fA-F]+|\d+)?/.exec(el.attrs[name]);
-  if (m === null || m[2] === undefined) return 0;
-  const digits = m[2];
-  let v = /^0[xX]/.test(digits) ? parseInt(digits.substring(2), 16) : Number(digits);
-  if (m[1] === '-') v = -v;
-  return Math.max(-2147483648, Math.min(2147483647, v));
-}
-
-// pugi::xml_attribute::as_float(def)
-function pugiFloat(el: XmlElement, name: string, def: number): number {
-  if (!Object.hasOwn(el.attrs, name)) return def;
-  const v = parseFloat(el.attrs[name]);
-  return Number.isNaN(v) ? 0 : v;
-}
-
-// pugi::xml_attribute::as_string(def)
-function pugiStr(el: XmlElement, name: string, def: string): string {
-  return Object.hasOwn(el.attrs, name) ? el.attrs[name] : def;
-}
-
 // std::map<std::string, ...> order: byte order of the UTF-8 encoding, which is
 // code point order.
 function compareNames(a: string, b: string): number {
@@ -222,35 +191,6 @@ function compareNames(a: string, b: string): number {
   if (i < a.length) return 1;
   if (j < b.length) return -1;
   return 0;
-}
-
-// port of src-core/utils/UtilFunctions.cpp:144 UnXmlSafe
-function unXmlSafe(res: string): string {
-  if (!res.includes('&')) return res;
-  let out = '';
-  for (let i = 0; i < res.length; ) {
-    if (res[i] === '&' && i + 2 < res.length && res[i + 1] === '#' && /[0-9]/.test(res[i + 2])) {
-      let j = i + 2;
-      let v = 0;
-      while (j < res.length && /[0-9]/.test(res[j]) && v < 1000) {
-        v = v * 10 + (res.charCodeAt(j) - 48);
-        ++j;
-      }
-      if (v < 32) {
-        out += String.fromCharCode(v);
-        if (j < res.length && res[j] === ';') ++j;
-        i = j;
-        continue;
-      }
-    }
-    out += res[i++];
-  }
-  return out
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&apos;', "'")
-    .replaceAll('&quot;', '"')
-    .replaceAll('&amp;', '&');
 }
 
 // port of src-core/utils/ip_utils.cpp:139 CleanupIP
@@ -428,7 +368,7 @@ function loadControllers(networks: XmlElement | undefined): { controllers: Contr
       protocol,
       outputs,
       defaultBrightness: pugiInt(e, 'DefaultBrightnessUnderFullControl', 100),
-      defaultGamma: pugiFloat(e, 'DefaultGammaUnderFullControl', 1.0),
+      defaultGamma: strtod(pugiStr(e, 'DefaultGammaUnderFullControl', '1')),
       vendor,
       model,
       variant,
@@ -573,7 +513,7 @@ function readControllerConnection(el: XmlElement): ModelConnection {
     };
     if (has('Brightness')) out.brightness = pugiInt(cc, 'Brightness', 100);
     else if (has('brightness')) out.brightness = pugiInt(cc, 'brightness', 100);
-    if (has('gamma')) out.gamma = pugiFloat(cc, 'gamma', 1.0);
+    if (has('gamma')) out.gamma = strtod(cc.attrs.gamma);
     if (has('nullNodes')) out.startNulls = pugiInt(cc, 'nullNodes', 0);
     if (has('endNullNodes')) out.endNulls = pugiInt(cc, 'endNullNodes', 0);
     if (has('Reverse')) out.reverse = pugiInt(cc, 'Reverse', 0);
@@ -612,6 +552,10 @@ interface ModelRec {
   controllerName: string;
   modelStartChannel: string;
   subModels: Map<string, SubModelDef>;
+  // How many String<n> values Model::SetStringStartChannels resolves: none
+  // without individual start channels (Advanced="1"), or once
+  // ReworkStartChannel has cleared them.
+  startStrings: number;
   built?: BuiltModel;
   failure?: string;
   // The failure is one xLights has too (an empty or unknown DisplayAs, which
@@ -1099,6 +1043,14 @@ function updateChannels(r: Resolver, m: ModelRec): void {
   const { value, valid } = getNumberFromChannelString(r, m, m.modelStartChannel);
   m.couldCompute = valid;
   m.start1 = value;
+  // port of src-core/models/Model.cpp:1375 Model::SetStringStartChannels: the
+  // nodes start at String1, and a String<n> that gives no channel leaves the
+  // start channel uncomputed, whatever StartChannel gave.
+  for (let i = 1; i <= m.startStrings; i++) {
+    const own = getNumberFromChannelString(r, m, pugiStr(m.el, `String${i}`, ''));
+    if (i === 1) m.start1 = own.value;
+    if (!own.valid) m.couldCompute = false;
+  }
   m.updated = true;
 }
 
@@ -1464,6 +1416,7 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers
           }
         }
       }
+      for (const m of sorted) m.startStrings = 0; // ClearIndividualStartChannels
       allSorted.push(...sorted);
     }
 
@@ -1518,6 +1471,7 @@ function reworkStartChannel(r: Resolver, ordered: ModelRec[], unknownControllers
   // then in a deterministic order, which is by name
   for (const m of onNoController) {
     m.modelStartChannel = String((lastChannel + 1) >>> 0);
+    m.startStrings = 0;
     updateChannels(r, m);
     lastChannel = (lastChannel + chanCount(m)) >>> 0;
   }
@@ -1652,7 +1606,7 @@ function settleStartChannels(ordered: ModelRec[], models: Map<string, ModelRec>)
       ...m.built,
       warnings: [
         ...m.built.warnings,
-        `start channel "${m.modelStartChannel}" could not be computed; using xLights' fallback channel ${m.start1}`,
+        `${m.startStrings > 0 ? 'the start channel of a string' : `start channel "${m.modelStartChannel}"`} could not be computed; using xLights' fallback channel ${m.start1}`,
       ],
     };
   }
@@ -1907,6 +1861,7 @@ function resolveLayout(rgbeffects: XmlElement, networks: XmlElement | undefined,
       controllerName,
       modelStartChannel: pugiStr(el, 'StartChannel', '1'),
       subModels,
+      startStrings: 0,
       couldCompute: false,
       start1: 1,
       updated: false,
@@ -1924,7 +1879,7 @@ function resolveLayout(rgbeffects: XmlElement, networks: XmlElement | undefined,
     }
     models.set(name, rec);
 
-    const stringType = pugiStr(el, 'StringType', 'RGB Nodes');
+    const stringType = stringTypeOr(el.attrs.StringType);
     const superStringColours = readSuperStrings(el);
     let pixelStyle = pugiInt(el, 'Antialias', 1);
     // TabSequence.cpp:369: before rgbeffects version 0005, Antialias="0" became "1"
@@ -1943,7 +1898,7 @@ function resolveLayout(rgbeffects: XmlElement, networks: XmlElement | undefined,
       rgbwHandling: pugiStr(el, 'RGBWHandling', ''),
       customColor: pugiStr(el, 'CustomColor', '#000000'),
       superStringColours,
-      channelsPerNode: nodeChannelCount(stringType, superStringColours.length),
+      channelsPerNode: nodeClassChannels(stringType, superStringColours.length, displayAs === 'Custom'),
       pixelSize: pugiInt(el, 'PixelSize', 2),
       pixelStyle,
       transparency: pugiInt(el, 'Transparency', 0),
@@ -1985,12 +1940,14 @@ function resolveLayout(rgbeffects: XmlElement, networks: XmlElement | undefined,
       continue;
     }
     const ctx: BuildContext = {
-      channelsPerNode: info.channelsPerNode,
+      channelsPerNode: nodeChannelCount(info.stringType, info.superStringColours.length),
+      nodeChannels: info.channelsPerNode,
       is3d,
       xlightsVersion: pugiStr(m.el, 'SourceVersion', ''),
     };
     try {
       m.built = builder(m.el, ctx);
+      if (pugiInt(m.el, 'Advanced', 0) !== 0) m.startStrings = Math.max(1, Math.min(m.built.numStrings ?? 1, commonIndivStartChannelCount(m.el)));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       m.failure = e instanceof UnsupportedModelError ? `unsupported: ${msg}` : `builder error: ${msg}`;
@@ -2069,7 +2026,7 @@ export function loadLayout(rgbeffects: XmlElement, networks: XmlElement | undefi
         ? {}
         : {
             stringType: forced.stringType,
-            channelsPerNode: forced.channelsPerNode ?? nodeChannelCount(forced.stringType, 0),
+            channelsPerNode: forced.channelsPerNode ?? 1,
             nodeColours: forced.nodeColours,
           };
     return {

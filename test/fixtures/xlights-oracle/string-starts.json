@@ -1,0 +1,196 @@
+{
+  "dumpSources": "4dc7373e5eaf",
+  "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "e8d910efaa2016cf307f99671fe197a60aa03200f7cccf8b1ff067ce1a5d57b9",
+  "networksSha256": "7a05cf2701c27e2db650644af60c4b1340b74b786afe2b90cfb7d2a57c653a2f",
+  "is3d": true,
+  "models": [
+    {"name": "After Drips Short", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 16, "centre": [115, 70, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 16, "coords": [[100, 70, 0]]},
+      {"ch": 19, "coords": [[103.75, 70, 0]]},
+      {"ch": 22, "coords": [[107.5, 70, 0]]},
+      {"ch": 25, "coords": [[111.25, 70, 0]]},
+      {"ch": 28, "coords": [[115, 70, 0]]},
+      {"ch": 31, "coords": [[118.75, 70, 0]]},
+      {"ch": 34, "coords": [[122.5, 70, 0]]},
+      {"ch": 37, "coords": [[126.25, 70, 0]]},
+      {"ch": 40, "coords": [[130, 70, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "After Drips Whole", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 436, "centre": [115, 50, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 436, "coords": [[100, 50, 0]]},
+      {"ch": 439, "coords": [[104.285713, 50, 0]]},
+      {"ch": 442, "coords": [[108.571426, 50, 0]]},
+      {"ch": 445, "coords": [[112.857147, 50, 0]]},
+      {"ch": 448, "coords": [[117.14286, 50, 0]]},
+      {"ch": 451, "coords": [[121.428574, 50, 0]]},
+      {"ch": 454, "coords": [[125.714287, 50, 0]]},
+      {"ch": 457, "coords": [[130, 50, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "After Lamp Short", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 12, "centre": [115, 30, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 12, "coords": [[100, 30, 0]]},
+      {"ch": 15, "coords": [[105, 30, 0]]},
+      {"ch": 18, "coords": [[110, 30, 0]]},
+      {"ch": 21, "coords": [[115, 30, 0]]},
+      {"ch": 24, "coords": [[120, 30, 0]]},
+      {"ch": 27, "coords": [[125, 30, 0]]},
+      {"ch": 30, "coords": [[130, 30, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "After Lamp Whole", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 303, "centre": [115, 10, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 303, "coords": [[100, 10, 0]]},
+      {"ch": 306, "coords": [[106, 10, 0]]},
+      {"ch": 309, "coords": [[112, 10, 0]]},
+      {"ch": 312, "coords": [[118, 10, 0]]},
+      {"ch": 315, "coords": [[124, 10, 0]]},
+      {"ch": 318, "coords": [[130, 10, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "After Line Missing", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 8, "centre": [15, 60, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 8, "coords": [[0, 60, 0]]},
+      {"ch": 11, "coords": [[7.5, 60, 0]]},
+      {"ch": 14, "coords": [[15, 60, 0]]},
+      {"ch": 17, "coords": [[22.5, 60, 0]]},
+      {"ch": 20, "coords": [[30, 60, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "After Line Own", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 217, "centre": [15, 10, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 217, "coords": [[0, 10, 0]]},
+      {"ch": 220, "coords": [[15, 10, 0]]},
+      {"ch": 223, "coords": [[30, 10, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "After Line Pointing", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 226, "centre": [15, 30, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 226, "coords": [[0, 30, 0]]},
+      {"ch": 229, "coords": [[10, 30, 0]]},
+      {"ch": 232, "coords": [[20, 30, 0]]},
+      {"ch": 235, "coords": [[30, 30, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "After Line Port", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 27, "centre": [215, 10, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 27, "coords": [[200, 10, 0]]},
+      {"ch": 30, "coords": [[203.333328, 10, 0]]},
+      {"ch": 33, "coords": [[206.666672, 10, 0]]},
+      {"ch": 36, "coords": [[210, 10, 0]]},
+      {"ch": 39, "coords": [[213.333328, 10, 0]]},
+      {"ch": 42, "coords": [[216.666672, 10, 0]]},
+      {"ch": 45, "coords": [[220, 10, 0]]},
+      {"ch": 48, "coords": [[223.333328, 10, 0]]},
+      {"ch": 51, "coords": [[226.666672, 10, 0]]},
+      {"ch": 54, "coords": [[230, 10, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Drips Short", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 500, "centre": [120, 60, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 500, "coords": [[100, 60, 0]]},
+      {"ch": 503, "coords": [[100, 73.3333359, 0]]},
+      {"ch": 506, "coords": [[100, 86.6666641, 0]]},
+      {"ch": 509, "coords": [[113.333336, 60, 0]]},
+      {"ch": 512, "coords": [[113.333336, 73.3333359, 0]]},
+      {"ch": 515, "coords": [[113.333336, 86.6666641, 0]]},
+      {"ch": 518, "coords": [[113.333336, 100, 0]]},
+      {"ch": 521, "coords": [[126.666664, 60, 0]]},
+      {"ch": 524, "coords": [[126.666664, 73.3333359, 0]]},
+      {"ch": 527, "coords": [[126.666664, 86.6666641, 0]]},
+      {"ch": 530, "coords": [[140, 60, 0]]},
+      {"ch": 533, "coords": [[140, 73.3333359, 0]]},
+      {"ch": 536, "coords": [[140, 86.6666641, 0]]},
+      {"ch": 539, "coords": [[140, 100, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Drips Whole", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 400, "centre": [120, 40, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 400, "coords": [[100, 40, 0]]},
+      {"ch": 403, "coords": [[100, 53.3333321, 0]]},
+      {"ch": 406, "coords": [[100, 66.6666641, 0]]},
+      {"ch": 409, "coords": [[113.333336, 40, 0]]},
+      {"ch": 412, "coords": [[113.333336, 53.3333321, 0]]},
+      {"ch": 415, "coords": [[113.333336, 66.6666641, 0]]},
+      {"ch": 418, "coords": [[126.666664, 40, 0]]},
+      {"ch": 421, "coords": [[126.666664, 53.3333321, 0]]},
+      {"ch": 424, "coords": [[126.666664, 66.6666641, 0]]},
+      {"ch": 427, "coords": [[140, 40, 0]]},
+      {"ch": 430, "coords": [[140, 53.3333321, 0]]},
+      {"ch": 433, "coords": [[140, 66.6666641, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Lamp Short", "displayAs": "DmxFloodlight", "type": "DmxFloodlight", "active": true, "startChannel": 330, "centre": [100, 20, 0], "program": "transparent", "look": {"stringType": "Single Color White", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
+      {"ch": 330, "coords": [[90, 15, 0]]},
+      {"ch": 331, "coords": [[110, 25, 0]]},
+      {"ch": 332, "coords": [[100, 20, 0]]},
+      {"ch": 333, "coords": [[100, 20, 0]]}
+    ]},
+    {"name": "Lamp Whole", "displayAs": "DmxFloodlight", "type": "DmxFloodlight", "active": true, "startChannel": 300, "centre": [100, 0, 0], "program": "transparent", "look": {"stringType": "Single Color White", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
+      {"ch": 300, "coords": [[95, -5, 0]]},
+      {"ch": 301, "coords": [[105, 5, 0]]},
+      {"ch": 302, "coords": [[100, 0, 0]]}
+    ]},
+    {"name": "Line Blank", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 0, "centre": [15, 50, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 0, "coords": [[3.57142854, 40, 0]]},
+      {"ch": 3, "coords": [[10.7142859, 40, 0]]},
+      {"ch": 6, "coords": [[17.8571434, 40, 0]]},
+      {"ch": 9, "coords": [[25, 40, 0]]},
+      {"ch": 12, "coords": [[30, 42.1428566, 0]]},
+      {"ch": 15, "coords": [[30, 49.2857132, 0]]},
+      {"ch": 18, "coords": [[29.9999981, 56.4285698, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Line Loose", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 1530, "centre": [215, 30, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 1530, "coords": [[202.27272, 20, 0]]},
+      {"ch": 1533, "coords": [[206.818176, 20, 0]]},
+      {"ch": 1536, "coords": [[211.363632, 20, 0]]},
+      {"ch": 1539, "coords": [[215.909088, 20, 0]]},
+      {"ch": 1542, "coords": [[220.454544, 20, 0]]},
+      {"ch": 1545, "coords": [[225, 20, 0]]},
+      {"ch": 1548, "coords": [[229.545456, 20, 0]]},
+      {"ch": 1551, "coords": [[230, 24.0909081, 0]]},
+      {"ch": 1554, "coords": [[230, 28.636364, 0]]},
+      {"ch": 1557, "coords": [[230, 33.1818199, 0]]},
+      {"ch": 1560, "coords": [[230, 37.7272758, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Line Missing", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 0, "centre": [15, 60, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 0, "coords": [[3.125, 50, 0]]},
+      {"ch": 3, "coords": [[9.375, 50, 0]]},
+      {"ch": 6, "coords": [[15.624999, 50, 0]]},
+      {"ch": 9, "coords": [[21.875, 50, 0]]},
+      {"ch": 12, "coords": [[28.125, 50, 0]]},
+      {"ch": 15, "coords": [[30, 54.375, 0]]},
+      {"ch": 18, "coords": [[30, 60.625, 0]]},
+      {"ch": 21, "coords": [[29.9999981, 66.875, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Line Own", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 202, "centre": [15, 10, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 202, "coords": [[5, 0, 0]]},
+      {"ch": 205, "coords": [[15, 0, 0]]},
+      {"ch": 208, "coords": [[25, 0, 0]]},
+      {"ch": 211, "coords": [[30, 5, 0]]},
+      {"ch": 214, "coords": [[29.9999981, 15, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Line Pointing", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 208, "centre": [15, 30, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 208, "coords": [[4.16666651, 20, 0]]},
+      {"ch": 211, "coords": [[12.5, 20, 0]]},
+      {"ch": 214, "coords": [[20.8333321, 20, 0]]},
+      {"ch": 217, "coords": [[29.1666641, 20, 0]]},
+      {"ch": 220, "coords": [[30, 27.4999962, 0]]},
+      {"ch": 223, "coords": [[29.9999981, 35.8333282, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]},
+    {"name": "Line Port", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 0, "centre": [215, 10, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 0, "coords": [[202.777771, 0, 0]]},
+      {"ch": 3, "coords": [[208.333328, 0, 0]]},
+      {"ch": 6, "coords": [[213.888885, 0, 0]]},
+      {"ch": 9, "coords": [[219.444443, 0, 0]]},
+      {"ch": 12, "coords": [[225, 0, 0]]},
+      {"ch": 15, "coords": [[230, 0.555553436, 0]]},
+      {"ch": 18, "coords": [[230, 6.11110687, 0]]},
+      {"ch": 21, "coords": [[230, 11.6666641, 0]]},
+      {"ch": 24, "coords": [[230, 17.2222214, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}]}
+  ],
+  "viewObjects": [
+  ],
+  "notLoaded": [],
+  "meshFiles": {}
+}

@@ -31,7 +31,7 @@ function fakeFseq(frameCount: number) {
           land() {
             if (keep && !keep()) {
               abandoned.push(f);
-              reject(new ReadAbandoned(f));
+              reject(new ReadAbandoned());
             } else {
               decoded.push(f);
               resolve(Uint8Array.of(f % 256));

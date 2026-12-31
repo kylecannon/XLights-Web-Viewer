@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The xlights_networks.xml for layouts/props-ports.xml: one board whose ports
+     xLights lays models out on and one it knows nothing of, on 192.0.2.0/24
+     (a documentation range). -->
+<Networks>
+  <Controller Name="Gable Box" Type="Ethernet" IP="192.0.2.43" Protocol="E131" Vendor="Falcon" Model="F16V4" Variant="">
+    <network NetworkType="E131" ComPort="192.0.2.43" BaudRate="1" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.43" BaudRate="2" MaxChannels="510"/>
+    <network NetworkType="E131" ComPort="192.0.2.43" BaudRate="3" MaxChannels="510"/>
+  </Controller>
+  <Controller Name="Shed Box" Type="Ethernet" IP="192.0.2.44" Protocol="DDP">
+    <network NetworkType="DDP" ComPort="192.0.2.44" BaudRate="1" MaxChannels="870"/>
+  </Controller>
+</Networks>

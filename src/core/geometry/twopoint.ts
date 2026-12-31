@@ -13,6 +13,7 @@
 
 import type { XmlElement } from '../xml.ts';
 import { attrStr, child } from '../xml.ts';
+import { pugiFloat, pugiInt, readPositiveAttrWithParmFallback } from '../attributes.ts';
 import type { Mat4, Vec3 } from '../math.ts';
 import {
   mat4Identity,
@@ -25,50 +26,10 @@ import {
   vec3Sub,
 } from '../math.ts';
 
+// The attribute readers, by the names the line-shaped builders call them.
+export { pugiFloat as xmlAsFloat, pugiInt as xmlAsInt, readAttrWithParmFallback, readPositiveAttrWithParmFallback, strtol as strtol10 } from '../attributes.ts';
+
 const f32 = Math.fround;
-
-// ---------------------------------------------------------------- pugixml attribute readers
-
-// pugixml xml_attribute::as_float(def): def when the attribute is missing,
-// otherwise (float)strtod(value). A present but non-numeric value reads as 0.
-export function xmlAsFloat(el: XmlElement, name: string, def: number): number {
-  const s = attrStr(el, name);
-  if (s === undefined) return f32(def);
-  const v = parseFloat(s);
-  return Number.isNaN(v) ? 0 : f32(v);
-}
-
-// pugixml xml_attribute::as_int(def): def when missing; otherwise an optional
-// sign then decimal digits, or 0x-prefixed hex digits, stopping at the first
-// other character. No digits reads as 0.
-export function xmlAsInt(el: XmlElement, name: string, def: number): number {
-  const s = attrStr(el, name);
-  if (s === undefined) return def;
-  const m = /^\s*([+-]?)(0[xX][0-9a-fA-F]+|[0-9]*)/.exec(s);
-  if (!m || m[2] === '') return 0;
-  const neg = m[1] === '-';
-  const v = m[2].startsWith('0x') || m[2].startsWith('0X') ? parseInt(m[2].slice(2), 16) : parseInt(m[2], 10);
-  if (Number.isNaN(v)) return 0;
-  return neg ? -v : v;
-}
-
-// std::strtol(s, nullptr, 10): leading whitespace, optional sign, decimal digits.
-export function strtol10(s: string): number {
-  const m = /^\s*([+-]?[0-9]+)/.exec(s);
-  return m ? parseInt(m[1], 10) : 0;
-}
-
-// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:86 ReadAttrWithParmFallback
-export function readAttrWithParmFallback(el: XmlElement, newAttr: string, parmAttr: string, defaultVal: string): number {
-  const nv = attrStr(el, newAttr);
-  if (nv !== undefined) return strtol10(nv);
-  return strtol10(attrStr(el, parmAttr) ?? defaultVal);
-}
-
-// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:94 ReadPositiveAttrWithParmFallback
-export function readPositiveAttrWithParmFallback(el: XmlElement, newAttr: string, parmAttr: string, defaultVal: string): number {
-  return Math.max(1, readAttrWithParmFallback(el, newAttr, parmAttr, defaultVal));
-}
 
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:104 ReadLightsPerNodeAttr
 export function readLightsPerNodeAttr(el: XmlElement): number {
@@ -86,7 +47,7 @@ export function isPre2026Serializer(el: XmlElement): boolean {
 // (src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:332). 0 when absent.
 export function readSmartTs(el: XmlElement): number {
   const cc = child(el, 'ControllerConnection');
-  return cc ? xmlAsInt(cc, 'ts', 0) : 0;
+  return cc ? pugiInt(cc, 'ts', 0) : 0;
 }
 
 // ---------------------------------------------------------------- the location
@@ -103,11 +64,11 @@ export interface TwoPointLocation {
 // port of src-core/XmlSerializer/XmlSerializeFunctions.cpp:49 DeserializeTwoPointScreenLocationAttributes
 export function readTwoPointLocation(el: XmlElement): TwoPointLocation {
   return {
-    worldPos: [xmlAsFloat(el, 'WorldPosX', 0), xmlAsFloat(el, 'WorldPosY', 0), xmlAsFloat(el, 'WorldPosZ', 0)],
-    x2: xmlAsFloat(el, 'X2', 0),
-    y2: xmlAsFloat(el, 'Y2', 0),
-    z2: xmlAsFloat(el, 'Z2', 0),
-    rotateX: xmlAsFloat(el, 'RotateX', 0),
+    worldPos: [pugiFloat(el, 'WorldPosX', 0), pugiFloat(el, 'WorldPosY', 0), pugiFloat(el, 'WorldPosZ', 0)],
+    x2: pugiFloat(el, 'X2', 0),
+    y2: pugiFloat(el, 'Y2', 0),
+    z2: pugiFloat(el, 'Z2', 0),
+    rotateX: pugiFloat(el, 'RotateX', 0),
   };
 }
 

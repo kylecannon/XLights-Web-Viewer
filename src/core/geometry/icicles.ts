@@ -131,5 +131,5 @@ export const buildIcicles: ModelBuilder = (el: XmlElement, ctx: BuildContext): B
   }
   // screenLocation.SetRenderSize(width, _maxH)
   const prepared = prepareThreePoint(loc, width, ICICLES_LOCATION_OPTIONS);
-  return finishModel(nodes, prepared.matrix, ncc, warnings, twoPointCentre(loc));
+  return { ...finishModel(nodes, prepared.matrix, ctx.nodeChannels, warnings, twoPointCentre(loc)), numStrings };
 };

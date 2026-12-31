@@ -64,7 +64,10 @@ import { parseObj } from '../src/web/mesh.ts';
 import type { ParsedObj } from '../src/web/mesh.ts';
 import { child, children, parseXml } from '../src/core/xml.ts';
 
-const DIR = join(import.meta.dirname, 'fixtures', 'xlights-oracle');
+// Another set of layouts and dumps than the committed one, laid out as it is:
+// the demo's, which tools/xlights-oracle/demo.ts makes and throws away.
+const OTHER_DIR = process.env.XLWV_ORACLE_DIR;
+const DIR = OTHER_DIR ?? join(import.meta.dirname, 'fixtures', 'xlights-oracle');
 const ORACLE_TOOL_DIR = join(import.meta.dirname, '..', 'tools', 'xlights-oracle');
 const PIN_FILE = join(ORACLE_TOOL_DIR, 'XLIGHTS_COMMIT');
 const REGENERATE = 'regenerate with tools/xlights-oracle/run.sh';
@@ -234,6 +237,8 @@ const SAME_ON_PURPOSE = new Set([
   'cube: Cube BTL S LR = Cube FTR S LR',
   'cube: Cube FBL V FB = Cube Strings',
   'custom: Grid Base = Grid Compressed',
+  // Two shapes with no lights at all.
+  'odd-values: Frame Empty = Poly Empty Single',
   'poly-line: Poly String Starts = Poly Strings',
   'tree: Tree 270 Legacy = Tree Typed 270',
   'tree: Tree Flat Legacy = Tree Typed Flat',
@@ -856,7 +861,7 @@ test('the oracle fixtures are one set: a pinned commit, and a layout for every d
   ].filter((f) => !layouts.includes(`${basename(basename(f, '.json'), '.xml')}.xml`));
   assert.deepEqual(orphans, [], `files with no layouts/<name>.xml; ${REGENERATE}, which deletes stale dumps`);
   const notBuiltLayouts = Object.keys(NOT_BUILT).filter((k) => !layouts.includes(`${k.slice(0, k.indexOf(': '))}.xml`));
-  assert.deepEqual(notBuiltLayouts, [], 'NOT_BUILT keys with no layout');
+  if (OTHER_DIR === undefined) assert.deepEqual(notBuiltLayouts, [], 'NOT_BUILT keys with no layout');
 });
 
 for (const file of layouts) {
@@ -921,7 +926,7 @@ for (const file of layouts) {
     }
   });
 
-  test(`${name}: no two models came out the same by accident`, () => {
+  if (OTHER_DIR === undefined) test(`${name}: no two models came out the same by accident`, () => {
     const seen = new Map<string, string>();
     const unexpected: string[] = [];
     for (const om of oracle.models) {
@@ -1412,5 +1417,5 @@ test('the viewer ships the same bytes as the mesh, material and texture files xL
     assert.equal(sha256(readFileSync(shipped)), sha, `${rel}: not the bytes xLights ships`);
   }
   // Every file the viewer ships has been loaded by a fixture, so its bytes are checked.
-  assert.deepEqual([...seen.keys()].sort(), [...BUILTIN_MESH_FILES].sort());
+  if (OTHER_DIR === undefined) assert.deepEqual([...seen.keys()].sort(), [...BUILTIN_MESH_FILES].sort());
 });

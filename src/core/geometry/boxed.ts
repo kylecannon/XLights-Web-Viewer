@@ -1,9 +1,8 @@
 // BoxedScreenLocation: the location class of the models placed by a centre,
 // scale and rotation (Custom, Window Frame, Matrix, Tree and others), plus the
-// shared pieces of xLights' Model class those builders need: the pugixml
-// attribute readers, the common model attributes (StartSide, Dir, StringType),
-// the string start channels, and the hand-off from model-local node
-// coordinates to world space.
+// shared pieces of xLights' Model class those builders need: the common model
+// attributes (StartSide, Dir, StringType), the string start channels, and the
+// hand-off from model-local node coordinates to world space.
 //
 // World positions follow what the xLights preview draws: the node's local
 // screenX/Y/Z multiplied by GetModelViewMatrix (the matrix ApplyModelViewMatrices
@@ -15,63 +14,14 @@
 
 import type { XmlElement } from '../xml.ts';
 import { child } from '../xml.ts';
+import { pugiFloat, pugiInt, pugiStr } from '../attributes.ts';
+import { hasSingleNode, stringTypeOr } from '../strings.ts';
 import type { Mat4, Vec3 } from '../math.ts';
 import { mat4Identity, mat4Multiply, mat4Rotate, mat4Scale, mat4Translate, radians, transformPoint } from '../math.ts';
 import type { BuildContext, BuiltModel, BuiltNode } from './types.ts';
 import { UnsupportedModelError } from './types.ts';
 
-// ---------------------------------------------------------------- pugixml attribute semantics
-
-// C strtol(s, nullptr, 10): leading whitespace, optional sign, decimal digits;
-// no digits gives 0.
-export function strtol(s: string): number {
-  const m = /^[ \t\n\v\f\r]*([+-]?)(\d*)/.exec(s);
-  if (!m || m[2] === '') return 0;
-  const v = parseInt(m[2], 10);
-  return m[1] === '-' ? -v : v;
-}
-
-// pugi::xml_attribute::as_string(def): the value when the attribute exists
-// (even if empty), def when it does not.
-export function pugiStr(el: XmlElement, name: string, def: string): string {
-  const v = el.attrs[name];
-  return v === undefined ? def : v;
-}
-
-// pugi::xml_attribute::as_int(def): def when missing; otherwise pugixml's
-// string_to_integer, which reads like strtol and also takes a 0x prefix.
-export function pugiInt(el: XmlElement, name: string, def: number): number {
-  const v = el.attrs[name];
-  if (v === undefined) return def;
-  const hex = /^[ \t\n\r]*([+-]?)0[xX]([0-9a-fA-F]+)/.exec(v);
-  if (hex) {
-    const h = parseInt(hex[2], 16);
-    return hex[1] === '-' ? -h : h;
-  }
-  return strtol(v);
-}
-
-// pugi::xml_attribute::as_float(def): def when missing; otherwise strtod cast
-// to float (an unparsable value reads as 0).
-export function pugiFloat(el: XmlElement, name: string, def: number): number {
-  const v = el.attrs[name];
-  if (v === undefined) return Math.fround(def);
-  const f = parseFloat(v);
-  return Math.fround(Number.isNaN(f) ? 0 : f);
-}
-
-// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:86 ReadAttrWithParmFallback
-export function readAttrWithParmFallback(el: XmlElement, newAttr: string, parmAttr: string, def: string): number {
-  if (el.attrs[newAttr] !== undefined) {
-    return strtol(pugiStr(el, newAttr, def));
-  }
-  return strtol(pugiStr(el, parmAttr, def));
-}
-
-// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:94 ReadPositiveAttrWithParmFallback
-export function readPositiveAttrWithParmFallback(el: XmlElement, newAttr: string, parmAttr: string, def: string): number {
-  return Math.max(1, readAttrWithParmFallback(el, newAttr, parmAttr, def));
-}
+export { pugiFloat, pugiInt, pugiStr, readAttrWithParmFallback, readPositiveAttrWithParmFallback, strtol } from '../attributes.ts';
 
 // ---------------------------------------------------------------- location
 
@@ -144,16 +94,6 @@ export function boxedWorldMatrix(el: XmlElement, is3d: boolean = true, perspecti
 
 // ---------------------------------------------------------------- common model attributes
 
-// port of src-core/models/Model.h:663 Model::HasSingleNode
-// True for dumb strings and traditional strings (one node per string).
-export function hasSingleNode(stringType: string): boolean {
-  if (stringType === 'Node Single Color') return false;
-  if (stringType === 'Superstring') return true;
-  const nodes = ' Nodes';
-  if (nodes.length > stringType.length) return false;
-  return stringType.indexOf(nodes) < 0;
-}
-
 export interface CommonModel {
   stringType: string;
   isBotToTop: boolean;
@@ -177,7 +117,7 @@ export function readCommonModel(el: XmlElement, ctx: BuildContext): CommonModel 
     isBotToTop = true;
   }
   const isLtoR = pugiStr(el, 'Dir', 'L') !== 'R';
-  const stringType = pugiStr(el, 'StringType', 'RGB Nodes');
+  const stringType = stringTypeOr(el.attrs.StringType);
   const ncc = ctx.channelsPerNode;
   const singleNode = hasSingleNode(stringType);
   const singleChannel = ncc === 1 && stringType !== 'Node Single Color';
@@ -239,7 +179,6 @@ export interface LocalCoord {
 
 export interface LocalNode {
   actChan: number; // relative to the model's first channel, unless absolute
-  chanCnt: number;
   coords: LocalCoord[];
   absolute?: true; // actChan is absolute (see BuiltNode.absolute)
 }
@@ -302,7 +241,7 @@ export function finishBoxedModelAt(
   const centre: Vec3 = [loc.worldPos[0], loc.worldPos[1], loc.worldPos[2]];
   const placement = { matrix: m, centre, span: boxedSpan(loc, rotateAsRead, ctx.is3d, perspective) };
   const built: BuiltNode[] = [];
-  let channelCount = 0;
+  let channelCount = nodes.every((n) => n.absolute === true) ? ctx.nodeChannels : 0;
   for (const n of nodes) {
     const coords: Vec3[] = n.coords.map((c) => transformPoint(m, [Math.fround(c.x), Math.fround(c.y), Math.fround(c.z)]));
     if (n.absolute === true) {
@@ -310,7 +249,7 @@ export function finishBoxedModelAt(
       continue;
     }
     built.push({ offset: n.actChan, coords });
-    channelCount = Math.max(channelCount, n.actChan + n.chanCnt);
+    channelCount = Math.max(channelCount, n.actChan + ctx.nodeChannels);
   }
   return { nodes: built, channelCount, warnings, placement };
 }

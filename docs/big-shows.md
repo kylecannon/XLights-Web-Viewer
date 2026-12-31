@@ -25,6 +25,28 @@ one sequence, so it opens straight away.
 | `--seconds` | 60 |
 | `--seed` | 1 |
 | `--name <title>` | optional; letters, digits, spaces and `_ . ( ) -` |
+| `--all-features` | off: see below |
+
+`--all-features` stands the demo show's yard behind the made-up one, for
+testing with every feature running at once. It adds 157 models, coded
+`FS Yard <number>`: one or more of every model type and DMX type the viewer
+draws, among them 26 DMX fixtures, three Images, a Label and 11 props that
+follow another's moving part (MotionParent), and every kind of view object.
+Each of the 157 changes on every frame, in the quiet sections too: the lights
+play moving patterns, the heads sweep, the servos and the skull turn, the
+floods fade. The folder also gets the pictures and meshes they draw and the
+flood lamps' settings (`xlights-web-viewer.json`).
+
+`--pixels` counts the added props' 56,214 lights, so it must be at least
+56,314. The 176 channels of the DMX models, Images, Label and Channel Block
+come on top: a show of 200,000 has 200,176 nodes. Use a new folder when you
+add or drop the option, because the tool leaves the added files where they
+are. Without the option, the layout and frames are the ones the tool wrote
+before it had the option.
+
+```sh
+node tools/fake-show.ts --pixels 200000 --all-features --out local/fake-shows/200k-all
+```
 
 Before writing, the generator loads the layout through the viewer's own
 loader and stops if a model is skipped, warns, gets a note, falls outside the
@@ -45,9 +67,14 @@ tool; it replaces the folder's layout and sequence:
 node tools/fake-show.ts --pixels 250000 --out local/fake-shows/250k
 ```
 
-Measured in December 2026 on an M1 Max in Chrome: every frame plays at
-250,000 nodes, with some judder, and playback falls behind at 500,000, held
-back by zstd decoding and colour preparation on the main thread.
+Measured in December 2026 on an M1 Max in Chrome, 1920x1080 on a 60 Hz
+screen: at 200,000 with `--all-features` every frame plays in both looks and
+none stays on screen longer than 40 ms. For 95 frames in 100 the page's main
+thread works 5 ms or less and the GPU 10 ms or less (Cinematic), of the 25 ms
+a frame has. It plays the same with 38 frames in each zstd block, as a
+sequence with the old table of 255 blocks has. Larger shows have not been
+measured since decoding moved to a web worker
+([internals.md](internals.md#from-the-sequence-to-the-lights)).
 
 ## Preparing an uncompressed copy
 

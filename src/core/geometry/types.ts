@@ -77,11 +77,16 @@ export interface BuiltModel {
   // (Channel Block): the string type its nodes have, and the custom colour
   // of each node in node order, in a form src/core/color.ts parseXlColor reads.
   // channelsPerNode, when set, is the channel count of each node
-  // (Model::GetChanCountPerNode) where it differs from the forced type's.
+  // (Model::GetChanCountPerNode) where it is not 1, the forced types' own.
   forcedString?: { stringType: string; nodeColours: string[]; channelsPerNode?: number };
   // Set by a DMX model (src/core/geometry/dmx.ts): what the house preview
   // draws in place of its nodes, which are then not drawn as lights.
   dmx?: DmxSpec;
+  // GetNumStrings of a model that can have several strings and lays every node
+  // out from the first (Icicles, DMX). With individual start channels each
+  // string has a String<n>, and layout.ts reads them all; 1 when not set, as
+  // no other model with more strings than one is built with them.
+  numStrings?: number;
   // Set by a model the house preview selects by a fixed model-space box
   // rather than by its nodes (a DMX model: -0.5..0.5 on each axis): that box
   // through the model's matrix, as a world-axis-aligned box. Picking,
@@ -115,8 +120,13 @@ export interface LabelSurface {
   colour: [number, number, number, number]; // r, g, b, a bytes
 }
 
+// channelsPerNode: the channels a builder counts between one node and the next
+// (Model::GetNodeChannelCount). nodeChannels: the channels each node reads
+// (GetChanCount of its class), which the model's last channel is counted by.
+// They differ for the string types strings.ts nodeClassChannels names.
 export interface BuildContext {
   channelsPerNode: number;
+  nodeChannels: number;
   is3d: boolean;
   xlightsVersion: string;
 }

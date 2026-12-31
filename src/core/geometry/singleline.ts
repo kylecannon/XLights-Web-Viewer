@@ -7,6 +7,7 @@
 
 import type { XmlElement } from '../xml.ts';
 import { attrStr } from '../xml.ts';
+import { hasSingleNode, stringTypeOr } from '../strings.ts';
 import type { Mat4, Vec3 } from '../math.ts';
 import type { BuildContext, BuiltModel, BuiltNode, ModelBuilder } from './types.ts';
 import { UnsupportedModelError, matrixSpan } from './types.ts';
@@ -54,15 +55,6 @@ export interface ModelCommon {
   nodeChannelCount: number; // GetNodeChannelCount(StringType)
 }
 
-// port of src-core/models/Model.h:663 Model::HasSingleNode
-export function hasSingleNode(strType: string): boolean {
-  if (strType === 'Node Single Color') return false;
-  if (strType === 'Superstring') return true;
-  const nodes = ' Nodes';
-  if (nodes.length > strType.length) return false;
-  return !strType.includes(nodes);
-}
-
 // The common attributes as XmlDeserializingModelFactory::DeserializeCommonModelAttributes
 // reads them, then the SingleNode/SingleChannel flags Model::Setup derives.
 // port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:354 DeserializeCommonModelAttributes (StartSide, Dir, StringType, Advanced)
@@ -79,7 +71,7 @@ export function readModelCommon(el: XmlElement, ctx: BuildContext, indivStartCha
   const startSide = attrStr(el, 'StartSide');
   const isBtoT = startSide === undefined ? true : startSide === 'B';
   const isLtoR = (attrStr(el, 'Dir') ?? 'L') !== 'R';
-  const stringType = attrStr(el, 'StringType') ?? 'RGB Nodes';
+  const stringType = stringTypeOr(attrStr(el, 'StringType'));
 
   if (xmlAsInt(el, 'Advanced', 0) !== 0) {
     const start = attrStr(el, 'StartChannel') ?? '1';
@@ -235,11 +227,12 @@ export function setStringStartChannels(numberOfStrings: number, channelsPerStrin
 // channelCount ports src-core/models/Model.cpp:1633 Model::GetLastChannel: the
 // next chained model starts at GetLastChannel() + 1, so the span is
 // max(ActChan + chanCount) relative to the model start, absolute nodes left out.
+// chanPerNode is the channels a node reads (BuildContext.nodeChannels).
 // centre is the location's GetH/V/DcenterPos (types.ts ModelPlacement); the
 // location's TranslatePoint is the matrix.
 export function finishModel(nodes: WorkNode[], matrix: Mat4, chanPerNode: number, warnings: string[], centre: Vec3): BuiltModel {
   const built: BuiltNode[] = [];
-  let channelCount = 0;
+  let channelCount = nodes.every((n) => n.absolute === true) ? chanPerNode : 0;
   for (const n of nodes) {
     const coords = n.coords.map((c) => translatePoint(matrix, [c.screenX, c.screenY, c.screenZ]));
     if (n.absolute === true) {
@@ -366,5 +359,5 @@ export const buildSingleLine: ModelBuilder = (model: XmlElement, ctx: BuildConte
   const { nodes, renderWi } = initSingleLineModel(common, p, stringStartChan);
 
   const prepared = prepareTwoPoint(loc, renderWi);
-  return finishModel(nodes, prepared.matrix, common.nodeChannelCount, warnings, twoPointCentre(loc));
+  return finishModel(nodes, prepared.matrix, ctx.nodeChannels, warnings, twoPointCentre(loc));
 };

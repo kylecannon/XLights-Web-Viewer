@@ -111,6 +111,31 @@ report means another load to the page. `Player.settled()` resolves when
 nothing is on its way, and the browser tests wait for it
 (`waitReady` in `e2e/helpers.ts`).
 
+## From the sequence to the lights
+
+- **Reading ahead.** `FrameCache` (`src/web/frames.ts`) keeps the next 24
+  frames read. xLights writes a sequence in compressed blocks of two frames
+  or more, more the longer the song, and a frame needs its whole block.
+- **Decoding** a block is done in a web worker (`src/web/block-worker.ts`),
+  which `src/web/block-queue.ts` gives one block at a time. The others wait
+  in the page. At each turn all of them are asked whether they are still
+  needed, the newest first, and one that a seek or a drag has left behind is
+  dropped; the oldest of the rest goes next. At 200,000 pixels a block takes
+  about 7 ms with two frames in it and 122 ms with 38 (M1 Max). The first one
+  of 4 MB or more decoded that has to wait starts a second worker, so a drag
+  need not wait for a block it has passed. The page decodes a block itself
+  when it is under 256 KB decoded, while the worker starts, when no worker can
+  run, and until it is reloaded once each worker has died or lost a block on
+  the way there or back. The script for this comes
+  with the one above (`src/web/site-parts.ts`), and puts the worker to use in
+  `pageDecoder` (`src/web/zstd.ts`), which the page opens every sequence with.
+- **Colours.** `Show.fillColours` (`src/core/show.ts`) gives every node its
+  colour. A node whose red, green and blue each follow one byte is read
+  through tables, which `makeNodeColourPipeline` (`src/core/color.ts`) makes
+  from the ported functions; RGBW, superstring and strobe nodes, and any whose
+  channels are not stored in one run, go through those functions themselves.
+  `test/colours.test.ts` checks that both give the same bytes.
+
 ## Controller brightness and gamma
 
 With **Use controller brightness** on, each prop is lit the way its
@@ -201,14 +226,15 @@ controller drives it (`src/core/controller-output.ts`):
   near or behind the face, the eye under the ground) the eye moves halfway
   along its line of sight instead. The ground for a glide is a plane just
   under the lowest light or mesh, out to 14 times the scene's radius.
-- xLights' near plane is 1 unit from the eye, and with it a 24-bit depth
-  buffer cannot tell a panel from the wall 3 units behind it from much over
-  7,000 units away: an upright phone sees the demo's yard from 10,900. Once
-  anything drawn is 4,096 away, where the buffer steps by a unit, the near
-  plane moves half way out to the nearest thing drawn
-  (`fittedDepthProjection`; `Renderer` keeps the boxes). Nearer than that
-  xLights' own planes stay, so what touches is drawn as before, and the models
-  are always put in order with them.
+- xLights builds its projection with the near plane 1 unit from the eye and a
+  depth of -1 to 1. Metal keeps the half from 0 to 1, so on a Mac the picture
+  starts just under 2 units from the eye. The viewer draws with a near plane
+  there, which puts the same number in its depth buffer, and puts the models
+  in order with xLights' own matrix. With it a 24-bit depth buffer cannot tell
+  a panel from the wall 3 units behind it from about 10,000 units away. Once
+  anything drawn is 4,096 away, where the buffer steps by half a unit, the
+  near plane moves half way out to the nearest thing drawn
+  (`fittedDepthProjection`; `Renderer` keeps the boxes).
 - A Mesh Only (wireframe) mesh is not a surface: clicks go through it. A
   prop's padded pick box behind the house, or around the eye, is passed over.
 - A Ctrl-click never counts toward a double-click, and clicks while aiming a

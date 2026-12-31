@@ -297,7 +297,7 @@ test('common model attributes, their defaults, and the build context', () => {
   assert.equal(full.transparency, 20);
   assert.equal(full.blackTransparency, 30);
   assert.equal(full.element.attrs.name, '  Full  ');
-  assert.deepEqual(contexts.get('  Full  '), { channelsPerNode: 1, is3d: true, xlightsVersion: '2025.10' });
+  assert.deepEqual(contexts.get('  Full  '), { channelsPerNode: 1, nodeChannels: 1, is3d: true, xlightsVersion: '2025.10' });
 
   const d = byName(layout, 'Defaults');
   assert.equal(d.stringType, 'RGB Nodes');
@@ -310,7 +310,7 @@ test('common model attributes, their defaults, and the build context', () => {
   assert.equal(d.blackTransparency, 0);
   assert.equal(d.active, true);
   assert.equal(d.startChannel, 0); // StartChannel defaults to "1"
-  assert.deepEqual(contexts.get('Defaults'), { channelsPerNode: 3, is3d: true, xlightsVersion: '' });
+  assert.deepEqual(contexts.get('Defaults'), { channelsPerNode: 3, nodeChannels: 3, is3d: true, xlightsVersion: '' });
 
   const s = byName(layout, 'Super');
   assert.deepEqual(s.superStringColours, ['#FF0000', '#00FF00']); // stops at the first gap

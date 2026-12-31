@@ -1,0 +1,531 @@
+{
+  "dumpSources": "4dc7373e5eaf",
+  "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "df2c5caf09e36f2d1701c535c4df7c43940ca1200904bd643aa69c7e67d8cba2",
+  "networksSha256": "0c41389c1fcc5065879cf7cdbd175f9f0bdf81e01183c3780c2783e2edb4a8f7",
+  "is3d": true,
+  "models": [
+    {"name": "Custom Empty", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 612, "centre": [200, 10, 0], "program": "solid", "look": {"stringType": "Superstring", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 0}, "nodes": [
+      {"ch": 612, "coords": [[199, 10, 0]]},
+      {"ch": 612, "coords": [[200, 10, 0]]},
+      {"ch": 612, "coords": [[201, 10, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Custom End", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 636, "centre": [215, 30, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 636, "coords": [[200, 30, 0]]},
+      {"ch": 639, "coords": [[207.5, 30, 0]]},
+      {"ch": 642, "coords": [[215, 30, 0]]},
+      {"ch": 645, "coords": [[222.5, 30, 0]]},
+      {"ch": 648, "coords": [[230, 30, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[31, 31, 31, 255], [63, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Custom One Colour", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 632, "centre": [200, 25, 0], "program": "solid", "look": {"stringType": "Node Single Color", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
+      {"ch": 632, "coords": [[198.5, 25, 0]]},
+      {"ch": 633, "coords": [[199.5, 25, 0]]},
+      {"ch": 634, "coords": [[200.5, 25, 0]]},
+      {"ch": 635, "coords": [[201.5, 25, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [16, 48, 64, 255]]}]]},
+    {"name": "Custom Plain", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 600, "centre": [200, 0, 0], "program": "solid", "look": {"stringType": "Single Color", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 600, "coords": [[198.5, 0, 0]]},
+      {"ch": 603, "coords": [[199.5, 0, 0]]},
+      {"ch": 606, "coords": [[200.5, 0, 0]]},
+      {"ch": 609, "coords": [[201.5, 0, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[200, 100, 50, 255], [10, 20, 30, 255], [0, 0, 0, 255], [63, 0, 0, 255]]}]]},
+    {"name": "Custom White First", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 612, "centre": [200, 20, 0], "program": "solid", "look": {"stringType": "WRGB Nodes", "rgbwHandling": "R=G=B -> W", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 4}, "nodes": [
+      {"ch": 612, "coords": [[198, 20, 0]]},
+      {"ch": 616, "coords": [[199, 20, 0]]},
+      {"ch": 620, "coords": [[200, 20, 0]]},
+      {"ch": 624, "coords": [[201, 20, 0]]},
+      {"ch": 628, "coords": [[202, 20, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[64, 64, 64, 255], [255, 255, 255, 255], [128, 128, 128, 255], [1, 1, 1, 255], [200, 0, 63, 255]]}]]},
+    {"name": "Hung Half", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 37, "centre": [15, 15, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 37, "coords": [[0, 15, 0]]},
+      {"ch": 40, "coords": [[15, 15, 0]]},
+      {"ch": 43, "coords": [[30, 15, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 63, 255], [0, 0, 64, 255], [0, 0, 255, 255]]}]]},
+    {"name": "Loose Lamp", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 1530, "centre": [315, 40, 0], "program": "solid", "look": {"stringType": "Single Color Orange", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 1530, "coords": [[300, 40, 0], [303.75, 40, 0], [307.5, 40, 0], [311.25, 40, 0], [315, 40, 0], [318.75, 40, 0], [322.5, 40, 0], [326.25, 40, 0], [330, 40, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}]]},
+    {"name": "Loose Rope", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 1533, "centre": [315, 50, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 1533, "coords": [[300, 50, 0]]},
+      {"ch": 1536, "coords": [[303.333344, 50, 0]]},
+      {"ch": 1539, "coords": [[306.666656, 50, 0]]},
+      {"ch": 1542, "coords": [[310, 50, 0]]},
+      {"ch": 1545, "coords": [[313.333344, 50, 0]]},
+      {"ch": 1548, "coords": [[316.666656, 50, 0]]},
+      {"ch": 1551, "coords": [[320, 50, 0]]},
+      {"ch": 1554, "coords": [[323.333344, 50, 0]]},
+      {"ch": 1557, "coords": [[326.666656, 50, 0]]},
+      {"ch": 1560, "coords": [[330, 50, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Odd Colour", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 739, "centre": [250, 20, 0], "program": "solid", "look": {"stringType": "Blue", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 739, "coords": [[249, 20, 0]]},
+      {"ch": 742, "coords": [[250, 20, 0]]},
+      {"ch": 745, "coords": [[251, 20, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 9, 255], [0, 0, 120, 255], [0, 0, 231, 255]]}]]},
+    {"name": "Odd End", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 814, "centre": [265, 90, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 814, "coords": [[250, 90, 0]]},
+      {"ch": 817, "coords": [[265, 90, 0]]},
+      {"ch": 820, "coords": [[280, 90, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[23, 60, 97, 255], [134, 171, 208, 255], [245, 31, 0, 255]]}]]},
+    {"name": "Odd Green First", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 727, "centre": [250, 10, 0], "program": "solid", "look": {"stringType": "GRB", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 727, "coords": [[248.5, 10, 0]]},
+      {"ch": 730, "coords": [[249.5, 10, 0]]},
+      {"ch": 733, "coords": [[250.5, 10, 0]]},
+      {"ch": 736, "coords": [[251.5, 10, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[104, 67, 141, 255], [215, 178, 252, 255], [75, 38, 112, 255], [186, 149, 223, 255]]}]]},
+    {"name": "Odd Letter", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 748, "centre": [250, 30, 0], "program": "solid", "look": {"stringType": "BRGX Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 748, "coords": [[249, 30, 0]]},
+      {"ch": 751, "coords": [[250, 30, 0]]},
+      {"ch": 754, "coords": [[251, 30, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[128, 165, 91, 255], [239, 25, 202, 255], [99, 136, 62, 255]]}]]},
+    {"name": "Odd Space", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 757, "centre": [250, 40, 0], "program": "solid", "look": {"stringType": " RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 757, "coords": [[249, 40, 0]]},
+      {"ch": 760, "coords": [[250, 40, 0]]},
+      {"ch": 763, "coords": [[251, 40, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[210, 247, 0, 255], [70, 107, 0, 255], [181, 218, 0, 255]]}]]},
+    {"name": "Odd Three Letters", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 712, "centre": [250, 0, 0], "program": "solid", "look": {"stringType": "RGB", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 712, "coords": [[248, 0, 0]]},
+      {"ch": 715, "coords": [[249, 0, 0]]},
+      {"ch": 718, "coords": [[250, 0, 0]]},
+      {"ch": 721, "coords": [[251, 0, 0]]},
+      {"ch": 724, "coords": [[252, 0, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[14, 51, 88, 255], [125, 162, 199, 255], [236, 22, 59, 255], [96, 133, 170, 255], [207, 244, 30, 255]]}]]},
+    {"name": "Odd Two Whites", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 799, "centre": [250, 80, 0], "program": "solid", "look": {"stringType": "RGBWW", "rgbwHandling": "R=G=B -> W", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 5}, "nodes": [
+      {"ch": 799, "coords": [[249, 80, 0]]},
+      {"ch": 804, "coords": [[250, 80, 0]]},
+      {"ch": 809, "coords": [[251, 80, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[81, 81, 81, 255], [15, 15, 15, 255], [200, 200, 200, 255]]}]]},
+    {"name": "Odd White", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 766, "centre": [250, 50, 0], "program": "solid", "look": {"stringType": "White", "rgbwHandling": "R=G=B -> W", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 766, "coords": [[249, 50, 0]]},
+      {"ch": 769, "coords": [[250, 50, 0]]},
+      {"ch": 772, "coords": [[251, 50, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Odd White Last", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 775, "centre": [250, 60, 0], "program": "solid", "look": {"stringType": "GBRW", "rgbwHandling": "R=G=B -> W", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 4}, "nodes": [
+      {"ch": 775, "coords": [[249, 60, 0]]},
+      {"ch": 779, "coords": [[250, 60, 0]]},
+      {"ch": 783, "coords": [[251, 60, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[197, 197, 197, 255], [94, 94, 94, 255], [242, 242, 242, 255]]}]]},
+    {"name": "Odd White Late", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 787, "centre": [250, 70, 0], "program": "solid", "look": {"stringType": "XRGBW Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 4}, "nodes": [
+      {"ch": 787, "coords": [[249, 70, 0]]},
+      {"ch": 791, "coords": [[250, 70, 0]]},
+      {"ch": 795, "coords": [[251, 70, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[102, 139, 0, 255], [250, 36, 0, 255], [147, 184, 0, 255]]}]]},
+    {"name": "Port Empty", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 22, "centre": [315, 20, 0], "program": "solid", "look": {"stringType": "Superstring", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 0}, "nodes": [
+      {"ch": 22, "coords": [[300, 20, 0], [302.307678, 20, 0], [304.615387, 20, 0], [306.923065, 20, 0], [309.230774, 20, 0], [311.538452, 20, 0], [313.846161, 20, 0]]},
+      {"ch": 23, "coords": [[316.153839, 20, 0], [318.461548, 20, 0], [320.769226, 20, 0], [323.076935, 20, 0], [325.384613, 20, 0], [327.692322, 20, 0], [330, 20, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Port Last", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 23, "centre": [315, 30, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 23, "coords": [[300, 30, 0]]},
+      {"ch": 26, "coords": [[304.285706, 30, 0]]},
+      {"ch": 29, "coords": [[308.571442, 30, 0]]},
+      {"ch": 32, "coords": [[312.857147, 30, 0]]},
+      {"ch": 35, "coords": [[317.142853, 30, 0]]},
+      {"ch": 38, "coords": [[321.428558, 30, 0]]},
+      {"ch": 41, "coords": [[325.714294, 30, 0]]},
+      {"ch": 44, "coords": [[330, 30, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 200, 100, 255], [50, 10, 20, 255], [30, 0, 0, 255], [0, 63, 0, 255], [0, 64, 0, 255], [0, 255, 255, 255]]}]]},
+    {"name": "Port Next", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 4, "centre": [315, 10, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 4, "coords": [[300, 10, 0]]},
+      {"ch": 7, "coords": [[306, 10, 0]]},
+      {"ch": 10, "coords": [[312, 10, 0]]},
+      {"ch": 13, "coords": [[318, 10, 0]]},
+      {"ch": 16, "coords": [[324, 10, 0]]},
+      {"ch": 19, "coords": [[330, 10, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Port Plain", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 0, "centre": [315, 0, 0], "program": "solid", "look": {"stringType": "Single Color", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 0, "coords": [[300, 0, 0], [306, 0, 0], [312, 0, 0]]},
+      {"ch": 1, "coords": [[318, 0, 0], [324, 0, 0], [330, 0, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Shape Arches", "displayAs": "Arches", "type": "Arches", "active": true, "startChannel": 400, "centre": [120, 0, 0], "program": "solid", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 400, "coords": [[102.85714, 6.99798239e-16, 0]]},
+      {"ch": 401, "coords": [[107.14286, 9.89743328, 0]]},
+      {"ch": 402, "coords": [[115.714287, 9.89743328, 0]]},
+      {"ch": 403, "coords": [[120, 6.99798239e-16, 0]]},
+      {"ch": 404, "coords": [[122.857147, 6.99798239e-16, 0]]},
+      {"ch": 405, "coords": [[127.14286, 9.89743328, 0]]},
+      {"ch": 406, "coords": [[135.714294, 9.89743328, 0]]},
+      {"ch": 407, "coords": [[140, 6.99798239e-16, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[200, 100, 50, 255], [100, 50, 10, 255], [50, 10, 20, 255], [10, 20, 30, 255], [20, 30, 0, 255], [30, 0, 0, 255], [0, 0, 0, 255], [0, 0, 63, 255]]}]]},
+    {"name": "Shape Canes", "displayAs": "Candy Canes", "type": "Candy Canes", "active": true, "startChannel": 410, "centre": [115, 30, 0], "program": "solid", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 410, "coords": [[100, 30, 0], [100, 35.625, 0], [100, 41.25, 0], [104.6875, 45.9375, 0], [109.375, 41.25, 0]]},
+      {"ch": 411, "coords": [[120.625, 30, 0], [120.625, 35.625, 0], [120.625, 41.25, 0], [125.3125, 45.9375, 0], [130, 41.25, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 64, 255], [0, 64, 0, 255]]}]]},
+    {"name": "Shape Circle", "displayAs": "Circle", "type": "Circle", "active": true, "startChannel": 0, "centre": [100, 60, 0], "program": "solid", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 414, "coords": [[100, 72, 0], [112, 60, 0], [100, 48, 0], [88, 60, 0]]},
+      {"ch": 0, "coords": [[100, 60, 0], [100, 60, 0], [100, 60, 0], [100, 60, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 255, 255, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Shape Cube", "displayAs": "Cube", "type": "Cube", "active": true, "startChannel": 417, "centre": [100, 90, 0], "program": "solid", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 417, "coords": [[99, 89, 0], [99, 90, 0], [99, 90, -1], [99, 89, -1], [100, 89, -1], [100, 90, -1], [100, 90, 0], [100, 89, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[255, 128, 128, 255]]}]]},
+    {"name": "Shape Custom", "displayAs": "Custom", "type": "Custom", "active": true, "startChannel": 420, "centre": [100, 120, 0], "program": "solid", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 420, "coords": [[99, 120.5, 0]]},
+      {"ch": 423, "coords": [[100, 120.5, 0], [101, 119.5, 0]]},
+      {"ch": 426, "coords": [[101, 120.5, 0]]},
+      {"ch": 429, "coords": [[99, 119.5, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[128, 17, 34, 255], [51, 1, 1, 255], [1, 90, 0, 255], [200, 0, 63, 255]]}]]},
+    {"name": "Shape End", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 475, "centre": [115, 480, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 475, "coords": [[100, 480, 0]]},
+      {"ch": 478, "coords": [[110, 480, 0]]},
+      {"ch": 481, "coords": [[120, 480, 0]]},
+      {"ch": 484, "coords": [[130, 480, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Shape Icicles", "displayAs": "Icicles", "type": "Icicles", "active": true, "startChannel": 432, "centre": [120, 150, 0], "program": "solid", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 432, "coords": [[100, 150, 0], [100, 163.333328, 0], [100, 176.666672, 0], [113.333336, 150, 0], [113.333336, 163.333328, 0], [113.333336, 176.666672, 0]]},
+      {"ch": 433, "coords": [[126.666664, 150, 0], [126.666664, 163.333328, 0], [126.666664, 176.666672, 0], [140, 150, 0], [140, 163.333328, 0], [140, 176.666672, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 64, 255]]}]]},
+    {"name": "Shape Label", "displayAs": "Label", "type": "Label", "active": true, "startChannel": 472, "centre": [100, 450, 0], "program": "none", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 472, "coords": [[90, 440, -0.5], [110, 460, 0.5]]}
+    ],
+     "draws": [
+        {"program": "transparent", "call": "texture", "colour": [255, 255, 255, 255], "verts": [[90.9137802, 439.642853, 0, 0.318643183, 0.425390631], [90.9137802, 459.642853, 0, 0.318643183, 0.316015631], [105.35714, 459.642853, 0, 0.338389963, 0.316015631], [105.35714, 459.642853, 0, 0.338389963, 0.316015631], [105.35714, 439.642853, 0, 0.338389963, 0.425390631], [90.9137802, 439.642853, 0, 0.318643183, 0.425390631], [105.714287, 439.642853, 0, 0.358119577, 0.722265601], [105.714287, 459.642853, 0, 0.358119577, 0.612890601], [110.157646, 459.642853, 0, 0.364194483, 0.612890601], [110.157646, 459.642853, 0, 0.364194483, 0.612890601], [110.157646, 439.642853, 0, 0.364194483, 0.722265601], [105.714287, 439.642853, 0, 0.358119577, 0.722265601]]}
+      ]},
+    {"name": "Shape Matrix", "displayAs": "Vert Matrix", "type": "Matrix", "active": true, "startChannel": 461, "centre": [100, 360, 0], "program": "solid", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 461, "coords": [[97.5, 359, 0], [97.5, 360, 0], [98.5, 359, 0], [98.5, 360, 0]]},
+      {"ch": 462, "coords": [[99.5, 359, 0], [99.5, 360, 0], [100.5, 359, 0], [100.5, 360, 0]]},
+      {"ch": 463, "coords": [[101.5, 359, 0], [101.5, 360, 0], [102.5, 359, 0], [102.5, 360, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[177, 188, 199, 255], [188, 199, 210, 255], [199, 210, 221, 255]]}]]},
+    {"name": "Shape Points", "displayAs": "MultiPoint", "type": "MultiPoint", "active": true, "startChannel": 436, "centre": [122.5, 187.5, 2.5], "program": "solid", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 436, "coords": [[100, 180, 0], [100, 180, 0], [100, 180, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[31, 31, 31, 255]]}]]},
+    {"name": "Shape Poly", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 439, "centre": [115, 220, 0], "program": "solid", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 439, "coords": [[104.166664, 210, 0], [112.5, 210, 0], [120.833328, 210, 0], [129.166656, 210, 0], [130, 217.5, 0], [130, 225.833328, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[63, 172, 166, 255]]}]]},
+    {"name": "Shape Sphere", "displayAs": "Sphere", "type": "Sphere", "active": true, "startChannel": 442, "centre": [100, 240, 0], "program": "solid", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 442, "coords": [[100.00116, 234.457977, -0.387534231], [100.01667, 240, -5.55553055], [100.00116, 245.542023, -0.387534231]]},
+      {"ch": 443, "coords": [[99.6124649, 234.457977, -0.00116260618], [94.4444733, 240, -0.0166666415], [99.6124649, 245.542023, -0.00116260618]]},
+      {"ch": 444, "coords": [[99.9988403, 234.457977, 0.387534231], [99.9833298, 240, 5.55553055], [99.9988403, 245.542023, 0.387534231]]},
+      {"ch": 445, "coords": [[100.387535, 234.457977, 0.00116260618], [105.555527, 240, 0.0166666415], [100.387535, 245.542023, 0.00116260618]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[29, 45, 180, 255], [45, 180, 90, 255], [180, 90, 11, 255], [90, 11, 22, 255]]}]]},
+    {"name": "Shape Spinner", "displayAs": "Spinner", "type": "Spinner", "active": true, "startChannel": 448, "centre": [100, 270, 0], "program": "solid", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 448, "coords": [[100, 263.100006, 0], [100, 266.100006, 0], [105.975571, 266.549988, 0], [103.377502, 268.049988, 0], [105.975578, 273.450012, 0], [103.377502, 271.950012, 0]]},
+      {"ch": 449, "coords": [[100.000008, 276.899994, 0], [100, 273.899994, 0], [94.0244293, 273.450012, 0], [96.6225052, 271.950012, 0], [94.0244217, 266.550018, 0], [96.6224976, 268.050018, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[33, 44, 55, 255], [44, 55, 66, 255]]}]]},
+    {"name": "Shape Star", "displayAs": "Star", "type": "Star", "active": true, "startChannel": 452, "centre": [100, 300, 0], "program": "solid", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 452, "coords": [[100, 297.8992, 0], [96.7671814, 295.550415, 0], [98.0020065, 299.3508, 0], [94.7691879, 301.699585, 0], [98.7651749, 301.699585, 0], [100, 305.5, 0], [101.234825, 301.699585, 0], [105.230812, 301.699585, 0], [101.997993, 299.3508, 0], [103.232819, 295.550415, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[77, 88, 99, 255]]}]]},
+    {"name": "Shape Tree", "displayAs": "Tree 360", "type": "Tree", "active": true, "startChannel": 455, "centre": [100, 330, 0], "program": "solid", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 455, "coords": [[99.9127731, 327, -1.66438258], [99.985466, 333, -0.277397096]]},
+      {"ch": 456, "coords": [[98.3356171, 327, 0.087226592], [99.7226028, 333, 0.0145377656]]},
+      {"ch": 457, "coords": [[100.087227, 327, 1.66438258], [100.014534, 333, 0.277397096]]},
+      {"ch": 458, "coords": [[101.664383, 327, -0.087226592], [100.277397, 333, -0.0145377656]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[111, 122, 133, 255], [122, 133, 144, 255], [133, 144, 155, 255], [144, 155, 166, 255]]}]]},
+    {"name": "Shape Window", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 466, "centre": [100, 390, 0], "program": "solid", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 466, "coords": [[97.5, 389.5, 0], [97.5, 390.5, 0], [98.75, 390.5, 0], [100, 390.5, 0], [101.25, 390.5, 0], [102.5, 390.5, 0], [102.5, 389.5, 0], [101.25, 389.5, 0], [100, 389.5, 0], [98.75, 389.5, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[232, 243, 254, 255]]}]]},
+    {"name": "Shape Wreath", "displayAs": "Wreath", "type": "Wreath", "active": true, "startChannel": 469, "centre": [100, 420, 0], "program": "solid", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 469, "coords": [[100, 408, 0], [91, 411, 0], [88, 420, 0], [91, 429, 0], [100, 432, 0], [109, 429, 0], [112, 420, 0], [109, 411, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[5, 0, 0, 255]]}]]},
+    {"name": "Type Blank", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 43, "centre": [15, 40, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 43, "coords": [[0, 40, 0]]},
+      {"ch": 46, "coords": [[7.5, 40, 0]]},
+      {"ch": 49, "coords": [[15, 40, 0]]},
+      {"ch": 52, "coords": [[22.5, 40, 0]]},
+      {"ch": 55, "coords": [[30, 40, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 255, 255], [255, 255, 128, 255], [128, 128, 17, 255], [34, 51, 1, 255], [1, 1, 90, 255]]}]]},
+    {"name": "Type Blue", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 119, "centre": [15, 90, 0], "program": "solid", "look": {"stringType": "Single Color Blue", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
+      {"ch": 119, "coords": [[0, 90, 0], [2.72727275, 90, 0], [5.4545455, 90, 0], [8.18181801, 90, 0], [10.909091, 90, 0], [13.636364, 90, 0]]},
+      {"ch": 120, "coords": [[16.363636, 90, 0], [19.0909081, 90, 0], [21.818182, 90, 0], [24.5454559, 90, 0], [27.2727299, 90, 0], [30.0000038, 90, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 205, 255], [0, 0, 215, 255]]}]]},
+    {"name": "Type Dumb RGB", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 98, "centre": [15, 70, 0], "program": "solid", "look": {"stringType": "3 Channel RGB", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 98, "coords": [[0, 70, 0], [3.75, 70, 0], [7.5, 70, 0]]},
+      {"ch": 101, "coords": [[11.25, 70, 0], [15, 70, 0], [18.75, 70, 0]]},
+      {"ch": 104, "coords": [[22.5, 70, 0], [26.25, 70, 0], [30, 70, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[254, 5, 15, 255], [25, 35, 45, 255], [55, 65, 75, 255]]}]]},
+    {"name": "Type Dumb RGBW", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 107, "centre": [15, 80, 0], "program": "solid", "look": {"stringType": "4 Channel RGBW", "rgbwHandling": "R=G=B -> W", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 4}, "nodes": [
+      {"ch": 107, "coords": [[0, 80, 0], [2.72727275, 80, 0], [5.4545455, 80, 0], [8.18181896, 80, 0]]},
+      {"ch": 111, "coords": [[10.909091, 80, 0], [13.636364, 80, 0], [16.363636, 80, 0], [19.0909081, 80, 0]]},
+      {"ch": 115, "coords": [[21.818182, 80, 0], [24.5454559, 80, 0], [27.272728, 80, 0], [30, 80, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[115, 115, 115, 255], [155, 155, 155, 255], [195, 195, 195, 255]]}]]},
+    {"name": "Type End", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 194, "centre": [15, 150, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 194, "coords": [[0, 150, 0]]},
+      {"ch": 197, "coords": [[30, 150, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Type Five", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 133, "centre": [15, 130, 0], "program": "solid", "look": {"stringType": "RGBWW Nodes", "rgbwHandling": "R=G=B -> W", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 5}, "nodes": [
+      {"ch": 133, "coords": [[0, 130, 0]]},
+      {"ch": 138, "coords": [[3.75, 130, 0]]},
+      {"ch": 143, "coords": [[7.5, 130, 0]]},
+      {"ch": 148, "coords": [[11.25, 130, 0]]},
+      {"ch": 153, "coords": [[15, 130, 0]]},
+      {"ch": 158, "coords": [[18.75, 130, 0]]},
+      {"ch": 163, "coords": [[22.5, 130, 0]]},
+      {"ch": 168, "coords": [[26.25, 130, 0]]},
+      {"ch": 173, "coords": [[30, 130, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[123, 123, 123, 255], [173, 173, 173, 255], [223, 223, 223, 255], [243, 253, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Type Intensity", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 121, "centre": [15, 100, 0], "program": "solid", "look": {"stringType": "Single Color Intensity", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
+      {"ch": 121, "coords": [[0, 100, 0], [2.30769229, 100, 0], [4.61538458, 100, 0], [6.92307758, 100, 0], [9.23076916, 100, 0], [11.5384617, 100, 0], [13.8461542, 100, 0]]},
+      {"ch": 122, "coords": [[16.1538467, 100, 0], [18.4615383, 100, 0], [20.7692318, 100, 0], [23.0769234, 100, 0], [25.3846149, 100, 0], [27.6923084, 100, 0], [30, 100, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[56, 131, 225, 255], [59, 137, 235, 255]]}]]},
+    {"name": "Type Node Single", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 125, "centre": [15, 120, 0], "program": "solid", "look": {"stringType": "Node Single Color", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 1}, "nodes": [
+      {"ch": 125, "coords": [[0, 120, 0]]},
+      {"ch": 126, "coords": [[4.28571463, 120, 0]]},
+      {"ch": 127, "coords": [[8.57142925, 120, 0]]},
+      {"ch": 128, "coords": [[12.8571434, 120, 0]]},
+      {"ch": 129, "coords": [[17.1428585, 120, 0]]},
+      {"ch": 130, "coords": [[21.4285717, 120, 0]]},
+      {"ch": 131, "coords": [[25.7142868, 120, 0]]},
+      {"ch": 132, "coords": [[30, 120, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[13, 13, 13, 255], [23, 23, 23, 255], [33, 33, 33, 255], [43, 43, 43, 255], [53, 53, 53, 255], [63, 63, 63, 255], [73, 73, 73, 255], [83, 83, 83, 255]]}]]},
+    {"name": "Type Plain", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 30, "centre": [15, 0, 0], "program": "solid", "look": {"stringType": "Single Color", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 30, "coords": [[0, 0, 0], [6, 0, 0], [12, 0, 0]]},
+      {"ch": 31, "coords": [[18, 0, 0], [24, 0, 0], [30, 0, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[200, 100, 50, 255], [100, 50, 10, 255]]}]]},
+    {"name": "Type Strobes", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 123, "centre": [15, 110, 0], "program": "solid", "look": {"stringType": "Strobes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": true, "channelsPerNode": 1}, "nodes": [
+      {"ch": 123, "coords": [[0, 110, 0], [2, 110, 0], [4, 110, 0], [6.00000048, 110, 0], [8, 110, 0], [10, 110, 0], [12, 110, 0], [14, 110, 0]]},
+      {"ch": 124, "coords": [[16, 110, 0], [18, 110, 0], [20, 110, 0], [22, 110, 0], [24, 110, 0], [26, 110, 0], [28, 110, 0], [30, 110, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Type Super Empty", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 38, "centre": [15, 20, 0], "program": "solid", "look": {"stringType": "Superstring", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 0}, "nodes": [
+      {"ch": 38, "coords": [[0, 20, 0], [3.33333325, 20, 0], [6.66666651, 20, 0], [10, 20, 0], [13.333333, 20, 0]]},
+      {"ch": 39, "coords": [[16.6666679, 20, 0], [20, 20, 0], [23.333334, 20, 0], [26.666666, 20, 0], [30, 20, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Type Super Pair", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 39, "centre": [15, 30, 0], "program": "solid", "look": {"stringType": "Superstring", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 2}, "nodes": [
+      {"ch": 39, "coords": [[0, 30, 0], [10, 30, 0]]},
+      {"ch": 41, "coords": [[20, 30, 0], [30, 30, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[63, 39, 0, 255], [4, 48, 56, 255]]}]]},
+    {"name": "Type Three Letters", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 76, "centre": [15, 60, 0], "program": "solid", "look": {"stringType": "RGB", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 4}, "nodes": [
+      {"ch": 76, "coords": [[0, 60, 0]]},
+      {"ch": 79, "coords": [[4.99999952, 60, 0]]},
+      {"ch": 82, "coords": [[9.99999905, 60, 0]]},
+      {"ch": 85, "coords": [[15, 60, 0]]},
+      {"ch": 88, "coords": [[19.9999981, 60, 0]]},
+      {"ch": 91, "coords": [[24.9999981, 60, 0]]},
+      {"ch": 94, "coords": [[29.9999962, 60, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[22, 33, 44, 255], [55, 66, 77, 255], [88, 99, 111, 255], [122, 133, 144, 255], [155, 166, 177, 255], [188, 199, 210, 255], [221, 232, 243, 255]]}]]},
+    {"name": "Type Two Letters", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 58, "centre": [15, 50, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 58, "coords": [[0, 50, 0]]},
+      {"ch": 61, "coords": [[6, 50, 0]]},
+      {"ch": 64, "coords": [[12, 50, 0]]},
+      {"ch": 67, "coords": [[18, 50, 0]]},
+      {"ch": 70, "coords": [[24, 50, 0]]},
+      {"ch": 73, "coords": [[30, 50, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 200, 0, 255], [63, 0, 0, 255], [0, 64, 31, 255], [31, 31, 63, 255], [172, 166, 29, 255], [45, 180, 90, 255]]}]]},
+    {"name": "Type White First", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 178, "centre": [15, 140, 0], "program": "solid", "look": {"stringType": "WRGB Nodes", "rgbwHandling": "R=G=B -> W", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 4}, "nodes": [
+      {"ch": 178, "coords": [[0, 140, 0]]},
+      {"ch": 182, "coords": [[10, 140, 0]]},
+      {"ch": 186, "coords": [[20, 140, 0]]},
+      {"ch": 190, "coords": [[30, 140, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Type Yellow", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 34, "centre": [15, 10, 0], "program": "solid", "look": {"stringType": "Single Color Yellow", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 34, "coords": [[0, 10, 0], [4.28571463, 10, 0], [8.57142925, 10, 0], [12.8571434, 10, 0]]},
+      {"ch": 35, "coords": [[17.1428585, 10, 0], [21.4285717, 10, 0], [25.7142868, 10, 0], [30, 10, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[20, 30, 0, 255], [30, 0, 0, 255]]}]]}
+  ],
+  "viewObjects": [
+  ],
+  "notLoaded": [],
+  "meshFiles": {}
+}

@@ -278,6 +278,30 @@ so the test loads it with an empty `<Networks/>`. The viewer reads a missing
 networks file as controllers it does not know, and keeps the stored start
 channels of the models on No Controller.
 
+`props-plain`, `props-flat` and `props-ports` were made by a seeded random
+generator that is not kept: models of the other layouts with their string
+type, pixel style, transparency, place, turn, size and start channel drawn
+again, so that attributes the other layouts try one at a time meet each other.
+
+#### The demo show against xLights
+
+```sh
+node tools/xlights-oracle/demo.ts
+```
+
+sends the demo show's yard through the same image at 30 of the demo's own
+frames, runs `test/xlights-oracle.test.ts` on the dumps (`XLWV_ORACLE_DIR`
+points the test at another folder than the committed one) and throws the dumps
+away. When nothing differs it writes `test/fixtures/demo-oracle.json`, a hash
+per model and view object of what the viewer draws, rounded to a thousandth of
+a unit. It takes about 9 seconds and needs the image `run.sh` built, under the
+same `XLWV_ORACLE_IMAGE`. The two house meshes are not compared.
+
+`test/demo-oracle.test.ts` makes the hashes again without Docker and names the
+models that no longer match. Run the command after changing the demo's yard or
+its lights, after a change to how the viewer draws a model, and after moving
+the pin or changing the dump.
+
 A new model type gets its own `layouts/<type>.xml`, with one model per option
 that moves a light. Within a layout no two models may come out with the same
 lights, unless `SAME_ON_PURPOSE` in the test lists them: an attribute that
@@ -308,13 +332,13 @@ different ports, for example `E2E_PORT=5372 pnpm e2e`.
 | `chromium` | `e2e/dev.spec.ts` | the render gate reads `PASS exact 756/756`; the demo show plays, its clock moves, its sections show, the volume slider and `M` work and Status carries the song's credit; it opens with its controls up; on a phone the menus lie inside the window, the frame-rate chip moves no button and, held upright, the sign hides its posts; the server's show opens from Choose files and from its button, with every model listed and none skipped; `Space`, `L`, `M` and the arrows; the start of the demo's song decodes to the whole song's samples, and a song that grows while it plays is heard sample for sample |
 | `chromium` | `e2e/gallery.spec.ts` | one screenshot per drawn model type, the view objects in both looks, and the Controller view objects in 3D and 2D, below |
 | `chromium` | `e2e/drawing.spec.ts` | one screenshot per drawing scene, below |
-| `chromium-preview` | `e2e/preview.spec.ts` | the open screen's buttons, the Source code and licence links, the demo show under the production policy at 1x and at 2x (the song as a `blob:` URL), a show opened from Choose files, and which meshes and Label fonts each show asks for: none on the open screen, each of its own once for the demo |
+| `chromium-preview` | `e2e/preview.spec.ts` | the open screen's buttons, the Source code and licence links, the demo show under the production policy at 1x and at 2x (the song as a `blob:` URL), its blocks decoded in a web worker and, with that script gone, in the page, a show opened from Choose files, and which meshes and Label fonts each show asks for: none on the open screen, each of its own once for the demo |
 | `chromium-preview` | `e2e/slow.preview.spec.ts` | the built page on a throttled connection: a Skull show on screen before its meshes, which land with no task over 100 ms; the download stopped by another show; the note and Try again after a failure; Record waiting; Data Saver; the demo show at 1.6 and 0.4 Mbit/s, on the start of its song, then all of it, then with its Skull, and when the connection is lost (below) |
 | `firefox`, `webkit` | the `@smoke` tests of `e2e/dev.spec.ts` | the same, in that browser |
 
 A test tagged `@smoke` needs no GPU: all of them also pass with Chrome drawing
 WebGL in software. GitHub runs the five in `e2e/dev.spec.ts`
-(`pnpm e2e --project chromium --grep @smoke`). The seven in
+(`pnpm e2e --project chromium --grep @smoke`). The ten in
 `e2e/preview.spec.ts`, which open the production page, do not run there until
 that command in `.github/workflows/ci.yml` also names
 `--project chromium-preview`.

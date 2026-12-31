@@ -100,14 +100,17 @@ export interface PixelBatch {
   // ModelPreview::Render does, every frame the camera moves; its place in the
   // preview's list of models, which orders models with the same key; 1 when
   // the transparent program draws it; its circle-style lights' disc axes (u
-  // then v, 6 floats). Without a centre models draw in batch order; without
-  // a rank ties go in batch order; without the flag a light
-  // is transparent when it is a blended circle; without axes a disc lies in
-  // the world's XY plane, PixelSize across.
+  // then v, 6 floats); its matrix, model to world, by which it is told how far
+  // the camera has turned round it (depthSort). Without a centre models draw
+  // in batch order; without a rank ties go in batch order; without the flag a
+  // light is transparent when it is a blended circle; without axes a disc
+  // lies in the world's XY plane, PixelSize across; without a matrix a model
+  // is not stretched.
   modelCentre?: Float32Array;
   modelRank?: Uint32Array;
   modelTransparent?: Uint8Array;
   modelDisc?: Float32Array;
+  modelMatrix?: readonly ArrayLike<number>[];
 }
 
 // A Custom model's background image (src/core/show.ts ShowBackground) with
@@ -310,6 +313,7 @@ interface Segment {
   circle: boolean;
   transparent: boolean; // the program: solid or transparent
   segments: number; // circles: the most any of its lights has
+  axis?: number[]; // the line of sight in the model's own axes when its lights were last sorted
 }
 
 interface PixelRange {
@@ -391,7 +395,6 @@ export class Renderer implements LookRenderer {
   private spareOrder: Uint32Array = new Uint32Array(0);
   // writeInstances' CPU copies of the instance buffers, for n instances.
   private instData: { n: number; data: ArrayBufferView[] } = { n: -1, data: [] };
-  private sortAxis: [number, number, number] | null = null;
   private opaqueCount = 0;
   private meshes: MeshBatch[] = [];
   // The DMX models' shapes for the frame shown and their pictures (setDmx).
@@ -409,7 +412,6 @@ export class Renderer implements LookRenderer {
   private shapeMask: Uint8Array | null = null;
   private colourBytes: Uint8Array = new Uint8Array(4);
   private paddedColours: Uint8Array = new Uint8Array(0); // reused when the last texture row is partial
-  private hasSortable = false;
   // Cinematic CPU state: bulb radius per light, light clusters, scene extent.
   private radii: Float32Array = new Float32Array(0);
   private clusters: LightClusters | null = null;
@@ -762,8 +764,6 @@ export class Renderer implements LookRenderer {
     this.spareOrder = new Uint32Array(lit);
     this.layoutVersion = -1;
     this.batchModels = models;
-    this.hasSortable = segments.some((s) => s.sort);
-    this.sortAxis = null;
     // Cinematic: bulb sizes, light clusters and the extent of the lights. A
     // new batch has no flood lamps until setFloods.
     const bulbs = bulbRadii(b, shapes ?? undefined);
@@ -979,12 +979,14 @@ export class Renderer implements LookRenderer {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, rows, gl.RGBA, gl.FLOAT, this.output.table.subarray(0, rows * 1024));
   }
 
-  // Fills the instance buffers in the current draw order.
-  private writeInstances(): void {
+  // Fills the instance buffers in the current draw order: all of them, or once
+  // they have been, the instances of one segment.
+  private writeInstances(seg?: Segment): void {
     const gl = this.gl;
     const b = this.pixels;
     if (!b || this.instBufs.length !== 6) return;
     const n = this.order.length;
+    const { from, to } = seg ?? { from: 0, to: n };
     // The CPU copies are kept between calls: the depth sort writes them again
     // each time the camera turns far enough.
     if (this.instData.n !== n) {
@@ -1002,8 +1004,8 @@ export class Renderer implements LookRenderer {
     // Where the lights are drawn: moved, for a model that follows a moving part.
     const at = this.livePositions ?? b.positions;
     if (this.instanceOf.length !== b.nodeIndex.length) this.instanceOf = new Uint32Array(b.nodeIndex.length);
-    this.instanceOf.fill(NO_INSTANCE);
-    for (let i = 0; i < n; i++) {
+    if (!seg) this.instanceOf.fill(NO_INSTANCE);
+    for (let i = from; i < to; i++) {
       const s = this.order[i];
       this.instanceOf[s] = i;
       pos[i * 3] = at[s * 3];
@@ -1017,7 +1019,9 @@ export class Renderer implements LookRenderer {
     }
     for (let i = 0; i < data.length; i++) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.instBufs[i]);
-      gl.bufferData(gl.ARRAY_BUFFER, data[i], gl.DYNAMIC_DRAW);
+      const each = i ? 1 : 3; // numbers an instance
+      if (seg) gl.bufferSubData(gl.ARRAY_BUFFER, (from * data[i].byteLength) / n, data[i], from * each, (to - from) * each);
+      else gl.bufferData(gl.ARRAY_BUFFER, data[i], gl.DYNAMIC_DRAW);
     }
   }
 
@@ -1025,63 +1029,53 @@ export class Renderer implements LookRenderer {
   // Non-square models are drawn back to front: lights sorted ascending on the
   // camera-space z of their node's first coordinate, the third row of the view
   // matrix dotted with the position (positions here are already world space, so
-  // the model matrix is folded in). The order is rebuilt only when the sort axis
-  // has turned by more than about 14 degrees (normalised dot < 0.97). Each
-  // segment is one model's lights, so the sort stays inside the model; the
-  // models' own order is sortModels'.
-  private depthSort(view: Float64Array): boolean {
-    const b = this.pixels;
-    if (!b || !this.hasSortable) return false;
-    const ax = view[2];
-    const ay = view[6];
-    const az = view[10];
-    const prev = this.sortAxis;
-    if (prev) {
-      const la = Math.hypot(ax, ay, az);
-      const lp = Math.hypot(prev[0], prev[1], prev[2]);
-      const d = (ax * prev[0] + ay * prev[1] + az * prev[2]) / (la * lp);
-      if (d >= 0.97) return false;
-    }
-    // Allocates only when the order is rebuilt (the camera turned by ~14 degrees).
-    const axis: [number, number, number] = [ax, ay, az];
-    this.sortAxis = axis;
-    const base = this.baseOrder;
-    const order = this.order;
-    const keyOf = (i: number): number => {
-      const z = axis[0] * b.positions[i * 3] + axis[1] * b.positions[i * 3 + 1] + axis[2] * b.positions[i * 3 + 2];
-      return Number.isFinite(z) ? z : 0;
-    };
-    for (const seg of this.segments) {
-      if (!seg.sort) {
-        order.set(base.subarray(seg.from, seg.to), seg.from);
-        continue;
-      }
+  // the model matrix is folded in). A model is sorted again only when that row,
+  // in the model's own axes, has turned by more than about 14 degrees
+  // (normalised dot < 0.97): one stretched along an axis, sooner or later than
+  // the camera itself. Each segment is one model's lights, so the sort stays
+  // inside the model; the models' own order is sortModels'. Returns the
+  // segments it sorted.
+  private depthSort(view: Float64Array): Segment[] {
+    const b = this.pixels as PixelBatch;
+    const [x, y, z] = [view[2], view[6], view[10]];
+    return this.segments.filter((seg) => {
+      if (!seg.sort) return false;
+      const m = b.modelMatrix?.[seg.model] ?? IDENTITY;
+      const ax = x * m[0] + y * m[1] + z * m[2];
+      const ay = x * m[4] + y * m[5] + z * m[6];
+      const az = x * m[8] + y * m[9] + z * m[10];
+      const p = seg.axis;
+      // A model squashed flat along the line of sight has no axis: NaN, sorted once.
+      if (p && !((ax * p[0] + ay * p[1] + az * p[2]) / (Math.hypot(ax, ay, az) * Math.hypot(...p)) < 0.97)) return false;
+      seg.axis = [ax, ay, az];
+      const lights = this.baseOrder.slice(seg.from, seg.to);
+      const n = lights.length;
       // Key per node from its first light, so the lights of one node stay together.
-      const nodeKey = new Map<number, number>();
-      const nodeRank = new Map<number, number>();
-      for (let k = seg.from; k < seg.to; k++) {
-        const i = base[k];
-        const nd = b.nodeIndex[i];
-        if (!nodeKey.has(nd)) {
-          nodeKey.set(nd, keyOf(i));
-          nodeRank.set(nd, nodeRank.size);
+      const keys = new Float64Array(n);
+      let node = -1;
+      let key = 0;
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let k = 0; k < n; k++) {
+        const i = lights[k];
+        if (b.nodeIndex[i] !== node) {
+          node = b.nodeIndex[i];
+          key = x * b.positions[i * 3] + y * b.positions[i * 3 + 1] + z * b.positions[i * 3 + 2];
+          if (!Number.isFinite(key)) key = 0;
+          lo = Math.min(lo, key);
+          hi = Math.max(hi, key);
         }
+        keys[k] = key;
       }
-      const items = Array.from(base.subarray(seg.from, seg.to));
-      items.sort((x, y) => {
-        const nx = b.nodeIndex[x];
-        const ny = b.nodeIndex[y];
-        const kx = nodeKey.get(nx) as number;
-        const ky = nodeKey.get(ny) as number;
-        if (kx !== ky) return kx - ky;
-        const rx = nodeRank.get(nx) as number;
-        const ry = nodeRank.get(ny) as number;
-        if (rx !== ry) return rx - ry;
-        return x - y;
-      });
-      order.set(items, seg.from);
-    }
-    return true;
+      // Key and place packed in one number, the key above in the 52 bits less
+      // those of n (xLights' keys are floats, of 24), which sort without a call
+      // back per comparison: ten times sooner. Equal keys keep the base order.
+      const step = 2 ** 52 / n / (hi - lo || 1);
+      for (let k = 0; k < n; k++) keys[k] = Math.floor((keys[k] - lo) * step) * n + k;
+      keys.sort();
+      for (let k = 0; k < n; k++) this.order[seg.from + k] = lights[keys[k] % n];
+      return true;
+    });
   }
 
   // The Image and Label models of the batch set last, in its model order;
@@ -1483,7 +1477,8 @@ export class Renderer implements LookRenderer {
     const cinematic = this.currentLook === 'cinematic' && this.cinematicError === null;
     // A 2D layout keeps xLights' depth order (DMX shapes on the 0.5 plane in
     // front of the lights at z = 0), so its depth range is fitted to resolve
-    // it; a 3D one's to resolve a wall and the panel on it from far away.
+    // it; a 3D one's gives xLights' own depth on a Mac, or from far away
+    // resolves a wall and the panel on it.
     proj = this.flat ? flatDepthProjection(view, proj) : fittedDepthProjection(view, proj, this.drawnBoxes(), cinematic ? (this.groundPlane()?.y ?? null) : null);
     if (cinematic) {
       try {
@@ -1546,8 +1541,10 @@ export class Renderer implements LookRenderer {
     if (this.sortModels(view, asXlights)) this.orderChangedAt = now;
     const held = now - this.orderChangedAt >= RELAY_HOLD_MS;
     const relaid = held && this.layoutVersion !== this.orderVersion && this.relayInstances();
-    const sorted = this.pixelProg !== null && this.colourTex !== null && this.ranges.length > 0 && this.depthSort(view);
-    if (relaid || sorted) this.writeInstances();
+    const sorted = this.pixelProg !== null && this.colourTex !== null && this.ranges.length > 0 ? this.depthSort(view) : [];
+    // A few models sorted: their instances alone.
+    if (relaid || sorted.length > 32) this.writeInstances();
+    else for (const seg of sorted) this.writeInstances(seg);
     this.plan();
     this.drawFaithfulProgram(eye.view, eye.proj, w, h, false);
     if (flat) this.drawViewObjects('solid', eye.view, eye.proj);

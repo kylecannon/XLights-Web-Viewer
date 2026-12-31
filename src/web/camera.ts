@@ -70,18 +70,26 @@ export function flatDepthProjection(view: ArrayLike<number>, proj: Float64Array)
   return withPlanes(proj, 0.1 * d, 10 * d);
 }
 
-// With the near plane at 1 a 24-bit buffer steps by about distance^2 / 2^24:
-// by a whole unit this far off, and by 7 at 10900, where the demo's yard is
+// The near plane xLights draws with on a Mac. It hands projectionMatrix, made
+// for a depth of -1 to 1, to Metal, which cuts off everything below 0 and
+// stores the rest as it is (src-core/graphics/metal). WebGL stores half the
+// depth plus a half, and this plane makes that the same number: 2 z - 1 in
+// place of z is a plane at 2 near far / (near + far). xLights on Windows draws
+// through OpenGL, where the plane is at 1 and the steps are twice as coarse.
+const MAC_NEAR_PLANE = (2 * FAR_PLANE) / (1 + FAR_PLANE);
+
+// With the near plane at 2 a 24-bit buffer steps by about distance^2 / 2^25:
+// by half a unit this far off, and by 3.5 at 10900, where the demo's yard is
 // seen from on an upright phone, so a sign's posts show through it.
 const COARSE_DEPTH = 4096;
 
-// A 3D layout's projection with its near plane moved out towards what is
-// drawn, once anything drawn is COARSE_DEPTH away; nearer than that xLights'
-// own planes stay, which decide what shows where two things all but touch.
+// A 3D layout's projection to draw with: xLights' own planes on a Mac, which
+// decide what shows where two things all but touch, or, once anything drawn is
+// COARSE_DEPTH away, the near plane moved out towards what is drawn.
 // boxes hold everything drawn (corners past the edge of the picture count too,
 // which only keeps the plane nearer), groundY is the height of the endless
 // ground, null for none. The plane goes half way from the eye to the nearest
-// of them, never nearer than 1. A copy; the same proj when the planes stay.
+// of them, never nearer than MAC_NEAR_PLANE. A copy.
 export function fittedDepthProjection(
   view: ArrayLike<number>,
   proj: Float64Array,
@@ -96,7 +104,7 @@ export function fittedDepthProjection(
     nearest = Math.min(nearest, -(x * (x > 0 ? max[0] : min[0]) + y * (y > 0 ? max[1] : min[1]) + z * (z > 0 ? max[2] : min[2]) + view[14]));
     farthest = Math.max(farthest, -(x * (x > 0 ? min[0] : max[0]) + y * (y > 0 ? min[1] : max[1]) + z * (z > 0 ? min[2] : max[2]) + view[14]));
   }
-  if (farthest < COARSE_DEPTH) return proj;
+  if (farthest < COARSE_DEPTH) nearest = 0;
   if (groundY !== null) {
     // The eye's height over the ground, and how fast the steepest sight line
     // in the picture falls towards it (rises, for an eye under it).
@@ -105,8 +113,7 @@ export function fittedDepthProjection(
     const fall = (h < 0 ? -y : y) + spread;
     if (fall > 0) nearest = Math.min(nearest, Math.abs(h) / fall);
   }
-  const near = Math.min(nearest / 2, FAR_PLANE / 2);
-  return near > 1 ? withPlanes(proj, near, FAR_PLANE) : proj;
+  return withPlanes(proj, Math.max(MAC_NEAR_PLANE, Math.min(nearest / 2, FAR_PLANE / 2)), FAR_PLANE);
 }
 
 // The 3D preview camera for a saved viewpoint. xLights uses this path only for

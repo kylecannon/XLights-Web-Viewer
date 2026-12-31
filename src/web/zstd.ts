@@ -2,8 +2,8 @@
 // own files, so Node runs it in tests as it is.
 
 import { decompress, Decompress } from 'fzstd';
-import { browserDecoder } from '../core/fseq.ts';
-import type { BlockDecoder } from '../core/fseq.ts';
+import { browserDecoder, fitToSize } from '../core/fseq.ts';
+import type { BlockDecoder, QueuedDecoder } from '../core/fseq.ts';
 import { blockLimit, checkZstdFrames, EMBEDDED_LIMIT, tooLarge } from '../core/decode-limit.ts';
 
 export { declaredContentSize } from '../core/zstd-frames.ts';
@@ -42,17 +42,6 @@ function decodeLimited(data: Uint8Array, limit: number, what: string, size?: num
   return out;
 }
 
-// xLights decodes a block into a buffer of exactly its raw size: anything the
-// block holds beyond it is dropped and anything missing stays zero.
-// A long one is copied rather than viewed: the block cache counts a block as
-// its raw size, and a view would keep the whole decode alive behind it.
-function fitToSize(decoded: Uint8Array, rawSize: number): Uint8Array {
-  if (decoded.length === rawSize) return decoded;
-  const out = new Uint8Array(rawSize);
-  out.set(decoded.subarray(0, rawSize));
-  return out;
-}
-
 // Decodes one zstd block to exactly rawSize bytes, as xLights' bulkWorker does
 // (port of src-core/render/FSEQFile.cpp:1283 bulkWorker: frames decode in turn
 // until rawSize bytes are out; a short block is zero-padded).
@@ -76,6 +65,12 @@ export function decodeZstdBlock(compressed: Uint8Array, rawSize: number): Uint8A
 export const zstdBlockDecoder: BlockDecoder = (compressed, rawSize, kind) => {
   if (kind === 'zlib') return browserDecoder(compressed, rawSize, kind);
   return decodeZstdBlock(compressed, rawSize);
+};
+
+// What the page opens every sequence with: zstdBlockDecoder in the page's own
+// thread until block-queue.ts decodeInWorker puts its queue's decode here.
+export const pageDecoder: QueuedDecoder = {
+  decode: async (compressed, rawSize, kind, wanted) => (wanted() ? zstdBlockDecoder(compressed, rawSize, kind) : undefined),
 };
 
 // Decompresses a whole embedded ED blob (XR, XN, XS). FSEQFileIO.cpp

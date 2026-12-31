@@ -346,5 +346,5 @@ export const buildArches: ModelBuilder = (model: XmlElement, ctx: BuildContext):
   }
 
   const prepared = prepareThreePoint(loc, layout.renderWi, ARCHES_LOCATION_OPTIONS);
-  return finishModel(layout.nodes, prepared.matrix, common.nodeChannelCount, warnings, twoPointCentre(loc));
+  return finishModel(layout.nodes, prepared.matrix, ctx.nodeChannels, warnings, twoPointCentre(loc));
 };
