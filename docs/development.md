@@ -118,6 +118,34 @@ one. Two kinds read it:
 Tests that save the settings file (`test/prop-settings.test.ts`,
 `test/show-route.test.ts`) write only to temporary folders.
 
+### Shows to open
+
+`test/shows/` holds small made-up show folders, to open by hand and in the
+tests:
+
+| folder | holds | should look like |
+| --- | --- | --- |
+| `port-counts` | rows on LOR Enhanced ports and on a controller with a universe for each string, one on the controller after it, and a tree that exports from its third strand | from 0:15 on a red, an orange, a green and a blue row and a white tree, each one colour from end to end |
+| `string-starts` | a grid whose three strings have start channels of their own, and a rail chained to its end | from 0:15 on two rows each of red, green and blue, over a white line |
+| `damaged` | two good rows, an arch of two billion lights and a Custom model with a node number of 300,000,007 | a red and a green row, and Status naming the other two |
+
+`test/shows.test.ts` reads each light's colour out of the sequence. The colours
+of `port-counts` are on the channels xLights' own code gives its models.
+`e2e/preview.spec.ts` opens each in the built page, and `e2e/drawing.spec.ts`
+compares a picture of it.
+
+xLights writes to the show folder it opens, and the viewer saves a prop's
+settings there, so open a copy to use xLights or to change a setting.
+
+A pull request whose change shows on screen adds a folder here if none of
+these shows it, and its steps to try it point there. Git ignores every `.fseq`
+but those `.gitignore` names, so a new one needs its own line. Names are made
+up, addresses are from 192.0.2.0/24, and `writeFseq` in `tools/fake-show.ts`
+writes the sequence, with the source `xlights-web-viewer`. Never one that
+xLights rendered: it holds the whole layout and the song's path, and
+`test/shows.test.ts` fails on it. The demo show and the large made-up ones are
+not kept here: `tools/demo-show.ts` and `tools/fake-show.ts` write them.
+
 ### The xLights oracle
 
 `test/xlights-oracle.test.ts` checks every light the viewer places against
@@ -343,8 +371,8 @@ different ports, for example `E2E_PORT=5372 pnpm e2e`.
 | --- | --- | --- |
 | `chromium` | `e2e/dev.spec.ts` | the render gate reads `PASS exact 756/756`; the demo show plays, its clock moves, its sections show, the volume slider and `M` work and Status carries the song's credit; it opens with its controls up; on a phone the menus lie inside the window, the frame-rate chip moves no button and, held upright, the sign hides its posts; the server's show opens from Choose files and from its button, with every model listed and none skipped; `Space`, `L`, `M` and the arrows; the start of the demo's song decodes to the whole song's samples, and a song that grows while it plays is heard sample for sample |
 | `chromium` | `e2e/gallery.spec.ts` | one screenshot per drawn model type, the view objects in both looks, and the Controller view objects in 3D and 2D, below |
-| `chromium` | `e2e/drawing.spec.ts` | one screenshot per drawing scene, below |
-| `chromium-preview` | `e2e/preview.spec.ts` | the open screen's buttons, the Source code and licence links, the demo show under the production policy at 1x and at 2x (the song as a `blob:` URL), its blocks decoded in a web worker and, with that script gone, in the page, a show opened from Choose files, and which meshes and Label fonts each show asks for: none on the open screen, each of its own once for the demo; the page whose script or style answers 404 at first, or for good, and the demo whose script does |
+| `chromium` | `e2e/drawing.spec.ts` | one screenshot per drawing scene, below, and per folder of [`test/shows`](#shows-to-open) |
+| `chromium-preview` | `e2e/preview.spec.ts` | the open screen's buttons, the Source code and licence links, the demo show under the production policy at 1x and at 2x (the song as a `blob:` URL), its blocks decoded in a web worker and, with that script gone, in the page, a show opened from Choose files, those in `test/shows` and what Status says of each, and which meshes and Label fonts each show asks for: none on the open screen, each of its own once for the demo; the page whose script or style answers 404 at first, or for good, and the demo whose script does |
 | `chromium-preview` | `e2e/slow.preview.spec.ts` | the built page on a throttled connection: a Skull show on screen before its meshes, which land with no task over 100 ms; the download stopped by another show; the note and Try again after a failure; Record waiting; Data Saver; the demo show at 1.6 and 0.4 Mbit/s, on the start of its song, then all of it, then with its Skull, and when the connection is lost (below) |
 | `firefox`, `webkit` | the `@smoke` tests of `e2e/dev.spec.ts` | the same, in that browser |
 
@@ -369,8 +397,8 @@ fetches them. A bare `pnpm exec playwright install` fetches Playwright's
 Chromium too, which then draws the gallery in place of Chrome.
 
 Results, the HTML report (`local/e2e/report`), the shows and the preview's
-build go under `local/e2e/`. The one output kept in git is the gallery's
-and the drawing scenes' baselines.
+build go under `local/e2e/`. The one output kept in git is the baselines of the
+gallery, the drawing scenes and the shows in `test/shows`.
 
 #### Slow connections
 
@@ -483,8 +511,9 @@ the same file, has a Moving Head Adv, a Servo 3D and a Skull with one broken
 click on the sky and the Status notes.
 
 `local/` holds show data and screenshots and is gitignored, as are `.fseq`,
-`.xsq`, audio and mesh files, all but `src/web/demo/jingle-bells.mp3`, the
-demo show's song. Real show data never enters git. The song's MP3 was
+`.xsq`, audio and mesh files, all but the made-up and shipped ones `.gitignore`
+lets in. Among those is `src/web/demo/jingle-bells.mp3`, the demo show's song.
+Real show data never enters git. The song's MP3 was
 re-encoded from the 320 kbps original to 160 kbps with LAME 4.0
 (`lame -b 160 --cbr -q 2`), which keeps all 102 s, and is 2,041,469 bytes.
 

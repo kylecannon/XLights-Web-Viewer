@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xrgb version="2026.11">
+  <models>
+    <model name="Gutter" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" WorldPosX="-150" WorldPosY="160" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1" X2="300" Y2="0" Z2="0" PixelSize="5" Antialias="1" NumStrings="1" NodesPerString="60" LightsPerNode="1"/>
+    <model name="Railing" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="181" WorldPosX="-150" WorldPosY="90" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1" X2="300" Y2="0" Z2="0" PixelSize="5" Antialias="1" NumStrings="1" NodesPerString="60" LightsPerNode="1"/>
+    <model name="Arches gone wrong" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="361" WorldPosX="-150" WorldPosY="20" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1" X2="300" Y2="0" Z2="0" PixelSize="5" Antialias="1" NumArches="1" NodesPerArch="2000000007" LightsPerNode="1" arc="180" Height="1"/>
+    <model name="Sign gone wrong" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="361" WorldPosX="-150" WorldPosY="20" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1" X2="300" Y2="0" Z2="0" PixelSize="5" Antialias="1" CustomWidth="3" CustomHeight="2" CustomModel="1,2,300000007;4,5,6"/>
+  </models>
+  <settings><LayoutMode3D value="1"/><previewWidth value="600"/><previewHeight value="300"/></settings>
+</xrgb>

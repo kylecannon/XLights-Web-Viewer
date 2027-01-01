@@ -24,7 +24,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { chooseFiles, expect, playerState, test, waitReady } from './helpers.ts';
+import { chooseFiles, expect, playerState, seek, test, waitReady } from './helpers.ts';
 import { CONTROLLER_SLUG, CONTROLLER_SLUG_2D, GALLERY, GALLERY_CAMERA, GALLERY_STEP_MS, gallerySlug, SCENE_CAMERA, SCENE_SLUG } from './gallery.ts';
 import { GALLERY_DIR } from './paths.ts';
 
@@ -46,13 +46,7 @@ async function openIn(page: Page, type: string, models: number, button: string, 
   await page.getByRole('button', { name: button, exact: true }).click();
   await expect.poll(async () => (await playerState(page)).look).toBe(look);
   expect((await playerState(page)).playing).toBe(false);
-  if (seconds !== undefined) {
-    type Seek = { __xlwv: { player: { seek(s: number): void }; live(): { frame: number } } };
-    await page.evaluate((s) => (window as unknown as Seek).__xlwv.player.seek(s), seconds);
-    // The frame at that time is on screen: the player draws it in the tick that shows it.
-    const frame = Math.round((seconds * 1000) / GALLERY_STEP_MS);
-    await expect.poll(() => page.evaluate(() => (window as unknown as Seek).__xlwv.live().frame)).toBe(frame);
-  }
+  if (seconds !== undefined) await seek(page, seconds, GALLERY_STEP_MS);
 }
 
 for (const { type, more, cinematic, seconds } of GALLERY) {

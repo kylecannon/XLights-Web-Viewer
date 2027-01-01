@@ -3,8 +3,8 @@
 // in src/web/public/_headers. The open screen's buttons and notices, with no
 // console error and no Content-Security-Policy violation (helpers.ts checks
 // both after each test), the demo show playing under that policy at 1x and
-// at 2x, and a show opened from Choose files. The gallery's Custom show is
-// the one opened; the dev server's command writes it before any test runs.
+// at 2x, and shows opened from Choose files: some of the gallery's, which the
+// dev server's command writes before any test runs, and those in test/shows.
 //
 // The tests tagged @smoke look at the page's text and requests, never at what
 // the GPU drew or how fast, so they also hold where WebGL is drawn in software:
@@ -17,7 +17,7 @@ import type { Page } from '@playwright/test';
 import { chooseFiles, expect, test } from './helpers.ts';
 import type { PageProblems } from './helpers.ts';
 import { gallerySlug } from './gallery.ts';
-import { GALLERY_DIR, PREVIEW_DIST } from './paths.ts';
+import { GALLERY_DIR, PREVIEW_DIST, SHOWS_DIR } from './paths.ts';
 import { siteThrough } from './site.ts';
 import type { Site } from './site.ts';
 import { YARD_ASSETS } from '../src/web/demo/plan.ts';
@@ -161,6 +161,31 @@ test('a show opens from Choose files under the production policy @smoke', async 
   await page.getByRole('button', { name: /^Status/ }).click();
   await expect(page.getByRole('complementary', { name: 'Status' })).toContainText('None: every model is drawn.');
 });
+
+// The shows in test/shows, and what Status says of each. Two props of the
+// damaged one ask for more lights than a browser can hold: making them used to
+// take the tab down.
+for (const [show, models, says] of [
+  ['port-counts', 5, ['None: every model is drawn.']],
+  ['string-starts', 2, ['None: every model is drawn.']],
+  ['damaged', 2, ['Arches gone wrong', '2000000007', 'Sign gone wrong', '300000007']],
+] as const) {
+  test(`the ${show} show opens, and Status says what is not drawn @smoke`, async ({ page }) => {
+    await page.goto('/');
+    const dir = path.join(SHOWS_DIR, show);
+    await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
+    await expect(page.getByRole('button', { name: /^Models/ })).toHaveText(`Models ${models}`, { timeout: 30_000 });
+    await page.getByRole('button', { name: /^Status/ }).click();
+    for (const words of says) await expect(page.getByRole('complementary', { name: 'Status' })).toContainText(words);
+    // The models and Status come from the layout alone. By two seconds in, the
+    // first blocks of the sequence are read too, and the page says so when one
+    // cannot be.
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect.poll(() => clockSeconds(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
+    await expect(page.getByText('Reading the sequence failed')).toHaveCount(0);
+  });
+}
 
 // The Label fonts are assets of their own (src/web/label-fonts.ts): the open
 // screen never asks for them, and a show with a Label asks for its one size

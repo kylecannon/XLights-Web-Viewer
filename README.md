@@ -165,7 +165,7 @@ GitHub runs `pnpm typecheck`, `pnpm test`, `pnpm build` and the `@smoke` browser
 | `src/node/` | Node adapters the tests and tools use |
 | `tools/` | Vite plugins (show route, Send to lights), build checks, the fake-show generator |
 | `scripts/` | `prepare.ts`; `build.ts` (legacy, kept for `test/build.test.ts`) and `serve.ts` (legacy, nothing uses it) |
-| `test/` | `node:test` files, one per module |
+| `test/` | `node:test` files, one per module, and `shows/`, [small made-up shows to open](docs/development.md#shows-to-open) |
 | `e2e/` | Playwright browser tests, the made-up shows they open, and the gallery's baseline screenshots |
 | `docs/` | user guide, compatibility, deploying, Send to lights, big shows, development, internals |
 

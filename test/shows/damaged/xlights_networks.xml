@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Networks>
+  <Controller Name="Garage" Type="Ethernet" ActiveState="Active" IP="192.0.2.40" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.40" MaxChannels="360"/></Controller>
+</Networks>

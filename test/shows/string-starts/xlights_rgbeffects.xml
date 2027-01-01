@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xrgb>
+  <models type="rgb_effects">
+<model name="Porch Grid" DisplayAs="Horiz Matrix" LayoutGroup="Default" StringType="RGB Nodes" PixelSize="14" Antialias="2" StartChannel="301" Advanced="1" String1="301" String2="101" String3="201" NumStrings="3" NodesPerString="24" StrandsPerString="2" StartSide="T" Dir="L" WorldPosX="0" WorldPosY="230" WorldPosZ="0" ScaleX="40" ScaleY="40" ScaleZ="1"/>
+<model name="Porch Rail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" PixelSize="14" Antialias="2" StartChannel=">Porch Grid:1" NumStrings="1" NodesPerString="16" WorldPosX="-240" WorldPosY="40" WorldPosZ="0" X2="480" Y2="0" Z2="0"/>
+  </models>
+  <view_objects/>
+  <effects version="0007"/>
+  <palettes/>
+  <modelGroups/>
+  <layoutGroups/>
+  <perspectives/>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <colors/>
+  <Viewpoints>
+    <Camera name="Gallery" posX="0" posY="0" posZ="0" angleX="8" angleY="0" angleZ="0" distance="-1000" zoom="1" panx="0" pany="-200" panz="0" is_3d="1"/>
+  </Viewpoints>
+</xrgb>

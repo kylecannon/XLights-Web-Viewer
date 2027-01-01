@@ -16,6 +16,8 @@ const SKIP_DIRS = new Set(['local', 'dist', 'node_modules', '.git']);
 
 // Every file outside the gitignored directories. Their names are all checked;
 // the contents of media and sequence files (gitignored by extension) are not read.
+// The sequences .gitignore lets in are in test/shows, and test/shows.test.ts
+// fails on one that carries anything but its lights.
 function projectFiles(): string[] {
   const out: string[] = [];
   walkFiles(PROJECT_ROOT, (rel, isDir) => isDir && SKIP_DIRS.has(rel.split(path.sep)[0]), out);
