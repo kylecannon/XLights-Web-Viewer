@@ -1,7 +1,101 @@
-/* Send to lights' confirmation and red frame (LightsGuard.tsx), dev server
-   only: imported as a string and rendered with them, so no build holds these
+/* Send to lights, dev server only: the confirmation and the red frame
+   (LightsGuard.tsx), then the drawer and the bar's button (LightsDrawer.tsx).
+   Imported as a string and rendered by the guard, so no build holds these
    rules. The dialog wears the shortcut sheet's veil and card (.help-veil,
-   .help in app.css); the rest is here. */
+   .help in app.css), the drawer that of every drawer; the rest is here. */
+
+/* The bar's button: a lit dot while this page sends to the lights. */
+.lights-chip {
+  align-items: center;
+}
+
+.lights-chip.is-on {
+  color: var(--filament);
+  border-color: var(--filament);
+}
+
+.lights-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--filament);
+  box-shadow: 0 0 6px var(--filament);
+}
+
+/* The drawer. */
+.lights-ip {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-left: 4px;
+}
+
+.lights-override {
+  margin-top: 6px;
+  color: var(--filament);
+}
+
+.lights-switch-list {
+  margin-top: 16px;
+}
+
+.lights-failed .status-reason {
+  color: var(--alert);
+}
+
+.lights-confirm,
+.lights-notice {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(255, 176, 32, 0.55);
+  background: rgba(255, 176, 32, 0.1);
+  font-size: 14px;
+}
+
+.lights-confirm p + p {
+  margin-top: 6px;
+}
+
+.lights-confirm-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.lights-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lights-notice p {
+  flex: 1;
+}
+
+.lights-fpp {
+  margin-top: 10px;
+}
+
+.lights-offset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.lights-offset input {
+  width: 6em;
+  padding: 4px 8px;
+  border: 1px solid var(--glass-line);
+  border-radius: 6px;
+  background: rgba(196, 208, 255, 0.06);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* The confirmation. */
 
 .lights-guard-dialog {
   width: min(520px, 100%);

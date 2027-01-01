@@ -17,6 +17,7 @@ import {
   readCommonModel,
   strtol,
 } from './boxed.ts';
+import { checkCells, checkLights } from './limits.ts';
 import { computeStringStartNode } from './singleline.ts';
 
 export type CustomData = number[][][]; // [layer][row][col], -1 = empty
@@ -27,6 +28,7 @@ export function parseCustomModel(customModel: string): CustomData {
   const locations: CustomData = [];
   let width = 1;
   let height = 1;
+  let cells = 0; // every row is filled up to the widest before it
   const layers = customModel.split('|');
   let layer = 0;
   for (const lv of layers) {
@@ -40,6 +42,7 @@ export function parseCustomModel(customModel: string): CustomData {
     for (const rv of rows) {
       const cols = rv.split(',');
       if (cols.length > width) width = cols.length;
+      checkCells((cells += width));
       let col = 0;
       const r = cur[row];
       while (r.length < width) r.push(-1);
@@ -54,6 +57,7 @@ export function parseCustomModel(customModel: string): CustomData {
     }
     layer++;
   }
+  checkCells(layer * height * width);
   for (const lyr of locations) {
     lyr.length = Math.min(lyr.length, height);
     while (lyr.length < height) lyr.push([]);
@@ -86,6 +90,7 @@ export function parseCompressed(compressed: string): CustomData {
     rows = Math.max(rows, n[1]);
     cols = Math.max(cols, n[2]);
   }
+  checkCells((layers + 1) * (rows + 1) * (cols + 1));
   const locations: CustomData = [];
   for (let l = 0; l <= layers; l++) {
     const lyr: number[][] = [];
@@ -127,6 +132,7 @@ function customStringStartChannels(
   cm: CommonModel,
 ): number[] {
   const maxval = getCustomMaxChannel(locations);
+  checkLights(maxval); // a start, or an entry of the node map, for each number up to it
   // Model::UpdateChannels passes CalcChannelsPerString(); Custom's
   // NodesPerString only matters there for SingleNode, where it is unused.
   let channelsPerString = calcChannelsPerString(0, cm);
@@ -228,15 +234,7 @@ export function initCustomMatrix(locations: CustomData, stringStartChan: number[
   }
 
   // The C++ swap loop leaves the nodes in ascending node-number order; numbers are unique.
-  for (let x = 0; x < nodes.length; x++) {
-    for (let y = x + 1; y < nodes.length; y++) {
-      if (nodes[y].stringNum < nodes[x].stringNum) {
-        const t = nodes[x];
-        nodes[x] = nodes[y];
-        nodes[y] = t;
-      }
-    }
-  }
+  nodes.sort((a, b) => a.stringNum - b.stringNum);
   return nodes.map((n) => ({ actChan: n.actChan, coords: n.coords }));
 }
 

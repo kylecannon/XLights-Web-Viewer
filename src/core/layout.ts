@@ -41,6 +41,7 @@ import { child, children } from './xml.ts';
 import { pugiFloat, pugiInt, pugiStr, strtod, strtol, unXmlSafe } from './attributes.ts';
 import type { BuiltModel, BuiltNode, ModelBuilder, BuildContext, StringCounts } from './geometry/types.ts';
 import { UnsupportedModelError, channelSpan, countFromStrand, nodeChannel } from './geometry/types.ts';
+import { checkCounts, MAX_LAYOUT_LIGHTS } from './geometry/limits.ts';
 import { commonIndivStartChannelCount, nodesPerStringOf } from './geometry/singleline.ts';
 import { readSmartTs } from './geometry/twopoint.ts';
 import { MAX_CHANNELS } from './decode-limit.ts';
@@ -513,13 +514,14 @@ function readControllerConnection(el: XmlElement): ModelConnection {
   for (const cc of el.children) {
     if (cc.name !== 'ControllerConnection') continue;
     const has = (name: string): boolean => Object.hasOwn(cc.attrs, name);
-    // SetCtrlPort ignores -999 and keeps the default 0
+    // SetCtrlPort ignores -999 and keeps the port the connection has
+    // (ControllerConnection.cpp:104), 0 to start with
     const port = pugiInt(cc, 'Port', 0);
     // SetDMXChannel keeps what the connection has (1 to start with) for a channel under 1
     const channel = pugiInt(cc, 'channel', 1);
     const keptChannel = out.dmxChannel ?? 1;
     out = {
-      port: port === -999 ? 0 : port,
+      port: port === -999 ? out.port : port,
       protocol: pugiStr(cc, 'Protocol', ''),
       smartRemote: pugiInt(cc, 'SmartRemote', 0),
       dmxChannel: channel > 0 ? channel : keptChannel,
@@ -1692,6 +1694,10 @@ function refLabel(ref: string, i: number): string {
   return i === 0 ? `start channel "${ref}"` : `String${i}="${ref}"`;
 }
 
+// A reason as others quote it: a damaged file can make one as long as itself,
+// and thousands of models can quote the same one.
+const clipped = (reason: string): string => (reason.length > 400 ? `${reason.slice(0, 400)}…` : reason);
+
 // Adds to reasons, why each model in it is skipped, those of the models that
 // start from one of them or from a submodel of one, and of the ones that start
 // from those. refs: the start channels of a model that count. quoted is what
@@ -1714,8 +1720,8 @@ function addFollowers(models: Map<string, ModelRec>, ordered: ModelRec[], reason
   for (const [on, reason] of reasons) {
     for (const [m, label] of followers.get(on) ?? []) {
       if (reasons.has(m)) continue;
-      const why = `${label} depends on skipped model "${on.name}" (${quoted.get(on) ?? reason})`;
-      quoted.set(m, quoted.get(on) ?? why);
+      const why = `${label} depends on skipped model "${on.name}" (${quoted.get(on) ?? clipped(reason)})`;
+      quoted.set(m, quoted.get(on) ?? clipped(why));
       reasons.set(m, why);
     }
   }
@@ -2113,6 +2119,7 @@ function resolveLayout(rgbeffects: XmlElement, networks: XmlElement | undefined,
   const ordered = [...models.values()].sort((a, b) => compareNames(a.name, b.name));
 
   // build every model; a failure leaves the model out, as ModelManager::LoadModels does
+  let lights = 0;
   for (const m of ordered) {
     const info = extra.get(m) as ModelProps;
     if (m.displayAs === '') {
@@ -2136,6 +2143,17 @@ function resolveLayout(rgbeffects: XmlElement, networks: XmlElement | undefined,
       continue;
     }
     const advanced = pugiInt(m.el, 'Advanced', 0) !== 0;
+    // SetIndivStartChannelCount resizes a vector to the strings there are, which
+    // throws for fewer than none, and ModelManager::LoadModels
+    // (ModelManager.cpp:527) goes on without the model. Three types count them
+    // once more by an attribute of their own.
+    const ownCount = { Custom: 'CustomStrings', MultiPoint: 'MultiStrings', 'Poly Line': 'PolyStrings' }[key];
+    const strings = advanced ? Math.min(commonIndivStartChannelCount(m.el), ownCount === undefined ? 1 : pugiInt(m.el, ownCount, 1)) : 1;
+    if (strings < 0) {
+      m.failure = `Advanced="1" with ${strings} strings, which xLights does not load`;
+      m.notInXlights = true;
+      continue;
+    }
     const ctx: BuildContext = {
       channelsPerNode: nodeChannelCount(info.stringType, info.superStringColours.length),
       nodeChannels: info.channelsPerNode,
@@ -2147,8 +2165,13 @@ function resolveLayout(rgbeffects: XmlElement, networks: XmlElement | undefined,
       },
     };
     try {
+      checkCounts(m.el);
       m.built = builder(m.el, ctx);
       const { nodes, forcedString } = m.built;
+      let own = 0;
+      for (const n of nodes) own += n.coords.length;
+      if (lights + own > MAX_LAYOUT_LIGHTS) throw new UnsupportedModelError(`with its ${own} lights the layout would be over the viewer's limit of ${MAX_LAYOUT_LIGHTS}`);
+      lights += own;
       // The one node of a Window Frame or Poly Line with no lights
       if (nodes.length === 1 && nodes[0].absolute === true) {
         info.oneByOne = true;

@@ -20,8 +20,9 @@ hosted site included, has no Lights button.
   controllers after it move (see [compatibility.md](compatibility.md)). That
   needs `xlights_rgbeffects.xml`; without one that can be read, the sizes in
   `xlights_networks.xml` are used. Both files are read again when they change
-  on disk. A change to `xlights_networks.xml` stops sending; a change to
-  `xlights_rgbeffects.xml` stops it only when the list or a range moves.
+  on disk, which is on every save of the layout in xLights. Sending stops
+  only when a controller it sends to, its IP or its range is another, or an
+  FPP was added, moved or taken out.
 - The switch is off every time the page opens.
 - Turning it on opens a confirmation every time. If FPP, xLights or another
   tab sends to the same controllers, the two fight and the lights flicker.
@@ -62,7 +63,8 @@ The lights go black (every channel 0, sent 3 times) when:
 
 - the switch goes off, or another sequence opens;
 - the tab closes, or the page stops answering for 1 s;
-- `xlights_networks.xml` changes;
+- the show's files change where the channels go or which FPPs there are
+  (above);
 - the sending thread fails or posts nothing for 3 s;
 - the dev server stops (Ctrl-C, a closed terminal, `kill` with its default
   signal);
@@ -142,4 +144,5 @@ server is doing, as JSON.
 | `src/core/live-clock.ts` | the clock and the send slots |
 | `src/web/live.ts` | the page's side |
 | `src/web/ui/LightsGuard.tsx` | the confirmation and the red frame; the build leaves it out |
+| `src/web/ui/LightsDrawer.tsx` | the drawer, the button and the figures; the build leaves it out |
 | `src/web/frame-rate.ts` | the fps chips |

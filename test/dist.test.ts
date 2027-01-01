@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { deflateSync, gzipSync } from 'node:zlib';
 import { build } from 'vite';
-import { ARCHIVE_NAME, AUTOCONFIG_HINT, CHECKS, checkDist, openDist, TYPESCRIPT_NAME } from '../tools/check-dist.ts';
+import { ARCHIVE_NAME, AUTOCONFIG_HINT, CHECKS, checkDist, LIGHTS_ONLY, openDist, TYPESCRIPT_NAME } from '../tools/check-dist.ts';
 import type { Dist, DistOptions } from '../tools/check-dist.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -74,6 +74,29 @@ test('the checks catch a bad build: a source map, a dev-server request, inline s
   }
   // Nothing here came from Cloudflare's plugin, so the hint stays out.
   assert.doesNotMatch(problems, /automatic configuration/);
+});
+
+test('the words that keep Send to lights out of a build are still in its source files', () => {
+  const source = ['ui/LightsGuard.tsx', 'ui/LightsDrawer.tsx', 'ui/lights-guard.css'].map((f) => fs.readFileSync(path.join(ROOT, 'src/web', f), 'utf8'));
+  for (const s of LIGHTS_ONLY) assert.ok(source.some((text) => text.includes(s)), s);
+  for (const text of source) assert.ok(LIGHTS_ONLY.some((s) => text.includes(s)));
+});
+
+test('the checks want start.js, before the page\'s other files and not as a module', () => {
+  const bad = fs.mkdtempSync(path.join(TMP, 'xlwv-start-'));
+  temps.push(bad);
+  fs.cpSync(dist.dir, bad, { recursive: true });
+  const page = path.join(bad, 'index.html');
+  const html = fs.readFileSync(page, 'utf8');
+  const tag = '<script src="./start.js"></script>';
+  assert.ok(html.includes(tag), html);
+  for (const changed of [html.replace(tag, ''), html.replace(tag, '').replace('</head>', `${tag}</head>`), html.replace(tag, '<script type="module" src="./start.js"></script>')]) {
+    fs.writeFileSync(page, changed);
+    assert.match(checkDist(bad, opts).join('\n'), /index\.html does not load start\.js first, as a plain script/);
+  }
+  fs.writeFileSync(page, html);
+  fs.rmSync(path.join(bad, 'start.js'));
+  assert.match(checkDist(bad, opts).join('\n'), /top-level files/);
 });
 
 test("the checks catch Cloudflare's automatic configuration and name both fixes: the dashboard setting, or the plugin committed to the code", () => {
@@ -213,7 +236,7 @@ test('the checks catch a pack that is not its .obj\'s, one missing, and download
   fs.appendFileSync(path.join(grown, script), noise);
   fs.writeFileSync(path.join(grown, 'assets/Extra-abcdefgh.mesh'), Buffer.alloc(200_000, 1));
   const problems = small.run(openDist(grown), opts).join('\n');
-  assert.match(problems, /the first load is \d{6} bytes gzipped \(index\.html, assets\/index-[\w-]+\.js, assets\/index-[\w-]+\.css\), over 274000/);
+  assert.match(problems, /the first load is \d{6} bytes gzipped \(index\.html, start\.js, assets\/index-[\w-]+\.js, assets\/index-[\w-]+\.css\), over 274000/);
   assert.match(problems, /the mesh packs are \d{6} bytes, over 700000/);
 });
 
@@ -345,7 +368,7 @@ test('XLWV_PREVIEW_SHOW=1: the page asks the server for its show and has window.
   const preview = openDist(await buildInto({ XLWV_SOURCEMAP: undefined, XLWV_PREVIEW_SHOW: '1' }));
   const js = preview.bundle();
   for (const s of ['/__show/__info.json', '__xlwv']) assert.ok(js.includes(s), `has ${s}`);
-  for (const s of ['/__live', 'sendBeacon', 'lights-guard', 'Send this show to the lights']) assert.ok(!js.includes(s), `lacks ${s}`);
+  for (const s of ['/__live', 'sendBeacon', ...LIGHTS_ONLY]) assert.ok(!js.includes(s), `lacks ${s}`);
   assert.deepEqual(checkDist(preview.dir, { ...opts, previewShow: true }), []);
   // The same checks with the deploy settings refuse it.
   assert.match(checkDist(preview.dir, opts).join('\n'), /the bundle has \/__show\//);

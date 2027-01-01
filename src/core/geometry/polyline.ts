@@ -21,6 +21,7 @@ import {
 } from '../math.ts';
 import type { BuildContext, BuiltModel, BuiltNode, ModelBuilder } from './types.ts';
 import { channelSpan, matrixSpan } from './types.ts';
+import { checkLights } from './limits.ts';
 import { calcChannelsPerString, stringStartChannels } from './boxed.ts';
 import { computeStringStartNode } from './singleline.ts';
 import type { MinMax, PolyPointScreenLocation } from './polypoint.ts';
@@ -309,6 +310,7 @@ function initModel(s: PolyLineState): void {
 
   // reset node information
   s.nodes = [];
+  checkLights(numLights * (s.singleNode ? 1 : Math.max(1, s.lightsPerNode)));
   setNodeCount(s, 1, numLights);
 
   if (!s.singleNode && s.lightsPerNode > 1) {

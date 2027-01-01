@@ -34,6 +34,20 @@ html.xlwv-idle * {
   z-index: 10;
 }
 
+/* What start.js says when the page's script does not come, over the canvas. */
+[data-start] {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  margin: 0;
+  padding: 24px;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  color: var(--text);
+  font: 16px/1.45 var(--font);
+}
+
 .xlwv :where(button, input, [role='slider'], .open, .seqs, .bar, .drawer, .menu, .toast, .help-veil, .tour-card) {
   pointer-events: auto;
 }
@@ -782,24 +796,6 @@ html.xlwv-idle * {
   color: var(--filament);
 }
 
-/* Lights: a lit dot while this page sends to the lights. */
-.lights-chip {
-  align-items: center;
-}
-
-.lights-chip.is-on {
-  color: var(--filament);
-  border-color: var(--filament);
-}
-
-.lights-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--filament);
-  box-shadow: 0 0 6px var(--filament);
-}
-
 /* The amber chips: the lights or the screen fall behind the sequence. Not
    controls; the title says why. */
 .rate-chip {
@@ -880,78 +876,6 @@ html.xlwv-idle * {
 
 .status-download .btn {
   flex: none;
-}
-
-.lights-ip {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  margin-left: 4px;
-}
-
-.lights-override {
-  margin-top: 6px;
-  color: var(--filament);
-}
-
-.lights-switch-list {
-  margin-top: 16px;
-}
-
-.lights-failed .status-reason {
-  color: var(--alert);
-}
-
-.lights-confirm,
-.lights-notice {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: var(--radius);
-  border: 1px solid rgba(255, 176, 32, 0.55);
-  background: rgba(255, 176, 32, 0.1);
-  font-size: 14px;
-}
-
-.lights-confirm p + p {
-  margin-top: 6px;
-}
-
-.lights-confirm-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.lights-notice {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.lights-notice p {
-  flex: 1;
-}
-
-.lights-fpp {
-  margin-top: 10px;
-}
-
-.lights-offset {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-}
-
-.lights-offset input {
-  width: 6em;
-  padding: 4px 8px;
-  border: 1px solid var(--glass-line);
-  border-radius: 6px;
-  background: rgba(196, 208, 255, 0.06);
-  color: var(--text);
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }
 
 /* Volume: the speaker button and its slider. Dimmed while silent (muted, or

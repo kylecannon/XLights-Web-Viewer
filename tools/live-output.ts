@@ -654,13 +654,15 @@ export class LiveOutput {
   filesSettled(paths: string[]): void {
     const changed = [NETWORKS_FILE, RGBEFFECTS_FILE].filter((f) => paths.includes(f));
     if (changed.length > 0) {
-      const before = JSON.stringify(this.plan);
+      // Where the channels go, and the players that are asked before sending starts.
+      const sendsTo = (): string => JSON.stringify([this.plan.targets, this.plan.players]);
+      const before = sendsTo();
       this.loadNetworks();
-      // xLights saves the layout on every layout edit; one that leaves where
-      // the channels go alone does not stop the lights
-      const moved = changed.includes(NETWORKS_FILE) || JSON.stringify(this.plan) !== before;
+      // xLights writes both files on every save of the layout
+      // (LayoutPanel.cpp:4817 and :4839). A save that leaves those two as they
+      // were does not stop the lights.
       const owner = this.owner;
-      if (owner && moved) {
+      if (owner && sendsTo() !== before) {
         this.stop('networks');
         this.stopped = { page: owner.page, text: `The show's ${changed.join(' and ')} changed, so sending stopped. Switch it on again to send with the new one.` };
         owner.client.send(LIVE_STATUS_EVENT, this.status(owner.page));

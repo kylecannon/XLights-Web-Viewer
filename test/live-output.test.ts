@@ -216,13 +216,11 @@ test('a layout with a DMX channel number in the millions neither stalls the dev 
 
 test('a layout save that leaves the controllers alone keeps sending; one that moves them stops it', async () => {
   const dir = showFolder();
-  fs.writeFileSync(
-    path.join(dir, 'xlights_networks.xml'),
-    `<Networks>
+  const networks = `<Networks>
       <Controller Name="A" Type="Ethernet" IP="192.0.2.50" Protocol="DDP" AutoSize="1"><network NetworkType="DDP" ComPort="192.0.2.50" MaxChannels="30"/></Controller>
       <Controller Name="B" Type="Ethernet" IP="192.0.2.51" Protocol="DDP"><network NetworkType="DDP" ComPort="192.0.2.51" MaxChannels="300"/></Controller>
-    </Networks>`,
-  );
+    </Networks>`;
+  fs.writeFileSync(path.join(dir, 'xlights_networks.xml'), networks);
   const layout = (nodes: number): string =>
     `<xrgb><models><model name="M1" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="A" StartChannel="!A:1" ` +
     `NumStrings="1" NodesPerString="${nodes}" X2="10" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model></models></xrgb>`;
@@ -238,12 +236,35 @@ test('a layout save that leaves the controllers alone keeps sending; one that mo
     fs.writeFileSync(path.join(dir, 'xlights_rgbeffects.xml'), layout(10).replace('X2="10"', 'X2="20"'));
     live.filesSettled(['xlights_rgbeffects.xml']);
     assert.equal(live.status('a').sending, true);
+    // xLights writes the networks file on the same save, with nothing new in
+    // it, or with a controller nothing is sent to
+    live.filesSettled(['xlights_networks.xml', 'xlights_rgbeffects.xml']);
+    assert.equal(live.status('a').sending, true);
+    fs.writeFileSync(path.join(dir, 'xlights_networks.xml'), networks.replace('</Networks>', '<Controller Name="C" Type="Ethernet" IP="192.0.2.52" Protocol="E131"><network NetworkType="E131" ComPort="192.0.2.52" BaudRate="1" MaxChannels="510"/></Controller></Networks>'));
+    live.filesSettled(['xlights_networks.xml']);
+    assert.equal(live.status('a').sending, true);
+    assert.deepEqual(live.status('a').notSent.map((n) => n.controller), ['C']);
+    assert.equal(engine.got.filter((m) => m.type === 'stop').length, 0);
     // M1 grows to 20 nodes: A takes 60 channels and B moves, so sending stops
     fs.writeFileSync(path.join(dir, 'xlights_rgbeffects.xml'), layout(20));
     live.filesSettled(['xlights_rgbeffects.xml']);
     assert.equal(a.last.sending, false);
     assert.match(a.last.stopped ?? '', /xlights_rgbeffects\.xml changed/);
     assert.deepEqual(a.last.targets.map((t) => [t.controller, t.start1]), [['A', 1], ['B', 61]]);
+    // another address in the networks file alone stops it too
+    await live.message({ kind: 'start', page: 'a', force: true }, a, 0);
+    assert.equal(a.last.sending, true);
+    fs.writeFileSync(path.join(dir, 'xlights_networks.xml'), networks.replaceAll('192.0.2.51', '192.0.2.53'));
+    live.filesSettled(['xlights_networks.xml']);
+    assert.equal(a.last.sending, false);
+    assert.match(a.last.stopped ?? '', /xlights_networks\.xml changed/);
+    // and so does a new player, which nobody has asked whether it is playing
+    await live.message({ kind: 'start', page: 'a', force: true }, a, 0);
+    assert.equal(a.last.sending, true);
+    fs.writeFileSync(path.join(dir, 'xlights_networks.xml'), networks.replaceAll('192.0.2.51', '192.0.2.53').replace('</Networks>', '<Controller Name="Show Player" Type="Ethernet" Vendor="FPP" IP="192.0.2.20" Protocol="Player Only"/></Networks>'));
+    live.filesSettled(['xlights_networks.xml']);
+    assert.equal(a.last.sending, false);
+    assert.equal(a.last.targets.length, 2);
   } finally {
     await live.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -535,6 +556,22 @@ interface Got {
   data: Buffer;
 }
 
+// Waits for what a test expects, however slow the machine: the limit is only
+// for a wait that would never end.
+async function until(ok: () => boolean, ms = 10_000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error(`not so after ${ms} ms`);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+const isZero = (p: Buffer): boolean => p.subarray(10).every((b) => b === 0);
+
+// Time for a packet that must not come: nothing tells when it will not. A slow
+// machine can hide one here, never make one up.
+const quiet = (): Promise<void> => new Promise((r) => setTimeout(r, 200));
+
 test('the engine in its worker: frames to the override only, header bytes, a blackout on stop, and the watchdog', async () => {
   const dir = showFolder();
   const file = path.join(fs.realpathSync(dir), 'Seq', 'Test.fseq');
@@ -547,7 +584,6 @@ test('the engine in its worker: frames to the override only, header bytes, a bla
   const out: EngineOut[] = [];
   worker.on('message', (m: EngineOut) => out.push(m));
   const post = (m: EngineIn): void => worker.postMessage(m);
-  const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
   const now = (): number => Number(process.hrtime.bigint()) / 1e6;
   try {
     post({
@@ -563,10 +599,7 @@ test('the engine in its worker: frames to the override only, header bytes, a bla
     post({ type: 'start' });
     // Paused on frame 40 (1.0 s at 25 ms).
     post({ type: 'sample', epoch: 1, playing: false, rate: 1, t: 1.0, at: 0, recvAt: now(), offsetMs: 0 });
-    await wait(250);
-    post({ type: 'sample', epoch: 1, playing: false, rate: 1, t: 1.0, at: 250, recvAt: now(), offsetMs: 0 });
-    await wait(100);
-    assert.ok(got.length >= 6, `packets ${got.length}`);
+    await until(() => got.length >= 6);
     // One frame: 3 packets for the first target (1440, 1440, 120), then 3 of 500/500/200 for the second.
     const first = got.slice(0, 6).map((g) => g.data);
     assert.deepEqual(
@@ -583,7 +616,8 @@ test('the engine in its worker: frames to the override only, header bytes, a bla
     // The switch goes off: all zeros, three times.
     const before = got.length;
     post({ type: 'stop', reason: 'switch' });
-    await wait(200);
+    await until(() => out.some((m) => m.type === 'sent') && got.length >= before + 18);
+    await quiet();
     const blackout = got.slice(before);
     assert.equal(blackout.length, 18);
     assert.ok(blackout.every((g) => g.data.subarray(10).every((b) => b === 0)));
@@ -597,11 +631,11 @@ test('the engine in its worker: frames to the override only, header bytes, a bla
     // Started again, then no samples: the watchdog blacks the lights out by itself.
     post({ type: 'start' });
     post({ type: 'sample', epoch: 1, playing: true, rate: 1, t: 2.0, at: 0, recvAt: now(), offsetMs: 0 });
-    await wait(900);
-    const stopped = out.find((m) => m.type === 'stopped');
-    assert.ok(stopped, 'the watchdog stopped it');
-    const tail = got.slice(-6);
-    assert.ok(tail.every((g) => g.data.subarray(10).every((b) => b === 0)), 'it ended on a blackout');
+    await until(() => out.some((m) => m.type === 'stopped'));
+    // It ends on a blackout.
+    await until(() => got.slice(-6).every((g) => isZero(g.data)));
+    await quiet();
+    assert.ok(got.slice(-6).every((g) => isZero(g.data)));
   } finally {
     await worker.terminate();
     sock.close();
@@ -619,17 +653,16 @@ test('the engine, switched on again by a new page whose load count starts over: 
   const port = sock.address().port;
   const worker = new Worker(new URL('../tools/live-engine.ts', import.meta.url));
   const post = (m: EngineIn): void => worker.postMessage(m);
-  const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
   const now = (): number => Number(process.hrtime.bigint()) / 1e6;
   try {
     post({ type: 'config', targets: [{ controller: 'Tree DDP', ip: '192.0.2.10', start1: 1, channels: 100, offset: 0, channelsPerPacket: 1440 }], override: { host: '127.0.0.1', port }, watchdogMs: 2000 });
     post({ type: 'sequence', file, load: 1 });
     post({ type: 'start' });
     post({ type: 'sample', epoch: 1, playing: false, rate: 1, t: 0.25, at: 0, recvAt: now(), offsetMs: 0 });
-    await wait(150);
+    await until(() => got.length > 0);
     assert.deepEqual([...got[0].data.subarray(10, 14)], frameBytes(10, 0, 4));
     post({ type: 'stop', reason: 'switch' });
-    await wait(200);
+    await until(() => got.filter((g) => isZero(g.data)).length === 3);
     // Saved again (a new file put in its place) while nothing was sent.
     const tmp = path.join(path.dirname(file), 'next.tmp');
     writeFseq(tmp, 4200, 200, 25, 50);
@@ -639,10 +672,9 @@ test('the engine, switched on again by a new page whose load count starts over: 
     post({ type: 'sequence', file, load: 1 });
     post({ type: 'start' });
     post({ type: 'sample', epoch: 1, playing: false, rate: 1, t: 0.25, at: 0, recvAt: now(), offsetMs: 0 });
-    await wait(200);
-    const first = got.slice(before).find((g) => !g.data.subarray(10).every((b) => b === 0));
-    assert.ok(first, 'a frame went out');
-    assert.deepEqual([...first.data.subarray(10, 14)], frameBytes(10, 0, 4).map((b) => (b + 50) & 255));
+    const first = (): Got | undefined => got.slice(before).find((g) => !isZero(g.data));
+    await until(() => first() !== undefined);
+    assert.deepEqual([...first()!.data.subarray(10, 14)], frameBytes(10, 0, 4).map((b) => (b + 50) & 255));
   } finally {
     await worker.terminate();
     sock.close();
@@ -663,19 +695,21 @@ test('the engine, another sequence opened while playing: the old one stops at on
   const port = sock.address().port;
   const worker = new Worker(new URL('../tools/live-engine.ts', import.meta.url));
   const post = (m: EngineIn): void => worker.postMessage(m);
-  const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
   const now = (): number => Number(process.hrtime.bigint()) / 1e6;
   try {
     // One target, one packet a frame.
     post({ type: 'config', targets: [{ controller: 'Tree DDP', ip: '192.0.2.10', start1: 1, channels: 1000, offset: 0, channelsPerPacket: 1440 }], override: { host: '127.0.0.1', port }, watchdogMs: 2000 });
     post({ type: 'sequence', file: fileA, load: 1 });
     post({ type: 'start' });
-    post({ type: 'sample', epoch: 1, playing: true, rate: 1, t: 0.5, at: 0, recvAt: now(), offsetMs: 0 });
-    await wait(300);
+    const from = now();
+    post({ type: 'sample', epoch: 1, playing: true, rate: 1, t: 0.5, at: 0, recvAt: from, offsetMs: 0 });
+    await until(() => got.length >= 8);
     // As the page does it: the sequence first, then its first sample (a new epoch, at 0).
     post({ type: 'sequence', file: fileB, load: 2 });
-    post({ type: 'sample', epoch: 2, playing: true, rate: 1, t: 0, at: 300, recvAt: now(), offsetMs: 0 });
-    await wait(300);
+    const next = now();
+    post({ type: 'sample', epoch: 2, playing: true, rate: 1, t: 0, at: next - from, recvAt: next, offsetMs: 0 });
+    // Its blackout, then 8 frames of it.
+    await until(() => got.some((g) => isZero(g.data)) && got.length >= got.findIndex((g) => isZero(g.data)) + 11);
     const kind = (g: Got): 'A' | 'B' | 'zero' | '?' => {
       const d = g.data.subarray(10);
       if (d.every((b) => b === 0)) return 'zero';
@@ -704,14 +738,6 @@ test('the engine, another sequence opened while playing: the old one stops at on
 });
 
 // ------------------------------------------------------------------ the engine failing
-
-async function until(ok: () => boolean, ms = 3000): Promise<void> {
-  const end = Date.now() + ms;
-  while (!ok()) {
-    if (Date.now() > end) throw new Error(`not so after ${ms} ms`);
-    await new Promise((r) => setTimeout(r, 20));
-  }
-}
 
 test('an engine that throws ends sending, tells the page why, and leaves the server running', async () => {
   const dir = showFolder();
@@ -772,7 +798,6 @@ async function receiver(): Promise<{ got: Buffer[]; port: number; close(): void 
   return { got, port: sock.address().port, close: () => sock.close() };
 }
 
-const isZero = (p: Buffer): boolean => p.subarray(10).every((b) => b === 0);
 // One frame of the show folder's two targets: Tree DDP (3000 channels, 1440 a
 // packet), then Yard DDP (1200, 500 a packet).
 const FRAME_LENGTHS = [1440, 1440, 120, 500, 500, 200];
@@ -809,7 +834,7 @@ test('an engine that hangs mid-send: after silentMs this thread ends it, blacks 
     await live.message({ kind: 'sample', page: 'a', epoch: 1, playing: true, rate: 1, t: 1.0, at: 0, offsetMs: 0 }, a, now());
     await until(() => a.last.stopped !== undefined, 5000);
     assert.ok(rx.got.some((p) => !isZero(p)), 'frames went out before it hung');
-    await until(() => rx.got.length >= 18 && rx.got.slice(-18).every(isZero), 1000).catch(() => undefined);
+    await until(() => rx.got.length >= 18 && rx.got.slice(-18).every(isZero)).catch(() => undefined);
     const tail = rx.got.slice(rx.got.findLastIndex((p) => !isZero(p)) + 1);
     assert.deepEqual(
       tail.map((p) => p.length - 10),
@@ -929,7 +954,7 @@ for (const how of ['throw', 'exit'] as const) {
       await until(() => a.last.stopped !== undefined);
       assert.ok(rx.got.some((p) => !isZero(p)), 'frames went out before it died');
       // Three rounds of zeros for both targets, and nothing lit after them.
-      await until(() => rx.got.length >= 18 && rx.got.slice(-18).every(isZero), 1000).catch(() => undefined);
+      await until(() => rx.got.length >= 18 && rx.got.slice(-18).every(isZero)).catch(() => undefined);
       const tail = rx.got.slice(rx.got.findLastIndex((p) => !isZero(p)) + 1);
       assert.ok(tail.length >= 18, `zero packets after the last frame: ${tail.length}`);
       assert.deepEqual(
@@ -971,7 +996,7 @@ test('nothing starts while this thread blacks the lights out, even after the pag
     await live.message({ kind: 'start', page: 'b', force: true }, b, 0);
     assert.equal(b.last.owner, null, 'refused during the blackout');
     assert.equal(engines.length, 1);
-    await until(() => rx.got.length >= 18, 1000);
+    await until(() => rx.got.length >= 18);
     await new Promise((r) => setTimeout(r, 50));
     await live.message({ kind: 'start', page: 'b', force: true }, b, 0);
     assert.equal(b.last.owner, 'b', 'free once it is done');
@@ -999,7 +1024,7 @@ for (const when of ['after a stop', 'during a close'] as const) {
       if (when === 'after a stop') {
         await live.message({ kind: 'stop', page: 'a', reason: 'switch' }, a, 0);
         end?.("the lights' sender ended (exit code 1)");
-        await until(() => rx.got.length >= 18, 1000);
+        await until(() => rx.got.length >= 18);
         await live.close();
       } else {
         const closing = live.close();
@@ -1032,7 +1057,7 @@ test('closing the server while the engine never answers: this thread blacks the 
     await live.close();
     assert.deepEqual(engine.got.at(-1), { type: 'stop', reason: 'closed' });
     assert.equal(closedAt, 0, 'the engine was ended before this thread sent');
-    await until(() => rx.got.length >= 18, 1000).catch(() => undefined);
+    await until(() => rx.got.length >= 18).catch(() => undefined);
     assert.equal(rx.got.length, 18);
     assert.ok(rx.got.every(isZero));
   } finally {

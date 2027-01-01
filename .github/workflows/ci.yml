@@ -40,6 +40,7 @@ jobs:
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       # The @smoke tests (home, demo plays, show opening, keyboard) in
-      # Chromium. The gate and the gallery carry no @smoke tag, so they do not
-      # run. This starts the preview server too, which builds once more.
-      - run: pnpm e2e --project chromium --grep @smoke
+      # Chromium, of the dev server's page and of the page as it deploys. The
+      # gate and the gallery carry no @smoke tag, so they do not run. This
+      # starts the preview server too, which builds once more.
+      - run: pnpm e2e --project chromium --project chromium-preview --grep @smoke

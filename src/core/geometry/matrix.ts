@@ -3,6 +3,7 @@
 
 import type { XmlElement } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
+import { checkLights } from './limits.ts';
 import type { CommonModel, LocalNode } from './boxed.ts';
 import {
   calcChannelsPerString,
@@ -60,6 +61,7 @@ export function matrixStringStartChannels(ctx: BuildContext, p: MatrixParams): n
 // per string holding nodesPerString lights; every other type makes one node
 // per light.
 export function setNodeCount(numStrings: number, nodesPerString: number, cm: CommonModel): LocalNode[] {
+  checkLights(numStrings * nodesPerString);
   const nodes: LocalNode[] = [];
   if (cm.singleNode) {
     for (let n = 0; n < numStrings; ++n) {

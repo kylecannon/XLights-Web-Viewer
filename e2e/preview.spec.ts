@@ -8,15 +8,18 @@
 //
 // The tests tagged @smoke look at the page's text and requests, never at what
 // the GPU drew or how fast, so they also hold where WebGL is drawn in software:
-// `pnpm e2e --project chromium-preview --grep @smoke`. The 2x test measures
-// real time and is not one of them. CI does not run this project yet.
+// CI runs those (.github/workflows/ci.yml). The 2x test measures real time and
+// is not one of them.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { chooseFiles, expect, test } from './helpers.ts';
+import type { PageProblems } from './helpers.ts';
 import { gallerySlug } from './gallery.ts';
-import { GALLERY_DIR } from './paths.ts';
+import { GALLERY_DIR, PREVIEW_DIST } from './paths.ts';
+import { siteThrough } from './site.ts';
+import type { Site } from './site.ts';
 import { YARD_ASSETS } from '../src/web/demo/plan.ts';
 
 test('the open screen offers its buttons and the source link @smoke', async ({ page }) => {
@@ -26,8 +29,9 @@ test('the open screen offers its buttons and the source link @smoke', async ({ p
   for (const name of ['Choose show folder', 'Choose files', 'Try the demo show', 'Take the tour']) {
     await expect(page.getByRole('button', { name })).toBeVisible();
   }
-  // The deployed page has no server show.
+  // The deployed page has no server show, and nothing that sends to lights.
   await expect(page.getByRole('button', { name: 'Open the show this server was started with' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Lights', exact: true, includeHidden: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Source code' })).toHaveAttribute('href', 'https://github.com/kylecannon/XLights-Web-Viewer');
   for (const name of ['GPL-3.0', 'Copyrights and third-party licences']) {
     const href = await page.getByRole('link', { name }).getAttribute('href');
@@ -237,6 +241,120 @@ test('a show with a Label fetches its font under the production policy @smoke', 
   await expect(status).not.toContainText('Label fonts could not be loaded');
   expect(seen.sort()).toEqual(['40', 'metrics']);
 });
+
+// While a deploy spreads, one of the page's files can answer 404, which the
+// browser keeps for a year, as the site sends it with the rule for /assets/*
+// (src/web/start.ts). The browser's own word for each 404 is no problem here.
+async function missing(base: string, file: RegExp, times: number): Promise<Site & { asked: () => number }> {
+  let asked = 0;
+  const site = await siteThrough(base, ({ path: at, headers }, res) => {
+    if (!file.test(at) || ++asked > times) return false;
+    res.writeHead(404, { ...headers, 'content-type': 'text/html', 'content-length': '4' });
+    res.end('gone');
+    return true;
+  });
+  return { ...site, asked: () => asked };
+}
+const only404s = (problems: PageProblems): void => {
+  expect(problems.console.filter((m) => !/404|MIME type/.test(m))).toEqual([]);
+  problems.console.length = 0;
+};
+
+for (const [what, file] of [
+  ['script', /\/assets\/index-[\w-]{8}\.js$/],
+  ['style', /\/assets\/index-[\w-]{8}\.css$/],
+] as const) {
+  test(`a page whose ${what} is missing at first asks for it again and opens @smoke`, async ({ page, problems, baseURL }) => {
+    const site = await missing(baseURL!, file, 2);
+    try {
+      await page.goto(site.url);
+      await expect(page.getByRole('button', { name: 'Try the demo show' })).toBeVisible({ timeout: 20_000 });
+      // The page's own ask, one past the browser's cache, and another a second
+      // later, which the cache keeps for the reload.
+      await expect.poll(site.asked).toBe(3);
+      await expect(page.locator('[data-start]')).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => history.state)).toBe(null);
+      expect(await page.evaluate(() => getComputedStyle(document.getElementById('view')!).position)).toBe('fixed');
+    } finally {
+      site.close();
+    }
+    only404s(problems);
+  });
+}
+
+test('a page whose script and style both come only after 9 s opens by itself, on its last try', async ({ page, problems, baseURL }) => {
+  let first = 0;
+  const site = await siteThrough(baseURL!, ({ path: at, headers }, res) => {
+    if (!/\/assets\/index-[\w-]{8}\.(?:js|css)$/.test(at)) return false;
+    first ||= Date.now();
+    if (Date.now() - first > 9000) return false;
+    res.writeHead(404, { ...headers, 'content-type': 'text/html', 'content-length': '4' });
+    res.end('gone');
+    return true;
+  });
+  try {
+    await page.goto(site.url);
+    await expect(page.getByRole('button', { name: 'Try the demo show' })).toBeVisible({ timeout: 40_000 });
+    expect(await page.evaluate(() => getComputedStyle(document.getElementById('view')!).position)).toBe('fixed');
+    await expect(page.locator('[data-start]')).toHaveCount(0);
+  } finally {
+    site.close();
+  }
+  only404s(problems);
+});
+
+test('a page whose script never comes says so and stops asking; the next reload opens it', async ({ page, problems, baseURL }) => {
+  let down = true;
+  let pages = 0;
+  const site = await siteThrough(baseURL!, ({ path: at, headers }, res) => {
+    if (at === '/') pages++;
+    if (!down || !/\/assets\/index-[\w-]{8}\.js$/.test(at)) return false;
+    res.writeHead(404, { ...headers, 'content-type': 'text/html', 'content-length': '4' });
+    res.end('gone');
+    return true;
+  });
+  try {
+    await page.goto(site.url);
+    const words = page.locator('[data-start]');
+    await expect(words).toHaveText('Part of this page has not arrived. Trying again…');
+    await expect(words).toHaveText('This page could not be loaded. Check your connection, then reload it.', { timeout: 40_000 });
+    // In sight: over the canvas, which fills the window, and not black on it.
+    const seen = await words.evaluate((el) => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      return { over: document.elementFromPoint(left + width / 2, top + height / 2) === el, color: getComputedStyle(el).color };
+    });
+    expect(seen).toEqual({ over: true, color: 'rgb(243, 234, 217)' });
+    expect(pages).toBe(5);
+    await page.waitForTimeout(1500);
+    expect(pages).toBe(5);
+    down = false;
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Try the demo show' })).toBeVisible({ timeout: 20_000 });
+  } finally {
+    site.close();
+  }
+  only404s(problems);
+});
+
+// The demo's own script, and one that it imports.
+for (const [name, file] of [
+  ['its script', /\/assets\/demo-[\w-]{8}\.js$/],
+  ['a script it shares with the meshes', /\/assets\/download-[\w-]{8}\.js$/],
+] as const) {
+  test(`the demo show opens although the browser kept a 404 for ${name} @smoke`, async ({ page, problems, baseURL }) => {
+    expect(fs.readdirSync(path.join(PREVIEW_DIST, 'assets')).filter((f) => file.test(`/assets/${f}`))).toHaveLength(1);
+    const site = await missing(baseURL!, file, 1);
+    try {
+      await page.goto(site.url);
+      await page.getByRole('button', { name: 'Try the demo show' }).click();
+      await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
+      expect(site.asked()).toBe(2);
+    } finally {
+      site.close();
+    }
+    only404s(problems);
+  });
+}
 
 // A deploy takes the scripts before it away; the meshes and the fonts keep
 // their names. The page asks for the script that fetches them a second after

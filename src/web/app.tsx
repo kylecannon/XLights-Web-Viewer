@@ -51,7 +51,7 @@ import type { FilePoll, ShowFilesMessage, Stamp } from './sources/index.ts';
 import { HotReload, loadReloadSwitch, RELOAD_STORAGE_KEY, saveReloadSwitch, watchedFiles } from './hot-reload.ts';
 import type { HeldBy } from './hot-reload.ts';
 import { LastOpen } from './retry.ts';
-import { siteParts } from './site-code.ts';
+import { pageScript, siteParts } from './site-code.ts';
 import { Opens } from './opens.ts';
 import type { Turn } from './opens.ts';
 import type { CreditPart, DemoShow } from './demo/index.ts'; // the module itself loads on the click
@@ -60,8 +60,9 @@ import type { PropSettings, SaveState } from './prop-settings.ts';
 import { LiveLink } from './live.ts';
 import { isLiveStatus, LIVE_BYE_PATH, LIVE_EVENT, LIVE_STATUS_EVENT } from './live-protocol.ts';
 import type { LightsControls } from './ui/PlayerChrome.tsx';
-// Used only under import.meta.hot below, so the build drops it and its styles.
+// Used only under import.meta.hot below, so the build drops them and their styles.
 import { LightsGuard } from './ui/LightsGuard.tsx';
+import { LightsButton, LightsDrawer, LightsNumbers, LightsRate } from './ui/LightsDrawer.tsx';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement | null;
 const uiRoot = document.getElementById('ui');
@@ -668,7 +669,7 @@ function openDemo(tour: boolean): void {
     let said = '';
     let filled = 0; // how full the bar is, 0 to 1
     try {
-      const demo = await import('./demo/index.ts');
+      const demo = await pageScript(() => import('./demo/index.ts'));
       credit = demo.SONG_CREDIT;
       show = await demo.demoShow({
         aspect: window.innerWidth / Math.max(1, window.innerHeight),
@@ -949,7 +950,7 @@ if (viteHot) {
     onConfirm: () => link.confirmOn(),
     onCancel: () => link.cancelOn(),
     onSendAnyway: () => link.sendAnyway(),
-    Guard: LightsGuard,
+    parts: { Guard: LightsGuard, Drawer: LightsDrawer, Button: LightsButton, Numbers: LightsNumbers, Rate: LightsRate },
     onOffset: (ms) => link.setOffset(ms),
     onDismissNotice: () => link.dismissNotice(),
     onOpen: refresh,

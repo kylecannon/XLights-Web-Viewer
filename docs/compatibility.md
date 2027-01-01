@@ -72,9 +72,9 @@ draws behind everything, is not drawn.
 ### Models that are skipped
 
 The viewer does not draw a model with one of these settings, though xLights
-draws the first kind. The Status drawer lists each one with the
-reason, and with it any model whose start channel, or a string's, is chained
-to it.
+draws the first kind and tries to draw the last. The Status drawer lists each
+one with the reason, and with it any model whose start channel, or a string's,
+is chained to it.
 
 - A start channel chained to a subbuffer submodel, to a model that is not in
   the layout, or in a circle. For the last two a model is still drawn when it
@@ -82,7 +82,14 @@ to it.
   `StartChannel` places none.
 - Counts only a damaged file has: a MultiPoint with no strings, a DMX Servo
   or Servo 3D with a servo, static or motion mesh count below 0, a Servo with
-  more than 24 servos, or a Servo 3D with more than 1,024 static meshes.
+  more than 24 servos, or a Servo 3D with more than 1,024 static meshes. Any
+  model with individual start channels (`Advanced="1"`) and a string count
+  below 0, which xLights does not load either.
+- More than 1,048,576 lights or strings in one model, a Custom model with a
+  grid of more than 67,108,864 cells, and the models that take the layout past
+  2,097,152 lights, those of every preview counted and three for each light of
+  a Tree Ribbon (`src/core/geometry/limits.ts`). xLights has no limit and runs
+  out of memory. The largest show tried has 750,000.
 
 ### DMX models
 

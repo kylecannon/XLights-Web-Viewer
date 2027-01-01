@@ -362,34 +362,47 @@ function rng(seed: number): () => number {
   };
 }
 
+// What 14 picks of each kind take: the best time, which is printed, and the
+// most lights any one of them projected, which is what makes a pick slow.
+// Counted rather than timed, a slow or busy machine gives the same answer; the
+// times only have to be ones a click does not feel.
+const CLICK_MS = 100;
 function timePicks(p: Picker, label: string, points: [number, number][]): { fresh: number; cached: number; hits: number } {
   const cams = [camera({ distance: -6300, angleX: 10, angleY: 5 }), camera({ distance: -6300, angleX: 12, angleY: 355 })];
   const mats = cams.map((c) => cameraMatrices(c, 1920, 1080));
   const vp = { width: 1920, height: 1080, pixelRatio: 2 };
   const fresh: number[] = [];
   const cached: number[] = [];
+  const projected = { fresh: 0, cached: 0 };
   let hits = 0;
   for (let k = 0; k < 14; k++) {
     const { view, proj } = mats[k % 2];
     const [x, y] = points[k % points.length];
+    const before = p.projectedLights;
     let t = performance.now();
     if (p.pick(x, y, view, proj, vp) >= 0) hits++; // camera changed: projects first
     fresh.push(performance.now() - t);
+    const between = p.projectedLights;
     t = performance.now();
     if (p.pick(x + 3, y + 3, view, proj, vp) >= 0) hits++; // same camera: cached
     cached.push(performance.now() - t);
+    projected.fresh = Math.max(projected.fresh, between - before);
+    projected.cached = Math.max(projected.cached, p.projectedLights - between);
   }
   const after = (a: number[]): number[] => a.slice(4).sort((u, v) => u - v); // after warm-up
   const f = after(fresh);
   const c = after(cached);
   console.log(
     `pick timing, ${label}: camera change + pick best ${f[0].toFixed(2)} / median ${f[f.length >> 1].toFixed(2)} ms; ` +
-      `same camera best ${c[0].toFixed(2)} / median ${c[c.length >> 1].toFixed(2)} ms; ${hits}/28 hits`,
+      `same camera best ${c[0].toFixed(2)} / median ${c[c.length >> 1].toFixed(2)} ms; ` +
+      `at most ${projected.fresh} lights projected, then ${projected.cached}; ${hits}/28 hits`,
   );
-  return { fresh: f[0], cached: c[0], hits };
+  assert.ok(f[0] < CLICK_MS, `${label}: camera change + pick ${f[0]} ms`);
+  assert.ok(c[0] < CLICK_MS, `${label}: same camera ${c[0]} ms`);
+  return { ...projected, hits };
 }
 
-test('a million lights: picks under 10 ms in 1000 models and in one model; the random-scatter worst case timed', () => {
+test('a million lights: a pick projects a few of them in 1000 models and in one model, and never the same one twice', () => {
   const N = 1_000_000;
   const MODELS = 1000;
   const r = rng(7);
@@ -418,8 +431,8 @@ test('a million lights: picks under 10 ms in 1000 models and in one model; the r
   console.log(`pick timing: Picker for ${N} lights in ${MODELS} models built in ${(performance.now() - t0).toFixed(1)} ms`);
   const a = timePicks(spread, `${N} lights in ${MODELS} models`, points);
   assert.ok(a.hits > 0);
-  assert.ok(a.fresh < 10, `camera change + pick ${a.fresh} ms`);
-  assert.ok(a.cached < 10, `same camera ${a.cached} ms`);
+  assert.ok(a.fresh <= 60_000, `camera change + pick projected ${a.fresh} lights`);
+  assert.ok(a.cached <= 15_000, `same camera projected ${a.cached} more`);
 
   // One model holding every light: its chunks still cull.
   t0 = performance.now();
@@ -427,8 +440,8 @@ test('a million lights: picks under 10 ms in 1000 models and in one model; the r
   console.log(`pick timing: Picker for ${N} lights in 1 model built in ${(performance.now() - t0).toFixed(1)} ms`);
   const b = timePicks(one, `${N} lights in 1 model`, points);
   assert.equal(b.hits, 28, 'every click lands inside the one model');
-  assert.ok(b.fresh < 10, `camera change + pick ${b.fresh} ms`);
-  assert.ok(b.cached < 10, `same camera ${b.cached} ms`);
+  assert.ok(b.fresh <= 80_000, `camera change + pick projected ${b.fresh} lights`);
+  assert.ok(b.cached <= 15_000, `same camera projected ${b.cached} more`);
 
   // The worst case: lights in random order over the whole front, so every
   // chunk's rectangle covers the point and every light is projected and scanned.
@@ -439,12 +452,12 @@ test('a million lights: picks under 10 ms in 1000 models and in one model; the r
     scattered[i * 3 + 2] = r() * 1000 - 500;
   }
   // About 6 ms for a pick after a camera change on an idle machine, near 11 ms
-  // when other processes load it; the bound leaves room for that.
+  // when other processes load it.
   const worst = new Picker({ positions: scattered, sizePx, style, modelStart });
   const c = timePicks(worst, `${N} lights scattered at random over ${MODELS} models (every light projected)`, points);
   assert.equal(c.hits, 28);
-  assert.ok(c.fresh < 25, `camera change + pick ${c.fresh} ms`);
-  assert.ok(c.cached < 10, `same camera ${c.cached} ms`);
+  assert.equal(c.fresh, N, 'each light once');
+  assert.equal(c.cached, 0, 'same camera: none again');
 });
 
 // ------------------------------------------------------------------ real show

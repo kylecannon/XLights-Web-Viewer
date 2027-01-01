@@ -18,14 +18,20 @@ import { zstdBlockDecoder } from '../src/web/zstd.ts';
 import { buildV2, memoryAccess } from './fixtures/make.ts';
 
 const SCRIPT = 'http://localhost/assets/site-parts-abcdefgh.js';
-// What the browser's cache and the server have for the script.
-let cached = false;
+// The scripts it imports, as the build writes it: the page's main one, which
+// the browser has, and one it shares with the demo.
+const MAIN = 'http://localhost/assets/index-abcdefgh.js';
+const SHARED = 'http://localhost/assets/download-abcdefgh.js';
+const CODE: Record<string, string> = { [SCRIPT]: 'import{t as e}from"./index-abcdefgh.js";import{n}from"./download-abcdefgh.js";', [MAIN]: 'var a=1;', [SHARED]: 'import"./index-abcdefgh.js";' };
+// The scripts the browser's cache has, a 404 for the others, and whether the
+// server has them all.
+let cached: string[] = [];
 let served = false;
 let asked: string[] = [];
 
 registerHooks({
   resolve(specifier, context, next) {
-    if (/site-parts\.ts$/.test(specifier) && !cached) throw new TypeError(`Failed to fetch dynamically imported module: ${SCRIPT}`);
+    if (/site-parts\.ts$/.test(specifier) && cached.length < 3) throw new TypeError(`Failed to fetch dynamically imported module: ${SCRIPT}`);
     return next(specifier, context);
   },
 });
@@ -40,10 +46,14 @@ Object.assign(globalThis, {
   document: { hidden: false, visibilityState: 'visible', addEventListener: () => undefined, removeEventListener: () => undefined },
   createImageBitmap: async () => ({ width: 4, height: 4, close: () => undefined }),
   fetch: async (url: URL | string, init?: RequestInit) => {
-    if (String(url) === SCRIPT) {
-      asked.push(`script ${init?.cache}`);
-      cached ||= served;
-      return new Response('', { status: served ? 200 : 404 });
+    const script = String(url);
+    if (script in CODE) {
+      // past the cache, or what the cache has
+      if (init?.cache === 'reload') {
+        asked.push(script);
+        if (served) cached.push(script);
+      }
+      return cached.includes(script) ? new Response(CODE[script]) : new Response('gone', { status: 404 });
     }
     asked.push(new URL(url).pathname.split('/').pop()!);
     return new Response(readFileSync(new URL(url)));
@@ -52,7 +62,8 @@ Object.assign(globalThis, {
 
 beforeEach(() => {
   forgetDownloads();
-  cached = served = false;
+  cached = [MAIN];
+  served = false;
   asked = [];
 });
 
@@ -109,12 +120,19 @@ test('with the script gone, only xLights\' own meshes are missing, and their not
   assert.deepEqual(drawn, OWN_FILES);
   assert.deepEqual(notes, ['SkullHead', 'SkullJaw', 'Eyeball'].map((f) => `DMX model "Singer": ${f}.obj could not be read (${RELOAD}); that mesh is not drawn.`));
   // Asked of the server, past a 404 the browser may have kept.
-  assert.ok(asked.length > 0 && asked.every((a) => a === 'script reload'), asked.join());
+  assert.ok(asked.length > 0 && asked.every((a) => a === SCRIPT), asked.join());
 });
 
-test('a script that answered 404 once, which the browser keeps, is asked of the server and used', async () => {
-  served = true;
-  assert.deepEqual((await open({ Lamp: dmxMovingHeadAdvShape([0, 60, 0], 8) })).notes, []);
-  assert.equal(asked[0], 'script reload');
-  assert.deepEqual(asked.slice(1).sort(), ['MovingHead.mesh', 'MovingHeadBase.mesh', 'MovingHeadYoke.mesh']);
-});
+for (const [what, has, want] of [
+  ['the script itself', [MAIN, SHARED], [SCRIPT]],
+  ['one that it imports', [MAIN, SCRIPT], [SHARED]],
+  ['it and one that it imports', [MAIN], [SCRIPT, SHARED]],
+] as [string, string[], string[]][]) {
+  test(`the browser kept a 404 for ${what}: the server is asked for that alone, and the meshes come`, async () => {
+    served = true;
+    cached = has;
+    assert.deepEqual((await open({ Lamp: dmxMovingHeadAdvShape([0, 60, 0], 8) })).notes, []);
+    assert.deepEqual(asked.slice(0, want.length), want);
+    assert.deepEqual(asked.slice(want.length).sort(), ['MovingHead.mesh', 'MovingHeadBase.mesh', 'MovingHeadYoke.mesh']);
+  });
+}

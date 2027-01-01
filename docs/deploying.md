@@ -23,6 +23,7 @@ Production is public; the page links its source
 | file | what it is |
 | --- | --- |
 | `index.html`, `assets/*.js`, `assets/*.css` | the viewer, minified, with content-hashed names. The page loads `index-*.js` and `index-*.css`; the demo and its worker, the worker that unpacks meshes (`mesh-worker-*.js`) and the one that decodes big sequences (`block-worker-*.js`) are separate, loaded when needed, and the code that fetches meshes and fonts and starts that decoder (`site-parts-*.js`) a second after the page |
+| `start.js` | the page's first script, from `src/web/start.ts`: asks again for a script or style that did not come ([Response headers](#response-headers)) |
 | `assets/jingle-bells-*.mp3` | the demo show's song, byte for byte `src/web/demo/jingle-bells.mp3`, 2,041,469 bytes, fetched only when the demo is opened, which starts on the first seconds of it |
 | `assets/label-font-*.png`, `assets/label-font-metrics-*.json` | the Label models' bitmap fonts, byte for byte `src/web/label-fonts/`, fetched only for a show with a Label or a labelled controller, and only the sizes it uses (the demo's are 20 and 40: 34,450 bytes, and the metrics' 20,478) |
 | `assets/*.mesh`, `assets/Stone_Brushed_Khaki-*.jpg` | xLights' own meshes, packed ([below](#the-mesh-packs)), and the Skull's texture, byte for byte `src/web/meshpacks/` and `src/web/meshobjects/`, fetched only for a show whose Moving Head Adv, Servo 3D or Skull draws them, or a 3D show that draws a Controller view object: 41,515 bytes for the default moving head, 29,338 for the older MovingHead3D set, 533,485 for the Skull with its texture, after the show is on screen, and 2,036 for the controller enclosure. The demo show draws all but the older set |
@@ -64,8 +65,10 @@ fails if:
   from the table above is wrong or missing (the song must be one MP3, the
   source file byte for byte, and each mesh pack must unpack to its `.obj`'s
   mesh);
-- the first load (the page, its script and its style) is over 274,000 bytes
-  gzipped, or the mesh packs are over 700,000 bytes together;
+- the first load (the page, `start.js`, its script and its style) is over
+  274,000 bytes gzipped, or the mesh packs are over 700,000 bytes together;
+- the page does not load `start.js` before anything else;
+- anything of Send to lights is in it;
 - a notice is missing for code that `src/` names as ported;
 - it ships source: an archive (by name or by its first bytes), a source map or
   `sourceMappingURL`, a `.ts` or `.tsx` file, a link to an archive, a file
@@ -107,9 +110,20 @@ answer, so a missing file under `/assets/` gets the year-long rule. That
 matters only when a browser with the new page asks a location still serving
 the old version for a new asset during the seconds a deploy takes to spread;
 that browser keeps the 404 until it evicts it. Only a Worker script could set
-headers by status, so the site accepts this for its scripts. For the meshes,
-fonts and song, which the page fetches itself, a try after a failure asks the
-server and not the cache (`src/web/download.ts`).
+headers by status, so the page gets past it by itself, asking the server and
+not the cache after a failure:
+
+- for its first script and its style, `start.js` does (`src/web/start.ts`):
+  it asks for what did not come and reloads the page, up to four times over
+  15 seconds, then says that the page could not be loaded;
+- for the scripts that come later and the ones they import, `pageScript` in
+  `src/web/site-code.ts`, once. It needs the browser's error to name the
+  script, as Chrome's and Firefox's do; without that a reload may not help
+  until the 404 goes;
+- for the meshes, fonts and song, `src/web/download.ts`.
+
+`start.js` has no rule of its own in `_headers`, so it gets the hosts' default,
+`public, max-age=0, must-revalidate`, as its name never changes.
 
 ## Cloudflare Workers, Git integration
 
