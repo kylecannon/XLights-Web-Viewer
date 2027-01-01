@@ -102,6 +102,14 @@ export async function waitReady(page: Page, timeout = 30_000): Promise<void> {
   });
 }
 
+// Goes to a time of a paused show, and waits until the frame at that time is
+// on screen: the player draws it in the tick that shows it.
+export async function seek(page: Page, seconds: number, stepMs: number): Promise<void> {
+  type Seek = { __xlwv: { player: { seek(s: number): void }; live(): { frame: number } } };
+  await page.evaluate((s) => (window as unknown as Seek).__xlwv.player.seek(s), seconds);
+  await expect.poll(() => page.evaluate(() => (window as unknown as Seek).__xlwv.live().frame)).toBe(Math.round((seconds * 1000) / stepMs));
+}
+
 // Picks files through the open screen's Choose files button.
 export async function chooseFiles(page: Page, files: string[]): Promise<void> {
   const chooser = page.waitForEvent('filechooser');

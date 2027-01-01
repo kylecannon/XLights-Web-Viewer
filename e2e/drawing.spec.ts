@@ -1,27 +1,28 @@
 // The drawing scenes (e2e/drawing.ts): each opened through Choose files and
 // drawn in the xLights look from the gallery's camera, against its baseline
 // in e2e/__screenshots__/<platform>/<renderer>/drawing-<scene>.png, with the
-// gallery's tolerance (e2e/gallery.spec.ts).
+// gallery's tolerance (e2e/gallery.spec.ts). The shows in test/shows too, from
+// the camera each opens on, against show-<folder>.png.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { chooseFiles, expect, playerState, test, waitReady } from './helpers.ts';
+import { chooseFiles, expect, playerState, seek, test, waitReady } from './helpers.ts';
 import { GALLERY_CAMERA } from './gallery.ts';
 import { BEAMS, BROKEN_MESHES, COPLANAR, OWN_STARTS, SCENES, sceneSlug, SHARED_PICTURE } from './drawing.ts';
 import type { Coplanar } from './drawing.ts';
-import { DRAWING_DIR } from './paths.ts';
+import { DRAWING_DIR, SHOWS_DIR } from './paths.ts';
 
 const MAX_DIFF_PIXELS = 10;
 const COLOUR_THRESHOLD = 0.01;
 const HIDE_UI = path.join(import.meta.dirname, 'screenshot.css');
 
-// Opens a show folder, paused in a look.
-async function openIn(page: Page, dir: string, look: 'faithful' | 'cinematic'): Promise<void> {
+// Opens a show folder with this many models skipped, paused in a look.
+async function openIn(page: Page, dir: string, look: 'faithful' | 'cinematic', skipped = 0): Promise<void> {
   await page.goto('/');
   await chooseFiles(page, fs.readdirSync(dir).map((f) => path.join(dir, f)));
   await waitReady(page);
-  expect((await playerState(page)).skipped).toEqual([]);
+  expect((await playerState(page)).skipped).toHaveLength(skipped);
   await page.getByRole('button', { name: look === 'faithful' ? 'xLights' : 'Cinematic', exact: true }).click();
   await expect.poll(async () => (await playerState(page)).look).toBe(look);
   expect((await playerState(page)).playing).toBe(false);
@@ -319,6 +320,21 @@ test('a beam shines over a picture behind it in the Cinematic look, a picture in
     expect(lit.sign, which).toBeGreaterThan(dark.sign + 30);
   }
 });
+
+// The shows in test/shows: at 16 s every light of the first two is lit, and the
+// third is its two good rows, without its two damaged props.
+for (const [show, seconds, skipped] of [
+  ['port-counts', 16, 0],
+  ['string-starts', 16, 0],
+  ['damaged', 0, 2],
+] as const) {
+  test(`show ${show}`, async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'the baselines are drawn in Chromium');
+    await openIn(page, path.join(SHOWS_DIR, show), 'faithful', skipped);
+    await seek(page, seconds, 50);
+    await expect(page).toHaveScreenshot(`show-${show}.png`, { maxDiffPixels: MAX_DIFF_PIXELS, threshold: COLOUR_THRESHOLD, stylePath: HIDE_UI });
+  });
+}
 
 for (const scene of SCENES) {
   test(`drawing ${scene.name}`, async ({ page, browserName }) => {

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xrgb>
+  <models type="rgb_effects">
+<model name="Eave Pair" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" PixelSize="14" Antialias="2" Controller="Unit Box" StartChannel="1" NumStrings="2" NodesPerString="12" WorldPosX="-240" WorldPosY="300" WorldPosZ="0" X2="480" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="LOR Enhanced"/></model>
+<model name="Eave Next" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" PixelSize="14" Antialias="2" Controller="Unit Box" StartChannel="1" NumStrings="1" NodesPerString="16" WorldPosX="-240" WorldPosY="240" WorldPosZ="0" X2="480" Y2="0" Z2="0"><ControllerConnection Port="3" Protocol="LOR Enhanced"/></model>
+<model name="Gutter Pair" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" PixelSize="14" Antialias="2" Controller="String Box" StartChannel="1" NumStrings="2" NodesPerString="12" WorldPosX="-240" WorldPosY="180" WorldPosZ="0" X2="480" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+<model name="Rail Last" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" PixelSize="14" Antialias="2" Controller="Yard Box" StartChannel="1" NumStrings="1" NodesPerString="16" WorldPosX="-240" WorldPosY="100" WorldPosZ="0" X2="480" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+<model name="Side Tree" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" PixelSize="14" Antialias="2" StartChannel="1" Advanced="1" String1="2401" String2="2501" exportFirstStrand="3" NumStrings="2" NodesPerString="24" StrandsPerString="3" WorldPosX="330" WorldPosY="170" WorldPosZ="0" ScaleX="1" ScaleY="1" ScaleZ="1"/>
+  </models>
+  <view_objects/>
+  <effects version="0007"/>
+  <palettes/>
+  <modelGroups/>
+  <layoutGroups/>
+  <perspectives/>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <colors/>
+  <Viewpoints>
+    <Camera name="Gallery" posX="0" posY="0" posZ="0" angleX="8" angleY="0" angleZ="0" distance="-1000" zoom="1" panx="0" pany="-200" panz="0" is_3d="1"/>
+  </Viewpoints>
+</xrgb>

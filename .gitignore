@@ -25,3 +25,8 @@ node_modules/
 !/test/fixtures/xlights-oracle/images/prism.mtl
 !/test/fixtures/xlights-oracle/images/wedge.obj
 !/test/fixtures/xlights-oracle/images/wedge.mtl
+# The made-up shows to open by hand (docs/development.md "Shows to open"), each
+# sequence by its name, so that no other gets in beside them.
+!/test/shows/damaged/Damaged layout.fseq
+!/test/shows/port-counts/Port counts.fseq
+!/test/shows/string-starts/String starts.fseq
