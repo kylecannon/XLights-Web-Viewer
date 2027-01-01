@@ -347,32 +347,14 @@ export function capsRows(): CapsVariantRow[] {
   return rows;
 }
 
-// std::string's operator<, which orders ControllerCaps::__controllers: by
-// byte, which for these names (all ASCII) is by code unit.
-function stdLess(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-// port of src-core/controllers/ControllerCaps.cpp:27 ControllerCaps::__controllers:
-// a std::map of vendor to a std::map of model to the variants in file order.
-let index: Map<string, Map<string, CapsVariantRow[]>> | undefined;
-function capsIndex(): Map<string, Map<string, CapsVariantRow[]>> {
-  if (index !== undefined) return index;
-  const byVendor = new Map<string, Map<string, CapsVariantRow[]>>();
-  for (const r of capsRows()) {
-    let models = byVendor.get(r.vendor);
-    if (models === undefined) byVendor.set(r.vendor, (models = new Map()));
-    const variants = models.get(r.model);
-    if (variants === undefined) models.set(r.model, [r]);
-    else variants.push(r);
-  }
-  const sorted = new Map<string, Map<string, CapsVariantRow[]>>();
-  for (const v of [...byVendor.keys()].sort(stdLess)) {
-    const models = byVendor.get(v) as Map<string, CapsVariantRow[]>;
-    sorted.set(v, new Map([...models.keys()].sort(stdLess).map((m) => [m, models.get(m) as CapsVariantRow[]])));
-  }
-  index = sorted;
-  return index;
+// Every variant by vendor, then by model, then in file order.
+// port of src-core/controllers/ControllerCaps.cpp:27 ControllerCaps::__controllers,
+// a std::map of vendor to a std::map of model. std::string's operator< orders
+// both, by byte, which for these names (all ASCII) is by code unit.
+let sorted: CapsVariantRow[] | undefined;
+function sortedRows(): CapsVariantRow[] {
+  const by = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+  return (sorted ??= capsRows().sort((a, b) => by(a.vendor, b.vendor) || by(a.model, b.model)));
 }
 
 // port of src-core/controllers/ControllerCaps.cpp:32 FindVariant
@@ -383,16 +365,16 @@ function findVariant(variants: readonly CapsVariantRow[], variant: string): Caps
 
 // port of src-core/controllers/ControllerCaps.cpp:269 ControllerCaps::GetControllerConfig
 function getControllerConfig(vendor: string, model: string, variant: string): CapsVariantRow | undefined {
-  const variants = capsIndex().get(vendor)?.get(model);
-  return variants === undefined ? undefined : findVariant(variants, variant);
+  return findVariant(
+    sortedRows().filter((r) => r.vendor === vendor && r.model === model),
+    variant,
+  );
 }
 
 // port of src-core/controllers/ControllerCaps.cpp:326 ControllerCaps::GetControllerConfigByModel
 function getControllerConfigByModel(model: string, variant: string): CapsVariantRow | undefined {
-  for (const models of capsIndex().values()) {
-    const variants = models.get(model);
-    if (variants === undefined) continue;
-    const f = findVariant(variants, variant);
+  for (const r of sortedRows()) {
+    const f = r.model === model ? getControllerConfig(r.vendor, model, variant) : undefined;
     if (f !== undefined) return f;
   }
   return undefined;
@@ -400,22 +382,9 @@ function getControllerConfigByModel(model: string, variant: string): CapsVariant
 
 // port of src-core/controllers/ControllerCaps.cpp:341 ControllerCaps::GetControllerConfigByAlternateName
 function getControllerConfigByAlternateName(vendor: string, model: string, variant: string): CapsVariantRow | undefined {
-  const models = capsIndex().get(vendor);
-  if (models === undefined) return undefined;
-  for (const variants of models.values()) {
-    for (const r of variants) {
-      if (r.altNames.includes(model) && r.variant === variant) return r;
-    }
-  }
+  const rows = sortedRows().filter((r) => r.vendor === vendor);
   // did not find new model/variant, see if the model itself has become a variant
-  if (model !== '') {
-    for (const variants of models.values()) {
-      for (const r of variants) {
-        if (r.variant === model) return r;
-      }
-    }
-  }
-  return undefined;
+  return rows.find((r) => r.altNames.includes(model) && r.variant === variant) ?? (model === '' ? undefined : rows.find((r) => r.variant === model));
 }
 
 // port of src-core/outputs/Controller.cpp:411 Controller::SearchForNewVendor,

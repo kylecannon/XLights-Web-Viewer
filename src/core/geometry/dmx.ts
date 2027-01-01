@@ -83,7 +83,8 @@ function dmxBox(loc: BoxedLocation, is3d: boolean): { min: Vec3; max: Vec3 } {
 function dmxModel(ctx: BuildContext, channels: number, spec: DmxSpec, warnings: string[]): BuiltModel {
   const nodeChannels = dmxNodeChannelCount(spec.stringType);
   // A string to a channel, and every node counts from the first (DmxModel.cpp:88).
-  stringStartChannels(ctx, channels, 0);
+  // One string on a controller (DmxModel.h:53).
+  stringStartChannels(ctx, channels, 0, { wired: 1 });
   const nodes: LocalNode[] = [];
   for (let x = 0; x < channels; x++) {
     const c = newCoord();

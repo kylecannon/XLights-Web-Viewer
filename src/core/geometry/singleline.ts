@@ -11,7 +11,8 @@ import { hasSingleNode, stringTypeOr } from '../strings.ts';
 import type { Mat4, Vec3 } from '../math.ts';
 import type { BuildContext, BuiltModel, BuiltNode, ModelBuilder } from './types.ts';
 import { channelSpan, matrixSpan } from './types.ts';
-import { stringStartChannels } from './boxed.ts';
+import type { CommonModel } from './boxed.ts';
+import { calcChannelsPerString, readCommonModel, stringNodes, stringStartChannels } from './boxed.ts';
 import {
   prepareTwoPoint,
   readAttrWithParmFallback,
@@ -43,38 +44,6 @@ export interface WorkNode {
   stringNum: number;
   coords: WorkCoord[];
   absolute?: true; // actChan is absolute (see BuiltNode.absolute)
-}
-
-// Model fields every builder here reads, after Model::Setup.
-export interface ModelCommon {
-  stringType: string;
-  singleNode: boolean;
-  singleChannel: boolean;
-  isLtoR: boolean;
-  isBtoT: boolean;
-  smartTs: number;
-  nodeChannelCount: number; // GetNodeChannelCount(StringType)
-}
-
-// The common attributes as XmlDeserializingModelFactory::DeserializeCommonModelAttributes
-// reads them, then the SingleNode/SingleChannel flags Model::Setup derives.
-// port of src-core/XmlSerializer/XmlDeserializingModelFactory.cpp:354 DeserializeCommonModelAttributes (StartSide, Dir, StringType)
-// port of src-core/models/Model.cpp:1148 Model::Setup (SingleNode, SingleChannel)
-export function readModelCommon(el: XmlElement, ctx: BuildContext): ModelCommon {
-  const startSide = attrStr(el, 'StartSide');
-  const isBtoT = startSide === undefined ? true : startSide === 'B';
-  const isLtoR = (attrStr(el, 'Dir') ?? 'L') !== 'R';
-  const stringType = stringTypeOr(attrStr(el, 'StringType'));
-  const ncc = ctx.channelsPerNode;
-  return {
-    stringType,
-    singleNode: hasSingleNode(stringType),
-    singleChannel: ncc === 1 && stringType !== 'Node Single Color',
-    isLtoR,
-    isBtoT,
-    smartTs: readSmartTs(el),
-    nodeChannelCount: ncc,
-  };
 }
 
 // The number of String<n> values DeserializeCommonModelAttributes reads for a
@@ -116,7 +85,7 @@ function newNode(stringNum: number, coordCount: number): WorkNode {
 // port of src-core/models/Model.cpp:2355 Model::SetNodeCount
 // Geometry only: every node class built there has the same StringNum and Coords
 // layout per branch, so the branches collapse to three.
-export function setNodeCount(common: ModelCommon, numStrings: number, nodesPerString: number): WorkNode[] {
+export function setNodeCount(common: CommonModel, numStrings: number, nodesPerString: number): WorkNode[] {
   const nodes: WorkNode[] = [];
   if (common.singleNode) {
     for (let n = 0; n < numStrings; ++n) {
@@ -147,7 +116,7 @@ export function computeStringStartNode(smartTs: number, numStrings: number, node
 // nodesPerStringAll is the model's NodesPerString() override. startNodes: the
 // individual start nodes of a MultiPoint, one for each string.
 export function nodesPerStringOf(
-  common: ModelCommon,
+  common: Pick<CommonModel, 'singleNode' | 'smartTs'>,
   numStrings: number,
   nodeCount: number,
   string: number,
@@ -164,14 +133,6 @@ export function nodesPerStringOf(
   const startNode = (x: number): number => startNodes[x] ?? computeStringStartNode(ts, numStrings, nodeCount, x);
   const numNodes = (string < numStrings - 1 ? startNode(string + 1) : nodeCount + 1) - startNode(string);
   return ts <= 1 ? numNodes : numNodes * ts;
-}
-
-// port of src-core/models/Model.cpp:1364 Model::CalcChannelsPerString
-export function calcChannelsPerString(common: ModelCommon, nodesPerStringAll: number): number {
-  let channelsPerString = nodesPerStringAll * common.nodeChannelCount;
-  if (common.singleChannel) channelsPerString = 1;
-  else if (common.singleNode) channelsPerString = common.nodeChannelCount;
-  return channelsPerString;
 }
 
 // Applies the location matrix to every coord, as the 3D preview does
@@ -209,18 +170,6 @@ export function readSingleLineParams(el: XmlElement): SingleLineParams {
   };
 }
 
-// port of src-core/models/SingleLineModel.cpp:144 SingleLineModel::NodesPerString
-export function singleLineNodesPerString(common: ModelCommon, p: SingleLineParams): number {
-  if (common.singleNode) {
-    return 1;
-  }
-  const ts = common.smartTs;
-  if (ts <= 1) {
-    return p.nodesPerString;
-  }
-  return p.nodesPerString * ts;
-}
-
 export interface SingleLineLayout {
   nodes: WorkNode[];
   bufferWi: number;
@@ -228,14 +177,14 @@ export interface SingleLineLayout {
 }
 
 // port of src-core/models/SingleLineModel.cpp:159 SingleLineModel::InitLine
-export function initLine(common: ModelCommon, p: SingleLineParams, stringStartChan: number[]): SingleLineLayout {
+export function initLine(common: CommonModel, p: SingleLineParams, stringStartChan: number[]): SingleLineLayout {
   const numLights = p.numStrings * p.nodesPerString;
   const nodes = setNodeCount(common, p.numStrings, p.nodesPerString);
   const bufferHt = 1;
   const bufferWi = common.singleNode ? p.numStrings : numLights;
   let lastStringNum = -1;
   let chan = 0;
-  let chanIncr = common.nodeChannelCount;
+  let chanIncr = common.ncc;
   const nodeCount = nodes.length;
   if (!common.isLtoR) {
     chanIncr = -chanIncr;
@@ -247,8 +196,8 @@ export function initLine(common: ModelCommon, p: SingleLineParams, stringStartCh
       lastStringNum = nodes[n].stringNum;
       chan = stringStartChan[lastStringNum];
       if (!common.isLtoR) {
-        const nps = nodesPerStringOf(common, p.numStrings, nodeCount, lastStringNum, singleLineNodesPerString(common, p));
-        chan += nps * common.nodeChannelCount;
+        const nps = nodesPerStringOf(common, p.numStrings, nodeCount, lastStringNum, stringNodes(p.nodesPerString, common));
+        chan += nps * common.ncc;
         chan += chanIncr;
       }
     }
@@ -267,7 +216,7 @@ export function initLine(common: ModelCommon, p: SingleLineParams, stringStartCh
 // port of src-core/models/SingleLineModel.cpp:116 SingleLineModel::InitModel
 // Returns the nodes with screen coords and the RenderWi it sets.
 export function initSingleLineModel(
-  common: ModelCommon,
+  common: CommonModel,
   p: SingleLineParams,
   stringStartChan: number[],
 ): { nodes: WorkNode[]; renderWi: number; renderHt: number } {
@@ -297,11 +246,11 @@ export function initSingleLineModel(
 // port of src-core/models/Model.cpp:1085 Model::UpdateChannels
 export const buildSingleLine: ModelBuilder = (model: XmlElement, ctx: BuildContext): BuiltModel => {
   const warnings: string[] = [];
-  const common = readModelCommon(model, ctx);
+  const common = readCommonModel(model, ctx);
   const p = readSingleLineParams(model);
   const loc = readTwoPointLocation(model);
 
-  const channelsPerString = calcChannelsPerString(common, singleLineNodesPerString(common, p));
+  const channelsPerString = calcChannelsPerString(stringNodes(p.nodesPerString, common), common);
   const stringStartChan = stringStartChannels(ctx, p.numStrings, channelsPerString);
   const { nodes, renderWi } = initSingleLineModel(common, p, stringStartChan);
 

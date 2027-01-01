@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Trees with exportFirstStrand above 1 whose strings have start channels of
+     their own. MatrixModel::InitVMatrix (MatrixModel.cpp:205) counts every
+     strand from the first export one, and adds the tree's own channels, once,
+     to a strand that comes out below 0. With the strings end to end that puts
+     every strand past the last; with gaps between them it does not:
+       Garland Fir   the export strand is on the second of two strings, which
+                     are in order with a gap
+       Swapped Fir   the strings run backwards, three strands each, and the
+                     export strand is in the middle of the first
+       Distant Fir   a strand stays below 0 after the tree's channels are
+                     added, and wraps as an unsigned channel does
+       Ribbon Fir    four channels a node, drawn as a ribbon
+       Waiting Fir   a string follows Zinnia Rail, later by name, so the tree
+                     is placed once that is
+       Level Fir     its strands run round it, so the export strand is not read
+       Solid Fir     one node a string, so it is not read there either
+       Eave Fir      on a controller port, which drops the strings' own starts
+     The rails that follow them have ">" and "@" to the trees' last and first
+     channels, and a submodel's. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Garland Fir" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="311" String2="367" NumStrings="2" NodesPerString="6" StrandsPerString="2" exportFirstStrand="3" WorldPosX="0" WorldPosY="0" WorldPosZ="0">
+      <subModel name="First Half" layout="horizontal" type="ranges" line0="1-6"/>
+    </model>
+    <model name="Garland Rail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Garland Fir:1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="60" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Garland Sash" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="@Garland Fir/First Half:1" NumStrings="1" NodesPerString="2" WorldPosX="0" WorldPosY="70" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Swapped Fir" DisplayAs="Tree 270" LayoutGroup="Default" StringType="GRB Nodes" StartChannel="1" Advanced="1" String1="523" String2="431" NumStrings="2" NodesPerString="12" StrandsPerString="3" exportFirstStrand="2" StartSide="T" Dir="R" WorldPosX="60" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Swapped Rail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Swapped Fir:4" NumStrings="1" NodesPerString="3" WorldPosX="60" WorldPosY="60" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Distant Fir" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="41" String2="7013" String3="613" NumStrings="3" NodesPerString="4" StrandsPerString="1" exportFirstStrand="2" WorldPosX="120" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Ribbon Fir" DisplayAs="Tree Ribbon" LayoutGroup="Default" StringType="RGBW Nodes" StartChannel="1" Advanced="1" String1="811" String2="911" String3="851" NumStrings="3" NodesPerString="5" StrandsPerString="1" exportFirstStrand="3" WorldPosX="180" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Waiting Fir" DisplayAs="Tree Flat" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="&gt;Zinnia Rail:1" String2="1021" NumStrings="2" NodesPerString="4" StrandsPerString="2" exportFirstStrand="4" WorldPosX="240" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Zinnia Rail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1009" NumStrings="1" NodesPerString="5" WorldPosX="240" WorldPosY="60" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Level Fir" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="1123" String2="1187" NumStrings="2" NodesPerString="6" StrandsPerString="2" StrandDir="Horizontal" exportFirstStrand="3" WorldPosX="300" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Solid Fir" DisplayAs="Tree 360" LayoutGroup="Default" StringType="3 Channel RGB" StartChannel="1" Advanced="1" String1="1223" String2="1291" NumStrings="2" NodesPerString="6" StrandsPerString="1" exportFirstStrand="2" WorldPosX="360" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Eave Fir" DisplayAs="Tree 360" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" Advanced="1" String1="1361" String2="1423" NumStrings="2" NodesPerString="6" StrandsPerString="2" exportFirstStrand="3" WorldPosX="420" WorldPosY="0" WorldPosZ="0" Controller="Eave Box">
+      <ControllerConnection Port="1" Protocol="ws2811"/>
+    </model>
+    <model name="Eave Rail" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="1" NumStrings="1" NodesPerString="3" WorldPosX="420" WorldPosY="60" WorldPosZ="0" X2="30" Y2="0" Z2="0" Controller="Eave Box" ModelChain="&gt;Eave Fir">
+      <ControllerConnection Port="1" Protocol="ws2811"/>
+    </model>
+  </models>
+</xrgb>

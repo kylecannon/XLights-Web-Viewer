@@ -15,7 +15,7 @@ import type { DmxSpec } from '../dmx/model.ts';
 // reaches, the one node of a Poly Line with no lights). Such a node counts for
 // Model::GetFirstChannel but not for the builder's channelCount. In a Tree
 // with exportFirstStrand above 1 every node is absolute: xLights takes the
-// model's start off again (matrix.ts initVMatrix).
+// model's start off again (countFromStrand).
 export interface BuiltNode {
   offset: number;
   coords: Vec3[];
@@ -75,6 +75,25 @@ export function channelSpan(nodes: readonly BuiltNode[], nodeChannels: number): 
   return (top === -Infinity ? absolute : top) + nodeChannels;
 }
 
+// The strand a Tree's exportFirstStrand names: its first node, the nodes of a
+// strand, and the channels from one node to the next.
+export type ExportStrand = [first: number, length: number, channels: number];
+
+// Counts every strand from the export one: those before it go on after the
+// last strand of a tree with no gaps. The model's own start falls out of the
+// sum, so the channels that are left are absolute. With gaps between the
+// strings one can still be below 0, and wraps as any node there does.
+// port of src-core/models/MatrixModel.cpp:205 (in MatrixModel::InitVMatrix)
+export function countFromStrand(nodes: BuiltNode[], [first, length, channels]: ExportStrand): void {
+  const from = nodes[first].offset;
+  let wrap = 0;
+  nodes.forEach((n, i) => {
+    if (i % length === 0) wrap = n.offset < from ? nodes.length * channels : 0;
+    n.offset += wrap - from;
+    n.absolute = true;
+  });
+}
+
 // nodes: in xLights node index order.
 // channelCount: channelSpan of the nodes, which the builders' tests check. The
 // layout takes a model's first and last channel from its nodes (endsOf).
@@ -82,6 +101,10 @@ export interface BuiltModel {
   nodes: BuiltNode[];
   channelCount: number;
   warnings: string[];
+  // Set by a Tree whose strings have start channels of their own: its nodes
+  // are not counted from this strand yet, as only layout.ts knows where the
+  // strings start (placeNodes).
+  exportStrand?: ExportStrand;
   // placement.centre is world space and never flattened: the house preview
   // sorts its models on it every frame (src/core/draw-order.ts).
   placement: ModelPlacement;
@@ -137,16 +160,36 @@ export interface BuildContext {
   nodeChannels: number;
   is3d: boolean;
   xlightsVersion: string;
-  // Set for a model whose strings have start channels of their own
-  // (Advanced="1"), which only the whole show can resolve. The builder hands
-  // over where its strings start without them (offsets from the model's first
-  // channel) and lays its nodes out from the starts it gets back. layout.ts
-  // tells from those which string a node is on, and puts the string where it
-  // starts. A model of one string need not call it.
-  // own: the String<n> values xLights reads, for a type that counts them
-  // itself (PolyStrings); by default the count every type shares.
-  // lowest: every node counts from the lowest of the starts (Custom).
-  stringStarts?: (starts: number[], own?: number, lowest?: boolean) => number[];
+  // The builder hands over where its strings start (Model stringStartChan, as
+  // offsets from the model's first channel) and lays its nodes out from the
+  // starts it gets back. They are others for a model whose strings have start
+  // channels of their own (Advanced="1"), which only the whole show can
+  // resolve: layout.ts tells from those which string a node is on, and puts
+  // the string where it starts. It keeps the ones handed over to count the
+  // model's strings on a controller port. A model of one string need not call it.
+  stringStarts?: (starts: number[], more?: StringCounts) => number[];
+}
+
+// What a model type counts its strings by, where that is not what every type
+// shares.
+export interface StringCounts {
+  // the String<n> values xLights reads (PolyStrings, MultiStrings, CustomStrings)
+  own?: number;
+  // the strings it takes on a controller, where that is not one for each start
+  wired?: number;
+  // the strings with no start of their own count from the first one's (Cube)
+  fromFirst?: true;
+  // the channels of a node, for a Custom model or a Window Frame: every node
+  // counts from the lowest of the starts, and a string has the nodes its
+  // channels hold, up to the next start above its own
+  step?: number;
+  // the individual start nodes (from 1) of a MultiPoint or a Poly Line
+  startNodes?: readonly number[];
+  // Model::NodesPerString(), which counts a model of one string, where that is
+  // not its nodes
+  nodes?: number;
+  // Model::NodesPerString(int) of a type that has its own
+  nodesOn?: (string: number) => number;
 }
 
 export type ModelBuilder = (model: XmlElement, ctx: BuildContext) => BuiltModel;

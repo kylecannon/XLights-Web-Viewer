@@ -12,9 +12,10 @@ import type { XmlElement } from '../xml.ts';
 import { pugiInt } from '../attributes.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
 import { UnsupportedModelError } from './types.ts';
-import { stringStartChannels } from './boxed.ts';
-import type { ModelCommon, WorkNode } from './singleline.ts';
-import { calcChannelsPerString, finishModel, nodesPerStringOf, readModelCommon, resizeCoords, setNodeCount } from './singleline.ts';
+import type { CommonModel } from './boxed.ts';
+import { calcChannelsPerString, readCommonModel, stringStartChannels } from './boxed.ts';
+import type { WorkNode } from './singleline.ts';
+import { finishModel, nodesPerStringOf, resizeCoords, setNodeCount } from './singleline.ts';
 import type { PolyPointScreenLocation } from './polypoint.ts';
 import { prepareToDraw, readPolyPointScreenLocation } from './polypoint.ts';
 
@@ -44,14 +45,14 @@ export function readMultiPointParams(el: XmlElement): MultiPointParams {
 }
 
 // port of src-core/models/MultiPointModel.cpp:111 MultiPointModel::InitLine
-function initLine(common: ModelCommon, p: MultiPointParams, numPoints: number, stringStartChan: number[]): { nodes: WorkNode[]; bufferWi: number } {
+function initLine(common: CommonModel, p: MultiPointParams, numPoints: number, stringStartChan: number[]): { nodes: WorkNode[]; bufferWi: number } {
   const numStrings = 1;
   const numLights = numStrings * numPoints;
   const nodes = setNodeCount(common, numStrings, numPoints);
   const bufferWi = common.singleNode ? numStrings : numLights;
   let lastStringNum = -1;
   let chan = 0;
-  let chanIncr = common.nodeChannelCount;
+  let chanIncr = common.ncc;
   const nodeCount = nodes.length;
   if (!common.isLtoR) {
     chanIncr = -chanIncr;
@@ -64,7 +65,7 @@ function initLine(common: ModelCommon, p: MultiPointParams, numPoints: number, s
       chan = stringStartChan[lastStringNum];
       if (!common.isLtoR) {
         // MultiPointModel does not override NodesPerString(), which gives 1 (Model.cpp:1708)
-        chan += nodesPerStringOf(common, p.strings, nodeCount, lastStringNum, 1, p.indivStartNodes) * common.nodeChannelCount;
+        chan += nodesPerStringOf(common, p.strings, nodeCount, lastStringNum, 1, p.indivStartNodes) * common.ncc;
         chan += chanIncr;
       }
     }
@@ -84,7 +85,7 @@ function initLine(common: ModelCommon, p: MultiPointParams, numPoints: number, s
 // port of src-core/models/MultiPointModel.cpp:36 MultiPointModel::InitModel
 // Sets RenderWi and RenderHt to 1.
 export function initMultiPointModel(
-  common: ModelCommon,
+  common: CommonModel,
   p: MultiPointParams,
   loc: PolyPointScreenLocation,
   stringStartChan: number[],
@@ -144,14 +145,14 @@ export function initMultiPointModel(
 export const buildMultiPoint: ModelBuilder = (model: XmlElement, ctx: BuildContext): BuiltModel => {
   const warnings: string[] = [];
   const p = readMultiPointParams(model);
-  const common = readModelCommon(model, ctx);
+  const common = readCommonModel(model, ctx);
   // DeserializePolyPointScreenLocationAttributes with the default minPoints of 1.
   const loc = readPolyPointScreenLocation(model, 1);
 
   // GetNumStrings() is _strings; CalcChannelsPerString is the base one, over NodesPerString() = 1.
   // DeserializeMultiPoint reads MultiStrings String<n> values; InitLine uses
   // only the first string's start, but every one decides CouldComputeStartChannel.
-  const stringStartChan = stringStartChannels(ctx, p.strings, calcChannelsPerString(common, 1), p.strings, p.indivStartNodes, common.nodeChannelCount);
+  const stringStartChan = stringStartChannels(ctx, p.strings, calcChannelsPerString(1, common), { own: p.strings, startNodes: p.indivStartNodes, nodes: 1 });
   const nodes = initMultiPointModel(common, p, loc, stringStartChan);
 
   const { mainMatrix, centre } = prepareToDraw(loc, ctx.is3d, 1);

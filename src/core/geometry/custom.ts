@@ -132,6 +132,7 @@ function customStringStartChannels(
   let channelsPerString = calcChannelsPerString(0, cm);
   let numberOfStrings = strings;
   if (cm.singleNode) {
+    // a start for every node number; the nodes count from the lowest (:709)
     numberOfStrings = maxval;
   } else {
     channelsPerString = Math.trunc((maxval * cm.ncc) / strings);
@@ -272,7 +273,7 @@ export const buildCustom: ModelBuilder = (el: XmlElement, ctx: BuildContext): Bu
   }
 
   const starts = customStringStartChannels(locations, strings, indivStartNodes, cm);
-  const stringStartChan = ctx.stringStarts?.(starts, pugiInt(el, 'CustomStrings', 1), true) ?? starts;
+  const stringStartChan = ctx.stringStarts?.(starts, { own: pugiInt(el, 'CustomStrings', 1), wired: strings, step: ctx.channelsPerNode }) ?? starts;
   const nodes = initCustomMatrix(locations, stringStartChan, ctx.nodeChannels);
   // CustomModel::InitModel sets a 2D-only perspective for deep models.
   const perspective = depth > 1 ? Math.fround(0.1) : 0;

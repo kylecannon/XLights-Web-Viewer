@@ -47,7 +47,8 @@ export function nodeChannelCount(stringType: string, superStringColourCount: num
 // light has one (not hasSingleNode), told by its channels: 1 NodeClassCustom,
 // 3 NodeBaseClass, 4 NodeClassRGBW, 5 NodeClassRGBWW. A Custom model asks for
 // its nodes one by one, with no nodes to a string, and those go by what the
-// name contains. The two agree on every name xLights offers.
+// name contains; so does the one node of a Window Frame or Poly Line with no
+// lights. The two agree on every name xLights offers.
 // port of src-core/models/Model.cpp:2417 (NodesPerString == 0) and below it,
 // with src-core/models/Model.cpp:2325 FiveChannelNodes and FourChannelNodes
 export function pixelClass(stringType: string, oneByOne: boolean): 1 | 3 | 4 | 5 {

@@ -1,0 +1,180 @@
+{
+  "dumpSources": "4dc7373e5eaf",
+  "xlightsCommit": "2c1b21df66cd97bcc641e11078c2cf19986f087f",
+  "layoutSha256": "2ec395935bd85f18f512006fd06319ec6d3630a275612253d4fc2c88348c5f9b",
+  "networksSha256": "459b80370b57e0969dc29cd5d3062c822e1f2a2a236f86b82b97ff60af9f9e8b",
+  "is3d": true,
+  "models": [
+    {"name": "After Frame Dim", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 4, "centre": [15, 30, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 4, "coords": [[0, 30, 0]]},
+      {"ch": 7, "coords": [[10, 30, 0]]},
+      {"ch": 10, "coords": [[20, 30, 0]]},
+      {"ch": 13, "coords": [[30, 30, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[200, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "After Frame Mixed", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 3, "centre": [15, 10, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 3, "coords": [[0, 10, 0]]},
+      {"ch": 6, "coords": [[15, 10, 0]]},
+      {"ch": 9, "coords": [[30, 10, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[120, 200, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "After Lit", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 136, "centre": [75, 80, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 136, "coords": [[60, 80, 0]]},
+      {"ch": 139, "coords": [[65, 80, 0]]},
+      {"ch": 142, "coords": [[70, 80, 0]]},
+      {"ch": 145, "coords": [[75, 80, 0]]},
+      {"ch": 148, "coords": [[80, 80, 0]]},
+      {"ch": 151, "coords": [[85, 80, 0]]},
+      {"ch": 154, "coords": [[90, 80, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "After Path Trio", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 5, "centre": [15, 70, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 5, "coords": [[0, 70, 0]]},
+      {"ch": 8, "coords": [[6, 70, 0]]},
+      {"ch": 11, "coords": [[12, 70, 0]]},
+      {"ch": 14, "coords": [[18, 70, 0]]},
+      {"ch": 17, "coords": [[24, 70, 0]]},
+      {"ch": 20, "coords": [[30, 70, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "After Path Warm", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 3, "centre": [15, 50, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 3, "coords": [[0, 50, 0]]},
+      {"ch": 6, "coords": [[7.5, 50, 0]]},
+      {"ch": 9, "coords": [[15, 50, 0]]},
+      {"ch": 12, "coords": [[22.5, 50, 0]]},
+      {"ch": 15, "coords": [[30, 50, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[120, 200, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Bare Frame Dim", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 0, "centre": [0, 20, 0], "program": "solid", "look": {"stringType": "Dim WRGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 4}, "nodes": [
+      {"ch": 0, "coords": []}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}]]},
+    {"name": "Bare Frame Mixed", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 0, "centre": [0, 0, 0], "program": "solid", "look": {"stringType": "Mixed Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 0, "coords": []}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}]]},
+    {"name": "Bare Path Trio", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 0, "centre": [42.5, 75, 15], "program": "solid", "look": {"stringType": "RGBWW Pixel Nodes", "rgbwHandling": "R=G=B -> W", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 5}, "nodes": [
+      {"ch": 0, "coords": [[5, 60, 0], [5, 60, 0], [5, 60, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[120, 120, 120, 255]]}]]},
+    {"name": "Bare Path Warm", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 0, "centre": [42.5, 55, 15], "program": "solid", "look": {"stringType": "Warm White Nodes", "rgbwHandling": "R=G=B -> W", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 0, "coords": []}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}]]},
+    {"name": "Lit Frame Mixed", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 60, "centre": [60, 0, 0], "program": "solid", "look": {"stringType": "Mixed Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 4}, "nodes": [
+      {"ch": 60, "coords": [[57.5, -0.5, 0]]},
+      {"ch": 63, "coords": [[57.5, 0.5, 0]]},
+      {"ch": 66, "coords": [[58.75, 0.5, 0]]},
+      {"ch": 69, "coords": [[60, 0.5, 0]]},
+      {"ch": 72, "coords": [[61.25, 0.5, 0]]},
+      {"ch": 75, "coords": [[62.5, 0.5, 0]]},
+      {"ch": 78, "coords": [[62.5, -0.5, 0]]},
+      {"ch": 81, "coords": [[61.25, -0.5, 0]]},
+      {"ch": 84, "coords": [[60, -0.5, 0]]},
+      {"ch": 87, "coords": [[58.75, -0.5, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Lit Path Dim", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 115, "centre": [75, 60, 0], "program": "solid", "look": {"stringType": "Dim WRGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 115, "coords": [[63.5714302, 50, 0]]},
+      {"ch": 118, "coords": [[70.7142868, 50, 0]]},
+      {"ch": 121, "coords": [[77.8571472, 50, 0]]},
+      {"ch": 124, "coords": [[85, 50, 0]]},
+      {"ch": 127, "coords": [[90, 52.1428566, 0]]},
+      {"ch": 130, "coords": [[90, 59.2857132, 0]]},
+      {"ch": 133, "coords": [[90, 66.4285736, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Lit Path Warm", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 91, "centre": [75, 30, 0], "program": "solid", "look": {"stringType": "Warm White Nodes", "rgbwHandling": "R=G=B -> W", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 4}, "nodes": [
+      {"ch": 91, "coords": [[64.1666641, 20, 0]]},
+      {"ch": 95, "coords": [[72.5, 20, 0]]},
+      {"ch": 99, "coords": [[80.8333282, 20, 0]]},
+      {"ch": 103, "coords": [[89.1666641, 20, 0]]},
+      {"ch": 107, "coords": [[90, 27.4999962, 0]]},
+      {"ch": 111, "coords": [[90, 35.8333282, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[63, 63, 63, 255], [64, 64, 64, 255], [63, 63, 63, 255], [45, 45, 45, 255], [22, 22, 22, 255], [66, 66, 66, 255]]}]]},
+    {"name": "Port After Frame", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 3, "centre": [135, 10, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 3, "coords": [[120, 10, 0]]},
+      {"ch": 6, "coords": [[124.285713, 10, 0]]},
+      {"ch": 9, "coords": [[128.571426, 10, 0]]},
+      {"ch": 12, "coords": [[132.857147, 10, 0]]},
+      {"ch": 15, "coords": [[137.142853, 10, 0]]},
+      {"ch": 18, "coords": [[141.428574, 10, 0]]},
+      {"ch": 21, "coords": [[145.714294, 10, 0]]},
+      {"ch": 24, "coords": [[150, 10, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[120, 200, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Port After Path", "displayAs": "Single Line", "type": "Single Line", "active": true, "startChannel": 31, "centre": [135, 30, 0], "program": "solid", "look": {"stringType": "RGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 31, "coords": [[120, 30, 0]]},
+      {"ch": 34, "coords": [[123.75, 30, 0]]},
+      {"ch": 37, "coords": [[127.5, 30, 0]]},
+      {"ch": 40, "coords": [[131.25, 30, 0]]},
+      {"ch": 43, "coords": [[135, 30, 0]]},
+      {"ch": 46, "coords": [[138.75, 30, 0]]},
+      {"ch": 49, "coords": [[142.5, 30, 0]]},
+      {"ch": 52, "coords": [[146.25, 30, 0]]},
+      {"ch": 55, "coords": [[150, 30, 0]]}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]]}]]},
+    {"name": "Port Frame", "displayAs": "Window Frame", "type": "Window Frame", "active": true, "startChannel": 0, "centre": [120, 0, 0], "program": "solid", "look": {"stringType": "Mixed Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 3}, "nodes": [
+      {"ch": 0, "coords": []}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}]]},
+    {"name": "Port Path", "displayAs": "Poly Line", "type": "Poly Line", "active": true, "startChannel": 0, "centre": [162.5, 35, 15], "program": "solid", "look": {"stringType": "Dim WRGB Nodes", "rgbwHandling": "RGB Only", "pixelSize": 2, "pixelStyle": 1, "transparency": 0, "blackTransparency": 0, "dimming": false, "strobe": false, "channelsPerNode": 4}, "nodes": [
+      {"ch": 0, "coords": []}
+    ],
+    "lights": [{"kind": "points", "size": 2, "smooth": true}],
+     "lightFrames": [
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}],
+      [{"kind": "points", "size": 2, "smooth": true, "colours": [[0, 0, 0, 255]]}]]}
+  ],
+  "viewObjects": [
+  ],
+  "notLoaded": [],
+  "meshFiles": {}
+}

@@ -457,7 +457,7 @@ export function buildShow(layout: Layout, stored: StoredChannels): Show {
         rgbwHandling: m.rgbwHandling,
         customColor,
         superStringColours: m.superStringColours,
-        oneByOne: m.displayAs === 'Custom',
+        oneByOne: m.oneByOne,
       };
       const decoder = makeNodeDecoder(spec);
       const span = decoder.readSpan;

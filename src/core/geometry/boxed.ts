@@ -13,13 +13,13 @@
 // drawn matrix.
 
 import type { XmlElement } from '../xml.ts';
-import { child } from '../xml.ts';
 import { pugiFloat, pugiInt, pugiStr } from '../attributes.ts';
 import { hasSingleNode, stringTypeOr } from '../strings.ts';
 import type { Mat4, Vec3 } from '../math.ts';
 import { mat4Identity, mat4Multiply, mat4Rotate, mat4Scale, mat4Translate, radians, transformPoint } from '../math.ts';
-import type { BuildContext, BuiltModel, BuiltNode } from './types.ts';
+import type { BuildContext, BuiltModel, BuiltNode, StringCounts } from './types.ts';
 import { channelSpan } from './types.ts';
+import { readSmartTs } from './twopoint.ts';
 
 export { pugiFloat, pugiInt, pugiStr, readAttrWithParmFallback, readPositiveAttrWithParmFallback, strtol } from '../attributes.ts';
 
@@ -53,21 +53,12 @@ export function readBoxedLocationAttrs(el: XmlElement): BoxedLocation {
 }
 
 // port of src-core/models/BoxedScreenLocation.cpp:61 BoxedScreenLocation::Init
-export function initBoxedLocation(raw: BoxedLocation): BoxedLocation {
-  let [wx, wy, wz] = raw.worldPos;
-  let [sx, sy, sz] = raw.scale;
-  let [rx, ry, rz] = raw.rotate;
-
-  if (!Number.isFinite(wx)) wx = 0;
-  if (!Number.isFinite(wy)) wy = 0;
-  if (!Number.isFinite(wz)) wz = 0;
-  if (sx < 0) sx = 1;
-  if (sy < 0) sy = 1;
-  if (sz < 0) sz = 1;
-  if (rx < -180 || rx > 180) rx = 0;
-  if (ry < -180 || ry > 180) ry = 0;
-  if (rz < -180 || rz > 180) rz = 0;
-  return { worldPos: [wx, wy, wz], scale: [sx, sy, sz], rotate: [rx, ry, rz] };
+export function initBoxedLocation({ worldPos, scale, rotate }: BoxedLocation): BoxedLocation {
+  return {
+    worldPos: worldPos.map((v) => (Number.isFinite(v) ? v : 0)) as Vec3,
+    scale: scale.map((v) => (v < 0 ? 1 : v)) as Vec3,
+    rotate: rotate.map((v) => (v < -180 || v > 180 ? 0 : v)) as Vec3,
+  };
 }
 
 // port of src-core/models/BoxedScreenLocation.cpp:148 BoxedScreenLocation::GetModelViewMatrix
@@ -121,11 +112,17 @@ export function readCommonModel(el: XmlElement, ctx: BuildContext): CommonModel 
   const ncc = ctx.channelsPerNode;
   const singleNode = hasSingleNode(stringType);
   const singleChannel = ncc === 1 && stringType !== 'Node Single Color';
-  const cc = child(el, 'ControllerConnection');
-  const smartTs = cc ? pugiInt(cc, 'ts', 0) : 0;
+  const smartTs = readSmartTs(el);
   const hasIndivChans = pugiInt(el, 'Advanced', 0) !== 0;
   const lowDefFactor = pugiInt(el, 'LowDefinition', 100);
   return { stringType, isBotToTop, isLtoR, singleNode, singleChannel, ncc, smartTs, hasIndivChans, lowDefFactor };
+}
+
+// port of src-core/models/MatrixModel.cpp:52 MatrixModel::NodesPerString, which
+// CircleModel.cpp:59, SingleLineModel.cpp:144, StarModel.cpp:222 and
+// WreathModel.cpp:23 repeat. count: the model's NodesPerString attribute.
+export function stringNodes(count: number, cm: Pick<CommonModel, 'singleNode' | 'smartTs'>): number {
+  return cm.singleNode ? 1 : count * Math.max(1, cm.smartTs);
 }
 
 // port of src-core/models/Model.cpp:1364 Model::CalcChannelsPerString
@@ -139,18 +136,11 @@ export function calcChannelsPerString(nodesPerString: number, cm: Pick<CommonMod
 // port of src-core/models/Model.cpp:1375 Model::SetStringStartChannels
 // With StartChannel taken as 1, so every value is relative to the model's
 // first channel (0-based). Start channels of the strings' own are layout.ts's
-// (BuildContext.stringStarts, which own is for). startNodes: the individual
-// start nodes (from 1) of a MultiPoint or a Poly Line, nodeChannels apart.
-export function stringStartChannels(
-  ctx: BuildContext,
-  numberOfStrings: number,
-  channelsPerString: number,
-  own?: number,
-  startNodes: readonly number[] = [],
-  nodeChannels = 0,
-): number[] {
-  const out = Array.from({ length: numberOfStrings }, (_, i) => (i < startNodes.length ? (Math.max(1, startNodes[i]) - 1) * nodeChannels : i * channelsPerString));
-  return ctx.stringStarts?.(out, own) ?? out;
+// (BuildContext.stringStarts, which more is for).
+export function stringStartChannels(ctx: BuildContext, numberOfStrings: number, channelsPerString: number, more: StringCounts = {}): number[] {
+  const { startNodes = [] } = more;
+  const out = Array.from({ length: numberOfStrings }, (_, i) => (i < startNodes.length ? (Math.max(1, startNodes[i]) - 1) * ctx.channelsPerNode : i * channelsPerString));
+  return ctx.stringStarts?.(out, more) ?? out;
 }
 
 // ---------------------------------------------------------------- local nodes to BuiltModel

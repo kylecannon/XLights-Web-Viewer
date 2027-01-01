@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Models on LOR Enhanced ports, with networks/rework-lor-enhanced.xml as the
+     networks file. A unit ID there has 170 pixels, and every string after a
+     model's first starts on the unit after the one the last string ended on,
+     so a port takes more channels than its models have. Each port starts
+     after the one before it, so each model shows what the last one took:
+     "Gutter Pair" two strings, "Ridge Offset" from pixel 11 of the first unit
+     over into the second, "Eave Wide" on ports of two units
+     (LORPortPixels="340"), "Eave Long" strings of more than one unit on them,
+     "Rail Remotes" two smart remotes to a string,
+     "Drape Spaced" strings with start channels of their own, a gap apart,
+     "Drape Backwards" the second before the first, "Hoop Trio" one string
+     whatever it holds, "Face Strings" and "Face Crossed" a Custom's,
+     "Crate Strings" a Cube's, "Drip Strings", "Star Strings", "Dots Strings",
+     "Path Strings", "Bulb Strings" (one channel a node), "Quad Strings" (four)
+     and "Lantern Strings" (one node a string). "Late Unit" starts in the
+     second unit, with "Early Unit" on the same port. "Porch After" is on the
+     next protocol of the controller, which is AutoSize, and "Yard After" on the
+     controller after it. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Gutter Pair" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" NumStrings="2" NodesPerString="53" WorldPosX="0" WorldPosY="0" WorldPosZ="0" X2="90" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="LOR Enhanced"/></model>
+    <model name="Ridge Offset" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" NumStrings="1" NodesPerString="190" WorldPosX="0" WorldPosY="10" WorldPosZ="0" X2="90" Y2="0" Z2="0"><ControllerConnection Port="2" Protocol="LOR Enhanced" channel="32"/></model>
+    <model name="Eave Wide" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" NumStrings="3" NodesPerString="20" WorldPosX="0" WorldPosY="20" WorldPosZ="0" X2="90" Y2="0" Z2="0"><ControllerConnection Port="3" Protocol="LOR Enhanced" LORPortPixels="340"/></model>
+    <model name="Eave Long" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" NumStrings="2" NodesPerString="171" WorldPosX="0" WorldPosY="25" WorldPosZ="0" X2="90" Y2="0" Z2="0"><ControllerConnection Port="4" Protocol="LOR Enhanced" LORPortPixels="340" channel="4"/></model>
+    <model name="Rail Remotes" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" NumStrings="4" NodesPerString="14" WorldPosX="0" WorldPosY="30" WorldPosZ="0" X2="90" Y2="0" Z2="0"><ControllerConnection Port="5" Protocol="LOR Enhanced" SmartRemote="1" ts="2"/></model>
+    <model name="Drape Spaced" DisplayAs="Vert Matrix" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" Advanced="1" String1="1" String2="101" String3="701" NumStrings="3" NodesPerString="10" StrandsPerString="1" WorldPosX="100" WorldPosY="0" WorldPosZ="0"><ControllerConnection Port="6" Protocol="LOR Enhanced"/></model>
+    <model name="Drape Backwards" DisplayAs="Vert Matrix" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" Advanced="1" String1="301" String2="41" NumStrings="2" NodesPerString="10" StrandsPerString="1" WorldPosX="100" WorldPosY="20" WorldPosZ="0"><ControllerConnection Port="7" Protocol="LOR Enhanced"/></model>
+    <model name="Hoop Trio" DisplayAs="Arches" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" NumArches="3" NodesPerArch="15" WorldPosX="0" WorldPosY="40" WorldPosZ="0" X2="90" Y2="0" Z2="0" Height="1"><ControllerConnection Port="8" Protocol="LOR Enhanced"/></model>
+    <model name="Face Strings" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" CustomWidth="4" CustomHeight="2" CustomModel="1,2,3,4;5,6,7," CustomStrings="2" NodeStart1="1" NodeStart2="5" WorldPosX="140" WorldPosY="0" WorldPosZ="0"><ControllerConnection Port="9" Protocol="LOR Enhanced"/></model>
+    <model name="Face Crossed" DisplayAs="Custom" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" Advanced="1" String1="13" String2="1" CustomWidth="4" CustomHeight="2" CustomModel="1,2,3,4;5,6,7,8" CustomStrings="2" WorldPosX="140" WorldPosY="10" WorldPosZ="0"><ControllerConnection Port="10" Protocol="LOR Enhanced"/></model>
+    <model name="Crate Strings" DisplayAs="Cube" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" CubeWidth="4" CubeHeight="3" CubeDepth="2" Start="Front Bottom Left" Style="Vertical Front/Back" Strings="3" WorldPosX="140" WorldPosY="20" WorldPosZ="0"><ControllerConnection Port="11" Protocol="LOR Enhanced"/></model>
+    <model name="Drip Strings" DisplayAs="Icicles" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" NumStrings="2" NodesPerString="17" DropPattern="3,5" Height="-0.5" WorldPosX="0" WorldPosY="60" WorldPosZ="0" X2="90" Y2="0" Z2="0"><ControllerConnection Port="12" Protocol="LOR Enhanced"/></model>
+    <model name="Star Strings" DisplayAs="Star" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" NumStrings="2" NodesPerString="25" StarPoints="5" WorldPosX="180" WorldPosY="0" WorldPosZ="0"><ControllerConnection Port="13" Protocol="LOR Enhanced"/></model>
+    <model name="Dots Strings" DisplayAs="MultiPoint" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" NumPoints="6" PointData="0,0,0,10,30,0,20,0,0,30,30,0,40,0,0,50,30,0" MultiStrings="2" MultiNode1="1" MultiNode2="5" WorldPosX="180" WorldPosY="40" WorldPosZ="0"><ControllerConnection Port="14" Protocol="LOR Enhanced"/></model>
+    <model name="Path Strings" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" NodesPerString="13" PolyStrings="2" PolyNode1="1" PolyNode2="8" NumPoints="3" PointData="0,0,0,50,0,0,50,30,0" WorldPosX="180" WorldPosY="80" WorldPosZ="0"><ControllerConnection Port="15" Protocol="LOR Enhanced"/></model>
+    <model name="Bulb Strings" DisplayAs="Single Line" LayoutGroup="Default" StringType="Single Color White" Controller="Pixie Rack" StartChannel="1" NumStrings="3" NodesPerString="11" WorldPosX="0" WorldPosY="80" WorldPosZ="0" X2="90" Y2="0" Z2="0"><ControllerConnection Port="16" Protocol="LOR Enhanced"/></model>
+    <model name="Quad Strings" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGBW Nodes" Controller="Pixie Rack" StartChannel="1" NumStrings="2" NodesPerString="11" WorldPosX="0" WorldPosY="90" WorldPosZ="0" X2="90" Y2="0" Z2="0"><ControllerConnection Port="17" Protocol="LOR Enhanced"/></model>
+    <model name="Lantern Strings" DisplayAs="Horiz Matrix" LayoutGroup="Default" StringType="3 Channel RGB" Controller="Pixie Rack" StartChannel="1" NumStrings="3" NodesPerString="12" StrandsPerString="1" WorldPosX="180" WorldPosY="120" WorldPosZ="0"><ControllerConnection Port="18" Protocol="LOR Enhanced"/></model>
+    <model name="Late Unit" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" NumStrings="2" NodesPerString="9" WorldPosX="0" WorldPosY="100" WorldPosZ="0" X2="90" Y2="0" Z2="0"><ControllerConnection Port="19" Protocol="LOR Enhanced" channel="541"/></model>
+    <model name="Early Unit" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" NumStrings="1" NodesPerString="8" WorldPosX="0" WorldPosY="110" WorldPosZ="0" X2="90" Y2="0" Z2="0"><ControllerConnection Port="19" Protocol="LOR Enhanced" channel="7"/></model>
+    <model name="Porch After" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Pixie Rack" StartChannel="1" NumStrings="2" NodesPerString="6" WorldPosX="0" WorldPosY="120" WorldPosZ="0" X2="90" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Yard After" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Yard Box" StartChannel="1" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="130" WorldPosZ="0" X2="90" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+  </models>
+</xrgb>

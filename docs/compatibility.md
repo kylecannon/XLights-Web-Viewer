@@ -72,12 +72,10 @@ draws behind everything, is not drawn.
 ### Models that are skipped
 
 The viewer does not draw a model with one of these settings, though xLights
-draws the first two kinds. The Status drawer lists each one with the
+draws the first kind. The Status drawer lists each one with the
 reason, and with it any model whose start channel, or a string's, is chained
 to it.
 
-- A Tree whose `exportFirstStrand` is above 1 and whose strings have [start
-  channels of their own](#strings-with-start-channels-of-their-own).
 - A start channel chained to a subbuffer submodel, to a model that is not in
   the layout, or in a circle. For the last two a model is still drawn when it
   is a string's own start channel, or when every string has its own and
@@ -374,6 +372,17 @@ anything else uses, in name order. A second model on an LED Panel Matrix port
 is moved to No Controller. A model with a Port but no Protocol, or the
 reverse, keeps its stored channel.
 
+Two settings give each string of a model a place of its own:
+
+- On a LOR Enhanced port a unit ID has 170 pixels, and every string after a
+  model's first starts on the port after the one the last string ended on
+  (one unit, or two with `LORPortPixels="340"`). The model after it on the
+  controller starts past those gaps (`Model::GetLOREnhancedRuns`).
+- An `AutoSize` controller with `UPS="TRUE"` gives each string universes of its
+  own, 510 channels at most, each only as large as what the string puts in it.
+  A model whose start channel names a universe, and every controller after,
+  follows those sizes (`ControllerEthernet::SetChannelSize`).
+
 So a model's channels follow the rules and the controller list of the
 xLights version the viewer follows (see `src/core/controller-caps.ts`), not
 only the start channel the file stores. Each model this pass moves off the
@@ -425,24 +434,22 @@ drawer says so:
   chains and size the file gives it, where xLights counts that model's
   channels and lays the ports out again. A model xLights cannot load either (an
   unknown or empty `DisplayAs`) is absent from the pass in both.
-- A controller with a model on a LOR Enhanced port is kept the same way: the
-  channels such a model takes depend on its strings' unit IDs
-  (`Model::GetLOREnhancedRuns`), and the builders do not keep its strings.
 - The models on No Controller keep their stored start channels when a
   controller was kept as above, when any model the viewer cannot draw is in
   the layout (the last channel in use is then not known), or when there is no
   `xlights_networks.xml` or it is in the legacy form of bare `<network>`
   elements, which xLights converts to controllers and the viewer does not
   (the controllers, and the channels they take, are not known).
-- An `AutoSize` controller with `UPS="TRUE"` (a universe per string) is sized
-  in xLights from each string's pixel count, which the viewer's builders do
-  not keep. Its models are laid out, and its outputs stay as the file has
-  them.
+- An `AutoSize` controller with `UPS="TRUE"` keeps its size when a serial port
+  comes after more universes than xLights counts for the models before it.
+  xLights then writes to a universe past the last one, so what it does is not
+  defined. It takes a model of one string, such as Arches with gaps between
+  its arches, whose channels fill more universes than its nodes.
 - An `AutoSize` controller keeps its size when its ports take more than
   4,194,304 channels, the most a sequence can have here, or when the show's
   controllers would gain more than 63,999 universes between them. Only a
-  damaged or hand-made file asks for that, with a DMX channel number in the
-  millions.
+  damaged or hand-made file asks for that, for example with a DMX channel
+  number in the millions, or a MultiPoint whose start nodes go down.
 
 Live output to DDP controllers sends each controller the channels it holds
 after this pass, so a resized `AutoSize="1"` controller and the ones after it
@@ -456,6 +463,9 @@ model types draw each string from its own. As in xLights, a MultiPoint,
 Icicles, a Cube, a Window Frame, an Image, a Label and a DMX model draw
 everything from `String1`, and a Custom model from the lowest of them all.
 
+- A Tree whose `exportFirstStrand` is above 1 counts every strand from that
+  one, which sits at channel 1 wherever the tree's strings start. A strand
+  before it goes on after the tree's own channels.
 - `>Model:1` on such a model follows the last channel any of its strings
   reaches, and `@Model:1` starts at its lowest.
 - A string with no start channel, or one xLights cannot work out, starts at
@@ -501,8 +511,16 @@ two ends are at one spot, xLights' float rounding changes the size of the
 discs with where the model stands (a quarter too small on an arch 1,200 units
 out); the viewer draws them at the size without it. The oracle test checks
 each model's program and every disc triangle against xLights. The order is
-checked against a port of the preview's sort, not against xLights itself. A
-2D layout's models lie in one plane, drawn at one depth as in xLights, so
+checked against a port of the preview's sort, not against xLights itself.
+
+Inside one model the lights of every style but Square are drawn back to front
+in a 3D layout, as in xLights, and all others in node order. xLights draws a
+Tree, a Sphere and a Cube of those others from both ends inwards, a run of
+nodes in one column of the model's buffer at a time (`Model.cpp`,
+`NodeRenderOrder`). Where the blended lights of one overlap in a 2D layout,
+another light than in xLights can be on top.
+
+A 2D layout's models lie in one plane, drawn at one depth as in xLights, so
 where two of them meet the one drawn later is on top at every zoom. The DMX
 shapes that stand off that plane are listed under [DMX models](#dmx-models).
 In a 2D layout xLights' house preview scales each PixelSize by its window's

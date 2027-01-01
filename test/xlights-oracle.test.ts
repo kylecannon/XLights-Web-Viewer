@@ -237,7 +237,11 @@ const SAME_ON_PURPOSE = new Set([
   'cube: Cube BTL S LR = Cube FTR S LR',
   'cube: Cube FBL V FB = Cube Strings',
   'custom: Grid Base = Grid Compressed',
-  // Two shapes with no lights at all.
+  // Shapes with no lights at all.
+  'no-lights: Bare Frame Dim = Bare Frame Mixed',
+  'no-lights: Bare Frame Mixed = Bare Path Warm',
+  'no-lights: Bare Path Warm = Port Frame',
+  'no-lights: Port Frame = Port Path',
   'odd-values: Frame Empty = Poly Empty Single',
   'poly-line: Poly String Starts = Poly Strings',
   'tree: Tree 270 Legacy = Tree Typed 270',
@@ -253,8 +257,7 @@ const TODO: Record<string, string> = {};
 const NOT_BUILT: Record<string, string> = {
   'submodel-chains: Chain Half':
     'chained to a subbuffer submodel, whose nodes come from the parent buffer coordinates the builders do not keep (SubModel::initSubbufferRange)',
-  'rework-unbuilt: A Matrix':
-    'exportFirstStrand="2" counts every strand from the second one, whose string has a start channel of its own (MatrixModel::InitVMatrix), which only the layout resolves',
+  'rework-unbuilt: Bay Fence': 'its second string starts from a subbuffer submodel, as Chain Half does',
 };
 
 function sha256(data: string | Uint8Array): string {

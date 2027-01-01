@@ -15,9 +15,10 @@ import {
   twoPointCentre,
   xmlAsInt,
 } from './twopoint.ts';
-import type { ModelCommon, WorkNode } from './singleline.ts';
-import { finishModel, readModelCommon, resizeCoords, setNodeCount } from './singleline.ts';
-import { stringStartChannels } from './boxed.ts';
+import type { WorkNode } from './singleline.ts';
+import { finishModel, resizeCoords, setNodeCount } from './singleline.ts';
+import type { CommonModel } from './boxed.ts';
+import { readCommonModel, stringStartChannels } from './boxed.ts';
 
 const f32 = Math.fround;
 
@@ -99,8 +100,8 @@ export function rotatePoint(cxIn: number, cyIn: number, angle: number, x: number
 }
 
 // port of src-core/models/ArchesModel.cpp:233 ArchesModel::CalcChannelsPerString
-export function archesChannelsPerString(common: ModelCommon, p: ArchesParams): number {
-  return common.nodeChannelCount * p.nodesPerArch;
+export function archesChannelsPerString(common: CommonModel, p: ArchesParams): number {
+  return common.ncc * p.nodesPerArch;
 }
 
 // std::round: half away from zero.
@@ -222,12 +223,12 @@ function setLayerdArchCoord(
 
 // port of src-core/models/ArchesModel.cpp:75 ArchesModel::InitModel
 export function initArchesModel(
-  common: ModelCommon,
+  common: CommonModel,
   p: ArchesParams,
   loc: ThreePointLocation,
   stringStartChan: number[],
 ): ArchesLayout {
-  const ncc = common.nodeChannelCount;
+  const ncc = common.ncc;
   if (p.layerSizes.length === 0) {
     const numArches = p.numArches;
     const segmentsPerArch = p.nodesPerArch;
@@ -281,7 +282,7 @@ export function initArchesModel(
 
   let idx = 0;
   let dir = common.isLtoR;
-  const inOut = common.isBtoT;
+  const inOut = common.isBotToTop;
   const layerCount = p.layerSizes.length;
   for (let layer = 0; layer < layerCount; layer++) {
     let yy = layer;
@@ -332,11 +333,12 @@ export function initArchesModel(
 // port of src-core/models/Model.cpp:1085 Model::UpdateChannels
 export const buildArches: ModelBuilder = (model: XmlElement, ctx: BuildContext): BuiltModel => {
   const warnings: string[] = [];
-  const common = readModelCommon(model, ctx);
+  const common = readCommonModel(model, ctx);
   const { params, loc } = readArchesParams(model);
 
   // GetNumStrings() is _numArches; CalcChannelsPerString is the Arches override.
-  const stringStartChan = stringStartChannels(ctx, params.numArches, archesChannelsPerString(common, params));
+  // One string on a controller (ArchesModel.h:25).
+  const stringStartChan = stringStartChannels(ctx, params.numArches, archesChannelsPerString(common, params), { wired: 1 });
   const layout = initArchesModel(common, params, loc, stringStartChan);
 
   if (layout.unassigned > 0) {

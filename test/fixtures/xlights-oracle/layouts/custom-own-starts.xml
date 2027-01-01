@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Custom models whose one string is a single light (every string type but the
+     Nodes ones) and has a start channel of its own. xLights keeps a start for
+     every node number of such a model. String1 moves only the first, the others
+     count from StartChannel, and the nodes count from the lowest of them all.
+     On the "High" models String1 is above the second node's start, so it moves
+     nothing. On "Star Near" it is between the two, on "Star Low" below both,
+     and "Star Lone" has one node, which it moves. The "After" models are
+     chained to the end of the one before. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Star High Red" DisplayAs="Custom" LayoutGroup="Default" StringType="Single Color Red" StartChannel="1" Advanced="1" String1="100" CustomWidth="3" CustomHeight="1" CustomModel="1,2,3" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star High Red After" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Star High Red:1" NumStrings="1" NodesPerString="2" WorldPosX="0" WorldPosY="10" WorldPosZ="0" X2="20" Y2="0" Z2="0"/>
+    <model name="Star High Three" DisplayAs="Custom" LayoutGroup="Default" StringType="3 Channel RGB" StartChannel="31" Advanced="1" String1="60" CustomWidth="3" CustomHeight="1" CustomModel="1,2,3" WorldPosX="40" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star High Three After" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Star High Three:1" NumStrings="1" NodesPerString="2" WorldPosX="40" WorldPosY="10" WorldPosZ="0" X2="20" Y2="0" Z2="0"/>
+    <model name="Star High Strobe" DisplayAs="Custom" LayoutGroup="Default" StringType="Strobes White 3fps" StartChannel="70" Advanced="1" String1="95" CustomWidth="3" CustomHeight="1" CustomModel="1,2,3" WorldPosX="80" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Near" DisplayAs="Custom" LayoutGroup="Default" StringType="3 Channel RGB" StartChannel="121" Advanced="1" String1="123" CustomWidth="3" CustomHeight="1" CustomModel="1,2,3" WorldPosX="120" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Low" DisplayAs="Custom" LayoutGroup="Default" StringType="Single Color Blue" StartChannel="180" Advanced="1" String1="151" CustomWidth="3" CustomHeight="1" CustomModel="1,2,3" WorldPosX="160" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Star Low After" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Star Low:1" NumStrings="1" NodesPerString="2" WorldPosX="160" WorldPosY="10" WorldPosZ="0" X2="20" Y2="0" Z2="0"/>
+    <model name="Star Lone" DisplayAs="Custom" LayoutGroup="Default" StringType="Single Color Green" StartChannel="201" Advanced="1" String1="240" CustomWidth="1" CustomHeight="1" CustomModel="1" WorldPosX="200" WorldPosY="0" WorldPosZ="0"/>
+  </models>
+</xrgb>

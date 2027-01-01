@@ -2,7 +2,8 @@
 // or as a ribbon).
 
 import type { XmlElement } from '../xml.ts';
-import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
+import type { BuildContext, BuiltModel, ExportStrand, ModelBuilder } from './types.ts';
+import { channelSpan, countFromStrand } from './types.ts';
 import type { LocalCoord } from './boxed.ts';
 import type { MatrixLayout, MatrixParams } from './matrix.ts';
 import { commonWarnings, finishBoxedModel, pugiFloat, pugiInt, pugiStr, readCommonModel, strtol } from './boxed.ts';
@@ -194,7 +195,7 @@ export const buildTree: ModelBuilder = (el: XmlElement, ctx: BuildContext): Buil
   const warnings = commonWarnings(el);
   const vMatrix = pugiStr(el, 'StrandDir', 'Vertical') === 'Vertical';
   const p: MatrixParams = { ...readMatrixAttrs(el, cm), vMatrix };
-  let firstStrand = pugiInt(el, 'exportFirstStrand', 0) - 1;
+  const firstStrand = pugiInt(el, 'exportFirstStrand', 0) - 1;
   const rotation = pugiFloat(el, 'TreeRotation', 3.0);
   const spiralRotations = pugiFloat(el, 'TreeSpiralRotations', 0.0);
   const botTopRatio = pugiFloat(el, 'TreeBottomTopRatio', 6.0);
@@ -223,14 +224,24 @@ export const buildTree: ModelBuilder = (el: XmlElement, ctx: BuildContext): Buil
     degrees = pugiInt(el, 'TreeDegrees', 360);
   }
 
-  if (firstStrand < 0) firstStrand = 0;
   const ssc = matrixStringStartChannels(ctx, p);
-  const layout = vMatrix ? initVMatrix(p, ssc, firstStrand) : initHMatrix(p, ssc);
+  const layout = (vMatrix ? initVMatrix : initHMatrix)(p, ssc);
 
   let coordDegrees = degrees;
   if (treeType === 1) coordDegrees = 0; // Flat
   else if (treeType === 2) coordDegrees = -1; // Ribbon
   setTreeCoord(layout, { degrees: coordDegrees, rotation, spiralRotations, botTopRatio });
   // InitSingleChannelModel only rewrites buffer coordinates afterwards.
-  return finishBoxedModel(el, ctx, layout.nodes, perspective, warnings);
+  const built = finishBoxedModel(el, ctx, layout.nodes, perspective, warnings);
+  // bufferWi strands of bufferHt nodes, up the tree only
+  if (vMatrix && !cm.singleNode && firstStrand > 0 && firstStrand < layout.bufferWi) {
+    const strand: ExportStrand = [firstStrand * layout.bufferHt, layout.bufferHt, cm.ncc];
+    if (cm.hasIndivChans) {
+      built.exportStrand = strand;
+    } else {
+      countFromStrand(built.nodes, strand);
+      built.channelCount = channelSpan(built.nodes, ctx.nodeChannels);
+    }
+  }
+  return built;
 };

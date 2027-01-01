@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Window Frames and Poly Lines with no lights, with networks/no-lights.xml as
+     the networks file. Model::SetNodeCount still makes each one node, on
+     channel 1 whatever StartChannel says, and picks its class the way it picks
+     a Custom model's, by what the string type's name contains. Every string
+     type here is none of xLights' names, and gives another number of channels
+     to a model with lights: 3 and not 4 for "Mixed Nodes" and "Warm White
+     Nodes", 4 and not 3 for "Dim WRGB Nodes", 5 and not 4 for "RGBWW Pixel
+     Nodes". Each "After" model starts where the one it names ends. "Lit" ones
+     have lights, for the other count. "Bare Path Trio" has three lights to a
+     node, which xLights draws at the model's place in the node's colour.
+     On "Bare Box" the models on each port are laid end to end when xLights
+     opens the show. -->
+<xrgb>
+  <settings>
+    <LayoutMode3D value="1"/>
+  </settings>
+  <models>
+    <model name="Bare Frame Mixed" DisplayAs="Window Frame" LayoutGroup="Default" StringType="Mixed Nodes" StartChannel="41" TopNodes="0" SideNodes="0" BottomNodes="0" WorldPosX="0" WorldPosY="0" WorldPosZ="0"/>
+    <model name="After Frame Mixed" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Bare Frame Mixed:1" NumStrings="1" NodesPerString="3" WorldPosX="0" WorldPosY="10" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Bare Frame Dim" DisplayAs="Window Frame" LayoutGroup="Default" StringType="Dim WRGB Nodes" StartChannel="41" TopNodes="0" SideNodes="0" BottomNodes="0" WorldPosX="0" WorldPosY="20" WorldPosZ="0"/>
+    <model name="After Frame Dim" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Bare Frame Dim:1" NumStrings="1" NodesPerString="4" WorldPosX="0" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Bare Path Warm" DisplayAs="Poly Line" LayoutGroup="Default" StringType="Warm White Nodes" StartChannel="41" NodesPerString="0" NumPoints="3" PointData="5,0,0,40,30,10,80,0,30" WorldPosX="0" WorldPosY="40" WorldPosZ="0"/>
+    <model name="After Path Warm" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Bare Path Warm:1" NumStrings="1" NodesPerString="5" WorldPosX="0" WorldPosY="50" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Bare Path Trio" DisplayAs="Poly Line" LayoutGroup="Default" StringType="RGBWW Pixel Nodes" StartChannel="41" NodesPerString="0" LightsPerNode="3" NumPoints="3" PointData="5,0,0,40,30,10,80,0,30" WorldPosX="0" WorldPosY="60" WorldPosZ="0"/>
+    <model name="After Path Trio" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Bare Path Trio:1" NumStrings="1" NodesPerString="6" WorldPosX="0" WorldPosY="70" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Lit Frame Mixed" DisplayAs="Window Frame" LayoutGroup="Default" StringType="Mixed Nodes" StartChannel="61" TopNodes="3" SideNodes="2" BottomNodes="3" WorldPosX="60" WorldPosY="0" WorldPosZ="0"/>
+    <model name="Lit Path Warm" DisplayAs="Poly Line" LayoutGroup="Default" StringType="Warm White Nodes" StartChannel="&gt;Lit Frame Mixed:1" NodesPerString="6" NumPoints="3" PointData="0,0,0,30,0,0,30,20,0" WorldPosX="60" WorldPosY="20" WorldPosZ="0"/>
+    <model name="Lit Path Dim" DisplayAs="Poly Line" LayoutGroup="Default" StringType="Dim WRGB Nodes" StartChannel="&gt;Lit Path Warm:1" NodesPerString="7" NumPoints="3" PointData="0,0,0,30,0,0,30,20,0" WorldPosX="60" WorldPosY="50" WorldPosZ="0"/>
+    <model name="After Lit" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" StartChannel="&gt;Lit Path Dim:1" NumStrings="1" NodesPerString="7" WorldPosX="60" WorldPosY="80" WorldPosZ="0" X2="30" Y2="0" Z2="0"/>
+    <model name="Port Frame" DisplayAs="Window Frame" LayoutGroup="Default" StringType="Mixed Nodes" Controller="Bare Box" StartChannel="7" TopNodes="0" SideNodes="0" BottomNodes="0" WorldPosX="120" WorldPosY="0" WorldPosZ="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Port After Frame" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Bare Box" StartChannel="7" ModelChain="&gt;Port Frame" NumStrings="1" NodesPerString="8" WorldPosX="120" WorldPosY="10" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="1" Protocol="ws2811"/></model>
+    <model name="Port Path" DisplayAs="Poly Line" LayoutGroup="Default" StringType="Dim WRGB Nodes" Controller="Bare Box" StartChannel="7" NodesPerString="0" NumPoints="3" PointData="5,0,0,40,30,10,80,0,30" WorldPosX="120" WorldPosY="20" WorldPosZ="0"><ControllerConnection Port="2" Protocol="ws2811"/></model>
+    <model name="Port After Path" DisplayAs="Single Line" LayoutGroup="Default" StringType="RGB Nodes" Controller="Bare Box" StartChannel="7" ModelChain="&gt;Port Path" NumStrings="1" NodesPerString="9" WorldPosX="120" WorldPosY="30" WorldPosZ="0" X2="30" Y2="0" Z2="0"><ControllerConnection Port="2" Protocol="ws2811"/></model>
+  </models>
+  <oracleFrames>
+    <frame/>
+    <frame>
+      <set ch="1" values="10,60,30,120,200"/>
+      <set ch="61" values="200,100,50,10,20,30,0,0,0,63,0,0,64,0,0,255,255,255,128,128,128,17,34,51,1,1,1,90,0,200,0,63,0,0,0,64,31,31,31,63,172,166,29,45,180,90,11,22,33,44,55,66,77,88,99,111,122,133,144,155,166,177,188,199"/>
+    </frame>
+  </oracleFrames>
+</xrgb>

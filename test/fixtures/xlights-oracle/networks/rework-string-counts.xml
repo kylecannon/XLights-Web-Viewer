@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The xlights_networks.xml for layouts/rework-string-counts.xml: controllers
+     on 198.51.100.0/24 (a documentation range), in this order:
+       Crate Rack  E1.31, AutoSize="1" UPS="TRUE", universes 11-13
+       Face Rack   the same, 21-23
+       Flood Rack  the same, 31-33
+       Unit Rack   DDP, AutoSize="1"
+       Pane Rack   DDP, AutoSize="1"
+       Yard Box    E1.31, 61
+-->
+<Networks>
+  <Controller Name="Crate Rack" Type="Ethernet" IP="198.51.100.20" Protocol="E131" AutoSize="1" UPS="TRUE">
+    <network NetworkType="E131" ComPort="198.51.100.20" BaudRate="11" MaxChannels="100"/>
+    <network NetworkType="E131" ComPort="198.51.100.20" BaudRate="12" MaxChannels="100"/>
+    <network NetworkType="E131" ComPort="198.51.100.20" BaudRate="13" MaxChannels="100"/>
+  </Controller>
+  <Controller Name="Face Rack" Type="Ethernet" IP="198.51.100.21" Protocol="E131" AutoSize="1" UPS="TRUE">
+    <network NetworkType="E131" ComPort="198.51.100.21" BaudRate="21" MaxChannels="100"/>
+    <network NetworkType="E131" ComPort="198.51.100.21" BaudRate="22" MaxChannels="100"/>
+    <network NetworkType="E131" ComPort="198.51.100.21" BaudRate="23" MaxChannels="100"/>
+  </Controller>
+  <Controller Name="Flood Rack" Type="Ethernet" IP="198.51.100.22" Protocol="E131" AutoSize="1" UPS="TRUE">
+    <network NetworkType="E131" ComPort="198.51.100.22" BaudRate="31" MaxChannels="100"/>
+    <network NetworkType="E131" ComPort="198.51.100.22" BaudRate="32" MaxChannels="100"/>
+    <network NetworkType="E131" ComPort="198.51.100.22" BaudRate="33" MaxChannels="100"/>
+  </Controller>
+  <Controller Name="Unit Rack" Type="Ethernet" IP="198.51.100.23" Protocol="DDP" AutoSize="1">
+    <network NetworkType="DDP" ComPort="198.51.100.23" BaudRate="1" MaxChannels="90"/>
+  </Controller>
+  <Controller Name="Pane Rack" Type="Ethernet" IP="198.51.100.24" Protocol="DDP" AutoSize="1">
+    <network NetworkType="DDP" ComPort="198.51.100.24" BaudRate="1" MaxChannels="90"/>
+  </Controller>
+  <Controller Name="Yard Box" Type="Ethernet" IP="198.51.100.25" Protocol="E131">
+    <network NetworkType="E131" ComPort="198.51.100.25" BaudRate="61" MaxChannels="510"/>
+  </Controller>
+</Networks>

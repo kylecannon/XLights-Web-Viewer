@@ -10,18 +10,11 @@ import {
   finishBoxedModel,
   readCommonModel,
   readPositiveAttrWithParmFallback,
+  stringNodes,
   stringStartChannels,
 } from './boxed.ts';
 import type { MatrixLayout } from './matrix.ts';
 import { copyBufCoord2ScreenCoord, setNodeCount } from './matrix.ts';
-
-// port of src-core/models/WreathModel.cpp:23 WreathModel::NodesPerString
-function wreathNodesPerString(nodesPerString: number, cm: CommonModel): number {
-  if (cm.singleNode) return 1;
-  const ts = cm.smartTs;
-  if (ts <= 1) return nodesPerString;
-  return nodesPerString * ts;
-}
 
 // port of src-core/models/WreathModel.cpp:42 WreathModel::InitWreath
 // x and y are ints in xLights, so the buffer positions are truncated.
@@ -65,7 +58,7 @@ export const buildWreath: ModelBuilder = (el: XmlElement, ctx: BuildContext): Bu
   const warnings = commonWarnings(el);
   const numStrings = readPositiveAttrWithParmFallback(el, 'NumStrings', 'parm1', '1');
   const nodesPerString = readPositiveAttrWithParmFallback(el, 'NodesPerString', 'parm2', '50');
-  const ssc = stringStartChannels(ctx, numStrings, calcChannelsPerString(wreathNodesPerString(nodesPerString, cm), cm));
+  const ssc = stringStartChannels(ctx, numStrings, calcChannelsPerString(stringNodes(nodesPerString, cm), cm));
   const layout = initWreath(numStrings, nodesPerString, cm, ssc);
   copyBufCoord2ScreenCoord(layout);
   return finishBoxedModel(el, ctx, layout.nodes, 0, warnings);
