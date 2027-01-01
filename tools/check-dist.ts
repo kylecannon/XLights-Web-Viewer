@@ -18,6 +18,8 @@ import { MESH_PACKS } from '../src/web/meshpacks/index.ts';
 // The files beside index.html that the page links (src/web/ui/Notices.tsx).
 export const LICENSE_FILE = 'LICENSE.txt';
 export const THIRD_PARTY_FILE = 'THIRD-PARTY-LICENSES.txt';
+// The page's first script (src/web/start.ts), under a name no deploy changes.
+export const START_FILE = 'start.js';
 // Appended to THIRD_PARTY_FILE, which build.license writes from node_modules
 // only: the demo show's song and its credit, then the project's copyright and
 // the code ported by hand from other projects.
@@ -44,7 +46,7 @@ const MESH_ASSET = /^assets\/([A-Za-z0-9_]+)-[A-Za-z0-9_-]{8}\.(mesh|jpg)$/;
 // with a Skull fetches 521 KB.
 export const PACKS_MAX_BYTES = 700_000;
 // The most a visitor downloads before the open screen shows, gzipped: the
-// page, its script and its style. About 272,300 bytes today; Cloudflare's
+// page, its two scripts and its style. About 273,000 bytes today; Cloudflare's
 // brotli makes it some 40,000 less.
 export const FIRST_LOAD_MAX_BYTES = 274_000;
 
@@ -88,7 +90,9 @@ function packProblems(root: string): string[] {
   packsByRoot.set(root, p);
   return p;
 }
-const CODE_ASSET = /\.(js|css)$/;
+// Words of Send to lights, in each of its files: none is in a build.
+export const LIGHTS_ONLY = ['lights-guard', 'Send this show to the lights', 'lights-switch', 'lights-chip', 'Send this sequence to the lights', 'blacks the lights out'];
+const isCode = (f: string): boolean => f === START_FILE || /^assets\/.*\.(js|css)$/.test(f);
 
 export interface DistOptions {
   root: string; // the project
@@ -114,11 +118,7 @@ export function openDist(dir: string): Dist {
     dir,
     files,
     read,
-    bundle: () =>
-      files
-        .filter((f) => f.startsWith('assets/') && CODE_ASSET.test(f))
-        .map(read)
-        .join('\n'),
+    bundle: () => files.filter(isCode).map(read).join('\n'),
     bytes: (rel) => fs.readFileSync(path.join(dir, rel)),
   };
 }
@@ -263,7 +263,7 @@ export const CHECKS: Check[] = [
     run(d, o) {
       const p: string[] = [];
       const top = d.files.filter((f) => !f.startsWith('assets/'));
-      const want = ['404.html', LICENSE_FILE, THIRD_PARTY_FILE, '_headers', 'index.html'].sort();
+      const want = ['404.html', LICENSE_FILE, START_FILE, THIRD_PARTY_FILE, '_headers', 'index.html'].sort();
       if (JSON.stringify(top) !== JSON.stringify(want)) p.push(`top-level files ${top.join(', ')}; want ${want.join(', ')}`);
       const injected = top.filter((f) => CLOUDFLARE_PLUGIN_FILES.includes(f));
       if (injected.length > 0) p.push(`${injected.join(', ')}: ${AUTOCONFIG_HINT}`);
@@ -317,9 +317,9 @@ export const CHECKS: Check[] = [
     run(d, o) {
       const p: string[] = [];
       const html = d.read('index.html');
-      const first = ['index.html', ...[...html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)].map((m) => m[1])];
+      const first = ['index.html', ...[...html.matchAll(/(?:src|href)="\.\/([^"]+)"/g)].map((m) => m[1])];
       const bytes = first.reduce((n, f) => n + gzipSync(d.bytes(f), { level: 9 }).length, 0);
-      if (first.length < 3) p.push(`index.html loads ${first.slice(1).join(', ') || 'nothing'}; want a script and a style`);
+      if (first.length < 4) p.push(`index.html loads ${first.slice(1).join(', ') || 'nothing'}; want ${START_FILE}, a script and a style`);
       if (bytes > FIRST_LOAD_MAX_BYTES && !o.previewShow) p.push(`the first load is ${bytes} bytes gzipped (${first.join(', ')}), over ${FIRST_LOAD_MAX_BYTES}: load what the open screen does not need only when it is needed`);
       const packs = d.files.filter((f) => f.endsWith('.mesh')).reduce((n, f) => n + d.bytes(f).length, 0);
       if (packs > PACKS_MAX_BYTES) p.push(`the mesh packs are ${packs} bytes, over ${PACKS_MAX_BYTES}`);
@@ -366,7 +366,7 @@ export const CHECKS: Check[] = [
     name: 'the scripts and styles are minified',
     run(d) {
       const p: string[] = [];
-      for (const f of d.files.filter((x) => x.startsWith('assets/') && CODE_ASSET.test(x))) {
+      for (const f of d.files.filter(isCode)) {
         // Minified code runs together on a few very long lines; only template
         // strings (the shaders) keep theirs. Unminified, lines average under
         // 40. A small chunk is one line, which may be shorter than 10,000.
@@ -387,12 +387,16 @@ export const CHECKS: Check[] = [
       const js = d.bundle();
       // A build for `pnpm preview` with the server's show (XLWV_PREVIEW_SHOW=1)
       // asks /__show/ and has window.__xlwv; Send to lights stays out of every
-      // build, its confirmation and red frame (src/web/ui/LightsGuard.tsx) too.
-      const banned = ['/__live', 'sendBeacon', '/@vite', 'import.meta.hot', 'lights-guard', 'Send this show to the lights', ...(o.previewShow ? [] : ['/__show/', '__info.json', '__xlwv'])];
+      // build: its confirmation and red frame (src/web/ui/LightsGuard.tsx), its
+      // drawer, button and figures (src/web/ui/LightsDrawer.tsx), their styles.
+      const banned = ['/__live', 'sendBeacon', '/@vite', 'import.meta.hot', ...LIGHTS_ONLY, ...(o.previewShow ? [] : ['/__show/', '__info.json', '__xlwv'])];
       for (const s of banned) if (js.includes(s)) p.push(`the bundle has ${s}`);
       const html = d.read('index.html');
-      // Only the hashed assets, relative, and no inline script or style.
-      for (const m of html.matchAll(/(?:src|href)="([^"]+)"/g)) if (!/^(\.\/assets\/|data:,$)/.test(m[1])) p.push(`index.html loads ${m[1]}`);
+      // Only the hashed assets and the script before them, which has to see
+      // one of them fail; all relative, and no inline script or style.
+      const loads = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]);
+      for (const u of loads) if (!/^(\.\/assets\/|data:,$)/.test(u) && u !== `./${START_FILE}`) p.push(`index.html loads ${u}`);
+      if (loads[0] !== `./${START_FILE}` || !html.includes(`<script src="./${START_FILE}"></script>`)) p.push(`index.html does not load ${START_FILE} first, as a plain script`);
       if (/<script(?![^>]*\bsrc=)[^>]*>/.test(html)) p.push('index.html has an inline script');
       if (/<style|\sstyle=/.test(html)) p.push('index.html has an inline style');
       return p;

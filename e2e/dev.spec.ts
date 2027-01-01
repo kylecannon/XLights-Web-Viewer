@@ -550,6 +550,30 @@ test('the server show opens @smoke', async ({ page }) => {
   await expectShowLoaded(page);
 });
 
+// The Lights parts come from files of their own that only the dev server hands
+// the page (src/web/ui/LightsDrawer.tsx). Nothing is sent: the test cancels,
+// and this server's destination is a port where nothing listens.
+test('the Lights drawer opens with its switch off, and Cancel leaves it off', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open the show this server was started with' }).click();
+  await waitReady(page);
+  await page.getByRole('button', { name: 'Lights', exact: true }).click();
+  const drawer = page.getByRole('complementary', { name: 'Lights' });
+  await expect(drawer).toContainText('every packet goes to 127.0.0.1:45379 instead');
+  const onOff = drawer.getByRole('switch', { name: 'Send to lights' });
+  await expect(onOff).toHaveAttribute('aria-checked', 'false');
+  // Its styles came with it.
+  expect(await drawer.locator('.lights-offset').evaluate((el) => getComputedStyle(el).display)).toBe('flex');
+  await onOff.click();
+  const ask = page.getByRole('dialog', { name: 'Send this show to the lights?' });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(onOff).toHaveAttribute('aria-checked', 'false');
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+});
+
 test('the keys play, switch look, mute and seek @smoke', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Open the show this server was started with' }).click();

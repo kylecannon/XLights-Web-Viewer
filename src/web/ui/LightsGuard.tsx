@@ -1,5 +1,5 @@
 // Send to lights' two guards, on the dev server only (app.tsx hands this in
-// as LightsControls.Guard under import.meta.hot, so no build holds it, nor
+// as LightsControls.parts under import.meta.hot, so no build holds it, nor
 // its styles, which come in as a string and render with it):
 //
 // - The confirmation, every time the switch goes on: another player sending

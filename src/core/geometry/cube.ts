@@ -5,6 +5,7 @@
 
 import type { XmlElement } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
+import { checkLights } from './limits.ts';
 import type { CommonModel, LocalNode } from './boxed.ts';
 import {
   commonWarnings,
@@ -373,6 +374,7 @@ export const buildCube: ModelBuilder = (el: XmlElement, ctx: BuildContext): Buil
   // There are no more strings than nodes (XmlDeserializingModelFactory.cpp:706).
   // port of src-core/models/CubeModel.cpp:1051 CubeModel::NodesPerString
   const all = p.width * p.height * p.depth;
+  checkLights(all);
   const strings = Math.max(1, Math.min(pugiInt(el, 'Strings', 1), all));
   const perString = Math.trunc(all / strings) * Math.max(1, cm.smartTs);
   stringStartChannels(ctx, strings, perString * cm.ncc, { nodesOn: () => perString, fromFirst: true });

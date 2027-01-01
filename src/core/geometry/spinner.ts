@@ -4,6 +4,7 @@
 
 import type { XmlElement } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
+import { checkLights } from './limits.ts';
 import type { CommonModel, LocalNode } from './boxed.ts';
 import {
   commonWarnings,
@@ -152,6 +153,7 @@ export function initSpinnerModel(cm: CommonModel, p: SpinnerParams, stringStartC
   const pixelsperstring = p.armsPerString * p.nodesPerArm;
   const armcount = p.armsPerString * p.numStrings;
 
+  checkLights(stringcount * pixelsperstring);
   // Model::SetNodeCount(stringcount, pixelsperstring): one node of
   // pixelsperstring lights per string for a single-colour string, else one
   // light per node.

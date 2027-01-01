@@ -5,6 +5,7 @@
 import type { XmlElement } from '../xml.ts';
 import { attrStr } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
+import { checkLights } from './limits.ts';
 import type { ThreePointLocation, ThreePointOptions } from './threepoint.ts';
 import { prepareThreePoint, readThreePointLocation } from './threepoint.ts';
 import {
@@ -232,6 +233,7 @@ export function initArchesModel(
   if (p.layerSizes.length === 0) {
     const numArches = p.numArches;
     const segmentsPerArch = p.nodesPerArch;
+    checkLights(numArches * segmentsPerArch * p.lightsPerNode);
 
     let nodes: WorkNode[];
     if (common.singleNode) {
@@ -264,12 +266,14 @@ export function initArchesModel(
     return { nodes, renderWi: size.renderWi, renderHt: size.renderHt, unassigned: 0 };
   }
 
+  checkLights(p.nodesPerArch * p.lightsPerNode);
   let maxLen = 0;
   let lcount = 0;
   for (const it of p.layerSizes) {
     maxLen = Math.max(maxLen, it);
     lcount++;
   }
+  checkLights(maxLen);
   let nodes: WorkNode[];
   if (common.singleNode) {
     nodes = setNodeCount(common, p.nodesPerArch, p.lightsPerNode);

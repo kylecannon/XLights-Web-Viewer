@@ -277,11 +277,13 @@ test('models of many strings that all name others open at once', () => {
     'strings that all name one large model': [lines('A', '1', 1, 100_000), lines('Z', '1', 12_000, 1, range(12_000, () => '>A:1'))],
   };
   const [cut, , whole] = Object.entries(shows).map(([what, models]) => {
-    const t0 = performance.now();
+    // the processor's time and not the clock's, which other programs take from
+    const t0 = process.threadCpuUsage();
     const layout = load(models);
-    const ms = performance.now() - t0;
+    const { user, system } = process.threadCpuUsage(t0);
+    const ms = (user + system) / 1000;
     assert.equal(layout.models.length, models.length, what);
-    assert.ok(ms < 10_000, `${what}: loaded in ${ms.toFixed(0)} ms`);
+    assert.ok(ms < 10_000, `${what}: ${ms.toFixed(0)} ms of work to load`);
     return layout;
   });
   // the first is past MAX_WORK: the chain is still right, and a note says what may not be

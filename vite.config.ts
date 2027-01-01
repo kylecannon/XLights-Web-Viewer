@@ -13,18 +13,23 @@
 // included.
 import fs from 'node:fs';
 import path from 'node:path';
-import { defineConfig } from 'vite';
+import { build, defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { showRoute } from './tools/show-route.ts';
 import { liveOutput } from './tools/live-output.ts';
 import { isolationHeaders, pagesPreview } from './tools/pages-headers.ts';
-import { checkDist, LICENSE_FILE, PORTED_NOTICES, SONG_NOTICE, THIRD_PARTY_FILE } from './tools/check-dist.ts';
+import { checkDist, LICENSE_FILE, PORTED_NOTICES, SONG_NOTICE, START_FILE, THIRD_PARTY_FILE } from './tools/check-dist.ts';
 import { stripShaderComments } from './tools/shader-comments.ts';
 
 const projectRoot = import.meta.dirname;
 const webRoot = path.join(projectRoot, 'src/web');
 const devDir = path.join(webRoot, 'dev');
+
+// The browsers the build is for. Vite's default, stated: Chrome and Edge 111,
+// Firefox 114, Safari and iOS 16.4. The page needs WebGL2 and
+// DecompressionStream, so Safari 16.4 is its floor anyway.
+const BROWSERS = ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'];
 
 // XLWV_PREVIEW_SHOW=1 builds a page that asks the server for its show and has
 // window.__xlwv, for `XLWV_SHOW=... pnpm preview`; never one to deploy.
@@ -71,6 +76,33 @@ function projectLicense(): Plugin {
   };
 }
 
+// src/web/start.ts as start.js, which index.html runs before it asks for
+// anything else: a plain script, since a module would wait for the page, and
+// one file under a fixed name, which every deploy has.
+function startScript(): Plugin {
+  return {
+    name: 'xlwv-start-script',
+    apply: 'build',
+    async generateBundle() {
+      const built = await build({
+        configFile: false,
+        logLevel: 'warn',
+        build: {
+          write: false,
+          copyPublicDir: false,
+          target: BROWSERS,
+          minify: true,
+          lib: { entry: path.join(webRoot, 'start.ts'), formats: ['iife'], name: 'xlwvStart' },
+        },
+      });
+      const [out] = (Array.isArray(built) ? built : [built]).flatMap((b) => ('output' in b ? b.output : []));
+      if (out?.type !== 'chunk') this.error('src/web/start.ts gave no script');
+      this.emitFile({ type: 'asset', fileName: START_FILE, source: out.code });
+    },
+    transformIndexHtml: () => [{ tag: 'script', attrs: { src: `./${START_FILE}` }, injectTo: 'head-prepend' }],
+  };
+}
+
 // After the files are written: the demo show's song and its credit
 // (licenses/demo-song.md), then the project's copyright and the notices of
 // the code ported by hand (licenses/ported-code.md), go at the end of the
@@ -101,6 +133,7 @@ export default defineConfig(({ command }) => ({
     react(),
     shaderComments(),
     projectLicense(),
+    startScript(),
     finishDist(),
     showRoute(process.env.XLWV_SHOW),
     pagesPreview(),
@@ -114,10 +147,7 @@ export default defineConfig(({ command }) => ({
   build: {
     outDir: path.join(projectRoot, 'dist'),
     emptyOutDir: true,
-    // Vite's default, stated: Chrome and Edge 111, Firefox 114, Safari and
-    // iOS 16.4. The page needs WebGL2 and DecompressionStream, so Safari 16.4
-    // is its floor anyway.
-    target: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'],
+    target: BROWSERS,
     minify: true,
     cssMinify: true,
     sourcemap,

@@ -9,6 +9,7 @@
 import type { XmlElement } from '../xml.ts';
 import { attrStr } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
+import { checkLights } from './limits.ts';
 import type { ThreePointLocation, ThreePointOptions } from './threepoint.ts';
 import { prepareThreePoint, readThreePointLocation } from './threepoint.ts';
 import { readLightsPerNodeAttr, readPositiveAttrWithParmFallback, twoPointCentre, xmlAsFloat, xmlAsInt } from './twopoint.ts';
@@ -238,6 +239,7 @@ export function initCandyCaneModel(
     st.lightsPerNode = st.nodesPerCane;
     st.nodesPerCane = 1;
   } else if (st.lightsPerNode > 1) {
+    checkLights(nodes.length * st.lightsPerNode);
     for (const node of nodes) resizeCoords(node, st.lightsPerNode);
   }
 

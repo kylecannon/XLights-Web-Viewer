@@ -11,6 +11,7 @@ import { hasSingleNode, stringTypeOr } from '../strings.ts';
 import type { Mat4, Vec3 } from '../math.ts';
 import type { BuildContext, BuiltModel, BuiltNode, ModelBuilder } from './types.ts';
 import { channelSpan, matrixSpan } from './types.ts';
+import { checkLights } from './limits.ts';
 import type { CommonModel } from './boxed.ts';
 import { calcChannelsPerString, readCommonModel, stringNodes, stringStartChannels } from './boxed.ts';
 import {
@@ -86,6 +87,7 @@ function newNode(stringNum: number, coordCount: number): WorkNode {
 // Geometry only: every node class built there has the same StringNum and Coords
 // layout per branch, so the branches collapse to three.
 export function setNodeCount(common: CommonModel, numStrings: number, nodesPerString: number): WorkNode[] {
+  checkLights(numStrings * nodesPerString);
   const nodes: WorkNode[] = [];
   if (common.singleNode) {
     for (let n = 0; n < numStrings; ++n) {
@@ -180,6 +182,7 @@ export interface SingleLineLayout {
 export function initLine(common: CommonModel, p: SingleLineParams, stringStartChan: number[]): SingleLineLayout {
   const numLights = p.numStrings * p.nodesPerString;
   const nodes = setNodeCount(common, p.numStrings, p.nodesPerString);
+  if (!common.singleNode) checkLights(nodes.length * p.lightsPerNode);
   const bufferHt = 1;
   const bufferWi = common.singleNode ? p.numStrings : numLights;
   let lastStringNum = -1;

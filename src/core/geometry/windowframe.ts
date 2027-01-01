@@ -3,6 +3,7 @@
 
 import type { XmlElement } from '../xml.ts';
 import type { BuildContext, BuiltModel, ModelBuilder } from './types.ts';
+import { checkLights } from './limits.ts';
 import type { LocalNode } from './boxed.ts';
 import {
   commonWarnings,
@@ -39,6 +40,7 @@ export function initFrame(p: WindowFrameParams): LocalNode[] {
 
   // SetNodeCount(1, top + 2 * side + bottom, rgbOrder)
   const total = topNodes + 2 * sideNodes + bottomNodes;
+  checkLights(total);
   const nodes: LocalNode[] = [];
   if (p.singleNode) {
     const n: LocalNode = { actChan: 0, coords: [] };
