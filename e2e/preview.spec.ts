@@ -49,15 +49,34 @@ async function clockSeconds(page: Page): Promise<number> {
   return Number(m[1]) * 60 + Number(m[2]);
 }
 
+// The demo's @smoke tests look at the page's text and requests, so their page
+// does all but draw: GitHub's runners draw in software, a second or more a
+// frame at any size, and that takes the processor from the test beside, whose
+// demo is being made. The 2x test below and the dev server's draw it.
+const SLOW = 60_000;
+async function openUndrawn(page: Page, url = '/'): Promise<void> {
+  test.setTimeout(240_000);
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    gl.drawArrays = gl.drawElements = gl.drawArraysInstanced = gl.drawElementsInstanced = () => undefined;
+  });
+  await page.goto(url);
+}
+
+// Starts the demo and waits until it plays. The clock says so, not the Pause
+// button, which hides with the bar 3 s into the show.
+async function startDemo(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Try the demo show' }).click({ timeout: SLOW });
+  await expect(page.locator('.clock')).toHaveAttribute('aria-label', /^\d+:\d\d of /, { timeout: 100_000 });
+}
+
 test('the demo show plays under the production policy @smoke', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Try the demo show' }).click();
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
-  await expect(page.locator('.show-section')).not.toBeEmpty();
+  await openUndrawn(page);
+  await startDemo(page);
+  await expect(page.locator('.show-section')).not.toBeEmpty({ timeout: SLOW });
   // The clock moves.
-  const clock = page.locator('.clock');
-  const first = await clock.getAttribute('aria-label');
-  await expect.poll(() => clock.getAttribute('aria-label'), { timeout: 10_000 }).not.toBe(first);
+  const from = await clockSeconds(page);
+  await expect.poll(() => clockSeconds(page), { timeout: SLOW }).toBeGreaterThan(from);
 });
 
 // The page counts what its sequence worker answers (src/web/block-queue.ts):
@@ -82,10 +101,9 @@ async function countBlocks(page: Page): Promise<() => Promise<{ blocks: number; 
 
 test('the demo show\'s blocks are decoded in a worker under the production policy @smoke', async ({ page }) => {
   const seen = await countBlocks(page);
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Try the demo show' }).click();
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
-  await expect.poll(async () => (await seen()).blocks, { timeout: 20_000 }).toBeGreaterThan(20);
+  await openUndrawn(page);
+  await startDemo(page);
+  await expect.poll(async () => (await seen()).blocks, { timeout: SLOW }).toBeGreaterThan(20);
   expect((await seen()).errors).toBe(0);
   expect(page.workers().map((w) => /\/([\w-]+)-[\w-]{8}\.js$/.exec(w.url())?.[1])).toEqual(['block-worker']);
 });
@@ -97,11 +115,10 @@ test('with the worker\'s script gone the page decodes the demo show for itself @
     asked++;
     return route.fulfill({ status: 404, body: 'gone' });
   });
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Try the demo show' }).click();
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
+  await openUndrawn(page);
+  await startDemo(page);
   const from = await clockSeconds(page);
-  await expect.poll(() => clockSeconds(page), { timeout: 20_000 }).toBeGreaterThan(from + 2);
+  await expect.poll(() => clockSeconds(page), { timeout: SLOW }).toBeGreaterThan(from + 2);
   expect([asked, await seen()]).toEqual([1, { blocks: 0, errors: 0 }]);
   await expect(page.locator('.show-section')).not.toBeEmpty();
   // The browser's own word for the 404.
@@ -179,18 +196,17 @@ function meshRequests(page: Page): string[] {
 test('the open screen fetches no Label font and no mesh, and the demo show exactly the ones its yard draws @smoke', async ({ page }) => {
   const seen = fontRequests(page);
   const meshes = meshRequests(page);
-  await page.goto('/');
+  await openUndrawn(page);
   await expect(page.getByRole('button', { name: 'Try the demo show' })).toBeVisible();
   await page.waitForLoadState('networkidle');
   expect([seen, meshes]).toEqual([[], []]);
-  await page.getByRole('button', { name: 'Try the demo show' }).click();
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
-  await expect(page.locator('.arriving')).toHaveCount(0, { timeout: 15_000 });
+  await startDemo(page);
+  await expect(page.locator('.arriving')).toHaveCount(0, { timeout: SLOW });
   // Paused, the bar stays up (it hides while playing).
-  await page.locator('body').press('Space');
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: /^Status/ }).click();
-  await expect(page.getByRole('complementary', { name: 'Status' })).toBeVisible();
+  await page.locator('body').press('Space', { timeout: SLOW });
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: SLOW });
+  await page.getByRole('button', { name: /^Status/ }).click({ timeout: SLOW });
+  await expect(page.getByRole('complementary', { name: 'Status' })).toBeVisible({ timeout: SLOW });
   const sizes = YARD_ASSETS.labelSizes.map(String);
   const skull = ['Eyeball.mesh', 'SkullHead.mesh', 'SkullJaw.mesh', 'Stone_Brushed_Khaki.jpg'];
   expect(seen.sort()).toEqual([...sizes, 'metrics'].sort());
@@ -345,9 +361,8 @@ for (const [name, file] of [
     expect(fs.readdirSync(path.join(PREVIEW_DIST, 'assets')).filter((f) => file.test(`/assets/${f}`))).toHaveLength(1);
     const site = await missing(baseURL!, file, 1);
     try {
-      await page.goto(site.url);
-      await page.getByRole('button', { name: 'Try the demo show' }).click();
-      await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 45_000 });
+      await openUndrawn(page, site.url);
+      await startDemo(page);
       expect(site.asked()).toBe(2);
     } finally {
       site.close();

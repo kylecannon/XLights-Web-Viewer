@@ -351,7 +351,9 @@ different ports, for example `E2E_PORT=5372 pnpm e2e`.
 A test tagged `@smoke` needs no GPU: all of them also pass with Chrome drawing
 WebGL in software. GitHub runs them, those of `e2e/dev.spec.ts` and those of
 `e2e/preview.spec.ts`, which open the production page:
-`pnpm e2e --project chromium --project chromium-preview --grep @smoke`.
+`pnpm e2e --project chromium --project chromium-preview --grep @smoke`. On the
+production page the demo's do everything but draw, which a runner without a GPU
+is too slow for; the 2x test, not tagged, draws it.
 
 Every test also fails on a console error, an uncaught exception or a
 Content-Security-Policy violation (`e2e/helpers.ts`), in the page or in a
